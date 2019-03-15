@@ -1,0 +1,9 @@
+[package]
+name = "sotu"
+version = "0.1.0"
+authors = ["Vincent Esche <regexident@gmail.com>"]
+description = "State of the Union"
+license = "MPL-2.0"
+edition = "2018"
+
+[dependencies]
