@@ -1,9 +1,7 @@
-#![no_std]
+//! Hierarchical state machines with the semantics of UML state machines.
+//!
+//! The crate is `no_std`, does not allocate and contains no `unsafe` code.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn it_works() {
-        assert_eq!(2 + 2, 4);
-    }
-}
+#![no_std]
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]

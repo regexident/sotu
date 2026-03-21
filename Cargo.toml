@@ -1,9 +1,25 @@
+[workspace]
+members = ["macros"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT OR Apache-2.0"
+
 [package]
 name = "sotu"
-version = "0.1.0"
-authors = ["Vincent Esche <regexident@gmail.com>"]
 description = "State of the Union"
-license = "MPL-2.0"
-edition = "2018"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["macros"]
+macros = ["dep:sotu-macros"]
 
 [dependencies]
+# The version requirement is exact because both crates are released together.
+sotu-macros = { version = "=0.1.0", path = "macros", optional = true }
