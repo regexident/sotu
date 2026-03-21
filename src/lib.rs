@@ -5,3 +5,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+
+mod never;
+
+pub use never::Never;
