@@ -1,0 +1,8 @@
+# The expansion snapshots of `tryexpand` and the compiler diagnostics in them
+# depend on the compiler version, so the toolchain is pinned. Change this pin
+# together with `rust-version` in "Cargo.toml", the `tryexpand` dependency and
+# the `cargo-expand` version in ".github/workflows/rust.yml".
+[toolchain]
+channel = "1.91.0"
+components = ["rust-src", "rustfmt", "clippy"]
+targets = ["thumbv7em-none-eabihf"]
