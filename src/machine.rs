@@ -1,0 +1,161 @@
+#[cfg(doc)]
+use crate::Never;
+use crate::Target;
+
+/// The static description of a state machine.
+///
+/// A type that implements `Machine` is the context object of a UML state
+/// machine. The associated types name the vertices, the data and the
+/// functions that the machine uses. A feature that the machine does not use
+/// has the type [`Never`] or `()`, so that it costs no code and no data. For
+/// example, a machine without composite states uses `Never` as its
+/// `CompositeState`, and a machine without history uses `()` as its `History`.
+///
+/// The engines in this crate add the behavior of the machine on top of this
+/// description. A hand-written machine implements this trait and the traits
+/// [`StateNode`], [`CompositeNode`] and [`HistoryStore`] for its types.
+pub trait Machine: Sized {
+    /// The active leaf of the machine, with the data of the state.
+    ///
+    /// A value of this type has one variant for each simple state, each final
+    /// state and each submachine state.
+    type State: StateNode<Self>;
+
+    /// The composite states of the machine, without data.
+    ///
+    /// Use [`Never`] if the machine has no composite state.
+    type CompositeState: CompositeNode<Self>;
+
+    /// The choice pseudostates of the machine.
+    type Choice;
+
+    /// The submachine states of the machine, each with the entry point to
+    /// enter it through.
+    type SubmachineEntry;
+
+    /// The store that records the history of the composite states.
+    ///
+    /// Use `()` if the machine has no history.
+    type History: HistoryStore<Self>;
+
+    /// The events that the machine handles.
+    type Event;
+
+    /// The data that the functions of the machine receive when they run.
+    type Context<'ctx, 'data: 'ctx>;
+
+    /// The effects that transitions of the machine can carry.
+    type Effect;
+
+    /// The error that the functions of the machine can return.
+    ///
+    /// Use [`Never`] if no function of the machine can fail.
+    type Error;
+
+    /// The entry points of the machine, for use when a parent enters the
+    /// machine as a submachine.
+    type EntryPoint;
+
+    /// The exit points of the machine, for use when a parent continues from
+    /// the machine as a submachine.
+    type ExitPoint;
+
+    /// Returns the target of the initial transition of the machine.
+    fn initial() -> Target<Self>;
+
+    /// Returns the target that a parent enters the machine at when it uses
+    /// `entry_point`.
+    ///
+    /// A machine without a specific entry for `entry_point` returns the same
+    /// target as [`Machine::initial`].
+    fn entry_point(entry_point: Self::EntryPoint) -> Target<Self>;
+
+    /// Returns the composite state that contains `choice`, or `None` if the
+    /// choice is in the top region.
+    fn choice_parent(choice: &Self::Choice) -> Option<Self::CompositeState>;
+}
+
+/// The kind of a state that is a leaf of the machine.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+pub enum StateKind {
+    /// A simple state.
+    Simple,
+    /// A final state.
+    Final,
+    /// A submachine state.
+    Submachine,
+}
+
+/// The kind of history that a composite state records.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+pub enum HistoryKind {
+    /// The history restores the direct substate that was active.
+    Shallow,
+    /// The history restores the whole configuration below the composite state.
+    Deep,
+}
+
+/// The structure of the leaf states of a machine.
+///
+/// The type [`Machine::State`] implements this trait. The composite states
+/// that contain a leaf follow from the leaf.
+pub trait StateNode<M: Machine>: Sized {
+    /// Returns the innermost composite state that contains this state, or
+    /// `None` if the state is in the top region.
+    fn parent(&self) -> Option<M::CompositeState>;
+
+    /// Returns the kind of this state.
+    fn kind(&self) -> StateKind;
+}
+
+/// The structure of the composite states of a machine.
+///
+/// The type [`Machine::CompositeState`] implements this trait. The type
+/// [`Never`] implements it for a machine without composite states.
+pub trait CompositeNode<M: Machine>: Copy + PartialEq {
+    /// Returns the innermost composite state that properly contains this
+    /// state, or `None` if the state is in the top region.
+    fn parent(self) -> Option<Self>;
+
+    /// Returns the target of the initial transition of this state.
+    ///
+    /// The target is inside this state.
+    fn initial(self) -> Target<M>;
+
+    /// Returns the kind of history that this state records, or `None` if it
+    /// records no history.
+    fn history(self) -> Option<HistoryKind>;
+
+    /// Returns the default history target of this state, or `None` if it has
+    /// none.
+    ///
+    /// The machine enters the default history target if the history of this
+    /// state is empty. If it has none, the machine enters this state by
+    /// default.
+    fn history_default(self) -> Option<Target<M>>;
+}
+
+/// The storage for the recorded history of the composite states of a machine.
+///
+/// The type [`Machine::History`] implements this trait. The type `()`
+/// implements it as a store without slots, for a machine without history.
+/// A new store, from [`Default::default`], is empty.
+pub trait HistoryStore<M: Machine>: Default {
+    /// Records `state` as the leaf that was active when `composite` was
+    /// exited.
+    ///
+    /// A store with no slot for `composite` ignores the call.
+    fn record(&mut self, composite: M::CompositeState, state: &M::State);
+
+    /// Removes and returns the leaf that the store recorded for `composite`,
+    /// or `None` if the store holds none.
+    fn take(&mut self, composite: M::CompositeState) -> Option<M::State>;
+}
+
+impl<M: Machine> HistoryStore<M> for () {
+    fn record(&mut self, _composite: M::CompositeState, _state: &M::State) {}
+
+    fn take(&mut self, _composite: M::CompositeState) -> Option<M::State> {
+        None
+    }
+}
