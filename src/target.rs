@@ -192,3 +192,6 @@ where
             .finish()
     }
 }
+
+#[cfg(test)]
+mod tests;
