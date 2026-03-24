@@ -119,7 +119,7 @@ impl<M: Machine> Target<M> {
     /// `exit_point`.
     ///
     /// A root machine exits every active state and terminates with
-    /// `Termination::Exited`. A submachine hands
+    /// [`Termination::Exited`](crate::Termination::Exited). A submachine hands
     /// the exit point to its parent.
     ///
     /// This is an associated function, which means that it is called as
@@ -132,7 +132,7 @@ impl<M: Machine> Target<M> {
     ///
     /// The machine runs the effect of the transition, runs no exit behavior
     /// at any level, and terminates with
-    /// `Termination::Terminated`.
+    /// [`Termination::Terminated`](crate::Termination::Terminated).
     ///
     /// This is an associated function, which means that it is called as
     /// `Target::terminate()` instead of `value.terminate()`.
