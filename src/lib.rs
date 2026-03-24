@@ -11,10 +11,12 @@ extern crate std;
 
 mod machine;
 mod never;
+mod outcome;
 mod target;
 
 pub use machine::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode};
 pub use never::Never;
+pub use outcome::Outcome;
 pub use target::Target;
 
 #[cfg(test)]
