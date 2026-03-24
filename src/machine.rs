@@ -159,3 +159,6 @@ impl<M: Machine> HistoryStore<M> for () {
         None
     }
 }
+
+#[cfg(test)]
+mod tests;
