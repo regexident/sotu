@@ -1,6 +1,20 @@
 //! Hierarchical state machines with the semantics of UML state machines.
 //!
 //! The crate is `no_std`, does not allocate and contains no `unsafe` code.
+//!
+//! A machine is a type that implements [`Machine`]. Its associated types name
+//! the states, the events, the effects and the other parts of the machine. A
+//! feature that a machine does not use has the type [`Never`] or `()`, so that
+//! the feature costs the machine no code and no data.
+//!
+//! A function that handles an event answers with an [`Outcome`]. A transition
+//! ends in a [`Target`], which names a vertex of the machine and can carry an
+//! effect. The types of this crate carry no lifetime and do not depend on the
+//! way that a machine runs.
+//!
+//! A hand-written machine implements [`Machine`] and the traits
+//! [`StateNode`], [`CompositeNode`] and [`HistoryStore`] for its types. Import
+//! [`prelude`] for the items that most code needs.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -13,6 +27,7 @@ mod failure;
 mod machine;
 mod never;
 mod outcome;
+pub mod prelude;
 mod response;
 mod target;
 

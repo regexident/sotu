@@ -13,8 +13,9 @@
 //!       Rinsing
 //! ```
 
+use crate::prelude::{Machine, Target};
 use crate::target::Vertex;
-use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
+use crate::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
 
 pub(crate) struct Washer;
 
