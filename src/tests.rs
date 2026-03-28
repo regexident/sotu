@@ -14,9 +14,7 @@
 //! ```
 
 use crate::target::Vertex;
-use crate::{
-    CompositeNode, HistoryKind, HistoryStore, Machine, Never, StateKind, StateNode, Target,
-};
+use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
 pub(crate) struct Washer;
 
@@ -56,6 +54,11 @@ pub(crate) enum WasherEffect {
     Drain,
 }
 
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) enum WasherError {
+    Jammed,
+}
+
 #[derive(Default)]
 pub(crate) struct WasherHistory {
     active: Option<WasherState>,
@@ -70,7 +73,7 @@ impl Machine for Washer {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Effect = WasherEffect;
-    type Error = Never;
+    type Error = WasherError;
     type EntryPoint = ();
     type ExitPoint = WasherExitPoint;
 

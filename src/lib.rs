@@ -9,12 +9,14 @@
 #[cfg(test)]
 extern crate std;
 
+mod failure;
 mod machine;
 mod never;
 mod outcome;
 mod response;
 mod target;
 
+pub use failure::{Failed, Failure};
 pub use machine::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode};
 pub use never::Never;
 pub use outcome::Outcome;
