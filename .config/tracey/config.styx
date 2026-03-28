@@ -1,0 +1,24 @@
+specs (
+  {
+    name uml
+    include (docs/requirements/uml/**/*.md)
+    impls (
+      {
+        name rust
+        include (src/**/*.rs macros/src/**/*.rs)
+        test_include (tests/**/*.rs src/**/tests.rs src/**/tests/**/*.rs macros/src/**/tests.rs macros/src/**/tests/**/*.rs)
+      }
+    )
+  }
+  {
+    name sotu
+    include (docs/requirements/sotu.md)
+    impls (
+      {
+        name rust
+        include (src/**/*.rs macros/src/**/*.rs)
+        test_include (tests/**/*.rs src/**/tests.rs src/**/tests/**/*.rs macros/src/**/tests.rs macros/src/**/tests/**/*.rs)
+      }
+    )
+  }
+)
