@@ -47,11 +47,12 @@ uml_table() {
         '10-metaclass-constraints.md meta 23'
 }
 
-# Lists the files of uml_table that must exist. A file that is not listed here
-# is checked when it exists, but its absence is not an error.
+# Lists the files of uml_table that must exist. These are all files of the
+# table.
 required_uml_files() {
-    printf '%s\n' \
-        '01-vocabulary-and-model.md'
+    uml_table | while read -r name _; do
+        printf '%s\n' "$name"
+    done
 }
 
 # MARK: Checks
