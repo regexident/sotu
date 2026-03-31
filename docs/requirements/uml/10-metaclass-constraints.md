@@ -65,13 +65,13 @@ Source: OMG UML 2.5.1, 14.5.8.6, p. 354.
 ### Connection point references belong to submachine States
 
 uml[sm.meta.submachine-connection-references]
-The prose of the State description says only submachine States can have connection point references, so a State that is not a submachine State has no ConnectionPointReference in `connection`. The constraint `submachine_states` is written in OCL as the converse: when a State is a submachine State, its `connection` end is non-empty. Both statements apply, so a submachine State has at least one ConnectionPointReference and every other State has none.
+The prose of the State description says only submachine States can have connection point references, so a State that is not a submachine State has no ConnectionPointReference in `connection`. The constraint `submachine_states` is written in OCL as the converse: when a State is a submachine State, its `connection` end is non-empty. Both statements apply, so a submachine State has at least one ConnectionPointReference and every other State has none. Rule `sm.sub.connection-point-reference` describes these elements.
 Source: OMG UML 2.5.1, 14.5.9.8, p. 356.
 
 ### Submachine connection points match the submachine definition
 
 uml[sm.meta.submachine-connection-matching]
-Constraint `destinations_or_sources_of_transitions`: for a submachine State, every ConnectionPointReference in `connection` must have its `entry` and `exit` Pseudostates defined in the submachine StateMachine (each such Pseudostate has `stateMachine` equal to the State's `submachine`). The connection point references used as Transition targets or sources must therefore be defined as entry or exit points of the submachine.
+Constraint `destinations_or_sources_of_transitions`: for a submachine State, every ConnectionPointReference in `connection` must have its `entry` and `exit` Pseudostates defined in the submachine StateMachine (each such Pseudostate has `stateMachine` equal to the State's `submachine`). The connection point references used as Transition targets or sources must therefore be defined as entry or exit points of the submachine. Rule `sm.sub.connection-point-matching` states the same matching in prose.
 Source: OMG UML 2.5.1, 14.5.9.8, p. 357.
 
 ### Submachine States have no Regions

@@ -5,7 +5,7 @@ This file holds the UML rules about submachine `State` elements, `ConnectionPoin
 ### Submachine State references a StateMachine
 
 uml[sm.sub.submachine-reference]
-A submachine State is a State whose `isSubmachineState` attribute is true. It represents a reference to a corresponding submachine `StateMachine`, which is a distinct Behavior specification that may be defined in a different context from the one where the submachine State is used (invoked). Because of this separation, the submachine State requires the more complex binding described in SM-SUB-007 and SM-SUB-008.
+A submachine State is a State whose `isSubmachineState` attribute is true. It represents a reference to a corresponding submachine `StateMachine`, which is a distinct Behavior specification that may be defined in a different context from the one where the submachine State is used (invoked). Because of this separation, the submachine State requires the more complex binding described in `sm.sub.connection-point-reference` and `sm.sub.connection-point-matching`.
 Source: OMG UML 2.5.1, 14.2.3.4.7, p. 311.
 
 ### Submachine State is a macro-like insertion
@@ -37,19 +37,19 @@ Source: OMG UML 2.5.1, 14.2.3.4.7, p. 311.
 ### Exiting a submachine
 
 uml[sm.sub.submachine-exit]
-A submachine `StateMachine` can be exited as a result of one of three events: reaching its `FinalState`, triggering of a group Transition originating from the submachine State, or taking an exit point. Exiting through a `FinalState` or through a group Transition has the same meaning as for ordinary composite States. Exiting through an exit point is defined by SM-SUB-009 and SM-SUB-015.
+A submachine `StateMachine` can be exited as a result of one of three events: reaching its `FinalState`, triggering of a group Transition originating from the submachine State, or taking an exit point. Exiting through a `FinalState` or through a group Transition has the same meaning as for ordinary composite States. Exiting through an exit point is defined by `sm.sub.entry-reference-target` and `sm.entry.entry-point-default-entry`.
 Source: OMG UML 2.5.1, 14.2.3.4.7, p. 311 to 312.
 
 ### ConnectionPointReference binds the submachine State boundary
 
 uml[sm.sub.connection-point-reference]
-A `ConnectionPointReference` represents a point on a submachine State at which a Transition either terminates or originates. A `ConnectionPointReference` is therefore a usage, as part of a submachine State, of an entry or exit point defined in the `StateMachine` that the submachine State references. `ConnectionPointReference` elements of a submachine State can be used as sources or targets of Transitions. As targets of incoming Transitions they represent entries into the submachine `StateMachine`, and as sources of outgoing Transitions they represent exits out of it.
+A `ConnectionPointReference` represents a point on a submachine State at which a Transition either terminates or originates. A `ConnectionPointReference` is therefore a usage, as part of a submachine State, of an entry or exit point defined in the `StateMachine` that the submachine State references. `ConnectionPointReference` elements of a submachine State can be used as sources or targets of Transitions. As targets of incoming Transitions they represent entries into the submachine `StateMachine`, and as sources of outgoing Transitions they represent exits out of it. Rule `sm.meta.submachine-connection-references` states the constraint on these elements.
 Source: OMG UML 2.5.1, 14.2.3.4.7, p. 311; 14.2.3.5, p. 312.
 
 ### Each ConnectionPointReference matches a point in the submachine
 
 uml[sm.sub.connection-point-matching]
-Each `ConnectionPointReference` of a submachine State must be matched by a corresponding entry point or exit point in the referenced submachine `StateMachine`. This matching is the binding mechanism between a submachine invocation and its specification.
+Each `ConnectionPointReference` of a submachine State must be matched by a corresponding entry point or exit point in the referenced submachine `StateMachine`. This matching is the binding mechanism between a submachine invocation and its specification. Rule `sm.meta.submachine-connection-matching` states the constraint in OCL.
 Source: OMG UML 2.5.1, 14.2.3.4.7, p. 311.
 
 ### Entry point ConnectionPointReference as Transition target

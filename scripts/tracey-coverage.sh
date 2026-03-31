@@ -26,6 +26,10 @@
 #   lowercase words joined by hyphens (a number is not a slug), a text, and a
 #   last line with its source: the UML section and the page. The source line
 #   holds no other part. No requirement id occurs twice.
+# - No line of a requirement file holds an id of the old form (an upper case
+#   area, hyphens and a number). A text cites another requirement as
+#   `sm.<area>.<slug>`. No line refers to the document from which the rules
+#   were extracted.
 # - Each file in required_uml_files exists.
 #
 # Exit status: 0 when all checks pass, 1 when a check fails, 2 when the
@@ -98,6 +102,14 @@ check_requirement_file() {
             # trailing label with an identifier can follow the page.
             source_pattern = "^Source: OMG UML 2\\.5\\.1, [^:]*[0-9]+\\.[0-9]+[^:]* pp?\\. [0-9][^:]*\\.$"
             marker_pattern = "^uml\\[sm\\.[a-z]+\\.[a-z]+(-[a-z]+)*(\\+[0-9]+)?\\]$"
+        }
+
+        /[S][M]-[A-Z]+-[0-9][0-9][0-9]/ {
+            fail(NR, "The line holds an id of the old form. Write the id as sm.<area>.<slug>.")
+        }
+
+        tolower($0) ~ /[r]ulebook/ {
+            fail(NR, "The requirement files must not refer to the rule" "book.")
         }
 
         /^$/ || /^#/ {

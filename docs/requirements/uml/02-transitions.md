@@ -18,7 +18,8 @@ Source: OMG UML 2.5.1, 14.2.3.8 (NOTE), p. 314.
 ### Transitions execute inside compound transitions
 
 uml[sm.trans.inside-compound-transition]
-A `Transition` is always executed as part of a compound transition. A compound transition takes a `StateMachine` execution from one stable state configuration to another. The structure and ordering of compound transitions are described in 14.2.3.8.4 (SM-TRANS-026 to SM-TRANS-034 of this file).
+A `Transition` is always executed as part of a compound transition. A compound transition takes a `StateMachine` execution from one stable state configuration to another. The structure and ordering of compound transitions are described in 14.2.3.8.4 (`sm.trans.compound-transition-trace`, `sm.trans.compound-transition-roots`, `sm.trans.initial-transition-root`, `sm.trans.behavior-partial-order`, `sm.trans.effect-before-composite-entry` and `sm.trans.no-true-guard-at-choice`).
+Removed from the UML text: the references to the rules about branching in compound transitions, about the concurrency of fork branches and about the selection among true guards at choice or join points, which are not requirements, and the words "of this file".
 Source: OMG UML 2.5.1, 14.2.3.8, p. 314.
 
 ### Triggers of a Transition
@@ -92,7 +93,7 @@ Source: OMG UML 2.5.1, 14.2.3.8.3, p. 315.
 ### Dispatch priority of completion events
 
 uml[sm.trans.completion-dispatch-priority]
-Completion events have dispatching priority. They are dispatched ahead of any pending `Event` occurrences in the event pool.
+Completion events have dispatching priority. They are dispatched ahead of any pending `Event` occurrences in the event pool. Rule `sm.evt.completion-event-priority` states the same priority.
 Source: OMG UML 2.5.1, 14.2.3.8.3, p. 315.
 
 ### Termination on completion of the top-level Regions
@@ -153,7 +154,7 @@ Source: OMG UML 2.5.1, 14.2.3.8.4, p. 315.
 ### No true guard at a choice Pseudostate
 
 uml[sm.trans.no-true-guard-at-choice]
-If no guard of the outgoing Transitions originating from a choice `Pseudostate` evaluates to true when the `Pseudostate` is reached, the model is ill formed.
+If no guard of the outgoing Transitions originating from a choice `Pseudostate` evaluates to true when the `Pseudostate` is reached, the model is ill formed. Rule `sm.pseudo.choice-without-true-guard` states the same condition for the choice `Pseudostate`.
 Source: OMG UML 2.5.1, 14.2.3.8.4, p. 315.
 
 ### Source and target sets of local Transitions

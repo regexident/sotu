@@ -23,7 +23,8 @@ Source: OMG UML 2.5.1, 14.2.3.4.5, p. 309 to 310.
 ### Entry of simple States
 
 uml[sm.entry.simple-state-entry]
-The general entry rules in SM-ENTRY-006 and SM-ENTRY-007 fully describe entry into a simple State. The alternatives in the following rules apply only to composite States.
+The general entry rule in `sm.entry.entry-after-effect` fully describes entry into a simple State. The alternatives in the following rules apply only to composite States.
+Removed from the UML text: the reference to the rule about the start of the doActivity Behavior during entry, which is not a requirement. The doActivity Behaviors are not implemented.
 Source: OMG UML 2.5.1, 14.2.3.4.5, p. 310.
 
 ### Default entry of a composite State with a single Region
@@ -49,7 +50,7 @@ Source: OMG UML 2.5.1, 14.2.3.4.5, p. 310.
 ### Deep history entry
 
 uml[sm.entry.deep-history-entry]
-Deep history entry follows the same rule as shallow history entry (SM-ENTRY-011), with two differences. The target Pseudostate is of type deepHistory. The rule is applied recursively to every level of the active state configuration below the composite State.
+Deep history entry follows the same rule as shallow history entry (`sm.entry.shallow-history-entry`), with two differences. The target Pseudostate is of type deepHistory. The rule is applied recursively to every level of the active state configuration below the composite State.
 Source: OMG UML 2.5.1, 14.2.3.4.5, p. 310.
 
 ### Entry point entry ordering

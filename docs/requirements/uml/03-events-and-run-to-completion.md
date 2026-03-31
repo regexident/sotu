@@ -17,7 +17,7 @@ Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316.
 ### Completion events take priority over the event pool
 
 uml[sm.evt.completion-event-priority]
-Completion events have priority and are dispatched ahead of any pending Event occurrences in the event pool. This is stated in a normative NOTE of the subclause, and it restates the completion event behavior defined for completion transitions.
+Completion events have priority and are dispatched ahead of any pending Event occurrences in the event pool. This is stated in a normative NOTE of the subclause, and it restates the completion event behavior defined for completion transitions. Rule `sm.trans.completion-dispatch-priority` states the same priority.
 Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316.
 
 ### Event occurrences are processed one at a time
@@ -42,7 +42,7 @@ Source: OMG UML 2.5.1, 14.2.3.9.1, p. 317 (IMPLEMENTATION NOTE).
 ### Discard of occurrences with no enabled transition
 
 uml[sm.evt.discard-unmatched-event]
-When an Event occurrence is dispatched and no Transition is enabled, the occurrence is discarded and the run-to-completion step completes trivially, unless the Event type appears in the `deferrableTriggers` list of any State in the active state configuration. In the deferrable case the occurrence is not discarded. Rule SM-EVT-037 defines its treatment.
+When an Event occurrence is dispatched and no Transition is enabled, the occurrence is discarded and the run-to-completion step completes trivially, unless the Event type appears in the `deferrableTriggers` list of any State in the active state configuration. In the deferrable case the occurrence is not discarded. Rule `sm.evt.deferred-triggers` defines its treatment.
 Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316.
 
 ### At most one Transition per bottom-level Region
@@ -60,14 +60,15 @@ Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316.
 ### Only one enabled Transition executes per Region
 
 uml[sm.evt.one-enabled-transition-fires]
-Multiple mutually exclusive Transitions in a given Region may be enabled for firing by the same Event occurrence. In that case only one of them is selected and executed. The Transition selection algorithm described in SM-EVT-029 determines which one.
+Multiple mutually exclusive Transitions in a given Region may be enabled for firing by the same Event occurrence. In that case only one of them is selected and executed. The Transition selection algorithm described in `sm.evt.selection-conditions` determines which one.
 Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316.
 
 ### Implementation options for run-to-completion
 
 uml[sm.evt.run-to-completion-options]
 Run-to-completion may be implemented in various ways. For active Classes, it may be realized by an event loop running in its own thread that reads Event occurrences from an event pool. For passive Classes, it may be implemented using a monitor.
-Variation point: the realization of run-to-completion is open. The specification names an event loop in a dedicated thread for active Classes and a monitor for passive Classes as examples, and any realization that preserves the rules in SM-EVT-007 and SM-EVT-014 is permitted.
+Variation point: the realization of run-to-completion is open. The specification names an event loop in a dedicated thread for active Classes and a monitor for passive Classes as examples, and any realization that preserves the rule in `sm.evt.no-dispatch-while-busy` is permitted.
+Removed from the UML text: the reference to the rule about the synchronous invocation that extends the step, which is not a requirement.
 Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316.
 
 ### Conditions for an enabled Transition
@@ -123,7 +124,8 @@ Source: OMG UML 2.5.1, 14.2.3.9.5, p. 318.
 ### Selection by the three conditions
 
 uml[sm.evt.selection-conditions]
-Transition selection is defined by the conditions in SM-EVT-026, and SM-EVT-027 and SM-EVT-028 describe one way to realize them. Implementations must satisfy the three conditions of SM-EVT-026 and must not fire a Transition that is excluded from that set by a conflict or a higher-priority Transition.
+Transition selection is defined by the conditions in `sm.evt.selection-set`, and `sm.evt.greedy-traversal` describes one way to realize them. Implementations must satisfy the three conditions of `sm.evt.selection-set` and must not fire a Transition that is excluded from that set by a conflict or a higher-priority Transition.
+Removed from the UML text: the reference to the rule about the resolution of conflicts across orthogonal States, which is not a requirement. The orthogonal Regions are not implemented.
 Source: OMG UML 2.5.1, 14.2.3.9.5, pp. 317 to 318.
 
 ### Kinds of Transition that exit and enter States
@@ -136,7 +138,7 @@ Source: OMG UML 2.5.1, 14.2.3.9.6, p. 318.
 ### Ordered steps of Transition execution
 
 uml[sm.evt.execution-step-order]
-Once a Transition is enabled and is selected to fire, the following three steps are carried out in order. Step 1 exits, starting with the main source State, the States that contain the main source State. Step 2 executes the effect Behavior of the Transition. Step 3 enters the configuration of States that contains the main target State. SM-EVT-032 through SM-EVT-034 give the detailed rules for each step.
+Once a Transition is enabled and is selected to fire, the following three steps are carried out in order. Step 1 exits, starting with the main source State, the States that contain the main source State. Step 2 executes the effect Behavior of the Transition. Step 3 enters the configuration of States that contains the main target State. `sm.evt.exit-to-common-ancestor`, `sm.evt.effect-at-common-ancestor` and `sm.evt.enter-below-common-ancestor` give the detailed rules for each step.
 Source: OMG UML 2.5.1, 14.2.3.9.6, p. 318.
 
 ### Step 1: exit toward the least common ancestor
@@ -160,6 +162,6 @@ Source: OMG UML 2.5.1, 14.2.3.9.6, p. 318.
 ### Deferred triggers
 
 uml[sm.evt.deferred-triggers]
-A deferrable trigger is listed within a State, followed by a slash and the label "defer". Such a trigger lists Event types whose occurrences are deferred while that State is active. The specification gives the example of a "request" Event that is deferred in States "Initializing" and "Primed". The "request" Event is handled once the "Operational" State is reached. The semantic consequence stated in SM-EVT-009 is that an Event occurrence whose type appears in the `deferrableTriggers` list of an active State is not discarded when no Transition is enabled for it.
+A deferrable trigger is listed within a State, followed by a slash and the label "defer". Such a trigger lists Event types whose occurrences are deferred while that State is active. The specification gives the example of a "request" Event that is deferred in States "Initializing" and "Primed". The "request" Event is handled once the "Operational" State is reached. The semantic consequence stated in `sm.evt.discard-unmatched-event` is that an Event occurrence whose type appears in the `deferrableTriggers` list of an active State is not discarded when no Transition is enabled for it.
 Variation point: the specification does not spell out the storage of deferred Event occurrences or the order in which they are re-dispatched after a State that defers them is exited. Those details are left to the implementation, provided that a deferred occurrence is handled once a State configuration is reached in which its type is no longer deferred.
 Source: OMG UML 2.5.1, 14.2.4.8.6, p. 333; 14.2.3.9.1, p. 316.

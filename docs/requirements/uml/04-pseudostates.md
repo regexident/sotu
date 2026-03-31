@@ -119,7 +119,7 @@ Source: OMG UML 2.5.1, 14.2.3.7, p. 313.
 ### A choice with no true guard is ill formed
 
 uml[sm.pseudo.choice-without-true-guard]
-If none of the guards on the outgoing `Transition`s of a `choice` evaluates to true, the model is considered ill formed. The specification recommends that every `choice` `Pseudostate` have one outgoing `Transition` with the predefined "else" guard to avoid this.
+If none of the guards on the outgoing `Transition`s of a `choice` evaluates to true, the model is considered ill formed. The specification recommends that every `choice` `Pseudostate` have one outgoing `Transition` with the predefined "else" guard to avoid this. Rule `sm.trans.no-true-guard-at-choice` states the same condition for compound transitions.
 Source: OMG UML 2.5.1, 14.2.3.7, p. 313.
 
 ### Entering terminate ends the StateMachine immediately
