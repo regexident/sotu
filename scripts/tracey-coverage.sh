@@ -8,10 +8,29 @@
 #
 # Usage:
 #
+#   bash scripts/tracey-coverage.sh
+#   bash scripts/tracey-coverage.sh --strict
+#   bash scripts/tracey-coverage.sh --stale
 #   bash scripts/tracey-coverage.sh --scope
 #   bash scripts/tracey-coverage.sh --help
 #
 # Run the script from any directory. It changes to the workspace root.
+#
+# Without an argument, the script runs in report mode. It prints, for each
+# spec, the number of requirements without an impl reference (uncovered) and
+# the number of requirements with an impl reference but without a verify
+# reference (untested), followed by one line for each such requirement. It
+# exits with status 0 when tracey answers in the expected form, even if it
+# lists requirements.
+#
+# --strict prints the same report. It exits with status 1 if any requirement is
+# uncovered or untested. Use it when every requirement must have both
+# references.
+#
+# --stale checks that tracey reports no stale reference for any spec. A stale
+# reference names an older version of a requirement than the current one. Use
+# this check because "tracey query stale" exits with status 0 when it lists
+# stale references.
 #
 # --scope checks the requirement files and the tracey configuration:
 #
@@ -43,6 +62,10 @@
 #
 # Exit status: 0 when all checks pass, 1 when a check fails, 2 when the
 # command line is wrong.
+#
+# The "tracey query" commands for coverage and staleness answer for one spec
+# only when no spec is given. The script therefore asks for each pair of
+# spec_impls with --spec-impl. A new spec needs a line in spec_impls.
 
 set -u
 
@@ -104,6 +127,14 @@ sotu_table() {
         'platform.no-std none' \
         'platform.no-alloc none' \
         'platform.safe none'
+}
+
+# Lists the pairs of spec and implementation that tracey reports on, one pair
+# on each line, in the form <spec>/<implementation>.
+spec_impls() {
+    printf '%s\n' \
+        'uml/rust' \
+        'sotu/rust'
 }
 
 # Lists the files of uml_table that must exist. These are all files of the
@@ -351,21 +382,158 @@ check_scope() {
     check_sotu_file
 }
 
+# MARK: Coverage and stale checks
+
+# Runs "tracey query <kind> --spec-impl <spec_impl>" for the kind uncovered or
+# untested. On success, prints the line "<listed> <total>" with the number of
+# listed requirements and the number of all requirements of the spec, and then
+# the id of each listed requirement on its own line, in sorted order. Prints
+# nothing and returns 1 when the answer of tracey does not have the expected
+# form. The command of tracey exits with status 0 when it fails, so the
+# function reads the first line of the answer and counts the listed ids.
+query_requirements() {
+    local kind=$1 spec_impl=$2 output parsed
+
+    output=$(tracey query "$kind" --spec-impl "$spec_impl" 2> /dev/null)
+    parsed=$(printf '%s\n' "$output" | awk -v kind="$kind" -v spec_impl="$spec_impl" '
+        NR == 1 {
+            if ($1 != spec_impl ":" || $2 !~ /^[0-9]+$/ || $3 != kind || $(NF - 3) != "out" || $(NF - 2) != "of" || $(NF - 1) !~ /^[0-9]+$/ || $NF != "rules") {
+                exit 1
+            }
+            header = 1
+            listed = $2
+            total = $(NF - 1)
+            next
+        }
+
+        /^  - / {
+            count++
+            ids[count] = substr($0, 5)
+        }
+
+        END {
+            if (!header || count != listed) {
+                exit 1
+            }
+            print listed, total
+            for (index_ = 1; index_ <= count; index_++) {
+                print ids[index_]
+            }
+        }
+    ') || return 1
+    printf '%s\n' "$parsed" | {
+        IFS= read -r first
+        printf '%s\n' "$first"
+        LC_ALL=C sort
+    }
+}
+
+# Prints the coverage report. Adds the number of requirements that are
+# uncovered or untested to gaps. Reports each answer of tracey that does not
+# have the expected form.
+gaps=0
+
+check_coverage() {
+    local spec_impl uncovered untested first total requirement
+    local uncovered_count untested_count
+
+    for spec_impl in $(spec_impls); do
+        if ! uncovered=$(query_requirements uncovered "$spec_impl"); then
+            report "tracey gave an unexpected answer to \"tracey query uncovered --spec-impl $spec_impl\". Run the command to see the error."
+            continue
+        fi
+        if ! untested=$(query_requirements untested "$spec_impl"); then
+            report "tracey gave an unexpected answer to \"tracey query untested --spec-impl $spec_impl\". Run the command to see the error."
+            continue
+        fi
+        first=$(printf '%s\n' "$uncovered" | head -n 1)
+        uncovered_count=${first% *}
+        total=${first#* }
+        first=$(printf '%s\n' "$untested" | head -n 1)
+        untested_count=${first% *}
+        printf '%s: %s uncovered (no impl reference), %s untested (impl reference, no verify reference), %s requirements\n' \
+            "$spec_impl" "$uncovered_count" "$untested_count" "$total"
+        printf '%s\n' "$uncovered" | tail -n +2 | while read -r requirement; do
+            printf '  uncovered %s\n' "$requirement"
+        done
+        printf '%s\n' "$untested" | tail -n +2 | while read -r requirement; do
+            printf '  untested  %s\n' "$requirement"
+        done
+        gaps=$((gaps + uncovered_count + untested_count))
+    done
+}
+
+# Checks that "tracey query stale" reports no stale reference for any spec.
+# A spec without stale references gives the line "<spec_impl>: no stale
+# references (<number> rules total)". Any other answer is a problem, and the
+# check prints it.
+check_stale() {
+    local spec_impl output first
+
+    for spec_impl in $(spec_impls); do
+        output=$(tracey query stale --spec-impl "$spec_impl" 2> /dev/null)
+        first=$(printf '%s\n' "$output" | head -n 1)
+        case "$first" in
+            "$spec_impl: no stale references ("*" rules total)")
+                printf '%s\n' "$first"
+                ;;
+            *)
+                report "tracey does not report \"no stale references\" for $spec_impl. Its answer follows."
+                printf '%s\n' "$output" | sed 's/^\(.\)/    \1/'
+                ;;
+        esac
+    done
+}
+
+# Reports a missing tracey command. Returns 1 in that case.
+require_tracey() {
+    if ! command -v tracey > /dev/null 2>&1; then
+        report "The command tracey is not on the PATH."
+        return 1
+    fi
+}
+
 # MARK: Command line
 
 usage() {
-    printf '%s\n' 'Usage: bash scripts/tracey-coverage.sh --scope'
+    printf '%s\n' 'Usage: bash scripts/tracey-coverage.sh [--strict | --stale | --scope | --help]'
+}
+
+# Exits with status 1 if a check reported a problem. Arguments: the name of the
+# check, for the message about the problems.
+exit_on_failures() {
+    if [ "$failures" -gt 0 ]; then
+        printf '%s\n' "The $1 found problems in $failures place(s)."
+        exit 1
+    fi
 }
 
 main() {
     case "${1:-}" in
+        '' | --strict)
+            cd "$(dirname "$0")/.." || exit 2
+            if require_tracey; then
+                check_coverage
+            fi
+            exit_on_failures 'coverage report'
+            if [ "$gaps" -gt 0 ] && [ "${1:-}" = --strict ]; then
+                printf '%s\n' "$gaps requirement(s) lack an impl reference or a verify reference. The strict coverage check failed."
+                exit 1
+            fi
+            printf '%s\n' "$gaps requirement(s) lack an impl reference or a verify reference."
+            ;;
+        --stale)
+            cd "$(dirname "$0")/.." || exit 2
+            if require_tracey; then
+                check_stale
+            fi
+            exit_on_failures 'stale check'
+            printf '%s\n' 'The stale check passed.'
+            ;;
         --scope)
             cd "$(dirname "$0")/.." || exit 2
             check_scope
-            if [ "$failures" -gt 0 ]; then
-                printf '%s\n' "The scope check found problems in $failures place(s)."
-                exit 1
-            fi
+            exit_on_failures 'scope check'
             printf '%s\n' 'The scope check passed.'
             ;;
         -h | --help)
