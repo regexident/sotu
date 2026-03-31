@@ -80,6 +80,7 @@ pub trait Machine: Sized {
 pub enum StateKind {
     /// A simple state.
     Simple,
+    // sotu[impl am.final-state]
     /// A final state.
     Final,
     /// A submachine state.
@@ -122,6 +123,7 @@ pub trait CompositeNode<M: Machine>: Copy + PartialEq {
     /// The target is inside this state.
     fn initial(self) -> Target<M>;
 
+    // sotu[impl history.kind]
     /// Returns the kind of history that this state records, or `None` if it
     /// records no history.
     fn history(self) -> Option<HistoryKind>;

@@ -47,6 +47,7 @@ fn parent_chain_of_leaf_in_top_region_is_empty() {
     assert_eq!(chain, [None; 4]);
 }
 
+// sotu[verify am.final-state]
 #[test]
 fn state_kinds_follow_the_declared_vertex_kind() {
     assert_eq!(WasherState::Idle.kind(), StateKind::Simple);
@@ -54,6 +55,7 @@ fn state_kinds_follow_the_declared_vertex_kind() {
     assert_eq!(WasherState::Finished.kind(), StateKind::Final);
 }
 
+// sotu[verify history.kind]
 #[test]
 fn composite_nodes_report_history_and_initial_targets() {
     let active = WasherComposite::Active;

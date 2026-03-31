@@ -23,6 +23,7 @@ pub(crate) enum Vertex<M: Machine> {
     Terminate,
 }
 
+// uml[impl sm.meta.transition-vertex-containment]
 /// The end of a transition: a vertex of the machine and an optional effect.
 ///
 /// A target is the value that a handler, an initial transition or a choice

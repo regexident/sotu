@@ -179,3 +179,15 @@ pub(crate) fn resolve(target: &Target<Washer>) -> Resolved {
         Vertex::Terminate => Resolved::Terminate,
     }
 }
+
+// The test build links `std`, so the compiler does not prove that the crate is
+// `no_std`. The check reads the crate root as text. The embedded builds prove
+// the property for the library itself.
+#[test]
+fn crate_root_declares_no_std_and_links_std_only_for_tests() {
+    let root = include_str!("lib.rs");
+
+    assert!(root.contains("\n#![no_std]\n"));
+    assert!(root.contains("\n#[cfg(test)]\nextern crate std;\n"));
+    assert!(!root.contains("extern crate alloc"));
+}

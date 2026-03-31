@@ -2,6 +2,7 @@ use core::fmt;
 
 use crate::{Machine, Target};
 
+// sotu[impl am.internal-kind]
 /// The answer of a function that handles an event or a completion event.
 ///
 /// A handler gives one of these values to say what the state does with the

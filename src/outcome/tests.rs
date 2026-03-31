@@ -35,6 +35,17 @@ fn with_attaches_the_effect_to_the_target_of_a_local_transition() {
     assert_eq!(target.effect(), Some(&WasherEffect::Drain));
 }
 
+// `LocalTransition` takes an effect through `with`. `Handled` does not, because
+// an internal transition has no target to carry the effect. A release build
+// drops the effect without a panic, so the test exists only in debug builds.
+// sotu[verify am.internal-kind]
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "`Outcome::with` needs a `Transition` or a `LocalTransition`")]
+fn with_rejects_the_internal_outcome_that_a_local_transition_accepts() {
+    let _ = Outcome::<Washer>::Handled.with(WasherEffect::Beep);
+}
+
 #[test]
 fn with_replaces_the_effect_of_the_target() {
     let outcome = Outcome::<Washer>::Transition(

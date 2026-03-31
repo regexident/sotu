@@ -16,6 +16,7 @@
 //! [`StateNode`], [`CompositeNode`] and [`HistoryStore`] for its types. Import
 //! [`prelude`] for the items that most code needs.
 
+// sotu[impl platform.no-std]
 #![no_std]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
