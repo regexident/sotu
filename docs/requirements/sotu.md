@@ -2,7 +2,211 @@
 
 This file holds the requirements that the UML rules leave open or do not cover.
 
+### Initial pseudostate is required
+
+sotu[vp.initial-required]
+A region without an initial pseudostate is ill formed. The machine and every composite state declare `initial`, and its absence is a compile-time error.
+Source: OMG UML 2.5.1, 14.2.3.2, p. 307; 14.2.3.4.5, p. 310.
+
+### Duration of a traversal
+
+sotu[vp.traversal-duration]
+A traversal takes time. In an awaitable machine a behavior may suspend, and no event is dispatched until the step has finished.
+Source: OMG UML 2.5.1, 14.2.3.8, p. 314.
+
+### Dispatch order of events
+
+sotu[vp.dispatch-order]
+The caller owns the event pool and chooses the dispatch order. One `handle` call dispatches one occurrence.
+Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316.
+
+### Run to completion of handle
+
+sotu[vp.run-to-completion]
+`handle` borrows the machine mutably and returns when a stable configuration or termination is reached.
+Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316.
+
+### Selection of transitions
+
+sotu[vp.selection]
+Selection is the greedy traversal from the active leaf outward.
+Source: OMG UML 2.5.1, 14.2.3.9.5, p. 318.
+
+### Storage of deferred occurrences
+
+sotu[vp.deferred-storage]
+A deferred occurrence is returned to the caller, and every response says whether the configuration may have changed, so that the caller can dispatch deferred occurrences again.
+Source: OMG UML 2.5.1, 14.2.4.8.6, p. 333.
+
+### Selection of branches
+
+sotu[vp.branch-selection]
+Junction and choice branches are selected by the user's function. Among several true conditions the first in source order wins.
+Source: OMG UML 2.5.1, 14.2.3.7, p. 313; 14.2.3.8.4, p. 315.
+
+### Internal transition kind
+
+sotu[am.internal-kind]
+An internal transition is its own outcome and is not treated as a local transition.
+Source: OMG UML 2.5.1, 14.2.3.8.1, p. 314.
+
+### Default history entry
+
+sotu[am.default-history]
+The default history transition, or default entry without one, applies when the composite state was never active and when its region was last exited from a final state.
+Source: OMG UML 2.5.1, 14.2.3.4.4, p. 309.
+
+### Entry behavior of internal and local transitions
+
+sotu[am.entry-behavior]
+An internal transition runs no entry behavior. A local transition runs the entry behavior of every state it enters.
+Source: OMG UML 2.5.1, 14.2.3.4.3, p. 309.
+
+### Final state as a state
+
+sotu[am.final-state]
+A final state is a state: a variant of the machine's `State` type.
+Source: OMG UML 2.5.1, 14.2.3.3, p. 307.
+
+### Regions of a submachine state
+
+sotu[am.submachine-regions]
+A submachine state owns no region of the parent.
+Source: OMG UML 2.5.1, 14.2.3.4, p. 308.
+
+### Exit point of a root machine
+
+sotu[root.exit-point]
+A root machine that reaches an exit point exits every active state innermost first, runs the transition's effect and terminates with that exit point.
+
+### Terminate in a submachine
+
+sotu[root.terminate]
+Terminate inside a submachine at any depth terminates the root machine.
+Source: OMG UML 2.5.1, 14.2.3.4.7, p. 311 (macro-like insertion).
+
+### Initialization of a machine
+
+sotu[lifecycle.init]
+A machine exists uninitialized until `init` runs its initial compound transition.
+Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316.
+
+### Resume at a configuration
+
+sotu[lifecycle.resume]
+A machine can be started at a given configuration without running any behavior.
+
+### Rejection of events
+
+sotu[lifecycle.rejection]
+A terminated or poisoned machine rejects events and returns them.
+
+### Reset of a machine
+
+sotu[lifecycle.reset]
+`reset` clears history and runs the initial compound transition, without exit behaviors.
+
+### Poisoned machine
+
+sotu[lifecycle.poison]
+An awaitable step that does not finish leaves the machine poisoned.
+Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316 (run-to-completion).
+
+### Error type of a machine
+
+sotu[error.type]
+A machine declares one error type. Every function that runs during a step may fail with an error that converts into it.
+Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316 (run-to-completion holds "in the absence of exceptions").
+
+### Failure during selection
+
+sotu[error.selection]
+A failure during selection returns the error and the event and leaves the configuration unchanged.
+Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316 (run-to-completion holds "in the absence of exceptions").
+
+### Failure of a completion function
+
+sotu[error.completion]
+A failing completion function returns its error, consumes the completion event and leaves the machine in the state it had entered.
+Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316 (run-to-completion holds "in the absence of exceptions").
+
+### Failure during execution
+
+sotu[error.execution]
+A failure during the execution of a transition stops the step at once and, without recovery, poisons the machine.
+Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316 (run-to-completion holds "in the absence of exceptions").
+
+### Recovery from a failure
+
+sotu[error.recovery]
+With a recovery function, a failure during execution drops the remaining configuration without exit behaviors and enters the target the function returns, from the top region. The caller still receives the error.
+
+### Errors of a submachine
+
+sotu[error.submachine]
+A submachine's error converts into its parent's error type, and the innermost machine that selected the failing transition and has a recovery function recovers.
+
+### State-local data
+
+sotu[state.data]
+State-local data exists exactly while its simple state is active or recorded in a history slot.
+
+### History kind of a composite state
+
+sotu[history.kind]
+A composite state declares at most one history kind.
+Source: OMG UML 2.5.1, 14.2.3.7, pp. 312 to 313 (restricts the UML rule).
+
+### Field of a submachine state
+
+sotu[submachine.field]
+Each submachine state names its own field of the parent, which holds the submachine's data for the parent's whole life.
+Source: OMG UML 2.5.1, 14.2.3.4.7 (NOTE), p. 311.
+
+### Events at a submachine boundary
+
+sotu[submachine.events]
+Events cross the boundary of a submachine state through an event map that the user can replace.
+
+### Context of a submachine
+
+sotu[submachine.context]
+A submachine receives the parent's context or a value derived from it by a user function.
+
+### Modes of a submachine
+
+sotu[submachine.modes]
+A blocking machine can be a submachine of an awaitable parent. The reverse is a compile-time error.
+
+### Ill-formed local transition
+
+sotu[illformed.local]
+A `LocalTransition` that a simple or submachine state answers, or whose target is not inside the answering composite state, is taken as an external transition.
+Source: OMG UML 2.5.1, 14.2.3.8.1, p. 314.
+
+### Ill-formed outcome of a completion
+
+sotu[illformed.outcome]
+`Handled`, `Defer` and `LocalTransition` from a completion function or an exit point continuation count as `Unhandled`.
+Source: OMG UML 2.5.1, 14.2.3.8.3, p. 314; 14.2.3.4.6, p. 311.
+
+### Ill-formed exit point continuation
+
+sotu[illformed.continuation]
+An exit point continuation that answers `Unhandled` after the submachine already ran a choice terminates the root machine.
+Source: OMG UML 2.5.1, 14.2.3.7, p. 313 (ill-formed model).
+
 ### Platform without std and alloc
 
 sotu[platform.no-std]
 `sotu` needs neither `std` nor `alloc`.
+
+### Platform without allocation
+
+sotu[platform.no-alloc]
+No machine operation allocates.
+
+### Platform without unsafe code and trait objects
+
+sotu[platform.safe]
+The crates contain no `unsafe` code and no trait objects.
