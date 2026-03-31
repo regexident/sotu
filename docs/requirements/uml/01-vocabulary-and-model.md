@@ -2,71 +2,71 @@
 
 This file holds the UML rules about the abstract syntax of state machines and the general semantics of `StateMachine`, `Region`, `Vertex` and `State`. Each requirement ends with its source in OMG UML 2.5.1.
 
-### SM-CORE-004 StateMachine owns Regions
+### StateMachine owns Regions
 
-uml[sm.core.004]
+uml[sm.core.state-machine-owns-regions]
 In the abstract syntax, a `StateMachine` owns one or more `Region` elements through its region association, whose multiplicity is 1..*. Each such `Region` is a top-level Region of that `StateMachine`.
-Source: OMG UML 2.5.1, 14.2.2, p. 306. Rulebook: SM-CORE-004.
+Source: OMG UML 2.5.1, 14.2.2, p. 306.
 
-### SM-CORE-016 Activation time of a Region
+### Activation time of a Region
 
-uml[sm.core.016]
+uml[sm.core.region-activation-time]
 A `Region` becomes active, meaning it begins executing, either when its owning `State` is entered or, if it is a top-level Region directly owned by a `StateMachine`, when that `StateMachine` starts executing.
-Source: OMG UML 2.5.1, 14.2.3.2, p. 307. Rulebook: SM-CORE-016.
+Source: OMG UML 2.5.1, 14.2.3.2, p. 307.
 
-### SM-CORE-017 Default activation of a Region
+### Default activation of a Region
 
-uml[sm.core.017]
+uml[sm.core.region-default-activation]
 A default activation of a `Region` occurs when the Region is entered implicitly. This is the case when the Region is not entered through an incoming `Transition` that terminates on one of its component `Vertex` elements (for example a `State` or a history `Pseudostate`), but instead through a local or external `Transition` that terminates on the containing `State`, or, for a top-level Region, when the `StateMachine` starts executing. A default activation starts execution with the `Transition` that originates from the initial `Pseudostate` of the Region, if one is defined.
-Source: OMG UML 2.5.1, 14.2.3.2, p. 307. Rulebook: SM-CORE-017.
+Source: OMG UML 2.5.1, 14.2.3.2, p. 307.
 
-### SM-CORE-018 Region without an initial Pseudostate
+### Region without an initial Pseudostate
 
-uml[sm.core.018]
+uml[sm.core.region-without-initial]
 If a `Region` has no initial `Pseudostate`, the specification does not define a single approach.
 Variation point: when a `Region` without an initial `Pseudostate` is default-activated, an implementation may either deem the model ill defined, or leave the Region inactive while its containing `State` remains active, so that the containing composite State is treated as a simple (leaf) State.
-Source: OMG UML 2.5.1, 14.2.3.2, p. 307. Rulebook: SM-CORE-018.
+Source: OMG UML 2.5.1, 14.2.3.2, p. 307.
 
-### SM-CORE-019 Explicit activation of a Region
+### Explicit activation of a Region
 
-uml[sm.core.019]
+uml[sm.core.region-explicit-activation]
 An explicit activation of a `Region` occurs when the Region is entered by a `Transition` that terminates on one of the `Vertex` elements contained in that Region.
 Removed from the UML text: the sentences about orthogonal Regions and the fork `Pseudostate`. The orthogonal Regions are not implemented.
-Source: OMG UML 2.5.1, 14.2.3.2, p. 307. Rulebook: SM-CORE-019.
+Source: OMG UML 2.5.1, 14.2.3.2, p. 307.
 
-### SM-CORE-021 Transitive Vertices
+### Transitive Vertices
 
-uml[sm.core.021]
+uml[sm.core.transitive-vertices]
 In general, `Pseudostate` and `ConnectionPointReference` Vertices are transitive. A compound Transition execution passes through them, arriving on an incoming `Transition` and leaving on an outgoing `Transition` without pause. An execution does not come to rest in such a Vertex.
-Source: OMG UML 2.5.1, 14.2.3.3, p. 307. Rulebook: SM-CORE-021.
+Source: OMG UML 2.5.1, 14.2.3.3, p. 307.
 
-### SM-CORE-022 Stable Vertices
+### Stable Vertices
 
-uml[sm.core.022]
+uml[sm.core.stable-vertices]
 `State` and `FinalState` are stable Vertices. When a `StateMachine` execution enters one of them, it remains in that Vertex until either an `Event` occurs that triggers a `Transition` moving the execution to a different `State`, or the `StateMachine` is terminated.
-Source: OMG UML 2.5.1, 14.2.3.3, p. 307. Rulebook: SM-CORE-022.
+Source: OMG UML 2.5.1, 14.2.3.3, p. 307.
 
-### SM-CORE-024 Kinds of State
+### Kinds of State
 
-uml[sm.core.024]
+uml[sm.core.state-kinds]
 Three kinds of `State` are distinguished: simple State (`isSimple` = true), composite State (`isComposite` = true), and submachine State (`isSubmachineState` = true).
-Source: OMG UML 2.5.1, 14.2.3.4.1, p. 308. Rulebook: SM-CORE-024.
+Source: OMG UML 2.5.1, 14.2.3.4.1, p. 308.
 
-### SM-CORE-025 Simple State
+### Simple State
 
-uml[sm.core.025]
+uml[sm.core.simple-state]
 A simple `State` has no internal `Vertex` elements and no internal `Transition` elements.
-Source: OMG UML 2.5.1, 14.2.3.4.1, p. 308. Rulebook: SM-CORE-025.
+Source: OMG UML 2.5.1, 14.2.3.4.1, p. 308.
 
-### SM-CORE-026 Composite State
+### Composite State
 
-uml[sm.core.026]
+uml[sm.core.composite-state]
 A composite `State` contains exactly one `Region`. A `State` whose `isComposite` attribute is true is therefore one that owns a `Region`.
 Removed from the UML text: the orthogonal State with multiple Regions (`isOrthogonal` = true). The orthogonal Regions are not implemented.
-Source: OMG UML 2.5.1, 14.2.3.4.1, p. 308; 14.2.2, p. 306. Rulebook: SM-CORE-026.
+Source: OMG UML 2.5.1, 14.2.3.4.1, p. 308; 14.2.2, p. 306.
 
-### SM-CORE-027 Submachine State
+### Submachine State
 
-uml[sm.core.027]
+uml[sm.core.submachine-state]
 A submachine `State` refers to an entire `StateMachine`. That `StateMachine` is, conceptually, deemed to be nested within the `State`.
-Source: OMG UML 2.5.1, 14.2.3.4.1, p. 308. Rulebook: SM-CORE-027.
+Source: OMG UML 2.5.1, 14.2.3.4.1, p. 308.

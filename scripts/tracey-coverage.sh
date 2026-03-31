@@ -21,9 +21,11 @@
 # - Each file in docs/requirements/uml/ is a known file.
 # - Each file holds the number of requirement markers that the table in
 #   uml_table gives for its area.
-# - Each requirement paragraph has a heading with the same rulebook
-#   identifier, a text, and a last line with its source: the UML section,
-#   the page, and the rulebook identifier of the marker.
+# - Each requirement paragraph has a heading (### <title>), a marker of the
+#   form uml[sm.<area>.<slug>] with the area of its file and a slug of
+#   lowercase words joined by hyphens (a number is not a slug), a text, and a
+#   last line with its source: the UML section and the page. The source line
+#   holds no other part. No requirement id occurs twice.
 # - Each file in required_uml_files exists.
 #
 # Exit status: 0 when all checks pass, 1 when a check fails, 2 when the
@@ -85,48 +87,48 @@ check_requirement_file() {
             }
             in_requirement = 0
             if (last !~ source_pattern) {
-                fail(marker_line, "The requirement " marker_id " does not end with a source line that names the UML section, the page and the rulebook identifier.")
+                fail(marker_line, "The requirement " marker_id " does not end with a source line that names the UML section and the page, and nothing else.")
             } else if (lines < 3) {
                 fail(marker_line, "The requirement " marker_id " has no text.")
-            } else if (index(last, "Rulebook: " rulebook_id ".") == 0) {
-                fail(marker_line, "The source line of " marker_id " does not name the rulebook identifier " rulebook_id ".")
             }
         }
 
         BEGIN {
-            source_pattern = "^Source: OMG UML 2\\.5\\.1, .*[0-9]+\\.[0-9]+.* pp?\\. [0-9].*\\. Rulebook: SM-[A-Z]+-[0-9][0-9][0-9]\\.$"
-            marker_pattern = "^uml\\[sm\\.[a-z]+\\.[0-9][0-9][0-9](\\+[0-9]+)?\\]$"
+            # The source line holds no colon after its label, so that no
+            # trailing label with an identifier can follow the page.
+            source_pattern = "^Source: OMG UML 2\\.5\\.1, [^:]*[0-9]+\\.[0-9]+[^:]* pp?\\. [0-9][^:]*\\.$"
+            marker_pattern = "^uml\\[sm\\.[a-z]+\\.[a-z]+(-[a-z]+)*(\\+[0-9]+)?\\]$"
         }
 
         /^$/ || /^#/ {
             finish()
             if ($0 ~ /^#/) {
-                heading_id = ""
+                has_heading = 0
             }
         }
 
-        /^### SM-[A-Z]+-[0-9][0-9][0-9]( |$)/ {
-            heading_id = $2
+        /^### [^ ]/ {
+            has_heading = 1
             next
         }
 
         /^uml\[/ {
             finish()
             if ($0 !~ marker_pattern) {
-                fail(NR, "The marker \"" $0 "\" is not of the form uml[sm.<area>.<nnn>] alone on its line.")
+                fail(NR, "The marker \"" $0 "\" is not of the form uml[sm.<area>.<slug>] alone on its line. The slug is made of lowercase words joined by hyphens, and it holds no number.")
                 next
             }
             count++
             marker_id = substr($0, 5, length($0) - 5)
             sub(/\+[0-9]+$/, "", marker_id)
             split(marker_id, part, ".")
-            rulebook_id = "SM-" toupper(part[2]) "-" part[3]
             if (part[2] != area) {
                 fail(NR, "The marker " marker_id " is in a file for the area " area ".")
             }
-            if (heading_id != rulebook_id) {
-                fail(NR, "The marker " marker_id " does not follow the heading of " rulebook_id ".")
+            if (!has_heading) {
+                fail(NR, "The marker " marker_id " does not follow a heading of the form \"### <title>\".")
             }
+            has_heading = 0
             if (marker_id in seen) {
                 fail(NR, "The marker " marker_id " occurs twice.")
             }
