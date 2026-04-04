@@ -38,6 +38,13 @@ use crate::{CompositeNode, Machine};
 /// top region.
 pub(crate) type Region<M> = Option<<M as Machine>::CompositeState>;
 
+/// The reason why a local segment has no boundary.
+///
+/// A local segment needs a target that the source composite state properly
+/// contains. This value reports any other target.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct IllFormedLocal;
+
 // uml[impl sm.meta.ancestor-operation]
 /// Returns `true` if `outer` is `inner` or contains `inner`.
 ///
@@ -86,6 +93,26 @@ pub(crate) fn common_region<M: Machine>(first: Region<M>, second: Region<M>) -> 
     }
 
     None
+}
+
+/// Returns the boundary of a local segment from `source` to a vertex in
+/// `target`.
+///
+/// The boundary is `source` itself if `source` properly contains the target
+/// vertex. This is the case if `target` is the region of `source` or a region
+/// inside it. For any other target the function returns [`IllFormedLocal`].
+/// The target `source` itself, a sibling of `source` and a vertex outside
+/// `source` are such targets. The driver then runs the segment as an external
+/// segment.
+pub(crate) fn local_boundary<M: Machine>(
+    source: M::CompositeState,
+    target: Region<M>,
+) -> Result<Region<M>, IllFormedLocal> {
+    if is_ancestor::<M>(target, Some(source)) {
+        Ok(Some(source))
+    } else {
+        Err(IllFormedLocal)
+    }
 }
 
 #[cfg(test)]

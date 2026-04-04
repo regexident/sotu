@@ -15,7 +15,7 @@
 //!     Far
 //! ```
 
-use crate::planner::{common_region, is_ancestor};
+use crate::planner::{IllFormedLocal, common_region, is_ancestor, local_boundary};
 use crate::{CompositeNode, HistoryKind, Machine, Never, StateKind, StateNode, Target};
 
 struct Tree;
@@ -207,4 +207,46 @@ fn common_region_of_two_composite_states_is_the_nearest_composite_state() {
     assert_eq!(common_region::<Tree>(Some(Inner), Some(Elsewhere)), None);
     assert_eq!(common_region::<Tree>(Some(Elsewhere), Some(Inner)), None);
     assert_eq!(common_region::<Tree>(None, Some(Inner)), None);
+}
+
+// MARK: Local boundary
+
+#[test]
+fn local_boundary_is_the_source_if_it_properly_contains_the_target() {
+    // `Middle` to `Deep`, to the composite state `Inner`, to `Near` and to the
+    // history target of `Middle`, which lies in the region of `Middle`.
+    for target in [
+        TreeState::Deep.parent(),
+        Inner.parent(),
+        TreeState::Near.parent(),
+        Some(Middle),
+    ] {
+        assert_eq!(local_boundary::<Tree>(Middle, target), Ok(Some(Middle)));
+    }
+}
+
+#[test]
+fn local_boundary_reports_a_target_that_the_source_does_not_properly_contain() {
+    let targets = [
+        // `Middle` itself.
+        ("itself", Middle.parent()),
+        // `Other`, a sibling.
+        ("sibling", Other.parent()),
+        // `Outer`, a state that contains the source.
+        ("container", Outer.parent()),
+        // `Side`, a leaf of the sibling.
+        ("leaf of sibling", TreeState::Side.parent()),
+        // `Far`, a leaf in another branch.
+        ("leaf elsewhere", TreeState::Far.parent()),
+        // `Idle`, a leaf in the top region.
+        ("leaf in top region", TreeState::Idle.parent()),
+    ];
+
+    for (name, target) in targets {
+        assert_eq!(
+            local_boundary::<Tree>(Middle, target),
+            Err(IllFormedLocal),
+            "{name}"
+        );
+    }
 }
