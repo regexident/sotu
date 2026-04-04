@@ -1,0 +1,159 @@
+use core::ops::{Deref, DerefMut};
+
+#[cfg(doc)]
+use crate::Machine;
+use crate::Never;
+use crate::blocking::{Behavior, driver};
+
+/// A machine that has no configuration yet.
+///
+/// The value holds the data of the machine and nothing else, so a `const` or
+/// a `static` item can hold it. The method [`Uninitialized::init`] runs the
+/// initial transition and returns the [`StateMachine`] that runs the machine.
+pub struct Uninitialized<M: Behavior> {
+    machine: M,
+}
+
+/// The reason why the initial transition of a machine failed.
+///
+/// A function of the machine returned `error` during the transition. The
+/// engine calls no further function of the machine after that.
+pub struct InitFailure<M: Behavior> {
+    /// The error that the failing function returned.
+    pub error: M::Error,
+
+    /// Whether the machine recovered from the failure.
+    ///
+    /// If this is `true`, the machine is active. If this is `false`, the
+    /// machine has no configuration.
+    pub recovered: bool,
+
+    /// The machine, in the state that the failure left it in.
+    pub machine: StateMachine<M>,
+}
+
+/// A machine with a configuration, and the engine that runs it.
+///
+/// The value holds the data of the machine and the active leaf state. It
+/// dereferences to the data of the machine, which is the type `M` that
+/// implements [`Behavior`].
+///
+/// A machine that has no configuration is poisoned. Its [`state`] returns
+/// `None`.
+///
+/// [`state`]: StateMachine::state
+pub struct StateMachine<M: Behavior> {
+    machine: M,
+    leaf: Option<M::State>,
+}
+
+impl<M: Behavior> Uninitialized<M> {
+    /// Returns an uninitialized machine that holds `machine`.
+    ///
+    /// The function is `const`, so that a `static` item can hold the result.
+    ///
+    /// This is an associated function, which means that it is called as
+    /// `Uninitialized::new(machine)` instead of `value.new()`.
+    pub const fn new(machine: M) -> Self {
+        Self { machine }
+    }
+
+    // sotu[impl lifecycle.init]
+    // uml[impl sm.evt.initialization-wait-point]
+    /// Runs the initial transition of the machine and returns the machine in
+    /// its first configuration.
+    ///
+    /// The transition runs the effect of [`Machine::initial`], and then the
+    /// entry behaviors from the outermost composite state inwards down to a
+    /// leaf state. If the target of the transition is a composite state, the
+    /// engine runs its entry behavior and then its initial transition, until
+    /// the target is a leaf state. If the target names a state inside a
+    /// composite state, the engine enters the composite states that contain it
+    /// and runs no initial transition of them.
+    ///
+    /// The engine calls no further function after a function returned an
+    /// error. The failure then holds the error and a machine without
+    /// configuration.
+    ///
+    /// # Panics
+    ///
+    /// Panics in a debug build if the initial transition, or the initial
+    /// transition of a composite state, ends at a vertex that the engine
+    /// cannot enter. The [module documentation](crate::blocking) lists these
+    /// vertices and the behavior of a release build.
+    pub fn try_init(
+        self,
+        context: &mut M::Context<'_, '_>,
+    ) -> Result<StateMachine<M>, InitFailure<M>> {
+        let mut machine = StateMachine {
+            machine: self.machine,
+            leaf: None,
+        };
+
+        match driver::initialize(&mut machine.machine, &mut machine.leaf, context) {
+            Ok(()) => Ok(machine),
+            Err(error) => {
+                // A failed step leaves no configuration, also if the failing
+                // function was the entry behavior of the new leaf.
+                machine.leaf = None;
+
+                Err(InitFailure {
+                    error,
+                    recovered: false,
+                    machine,
+                })
+            }
+        }
+    }
+}
+
+impl<M: Behavior<Error = Never>> Uninitialized<M> {
+    /// Runs the initial transition of the machine and returns the machine in
+    /// its first configuration.
+    ///
+    /// This function is [`try_init`] for a machine that cannot fail. Its
+    /// documentation describes the transition.
+    ///
+    /// [`try_init`]: Uninitialized::try_init
+    ///
+    /// # Panics
+    ///
+    /// Panics in a debug build in the same cases as [`try_init`].
+    pub fn init(self, context: &mut M::Context<'_, '_>) -> StateMachine<M> {
+        match self.try_init(context) {
+            Ok(machine) => machine,
+            Err(failure) => match failure.error {},
+        }
+    }
+}
+
+impl<M: Behavior> StateMachine<M> {
+    /// Returns the active leaf state, or `None` if the machine has no
+    /// configuration.
+    pub fn state(&self) -> Option<&M::State> {
+        self.leaf.as_ref()
+    }
+
+    /// Returns `true` if the machine has no configuration.
+    ///
+    /// A machine has no configuration after a failed step that the machine
+    /// did not recover from, and after a transition that ends at a vertex that
+    /// the engine cannot enter.
+    pub fn is_poisoned(&self) -> bool {
+        self.leaf.is_none()
+    }
+}
+
+impl<M: Behavior> Deref for StateMachine<M> {
+    type Target = M;
+
+    fn deref(&self) -> &M {
+        &self.machine
+    }
+}
+
+impl<M: Behavior> DerefMut for StateMachine<M> {
+    fn deref_mut(&mut self) -> &mut M {
+        &mut self.machine
+    }
+}

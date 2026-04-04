@@ -53,6 +53,11 @@ impl<M: Machine> Target<M> {
         self.effect.as_ref()
     }
 
+    /// Splits this target into the vertex that it names and its effect.
+    pub(crate) fn into_parts(self) -> (Vertex<M>, Option<M::Effect>) {
+        (self.vertex, self.effect)
+    }
+
     fn from_vertex(vertex: Vertex<M>) -> Self {
         Self {
             vertex,

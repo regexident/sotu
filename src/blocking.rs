@@ -5,11 +5,30 @@
 //! when the step is complete. Use this module for a machine that has no
 //! `async` function.
 //!
+//! The life of a machine has two stages. An [`Uninitialized`] value holds the
+//! data of the machine and has no configuration. Its `init` method runs the
+//! initial transition of the machine and returns a [`StateMachine`], which
+//! holds the data and the active leaf state.
+//!
 //! The engine calls the functions of a machine in the order in which UML runs
 //! them. A transition runs its effect first. Then the engine enters the
 //! composite states from the outermost one inwards, and each entry behavior
 //! runs when its state is entered.
+//!
+//! # Targets that the engine cannot enter
+//!
+//! The engine enters a target that names a simple state, a final state or a
+//! composite state. A target that names a history, a choice, a submachine
+//! state, an exit point or the terminate pseudostate is a logic error. A debug
+//! build asserts this. A release build runs the effect of the transition
+//! and then ends the transition at once. The machine has then no
+//! configuration, and [`StateMachine::is_poisoned`] returns `true`. The one
+//! exception is a history target: a release build enters the composite
+//! state by default, as it does for a composite state without history.
 
 mod behavior;
+mod driver;
+mod wrapper;
 
 pub use behavior::Behavior;
+pub use wrapper::{InitFailure, StateMachine, Uninitialized};

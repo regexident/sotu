@@ -24,14 +24,6 @@
 //! upward. The cost of a path is quadratic in the depth of the hierarchy.
 //! The planner does not depend on the way that a machine runs.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "only the tests call the planner, because no driver exists yet"
-    )
-)]
-
 use crate::{CompositeNode, Machine};
 
 /// A region of a machine: the region of a composite state, or `None` for the
@@ -81,6 +73,13 @@ pub(crate) fn is_ancestor<M: Machine>(inner: Region<M>, outer: Region<M>) -> boo
 /// a composite state has one region. For this reason the function also gives
 /// the nearest composite state that contains two composite states, or the top
 /// region if no composite state contains both.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "no driver function runs a segment between two existing states"
+    )
+)]
 pub(crate) fn common_region<M: Machine>(first: Region<M>, second: Region<M>) -> Region<M> {
     let mut candidate = first;
 
@@ -104,6 +103,10 @@ pub(crate) fn common_region<M: Machine>(first: Region<M>, second: Region<M>) -> 
 /// The target `source` itself, a sibling of `source` and a vertex outside
 /// `source` are such targets. The driver then runs the segment as an external
 /// segment.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no driver function runs a local segment")
+)]
 pub(crate) fn local_boundary<M: Machine>(
     source: M::CompositeState,
     target: Region<M>,
@@ -124,6 +127,10 @@ pub(crate) fn local_boundary<M: Machine>(
 /// so `boundary` must contain `active`. A debug build asserts this. If
 /// `boundary` does not contain `active`, a release build gives every composite
 /// state up to the top region.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no driver function exits a state")
+)]
 pub(crate) fn exit_path<M: Machine>(active: Region<M>, boundary: Region<M>) -> ExitPath<M> {
     debug_assert!(
         is_ancestor::<M>(active, boundary),
