@@ -115,5 +115,101 @@ pub(crate) fn local_boundary<M: Machine>(
     }
 }
 
+/// Returns the composite states that a segment exits below `boundary`,
+/// innermost first.
+///
+/// Give `active` as the region of the active leaf, which is the parent of the
+/// leaf. The path starts at `active` and ends below `boundary`. It is empty if
+/// `active` is `boundary`. The boundary of a segment contains the active leaf,
+/// so `boundary` must contain `active`. A debug build asserts this. If
+/// `boundary` does not contain `active`, a release build gives every composite
+/// state up to the top region.
+pub(crate) fn exit_path<M: Machine>(active: Region<M>, boundary: Region<M>) -> ExitPath<M> {
+    debug_assert!(
+        is_ancestor::<M>(active, boundary),
+        "the boundary of a segment contains the active leaf"
+    );
+
+    ExitPath {
+        next: active,
+        boundary,
+    }
+}
+
+/// Returns the composite states that a segment enters below `boundary` on the
+/// way to a vertex in `target`, outermost first.
+///
+/// The path ends with `target` if `target` is the region of a composite state.
+/// It is empty if `target` is `boundary`. The boundary of a segment contains the
+/// target vertex, so `boundary` must contain `target`. A debug build asserts
+/// this. If `boundary` does not contain `target`, a release build gives an
+/// empty path.
+pub(crate) fn entry_path<M: Machine>(boundary: Region<M>, target: Region<M>) -> EntryPath<M> {
+    debug_assert!(
+        is_ancestor::<M>(target, boundary),
+        "the boundary of a segment contains the target vertex"
+    );
+
+    EntryPath {
+        entered: boundary,
+        target,
+    }
+}
+
+// uml[impl sm.evt.exit-to-common-ancestor]
+/// The composite states that a segment exits, innermost first.
+///
+/// [`exit_path`] makes this iterator.
+pub(crate) struct ExitPath<M: Machine> {
+    next: Region<M>,
+    boundary: Region<M>,
+}
+
+impl<M: Machine> Iterator for ExitPath<M> {
+    type Item = M::CompositeState;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.next == self.boundary {
+            return None;
+        }
+
+        let composite = self.next?;
+        self.next = composite.parent();
+
+        Some(composite)
+    }
+}
+
+// uml[impl sm.evt.enter-below-common-ancestor]
+/// The composite states that a segment enters, outermost first.
+///
+/// [`entry_path`] makes this iterator. It holds no buffer. Each step walks up
+/// from the target to the composite state directly below the composite state
+/// that the iterator returned last.
+pub(crate) struct EntryPath<M: Machine> {
+    entered: Region<M>,
+    target: Region<M>,
+}
+
+impl<M: Machine> Iterator for EntryPath<M> {
+    type Item = M::CompositeState;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.entered == self.target {
+            return None;
+        }
+
+        let mut candidate = self.target?;
+
+        while candidate.parent() != self.entered {
+            candidate = candidate.parent()?;
+        }
+
+        self.entered = Some(candidate);
+
+        Some(candidate)
+    }
+}
+
 #[cfg(test)]
 mod tests;
