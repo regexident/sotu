@@ -15,6 +15,8 @@
 //! A hand-written machine implements [`Machine`] and the traits
 //! [`StateNode`], [`CompositeNode`] and [`HistoryStore`] for its types. Import
 //! [`prelude`] for the items that most code needs.
+//!
+//! The module [`blocking`] runs a machine that has no `async` function.
 
 // sotu[impl platform.no-std]
 #![no_std]
@@ -24,6 +26,7 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod blocking;
 mod failure;
 mod machine;
 mod never;
