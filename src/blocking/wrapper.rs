@@ -54,6 +54,73 @@ impl<M: Behavior> Uninitialized<M> {
     ///
     /// This is an associated function, which means that it is called as
     /// `Uninitialized::new(machine)` instead of `value.new()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::sync::Mutex;
+    ///
+    /// use sotu::blocking::{Behavior, Uninitialized};
+    /// use sotu::prelude::*;
+    /// use sotu::{StateKind, StateNode};
+    ///
+    /// // A machine with one state and no behavior.
+    /// struct Lamp;
+    ///
+    /// #[derive(Eq, PartialEq, Debug)]
+    /// enum Light {
+    ///     On,
+    /// }
+    ///
+    /// # impl Machine for Lamp {
+    /// #     type State = Light;
+    /// #     type CompositeState = Never;
+    /// #     type Choice = Never;
+    /// #     type SubmachineEntry = Never;
+    /// #     type History = ();
+    /// #     type Event = ();
+    /// #     type Context<'ctx, 'data: 'ctx> = ();
+    /// #     type Effect = Never;
+    /// #     type Error = Never;
+    /// #     type EntryPoint = Never;
+    /// #     type ExitPoint = Never;
+    /// #
+    /// #     fn initial() -> Target<Self> {
+    /// #         Target::state(Light::On)
+    /// #     }
+    /// #
+    /// #     fn entry_point(entry_point: Never) -> Target<Self> {
+    /// #         match entry_point {}
+    /// #     }
+    /// #
+    /// #     fn choice_parent(choice: &Never) -> Option<Never> {
+    /// #         match *choice {}
+    /// #     }
+    /// # }
+    /// #
+    /// # impl StateNode<Lamp> for Light {
+    /// #     fn parent(&self) -> Option<Never> {
+    /// #         None
+    /// #     }
+    /// #
+    /// #     fn kind(&self) -> StateKind {
+    /// #         StateKind::Simple
+    /// #     }
+    /// # }
+    /// #
+    /// # impl Behavior for Lamp {
+    /// #     fn effect(&mut self, effect: Never, _context: &mut ()) -> Result<(), Never> {
+    /// #         match effect {}
+    /// #     }
+    /// # }
+    /// static LAMP: Mutex<Option<Uninitialized<Lamp>>> =
+    ///     Mutex::new(Some(Uninitialized::new(Lamp)));
+    ///
+    /// let uninitialized = LAMP.lock().unwrap().take().unwrap();
+    /// let machine = uninitialized.init(&mut ());
+    ///
+    /// assert_eq!(machine.state(), Some(&Light::On));
+    /// ```
     pub const fn new(machine: M) -> Self {
         Self { machine }
     }
