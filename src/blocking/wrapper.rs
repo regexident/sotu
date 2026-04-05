@@ -109,6 +109,24 @@ impl<M: Behavior> Uninitialized<M> {
     /// # }
     /// #
     /// # impl Behavior for Lamp {
+    /// #     fn state_event(
+    /// #         &mut self,
+    /// #         _state: &mut Light,
+    /// #         _event: &(),
+    /// #         _context: &mut (),
+    /// #     ) -> Result<Outcome<Self>, Never> {
+    /// #         Ok(Outcome::Unhandled)
+    /// #     }
+    /// #
+    /// #     fn composite_event(
+    /// #         &mut self,
+    /// #         composite: Never,
+    /// #         _event: &(),
+    /// #         _context: &mut (),
+    /// #     ) -> Result<Outcome<Self>, Never> {
+    /// #         match composite {}
+    /// #     }
+    /// #
     /// #     fn effect(&mut self, effect: Never, _context: &mut ()) -> Result<(), Never> {
     /// #         match effect {}
     /// #     }

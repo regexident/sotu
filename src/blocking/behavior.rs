@@ -1,4 +1,4 @@
-use crate::Machine;
+use crate::{Machine, Outcome};
 
 /// The functions of a machine that the blocking engine calls.
 ///
@@ -13,6 +13,34 @@ use crate::Machine;
 /// [`Never`](crate::Never) cannot fail, and the engine has no failure path
 /// for it.
 pub trait Behavior: Machine {
+    /// Handles `event` in the leaf state `state`.
+    ///
+    /// The engine calls this function first when it selects a transition. The
+    /// return value tells what the state does with the event. If it is
+    /// [`Outcome::Unhandled`], the engine calls the function of the next
+    /// containing composite state.
+    ///
+    /// The function receives the event by reference, because the engine keeps
+    /// the event until the selection ends.
+    fn state_event(
+        &mut self,
+        state: &mut Self::State,
+        event: &Self::Event,
+        context: &mut Self::Context<'_, '_>,
+    ) -> Result<Outcome<Self>, Self::Error>;
+
+    /// Handles `event` in the composite state `composite`.
+    ///
+    /// The engine calls this function if the leaf state and each composite
+    /// state inside `composite` returned [`Outcome::Unhandled`]. Its other
+    /// rules are the rules of [`Behavior::state_event`].
+    fn composite_event(
+        &mut self,
+        composite: Self::CompositeState,
+        event: &Self::Event,
+        context: &mut Self::Context<'_, '_>,
+    ) -> Result<Outcome<Self>, Self::Error>;
+
     /// Runs the entry behavior of the leaf state `state`.
     ///
     /// The engine makes `state` the active leaf before it calls this function.
@@ -29,6 +57,32 @@ pub trait Behavior: Machine {
     ///
     /// The default entry behavior does nothing.
     fn composite_entry(
+        &mut self,
+        _composite: Self::CompositeState,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    /// Runs the exit behavior of the leaf state `state`.
+    ///
+    /// The engine calls this function before it exits the composite states
+    /// that contain `state`. It drops `state` after this function returns. The
+    /// default exit behavior does nothing.
+    fn state_exit(
+        &mut self,
+        _state: &mut Self::State,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    /// Runs the exit behavior of the composite state `composite`.
+    ///
+    /// The engine calls this function after the exit behavior of each state
+    /// that is active inside `composite`. The default exit behavior does
+    /// nothing.
+    fn composite_exit(
         &mut self,
         _composite: Self::CompositeState,
         _context: &mut Self::Context<'_, '_>,

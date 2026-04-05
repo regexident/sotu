@@ -23,7 +23,7 @@ use core::marker::PhantomData;
 use std::vec::Vec;
 
 use crate::blocking::Behavior;
-use crate::{CompositeNode, HistoryKind, Machine, Never, StateKind, StateNode, Target};
+use crate::{CompositeNode, HistoryKind, Machine, Never, Outcome, StateKind, StateNode, Target};
 
 /// One call of a behavior of the machine.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -206,6 +206,24 @@ impl<S: Scenario, E: RigError> CompositeNode<Rig<S, E>> for Composite {
 }
 
 impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
+    fn state_event(
+        &mut self,
+        _state: &mut State,
+        _event: &(),
+        _context: &mut Vec<Call>,
+    ) -> Result<Outcome<Self>, E> {
+        Ok(Outcome::Unhandled)
+    }
+
+    fn composite_event(
+        &mut self,
+        _composite: Composite,
+        _event: &(),
+        _context: &mut Vec<Call>,
+    ) -> Result<Outcome<Self>, E> {
+        Ok(Outcome::Unhandled)
+    }
+
     fn state_entry(&mut self, state: &mut State, context: &mut Vec<Call>) -> Result<(), E> {
         self.record(context, Call::StateEntry(*state))
     }
