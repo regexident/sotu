@@ -1,0 +1,236 @@
+//! A hand-written machine whose behaviors append one entry each to a trace in
+//! the context.
+//!
+//! The hierarchy is the same for every scenario:
+//!
+//! ```plain
+//! top region
+//!   Idle
+//!   Done (final)
+//!   Outer (composite)
+//!     Inner (composite)
+//!       Deep
+//! ```
+//!
+//! The initial target of the machine is the only part that differs between
+//! scenarios. A scenario is a type that implements [`Scenario`]. The initial
+//! transition of `Outer` carries the effect `OuterInitial` and goes to `Inner`.
+//! The initial transition of `Inner` carries the effect `InnerInitial` and
+//! goes to `Deep`.
+
+use core::marker::PhantomData;
+use std::vec::Vec;
+
+use crate::blocking::Behavior;
+use crate::{CompositeNode, HistoryKind, Machine, Never, StateKind, StateNode, Target};
+
+/// One call of a behavior of the machine.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum Call {
+    Effect(Effect),
+    CompositeEntry(Composite),
+    StateEntry(State),
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum State {
+    Idle,
+    Deep,
+    Done,
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum Composite {
+    Outer,
+    Inner,
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum Effect {
+    Start,
+    OuterInitial,
+    InnerInitial,
+}
+
+/// An error type that a call of the machine can turn into.
+pub(super) trait RigError: Sized {
+    /// Returns the error for a failed `call`, or `None` if the type has no
+    /// value.
+    fn raised(call: Call) -> Option<Self>;
+}
+
+impl RigError for Never {
+    fn raised(_call: Call) -> Option<Self> {
+        None
+    }
+}
+
+/// The initial target of a machine and thus the scenario that a test runs.
+pub(super) trait Scenario: Sized {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>>;
+}
+
+pub(super) struct Rig<S, E> {
+    fail_on: Option<Call>,
+    marker: PhantomData<(S, E)>,
+}
+
+impl<S, E> Rig<S, E> {
+    /// Returns a machine whose behaviors never fail.
+    pub(super) const fn new() -> Self {
+        Self {
+            fail_on: None,
+            marker: PhantomData,
+        }
+    }
+
+    /// Returns a machine in which the first matching call returns an error.
+    pub(super) fn failing_on(call: Call) -> Self {
+        Self {
+            fail_on: Some(call),
+            marker: PhantomData,
+        }
+    }
+}
+
+impl<S: Scenario, E: RigError> Rig<S, E> {
+    /// Returns the call that the machine fails on, if it is set to fail.
+    pub(super) fn armed(&self) -> Option<Call> {
+        self.fail_on
+    }
+
+    /// Makes the machine fail on no call.
+    pub(super) fn disarm(&mut self) {
+        self.fail_on = None;
+    }
+
+    /// Appends `call` to the trace and fails if the machine is set to fail on
+    /// it.
+    fn record(&self, trace: &mut Vec<Call>, call: Call) -> Result<(), E> {
+        trace.push(call);
+
+        match self.fail_on == Some(call) {
+            true => E::raised(call).map_or(Ok(()), Err),
+            false => Ok(()),
+        }
+    }
+}
+
+impl<S: Scenario, E: RigError> Machine for Rig<S, E> {
+    type State = State;
+    type CompositeState = Composite;
+    type Choice = Never;
+    type SubmachineEntry = ();
+    type History = ();
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = Vec<Call>;
+    type Effect = Effect;
+    type Error = E;
+    type EntryPoint = Never;
+    type ExitPoint = Never;
+
+    fn initial() -> Target<Self> {
+        S::initial()
+    }
+
+    fn entry_point(entry_point: Never) -> Target<Self> {
+        match entry_point {}
+    }
+
+    fn choice_parent(choice: &Never) -> Option<Composite> {
+        match *choice {}
+    }
+}
+
+impl<S: Scenario, E: RigError> StateNode<Rig<S, E>> for State {
+    fn parent(&self) -> Option<Composite> {
+        match self {
+            Self::Idle | Self::Done => None,
+            Self::Deep => Some(Composite::Inner),
+        }
+    }
+
+    fn kind(&self) -> StateKind {
+        match self {
+            Self::Idle | Self::Deep => StateKind::Simple,
+            Self::Done => StateKind::Final,
+        }
+    }
+}
+
+impl<S: Scenario, E: RigError> CompositeNode<Rig<S, E>> for Composite {
+    fn parent(self) -> Option<Self> {
+        match self {
+            Self::Outer => None,
+            Self::Inner => Some(Self::Outer),
+        }
+    }
+
+    fn initial(self) -> Target<Rig<S, E>> {
+        match self {
+            Self::Outer => Target::composite(Self::Inner).with(Effect::OuterInitial),
+            Self::Inner => Target::state(State::Deep).with(Effect::InnerInitial),
+        }
+    }
+
+    fn history(self) -> Option<HistoryKind> {
+        Some(HistoryKind::Shallow)
+    }
+
+    fn history_default(self) -> Option<Target<Rig<S, E>>> {
+        None
+    }
+}
+
+impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
+    fn state_entry(&mut self, state: &mut State, context: &mut Vec<Call>) -> Result<(), E> {
+        self.record(context, Call::StateEntry(*state))
+    }
+
+    fn composite_entry(&mut self, composite: Composite, context: &mut Vec<Call>) -> Result<(), E> {
+        self.record(context, Call::CompositeEntry(composite))
+    }
+
+    fn effect(&mut self, effect: Effect, context: &mut Vec<Call>) -> Result<(), E> {
+        self.record(context, Call::Effect(effect))
+    }
+}
+
+// MARK: Scenarios
+
+/// The initial target is `Outer`, which enters `Inner` and then `Deep` by
+/// default.
+pub(super) struct ToOuter;
+
+impl Scenario for ToOuter {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::composite(Composite::Outer).with(Effect::Start)
+    }
+}
+
+/// The initial target is the nested leaf `Deep`.
+pub(super) struct ToDeep;
+
+impl Scenario for ToDeep {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Deep).with(Effect::Start)
+    }
+}
+
+/// The initial target is the leaf `Idle` and has no effect.
+pub(super) struct ToIdle;
+
+impl Scenario for ToIdle {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+}
+
+/// The initial target is the final state `Done`.
+pub(super) struct ToDone;
+
+impl Scenario for ToDone {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Done).with(Effect::Start)
+    }
+}
