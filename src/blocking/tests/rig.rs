@@ -7,6 +7,7 @@
 //! top region
 //!   Idle
 //!   Done (final)
+//!   Docked (submachine)
 //!   Outer (composite)
 //!     Inner (composite)
 //!       Deep
@@ -37,6 +38,7 @@ pub(super) enum State {
     Idle,
     Deep,
     Done,
+    Docked,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -52,6 +54,20 @@ pub(super) enum Effect {
     InnerInitial,
 }
 
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum Choice {
+    Pick,
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum ExitPoint {
+    Leave,
+}
+
+/// The error of a machine that can fail: the call that failed.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) struct Fault(pub(super) Call);
+
 /// An error type that a call of the machine can turn into.
 pub(super) trait RigError: Sized {
     /// Returns the error for a failed `call`, or `None` if the type has no
@@ -62,6 +78,12 @@ pub(super) trait RigError: Sized {
 impl RigError for Never {
     fn raised(_call: Call) -> Option<Self> {
         None
+    }
+}
+
+impl RigError for Fault {
+    fn raised(call: Call) -> Option<Self> {
+        Some(Self(call))
     }
 }
 
@@ -119,7 +141,7 @@ impl<S: Scenario, E: RigError> Rig<S, E> {
 impl<S: Scenario, E: RigError> Machine for Rig<S, E> {
     type State = State;
     type CompositeState = Composite;
-    type Choice = Never;
+    type Choice = Choice;
     type SubmachineEntry = ();
     type History = ();
     type Event = ();
@@ -127,7 +149,7 @@ impl<S: Scenario, E: RigError> Machine for Rig<S, E> {
     type Effect = Effect;
     type Error = E;
     type EntryPoint = Never;
-    type ExitPoint = Never;
+    type ExitPoint = ExitPoint;
 
     fn initial() -> Target<Self> {
         S::initial()
@@ -137,15 +159,15 @@ impl<S: Scenario, E: RigError> Machine for Rig<S, E> {
         match entry_point {}
     }
 
-    fn choice_parent(choice: &Never) -> Option<Composite> {
-        match *choice {}
+    fn choice_parent(_choice: &Choice) -> Option<Composite> {
+        None
     }
 }
 
 impl<S: Scenario, E: RigError> StateNode<Rig<S, E>> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
-            Self::Idle | Self::Done => None,
+            Self::Idle | Self::Done | Self::Docked => None,
             Self::Deep => Some(Composite::Inner),
         }
     }
@@ -154,6 +176,7 @@ impl<S: Scenario, E: RigError> StateNode<Rig<S, E>> for State {
         match self {
             Self::Idle | Self::Deep => StateKind::Simple,
             Self::Done => StateKind::Final,
+            Self::Docked => StateKind::Submachine,
         }
     }
 }
@@ -232,5 +255,50 @@ pub(super) struct ToDone;
 impl Scenario for ToDone {
     fn initial<E: RigError>() -> Target<Rig<Self, E>> {
         Target::state(State::Done).with(Effect::Start)
+    }
+}
+
+/// The initial target is the history of `Outer`.
+pub(super) struct ToHistory;
+
+impl Scenario for ToHistory {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::history(Composite::Outer).with(Effect::Start)
+    }
+}
+
+/// The initial target is the submachine state `Docked`.
+pub(super) struct ToDocked;
+
+impl Scenario for ToDocked {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Docked).with(Effect::Start)
+    }
+}
+
+/// The initial target is a choice.
+pub(super) struct ToChoice;
+
+impl Scenario for ToChoice {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::choice(Choice::Pick).with(Effect::Start)
+    }
+}
+
+/// The initial target is an exit point.
+pub(super) struct ToExit;
+
+impl Scenario for ToExit {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::exit(ExitPoint::Leave).with(Effect::Start)
+    }
+}
+
+/// The initial target is the terminate pseudostate.
+pub(super) struct ToTerminate;
+
+impl Scenario for ToTerminate {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::terminate().with(Effect::Start)
     }
 }

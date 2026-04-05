@@ -3,11 +3,14 @@ use std::vec;
 use std::vec::Vec;
 
 use crate::Never;
-use crate::blocking::{StateMachine, Uninitialized};
+use crate::blocking::{InitFailure, StateMachine, Uninitialized};
 
 mod rig;
 
-use rig::{Call, Composite, Effect, Rig, Scenario, State, ToDeep, ToDone, ToIdle, ToOuter};
+use rig::{
+    Call, Composite, Effect, Fault, Rig, Scenario, State, ToChoice, ToDeep, ToDocked, ToDone,
+    ToExit, ToHistory, ToIdle, ToOuter, ToTerminate,
+};
 
 /// Initializes a machine that cannot fail and returns it with its trace.
 fn init<S: Scenario>() -> (StateMachine<Rig<S, Never>>, Vec<Call>) {
@@ -113,3 +116,117 @@ fn state_machine_dereferences_to_the_data_it_was_built_with() {
 
     assert_eq!(machine.armed(), None);
 }
+
+// MARK: Failures
+
+/// Runs `try_init` on a machine that fails on `call` and returns the failure
+/// with the trace.
+fn failing_init(call: Call) -> (InitFailure<Rig<ToOuter, Fault>>, Vec<Call>) {
+    let mut trace = Vec::new();
+    let result = Uninitialized::new(Rig::failing_on(call)).try_init(&mut trace);
+
+    let Err(failure) = result else {
+        panic!("the machine was set to fail on {call:?}");
+    };
+
+    (failure, trace)
+}
+
+#[test]
+fn failing_effect_stops_init_before_any_entry_behavior() {
+    let call = Call::Effect(Effect::Start);
+    let (failure, trace) = failing_init(call);
+
+    assert_eq!(trace, vec![call]);
+    assert_eq!(failure.error, Fault(call));
+    assert!(!failure.recovered);
+    assert_eq!(failure.machine.state(), None);
+    assert!(failure.machine.is_poisoned());
+}
+
+#[test]
+fn failing_composite_entry_stops_init_before_its_initial_effect() {
+    let call = Call::CompositeEntry(Composite::Outer);
+    let (failure, trace) = failing_init(call);
+
+    assert_eq!(trace, vec![Call::Effect(Effect::Start), call]);
+    assert_eq!(failure.error, Fault(call));
+    assert!(failure.machine.is_poisoned());
+}
+
+#[test]
+fn failing_leaf_entry_leaves_the_machine_without_a_configuration() {
+    let call = Call::StateEntry(State::Deep);
+    let (failure, trace) = failing_init(call);
+
+    assert_eq!(trace.last(), Some(&call));
+    assert_eq!(trace.len(), 6);
+    assert_eq!(failure.error, Fault(call));
+    assert!(!failure.recovered);
+    // The engine wrote the leaf before it called the entry behavior.
+    assert_eq!(failure.machine.state(), None);
+    assert!(failure.machine.is_poisoned());
+}
+
+// MARK: Vertices that the engine cannot enter
+
+/// Defines the debug and the release test of a scenario whose initial target
+/// the engine cannot enter.
+macro_rules! unsupported_vertex {
+    ($name:ident, $scenario:ty, $release_trace:expr, $release_state:expr) => {
+        mod $name {
+            use super::*;
+
+            #[cfg(debug_assertions)]
+            #[test]
+            #[should_panic(expected = "cannot enter")]
+            fn init_asserts_in_a_debug_build() {
+                init::<$scenario>();
+            }
+
+            #[cfg(not(debug_assertions))]
+            #[test]
+            fn init_ends_the_transition_in_a_release_build() {
+                let expected: Option<&State> = $release_state;
+                let (machine, trace) = init::<$scenario>();
+
+                assert_eq!(trace, $release_trace);
+                assert_eq!(machine.state(), expected);
+                assert_eq!(machine.is_poisoned(), expected.is_none());
+            }
+        }
+    };
+}
+
+unsupported_vertex!(
+    history_target,
+    ToHistory,
+    vec![
+        Call::Effect(Effect::Start),
+        Call::CompositeEntry(Composite::Outer),
+        Call::Effect(Effect::OuterInitial),
+        Call::CompositeEntry(Composite::Inner),
+        Call::Effect(Effect::InnerInitial),
+        Call::StateEntry(State::Deep),
+    ],
+    Some(&State::Deep)
+);
+unsupported_vertex!(
+    submachine_state_target,
+    ToDocked,
+    vec![Call::Effect(Effect::Start)],
+    None
+);
+unsupported_vertex!(
+    choice_target,
+    ToChoice,
+    vec![Call::Effect(Effect::Start)],
+    None
+);
+unsupported_vertex!(exit_target, ToExit, vec![Call::Effect(Effect::Start)], None);
+unsupported_vertex!(
+    terminate_target,
+    ToTerminate,
+    vec![Call::Effect(Effect::Start)],
+    None
+);
