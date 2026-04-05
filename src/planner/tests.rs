@@ -19,7 +19,9 @@ use std::vec::Vec;
 
 use crate::planner::{
     IllFormedLocal, Region, common_region, entry_path, exit_path, is_ancestor, local_boundary,
+    vertex_region,
 };
+use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, Machine, Never, StateKind, StateNode, Target};
 
 struct Tree;
@@ -183,6 +185,40 @@ fn siblings_and_substates_are_no_ancestors() {
     assert!(!is_ancestor::<Tree>(top_leaf, Some(Outer)));
     // The leaf `Side` is in `Other`, which is not below `Middle`.
     assert!(!is_ancestor::<Tree>(TreeState::Side.parent(), Some(Middle)));
+}
+
+// MARK: Vertex region
+
+#[test]
+fn vertex_region_is_the_region_that_contains_the_vertex() {
+    let vertices = [
+        (
+            "simple state",
+            Vertex::<Tree>::State(TreeState::Deep),
+            Some(Inner),
+        ),
+        (
+            "state in the top region",
+            Vertex::State(TreeState::Idle),
+            None,
+        ),
+        ("composite state", Vertex::Composite(Inner), Some(Middle)),
+        (
+            "composite state in the top region",
+            Vertex::Composite(Outer),
+            None,
+        ),
+        ("history target", Vertex::History(Inner), Some(Inner)),
+    ];
+
+    for (name, vertex, region) in vertices {
+        assert_eq!(vertex_region::<Tree>(&vertex), region, "{name}");
+    }
+}
+
+#[test]
+fn vertex_region_of_the_terminate_vertex_is_the_top_region() {
+    assert_eq!(vertex_region::<Tree>(&Vertex::Terminate), None);
 }
 
 // MARK: Common ancestor

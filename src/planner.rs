@@ -24,7 +24,8 @@
 //! upward. The cost of a path is quadratic in the depth of the hierarchy.
 //! The planner does not depend on the way that a machine runs.
 
-use crate::{CompositeNode, Machine};
+use crate::target::Vertex;
+use crate::{CompositeNode, Machine, StateNode};
 
 /// A region of a machine: the region of a composite state, or `None` for the
 /// top region.
@@ -58,6 +59,25 @@ pub(crate) fn is_ancestor<M: Machine>(inner: Region<M>, outer: Region<M>) -> boo
             Some(composite) => current = composite.parent(),
             None => return false,
         }
+    }
+}
+
+/// Returns the region that `vertex` belongs to.
+///
+/// A vertex that leaves the machine, or that names no vertex of this machine,
+/// belongs to the top region, so a segment that ends at it has the top region
+/// as its boundary and exits every active state.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no driver function runs a segment to a vertex")
+)]
+pub(crate) fn vertex_region<M: Machine>(vertex: &Vertex<M>) -> Region<M> {
+    match vertex {
+        Vertex::State(state) => state.parent(),
+        Vertex::Composite(composite) => composite.parent(),
+        Vertex::History(composite) => Some(*composite),
+        Vertex::Choice(choice) => M::choice_parent(choice),
+        Vertex::Submachine(_) | Vertex::Exit(_) | Vertex::Terminate => None,
     }
 }
 
