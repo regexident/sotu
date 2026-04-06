@@ -22,6 +22,10 @@ pub trait Behavior: Machine {
     ///
     /// The function receives the event by reference, because the engine keeps
     /// the event until the selection ends.
+    ///
+    /// The engine does not call this function if the leaf state is a final
+    /// state, because a final state has no outgoing transition. The event goes
+    /// to the containing composite state at once.
     fn state_event(
         &mut self,
         state: &mut Self::State,

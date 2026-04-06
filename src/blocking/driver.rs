@@ -1,14 +1,185 @@
-//! The functions that execute a transition on a machine.
+//! The functions that select and execute a transition on a machine.
 //!
 //! Each function is generic over the machine only and takes no closure. It is
 //! a sequence of planner calls and behavior calls. The configuration is the
 //! active leaf, which a function writes before it calls the entry behavior of
-//! the leaf.
+//! the leaf and removes after it called the exit behavior of the leaf.
+//!
+//! Selection finishes before execution starts. Selection calls only the
+//! handlers of the states, and it changes no configuration.
 
 use crate::blocking::Behavior;
-use crate::planner::{Region, entry_path};
+use crate::planner::{Region, common_region, entry_path, exit_path, vertex_region};
 use crate::target::Vertex;
-use crate::{CompositeNode, Machine, StateKind, StateNode, Target};
+use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
+
+/// The result of a selection that did not fail.
+pub(crate) enum Selection<M: Machine> {
+    /// No state answered, so the event is discarded.
+    Discarded,
+
+    /// A state ran an internal transition.
+    Consumed,
+
+    /// A state deferred the event.
+    Deferred(M::Event),
+
+    /// A state selected a transition. The transition leaves the vertex of the
+    /// state that answered, which belongs to the region `source_region`.
+    Transition {
+        source_region: Region<M>,
+        target: Target<M>,
+    },
+}
+
+/// The failure of a handler during selection, with the event that the engine
+/// was selecting for.
+pub(crate) struct SelectionFailure<M: Machine> {
+    pub(crate) error: M::Error,
+    pub(crate) event: M::Event,
+}
+
+// sotu[impl vp.selection]
+// uml[impl sm.evt.greedy-traversal]
+// uml[impl sm.evt.selection-set]
+// uml[impl sm.evt.selection-conditions]
+// uml[impl sm.evt.one-enabled-transition-fires]
+// uml[impl sm.evt.conflict-definition]
+// uml[impl sm.evt.internal-transition-conflicts]
+// uml[impl sm.evt.priority-partial-order]
+// uml[impl sm.evt.priority-by-source-state]
+// uml[impl sm.evt.priority-comparison]
+// uml[impl sm.trans.transition-triggers]
+// uml[impl sm.trans.transition-guard]
+/// Offers `event` to the states of the configuration and returns what the
+/// first answering state decided.
+///
+/// The offer starts at `leaf` and continues outward through the containing
+/// composite states. The first answer other than [`Outcome::Unhandled`] ends
+/// the selection, so a state has a higher priority than each state that
+/// contains it. The function calls no behavior other than the handlers, and it
+/// does not change the configuration.
+///
+/// A final state has no outgoing transition, so the function does not call
+/// [`Behavior::state_event`] if `leaf` is a final state. The offer then starts
+/// at the composite state that contains the final state.
+///
+/// A local transition is selected as an external transition.
+pub(crate) fn select<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut M::State,
+    event: M::Event,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Selection<M>, SelectionFailure<M>> {
+    // The region of the state that answered last. The composite state of this
+    // region is the next state that the event goes to.
+    let mut source_region = leaf.parent();
+
+    // uml[impl sm.meta.final-state-no-outgoing]
+    let mut outcome = match leaf.kind() {
+        StateKind::Final => Outcome::Unhandled,
+        StateKind::Simple | StateKind::Submachine => {
+            match machine.state_event(leaf, &event, context) {
+                Ok(outcome) => outcome,
+                Err(error) => return Err(SelectionFailure { error, event }),
+            }
+        }
+    };
+
+    loop {
+        match outcome {
+            Outcome::Unhandled => {}
+            // uml[impl sm.trans.internal-kind]
+            // uml[impl sm.meta.internal-self-loop]
+            Outcome::Handled => return Ok(Selection::Consumed),
+            Outcome::Defer => return Ok(Selection::Deferred(event)),
+            // Local transitions run as external transitions.
+            Outcome::Transition(target) | Outcome::LocalTransition(target) => {
+                return Ok(Selection::Transition {
+                    source_region,
+                    target,
+                });
+            }
+        }
+
+        let Some(composite) = source_region else {
+            // uml[impl sm.evt.discard-unmatched-event]
+            return Ok(Selection::Discarded);
+        };
+
+        source_region = composite.parent();
+        outcome = match machine.composite_event(composite, &event, context) {
+            Ok(outcome) => outcome,
+            Err(error) => return Err(SelectionFailure { error, event }),
+        };
+    }
+}
+
+// uml[impl sm.trans.transition-directed-arc]
+// uml[impl sm.trans.inside-compound-transition]
+// uml[impl sm.trans.compound-transition-trace]
+// uml[impl sm.trans.behavior-partial-order]
+// uml[impl sm.trans.external-kind]
+// uml[impl sm.trans.external-target-set]
+// uml[impl sm.evt.execution-step-order]
+/// Runs the external transition to `target` from a state that belongs to the
+/// region `source_region`.
+///
+/// The transition exits the active leaf and the composite states below its
+/// boundary, then runs its effect, and then enters `target`. The boundary is
+/// the innermost region that contains the region of the source and the region
+/// of the vertex of `target`. The source is an active state or a composite
+/// state that contains the active leaf, so the boundary contains the active
+/// leaf.
+///
+/// If a function returns an error, the engine calls no further function. The
+/// leaf is then `None`, or it is the leaf that the engine wrote last. The
+/// caller removes it.
+pub(crate) fn execute<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    source_region: Region<M>,
+    target: Target<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<(), M::Error> {
+    let boundary = common_region::<M>(source_region, vertex_region::<M>(target.vertex()));
+
+    exit_below(machine, leaf, boundary, context)?;
+    enter_segment(machine, leaf, boundary, target, context)
+}
+
+// uml[impl sm.trans.external-group-transition]
+// uml[impl sm.entry.state-exit-behavior]
+// uml[impl sm.entry.exit-behavior-last]
+// uml[impl sm.entry.composite-exit-order]
+/// Exits the active leaf and then the composite states below `boundary`,
+/// innermost first.
+///
+/// A final state has no exit behavior. The function removes the leaf after
+/// its exit behavior returned. A machine without a leaf has nothing to exit.
+fn exit_below<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    boundary: Region<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<(), M::Error> {
+    let Some(state) = leaf.as_mut() else {
+        return Ok(());
+    };
+    let active = state.parent();
+
+    if state.kind() != StateKind::Final {
+        machine.state_exit(state, context)?;
+    }
+
+    *leaf = None;
+
+    for composite in exit_path::<M>(active, boundary) {
+        machine.composite_exit(composite, context)?;
+    }
+
+    Ok(())
+}
 
 // uml[impl sm.trans.initial-transition-root]
 /// Runs the initial compound transition of the machine.
@@ -44,6 +215,7 @@ pub(crate) fn enter_segment<M: Behavior>(
 
         // uml[impl sm.entry.entry-after-effect]
         // uml[impl sm.trans.effect-before-composite-entry]
+        // uml[impl sm.evt.effect-at-common-ancestor]
         if let Some(effect) = effect {
             machine.effect(effect, context)?;
         }
@@ -94,6 +266,7 @@ fn enter_path<M: Behavior>(
     Ok(())
 }
 
+// uml[impl sm.entry.state-entry-behavior]
 /// Makes `state` the active leaf after the entry of the composite states
 /// between `boundary` and `state`.
 ///

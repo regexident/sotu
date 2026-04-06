@@ -1,9 +1,10 @@
 use core::ops::{Deref, DerefMut};
 
-#[cfg(doc)]
-use crate::Machine;
-use crate::Never;
+use crate::blocking::driver::Selection;
 use crate::blocking::{Behavior, driver};
+use crate::{Failed, Failure, Never, Rejection, Response};
+#[cfg(doc)]
+use crate::{Machine, Outcome};
 
 /// A machine that has no configuration yet.
 ///
@@ -42,6 +43,9 @@ pub struct InitFailure<M: Behavior> {
 /// `None`.
 ///
 /// [`state`]: StateMachine::state
+// uml[impl sm.hier.active-configuration]
+// uml[impl sm.hier.active-state]
+// uml[impl sm.hier.always-in-configuration]
 pub struct StateMachine<M: Behavior> {
     machine: M,
     leaf: Option<M::State>,
@@ -213,6 +217,99 @@ impl<M: Behavior<Error = Never>> Uninitialized<M> {
 }
 
 impl<M: Behavior> StateMachine<M> {
+    // sotu[impl vp.dispatch-order]
+    // sotu[impl vp.run-to-completion]
+    // uml[impl sm.evt.wait-point-persists]
+    // uml[impl sm.evt.one-occurrence-at-a-time]
+    /// Handles one event and returns when the machine is in a stable
+    /// configuration again.
+    ///
+    /// The engine offers the event to the active leaf state and then to each
+    /// containing composite state, innermost first. The first answer other
+    /// than [`Outcome::Unhandled`] decides what happens. The engine runs no
+    /// exit, effect or entry behavior before this selection has finished.
+    ///
+    /// - [`Outcome::Handled`] returns [`Response::Consumed`]. The
+    ///   configuration does not change and no exit or entry behavior runs.
+    /// - [`Outcome::Unhandled`] from the outermost state returns
+    ///   [`Response::Discarded`].
+    /// - [`Outcome::Defer`] returns [`Response::Deferred`] with the event.
+    /// - [`Outcome::Transition`] exits the active states below the boundary
+    ///   of the transition, innermost first, runs the effect, and enters the
+    ///   states down to the target, outermost first. It returns
+    ///   [`Response::Transitioned`]. A composite state that is the target
+    ///   runs its initial transition.
+    /// - [`Outcome::LocalTransition`] has the same result as
+    ///   [`Outcome::Transition`].
+    ///
+    /// The caller owns the event pool and chooses the order of the events,
+    /// because each call handles one event.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Failure::Rejected`] with the event and
+    /// [`Rejection::Poisoned`] if the machine has no configuration. No
+    /// function of the machine runs in this case.
+    ///
+    /// Returns [`Failure::Selection`] with the event if a handler returns an
+    /// error. The configuration does not change.
+    ///
+    /// Returns [`Failure::Execution`] if a function of the transition returns
+    /// an error. The engine calls no further function, and the machine has no
+    /// configuration afterwards.
+    ///
+    /// # Panics
+    ///
+    /// Panics in a debug build if the target of a transition is a vertex that
+    /// the engine cannot enter. The [module documentation](crate::blocking)
+    /// lists these vertices and the behavior of a release build.
+    pub fn handle(
+        &mut self,
+        event: impl Into<M::Event>,
+        context: &mut M::Context<'_, '_>,
+    ) -> Result<Response<M>, Failure<M>> {
+        let event = event.into();
+
+        let Some(leaf) = self.leaf.as_mut() else {
+            return Err(Failure::Rejected {
+                event,
+                reason: Rejection::Poisoned,
+            });
+        };
+
+        match driver::select(&mut self.machine, leaf, event, context) {
+            Ok(Selection::Discarded) => Ok(Response::Discarded),
+            Ok(Selection::Consumed) => Ok(Response::Consumed),
+            Ok(Selection::Deferred(event)) => Ok(Response::Deferred(event)),
+            Ok(Selection::Transition {
+                source_region,
+                target,
+            }) => match driver::execute(
+                &mut self.machine,
+                &mut self.leaf,
+                source_region,
+                target,
+                context,
+            ) {
+                Ok(()) => Ok(Response::Transitioned),
+                Err(error) => {
+                    // A failed step leaves no configuration, also if the
+                    // failing function was the entry behavior of the new leaf.
+                    self.leaf = None;
+
+                    Err(Failure::Execution(Failed {
+                        error,
+                        recovered: false,
+                    }))
+                }
+            },
+            Err(failure) => Err(Failure::Selection {
+                error: failure.error,
+                event: failure.event,
+            }),
+        }
+    }
+
     /// Returns the active leaf state, or `None` if the machine has no
     /// configuration.
     pub fn state(&self) -> Option<&M::State> {

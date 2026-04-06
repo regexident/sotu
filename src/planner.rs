@@ -67,10 +67,6 @@ pub(crate) fn is_ancestor<M: Machine>(inner: Region<M>, outer: Region<M>) -> boo
 /// A vertex that leaves the machine, or that names no vertex of this machine,
 /// belongs to the top region, so a segment that ends at it has the top region
 /// as its boundary and exits every active state.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no driver function runs a segment to a vertex")
-)]
 pub(crate) fn vertex_region<M: Machine>(vertex: &Vertex<M>) -> Region<M> {
     match vertex {
         Vertex::State(state) => state.parent(),
@@ -93,13 +89,6 @@ pub(crate) fn vertex_region<M: Machine>(vertex: &Vertex<M>) -> Region<M> {
 /// a composite state has one region. For this reason the function also gives
 /// the nearest composite state that contains two composite states, or the top
 /// region if no composite state contains both.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no driver function runs a segment between two existing states"
-    )
-)]
 pub(crate) fn common_region<M: Machine>(first: Region<M>, second: Region<M>) -> Region<M> {
     let mut candidate = first;
 
@@ -147,10 +136,6 @@ pub(crate) fn local_boundary<M: Machine>(
 /// so `boundary` must contain `active`. A debug build asserts this. If
 /// `boundary` does not contain `active`, a release build gives every composite
 /// state up to the top region.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no driver function exits a state")
-)]
 pub(crate) fn exit_path<M: Machine>(active: Region<M>, boundary: Region<M>) -> ExitPath<M> {
     debug_assert!(
         is_ancestor::<M>(active, boundary),

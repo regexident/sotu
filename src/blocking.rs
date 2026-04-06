@@ -11,20 +11,25 @@
 //! holds the data and the active leaf state.
 //!
 //! The engine calls the functions of a machine in the order in which UML runs
-//! them. A transition runs its effect first. Then the engine enters the
-//! composite states from the outermost one inwards, and each entry behavior
-//! runs when its state is entered.
+//! them. [`StateMachine::handle`] offers an event to the handlers of the
+//! states, starting with the active leaf state and continuing outward. The
+//! first answer other than [`Outcome::Unhandled`](crate::Outcome::Unhandled)
+//! decides. Only after that the engine runs a transition: it exits the active
+//! states below the boundary of the transition, innermost first, runs the
+//! effect, and then enters the composite states from the outermost one
+//! inwards. Each entry behavior runs when its state is entered.
 //!
 //! # Targets that the engine cannot enter
 //!
 //! The engine enters a target that names a simple state, a final state or a
 //! composite state. A target that names a history, a choice, a submachine
 //! state, an exit point or the terminate pseudostate is a logic error. A debug
-//! build asserts this. A release build runs the effect of the transition
-//! and then ends the transition at once. The machine has then no
-//! configuration, and [`StateMachine::is_poisoned`] returns `true`. The one
-//! exception is a history target: a release build enters the composite
-//! state by default, as it does for a composite state without history.
+//! build asserts this. A release build runs the exit behaviors and the effect
+//! of the transition, and then ends the transition at once. An initial
+//! transition has no exit behaviors. The machine has then no configuration,
+//! and [`StateMachine::is_poisoned`] returns `true`. The one exception is a
+//! history target: a release build enters the composite state by default, as
+//! it does for a composite state without history.
 
 mod behavior;
 mod driver;
