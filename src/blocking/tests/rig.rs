@@ -67,6 +67,7 @@ pub(super) enum Effect {
     Start,
     OuterInitial,
     InnerInitial,
+    Taken,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -90,6 +91,7 @@ pub(super) enum Node {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(super) enum Destination {
     State(State),
+    Composite(Composite),
 }
 
 /// The answer of a state to an event.
@@ -126,6 +128,7 @@ impl Event {
             Some(Answer::Transition(destination, effect)) => {
                 let target = match destination {
                     Destination::State(state) => Target::state(state),
+                    Destination::Composite(composite) => Target::composite(composite),
                 };
 
                 match effect {
@@ -342,6 +345,15 @@ pub(super) struct ToDeep;
 impl Scenario for ToDeep {
     fn initial<E: RigError>() -> Target<Rig<Self, E>> {
         Target::state(State::Deep).with(Effect::Start)
+    }
+}
+
+/// The initial target is the leaf `Beside` and has no effect.
+pub(super) struct ToBeside;
+
+impl Scenario for ToBeside {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Beside)
     }
 }
 

@@ -7,6 +7,7 @@ use crate::blocking::{InitFailure, StateMachine, Uninitialized};
 
 mod rig;
 mod selection;
+mod transitions;
 
 use rig::{
     Call, Composite, Effect, Fault, Rig, Scenario, State, ToChoice, ToDeep, ToDocked, ToDone,
