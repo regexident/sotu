@@ -12,8 +12,10 @@
 //!     Inner (composite)
 //!       Deep
 //!       Beside
+//!     Shallow
 //!   Side (composite)
 //!     Aux
+//!     Finished (final)
 //! ```
 //!
 //! The initial target of the machine is the only part that differs between
@@ -50,7 +52,9 @@ pub(super) enum State {
     Idle,
     Deep,
     Beside,
+    Shallow,
     Aux,
+    Finished,
     Done,
     Docked,
 }
@@ -245,14 +249,15 @@ impl<S: Scenario, E: RigError> StateNode<Rig<S, E>> for State {
         match self {
             Self::Idle | Self::Done | Self::Docked => None,
             Self::Deep | Self::Beside => Some(Composite::Inner),
-            Self::Aux => Some(Composite::Side),
+            Self::Shallow => Some(Composite::Outer),
+            Self::Aux | Self::Finished => Some(Composite::Side),
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
-            Self::Idle | Self::Deep | Self::Beside | Self::Aux => StateKind::Simple,
-            Self::Done => StateKind::Final,
+            Self::Idle | Self::Deep | Self::Beside | Self::Shallow | Self::Aux => StateKind::Simple,
+            Self::Done | Self::Finished => StateKind::Final,
             Self::Docked => StateKind::Submachine,
         }
     }
@@ -354,6 +359,15 @@ pub(super) struct ToBeside;
 impl Scenario for ToBeside {
     fn initial<E: RigError>() -> Target<Rig<Self, E>> {
         Target::state(State::Beside)
+    }
+}
+
+/// The initial target is the final state `Finished` in `Side`.
+pub(super) struct ToFinished;
+
+impl Scenario for ToFinished {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Finished)
     }
 }
 
