@@ -6,6 +6,7 @@ use crate::Never;
 use crate::blocking::{InitFailure, StateMachine, Uninitialized};
 
 mod rig;
+mod selection;
 
 use rig::{
     Call, Composite, Effect, Fault, Rig, Scenario, State, ToChoice, ToDeep, ToDocked, ToDone,
@@ -16,6 +17,16 @@ use rig::{
 fn init<S: Scenario>() -> (StateMachine<Rig<S, Never>>, Vec<Call>) {
     let mut trace = Vec::new();
     let machine = Uninitialized::new(Rig::new()).init(&mut trace);
+
+    (machine, trace)
+}
+
+/// Initializes a machine that cannot fail and returns it with an empty trace,
+/// so that the trace of a test starts with its first event.
+fn started<S: Scenario>() -> (StateMachine<Rig<S, Never>>, Vec<Call>) {
+    let (machine, mut trace) = init::<S>();
+
+    trace.clear();
 
     (machine, trace)
 }

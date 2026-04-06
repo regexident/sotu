@@ -11,13 +11,21 @@
 //!   Outer (composite)
 //!     Inner (composite)
 //!       Deep
+//!       Beside
+//!   Side (composite)
+//!     Aux
 //! ```
 //!
 //! The initial target of the machine is the only part that differs between
 //! scenarios. A scenario is a type that implements [`Scenario`]. The initial
 //! transition of `Outer` carries the effect `OuterInitial` and goes to `Inner`.
 //! The initial transition of `Inner` carries the effect `InnerInitial` and
-//! goes to `Deep`.
+//! goes to `Deep`. The initial transition of `Side` goes to `Aux` and has no
+//! effect.
+//!
+//! An event is a script: it lists the answer of each state that answers. Each
+//! state that the script does not list answers `Unhandled`. Each handler
+//! appends its call to the trace before it answers.
 
 use core::marker::PhantomData;
 use std::vec::Vec;
@@ -31,12 +39,18 @@ pub(super) enum Call {
     Effect(Effect),
     CompositeEntry(Composite),
     StateEntry(State),
+    CompositeExit(Composite),
+    StateExit(State),
+    CompositeEvent(Composite),
+    StateEvent(State),
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(super) enum State {
     Idle,
     Deep,
+    Beside,
+    Aux,
     Done,
     Docked,
 }
@@ -45,6 +59,7 @@ pub(super) enum State {
 pub(super) enum Composite {
     Outer,
     Inner,
+    Side,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -62,6 +77,64 @@ pub(super) enum Choice {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(super) enum ExitPoint {
     Leave,
+}
+
+/// A state that answers an event.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum Node {
+    State(State),
+    Composite(Composite),
+}
+
+/// The vertex that a transition of an event goes to.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum Destination {
+    State(State),
+}
+
+/// The answer of a state to an event.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum Answer {
+    Handled,
+    Defer,
+    Transition(Destination, Option<Effect>),
+}
+
+/// An event: the answers of the states that answer it.
+#[derive(Clone, Eq, PartialEq, Debug)]
+pub(super) struct Event(Vec<(Node, Answer)>);
+
+impl<const N: usize> From<[(Node, Answer); N]> for Event {
+    fn from(script: [(Node, Answer); N]) -> Self {
+        Self(Vec::from(script))
+    }
+}
+
+impl Event {
+    /// Returns the outcome that `node` gives for this event.
+    fn outcome<S: Scenario, E: RigError>(&self, node: Node) -> Outcome<Rig<S, E>> {
+        let answer = self
+            .0
+            .iter()
+            .find(|(answering, _)| *answering == node)
+            .map(|(_, answer)| *answer);
+
+        match answer {
+            None => Outcome::Unhandled,
+            Some(Answer::Handled) => Outcome::Handled,
+            Some(Answer::Defer) => Outcome::Defer,
+            Some(Answer::Transition(destination, effect)) => {
+                let target = match destination {
+                    Destination::State(state) => Target::state(state),
+                };
+
+                match effect {
+                    Some(effect) => Outcome::Transition(target.with(effect)),
+                    None => Outcome::Transition(target),
+                }
+            }
+        }
+    }
 }
 
 /// The error of a machine that can fail: the call that failed.
@@ -144,7 +217,7 @@ impl<S: Scenario, E: RigError> Machine for Rig<S, E> {
     type Choice = Choice;
     type SubmachineEntry = ();
     type History = ();
-    type Event = ();
+    type Event = Event;
     type Context<'ctx, 'data: 'ctx> = Vec<Call>;
     type Effect = Effect;
     type Error = E;
@@ -168,13 +241,14 @@ impl<S: Scenario, E: RigError> StateNode<Rig<S, E>> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Idle | Self::Done | Self::Docked => None,
-            Self::Deep => Some(Composite::Inner),
+            Self::Deep | Self::Beside => Some(Composite::Inner),
+            Self::Aux => Some(Composite::Side),
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
-            Self::Idle | Self::Deep => StateKind::Simple,
+            Self::Idle | Self::Deep | Self::Beside | Self::Aux => StateKind::Simple,
             Self::Done => StateKind::Final,
             Self::Docked => StateKind::Submachine,
         }
@@ -184,7 +258,7 @@ impl<S: Scenario, E: RigError> StateNode<Rig<S, E>> for State {
 impl<S: Scenario, E: RigError> CompositeNode<Rig<S, E>> for Composite {
     fn parent(self) -> Option<Self> {
         match self {
-            Self::Outer => None,
+            Self::Outer | Self::Side => None,
             Self::Inner => Some(Self::Outer),
         }
     }
@@ -193,6 +267,7 @@ impl<S: Scenario, E: RigError> CompositeNode<Rig<S, E>> for Composite {
         match self {
             Self::Outer => Target::composite(Self::Inner).with(Effect::OuterInitial),
             Self::Inner => Target::state(State::Deep).with(Effect::InnerInitial),
+            Self::Side => Target::state(State::Aux),
         }
     }
 
@@ -208,20 +283,32 @@ impl<S: Scenario, E: RigError> CompositeNode<Rig<S, E>> for Composite {
 impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
     fn state_event(
         &mut self,
-        _state: &mut State,
-        _event: &(),
-        _context: &mut Vec<Call>,
+        state: &mut State,
+        event: &Event,
+        context: &mut Vec<Call>,
     ) -> Result<Outcome<Self>, E> {
-        Ok(Outcome::Unhandled)
+        self.record(context, Call::StateEvent(*state))?;
+
+        Ok(event.outcome(Node::State(*state)))
     }
 
     fn composite_event(
         &mut self,
-        _composite: Composite,
-        _event: &(),
-        _context: &mut Vec<Call>,
+        composite: Composite,
+        event: &Event,
+        context: &mut Vec<Call>,
     ) -> Result<Outcome<Self>, E> {
-        Ok(Outcome::Unhandled)
+        self.record(context, Call::CompositeEvent(composite))?;
+
+        Ok(event.outcome(Node::Composite(composite)))
+    }
+
+    fn state_exit(&mut self, state: &mut State, context: &mut Vec<Call>) -> Result<(), E> {
+        self.record(context, Call::StateExit(*state))
+    }
+
+    fn composite_exit(&mut self, composite: Composite, context: &mut Vec<Call>) -> Result<(), E> {
+        self.record(context, Call::CompositeExit(composite))
     }
 
     fn state_entry(&mut self, state: &mut State, context: &mut Vec<Call>) -> Result<(), E> {
