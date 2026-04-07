@@ -9,6 +9,7 @@ mod failures;
 mod rig;
 mod selection;
 mod transitions;
+mod unsupported;
 
 use rig::{
     Call, Composite, Effect, Fault, Rig, Scenario, State, ToChoice, ToDeep, ToDocked, ToDone,

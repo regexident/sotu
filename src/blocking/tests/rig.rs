@@ -96,6 +96,10 @@ pub(super) enum Node {
 pub(super) enum Destination {
     State(State),
     Composite(Composite),
+    History(Composite),
+    Choice,
+    Exit,
+    Terminate,
 }
 
 /// The answer of a state to an event.
@@ -133,6 +137,10 @@ impl Event {
                 let target = match destination {
                     Destination::State(state) => Target::state(state),
                     Destination::Composite(composite) => Target::composite(composite),
+                    Destination::History(composite) => Target::history(composite),
+                    Destination::Choice => Target::choice(Choice::Pick),
+                    Destination::Exit => Target::exit(ExitPoint::Leave),
+                    Destination::Terminate => Target::terminate(),
                 };
 
                 match effect {
