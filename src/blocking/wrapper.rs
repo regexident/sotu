@@ -239,8 +239,16 @@ impl<M: Behavior> StateMachine<M> {
     ///   states down to the target, outermost first. It returns
     ///   [`Response::Transitioned`]. A composite state that is the target
     ///   runs its initial transition.
-    /// - [`Outcome::LocalTransition`] has the same result as
-    ///   [`Outcome::Transition`].
+    /// - [`Outcome::LocalTransition`] from a composite state that properly
+    ///   contains the target exits the active states below that composite
+    ///   state, innermost first, runs the effect, and enters the states down
+    ///   to the target, outermost first. The exit and entry behaviors of the
+    ///   composite state do not run. The response is
+    ///   [`Response::Transitioned`]. Any other local transition is ill-formed.
+    ///   This is the case if a simple state answers it, or if the target is
+    ///   the composite state itself, a state that contains the composite
+    ///   state, or a state outside it. A debug build asserts this, and a
+    ///   release build takes the transition as an external transition.
     ///
     /// The caller owns the event pool and chooses the order of the events,
     /// because each call handles one event.
@@ -263,6 +271,8 @@ impl<M: Behavior> StateMachine<M> {
     /// Panics in a debug build if the target of a transition is a vertex that
     /// the engine cannot enter. The [module documentation](crate::blocking)
     /// lists these vertices and the behavior of a release build.
+    ///
+    /// Panics in a debug build if a local transition is ill-formed.
     pub fn handle(
         &mut self,
         event: impl Into<M::Event>,
@@ -282,12 +292,14 @@ impl<M: Behavior> StateMachine<M> {
             Ok(Selection::Consumed) => Ok(Response::Consumed),
             Ok(Selection::Deferred(event)) => Ok(Response::Deferred(event)),
             Ok(Selection::Transition {
-                source_region,
+                answerer,
+                kind,
                 target,
             }) => match driver::execute(
                 &mut self.machine,
                 &mut self.leaf,
-                source_region,
+                answerer,
+                kind,
                 target,
                 context,
             ) {

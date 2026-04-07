@@ -9,7 +9,7 @@
 //! handlers of the states, and it changes no configuration.
 
 use crate::blocking::Behavior;
-use crate::planner::{Region, common_region, entry_path, exit_path, vertex_region};
+use crate::planner::{Region, common_region, entry_path, exit_path, local_boundary, vertex_region};
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
 
@@ -24,12 +24,44 @@ pub(crate) enum Selection<M: Machine> {
     /// A state deferred the event.
     Deferred(M::Event),
 
-    /// A state selected a transition. The transition leaves the vertex of the
-    /// state that answered, which belongs to the region `source_region`.
+    /// A state selected a transition of the kind `kind`. The transition leaves
+    /// the vertex of the state that answered.
     Transition {
-        source_region: Region<M>,
+        answerer: Answerer<M>,
+        kind: Kind,
         target: Target<M>,
     },
+}
+
+/// The state that answered an event with a transition.
+pub(crate) enum Answerer<M: Machine> {
+    /// The active leaf answered. The region is the one that contains the leaf.
+    Leaf(Region<M>),
+
+    /// A composite state that contains the active leaf answered.
+    Composite(M::CompositeState),
+}
+
+impl<M: Machine> Answerer<M> {
+    /// Returns the region that the vertex of the answering state belongs to.
+    ///
+    /// This is the region of the next composite state that the event goes to.
+    fn region(&self) -> Region<M> {
+        match self {
+            Self::Leaf(region) => *region,
+            Self::Composite(composite) => composite.parent(),
+        }
+    }
+}
+
+/// The kind of a transition that a state selected.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) enum Kind {
+    /// The state answered [`Outcome::Transition`].
+    External,
+
+    /// The state answered [`Outcome::LocalTransition`].
+    Local,
 }
 
 /// The failure of a handler during selection, with the event that the engine
@@ -64,16 +96,18 @@ pub(crate) struct SelectionFailure<M: Machine> {
 /// [`Behavior::state_event`] if `leaf` is a final state. The offer then starts
 /// at the composite state that contains the final state.
 ///
-/// A local transition is selected as an external transition.
+/// The selection reports the kind of the transition and the state that
+/// answered. It does not check whether a local transition is well-formed,
+/// because that check is a part of the execution.
 pub(crate) fn select<M: Behavior>(
     machine: &mut M,
     leaf: &mut M::State,
     event: M::Event,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Selection<M>, SelectionFailure<M>> {
-    // The region of the state that answered last. The composite state of this
-    // region is the next state that the event goes to.
-    let mut source_region = leaf.parent();
+    // The state that answered last. The composite state of its region is the
+    // next state that the event goes to.
+    let mut answerer = Answerer::Leaf(leaf.parent());
 
     // uml[impl sm.meta.final-state-no-outgoing]
     let mut outcome = match leaf.kind() {
@@ -91,23 +125,31 @@ pub(crate) fn select<M: Behavior>(
             Outcome::Unhandled => {}
             // uml[impl sm.trans.internal-kind]
             // uml[impl sm.meta.internal-self-loop]
+            // sotu[impl am.entry-behavior]
             Outcome::Handled => return Ok(Selection::Consumed),
             Outcome::Defer => return Ok(Selection::Deferred(event)),
-            // Local transitions run as external transitions.
-            Outcome::Transition(target) | Outcome::LocalTransition(target) => {
+            Outcome::Transition(target) => {
                 return Ok(Selection::Transition {
-                    source_region,
+                    answerer,
+                    kind: Kind::External,
+                    target,
+                });
+            }
+            Outcome::LocalTransition(target) => {
+                return Ok(Selection::Transition {
+                    answerer,
+                    kind: Kind::Local,
                     target,
                 });
             }
         }
 
-        let Some(composite) = source_region else {
+        let Some(composite) = answerer.region() else {
             // uml[impl sm.evt.discard-unmatched-event]
             return Ok(Selection::Discarded);
         };
 
-        source_region = composite.parent();
+        answerer = Answerer::Composite(composite);
         outcome = match machine.composite_event(composite, &event, context) {
             Ok(outcome) => outcome,
             Err(error) => return Err(SelectionFailure { error, event }),
@@ -122,15 +164,13 @@ pub(crate) fn select<M: Behavior>(
 // uml[impl sm.trans.external-kind]
 // uml[impl sm.trans.external-target-set]
 // uml[impl sm.evt.execution-step-order]
-/// Runs the external transition to `target` from a state that belongs to the
-/// region `source_region`.
+/// Runs the transition of the kind `kind` to `target` from the state
+/// `answerer`.
 ///
 /// The transition exits the active leaf and the composite states below its
-/// boundary, then runs its effect, and then enters `target`. The boundary is
-/// the innermost region that contains the region of the source and the region
-/// of the vertex of `target`. The source is an active state or a composite
-/// state that contains the active leaf, so the boundary contains the active
-/// leaf.
+/// boundary, then runs its effect, and then enters `target`. The source is an
+/// active state or a composite state that contains the active leaf, so the
+/// boundary contains the active leaf. [`boundary`] gives the boundary.
 ///
 /// If a function returns an error, the engine calls no further function. The
 /// leaf is then `None`, or it is the leaf that the engine wrote last. The
@@ -138,14 +178,49 @@ pub(crate) fn select<M: Behavior>(
 pub(crate) fn execute<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
-    source_region: Region<M>,
+    answerer: Answerer<M>,
+    kind: Kind,
     target: Target<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<(), M::Error> {
-    let boundary = common_region::<M>(source_region, vertex_region::<M>(target.vertex()));
+    let boundary = boundary::<M>(&answerer, kind, vertex_region::<M>(target.vertex()));
 
     exit_below(machine, leaf, boundary, context)?;
     enter_segment(machine, leaf, boundary, target, context)
+}
+
+// uml[impl sm.trans.local-kind]
+// uml[impl sm.trans.local-group-transition]
+// uml[impl sm.meta.local-kind-literal]
+// sotu[impl am.entry-behavior]
+// sotu[impl illformed.local]
+/// Returns the boundary of a transition from `answerer` to a vertex in the
+/// region `target`.
+///
+/// The boundary of an external transition is the innermost region that
+/// contains the region of `answerer` and `target`. The boundary of a local
+/// transition is the answering composite state itself, so the transition
+/// does not exit and enter this state. The composite states below it that
+/// contain the active leaf are exited, and the entry runs from below it.
+///
+/// A local transition is well-formed if a composite state answered it and
+/// properly contains the target vertex. A debug build asserts this. A release
+/// build takes any other local transition as an external transition.
+fn boundary<M: Machine>(answerer: &Answerer<M>, kind: Kind, target: Region<M>) -> Region<M> {
+    if kind == Kind::Local {
+        if let Answerer::Composite(source) = answerer
+            && let Ok(boundary) = local_boundary::<M>(*source, target)
+        {
+            return boundary;
+        }
+
+        debug_assert!(
+            false,
+            "ill-formed local transition: the answering state must be a composite state that properly contains the target"
+        );
+    }
+
+    common_region::<M>(answerer.region(), target)
 }
 
 // uml[impl sm.trans.external-group-transition]

@@ -19,6 +19,19 @@
 //! effect, and then enters the composite states from the outermost one
 //! inwards. Each entry behavior runs when its state is entered.
 //!
+//! # Local transitions
+//!
+//! A composite state can answer [`Outcome::LocalTransition`](crate::Outcome::LocalTransition)
+//! with a target that it properly contains. The transition then exits only the
+//! active states below the composite state and enters the states down to the
+//! target. The engine does not run the exit behavior or the entry behavior of
+//! the composite state.
+//!
+//! A local transition is ill-formed if a simple state answers it, or if the
+//! target is the composite state itself, a state that contains the composite
+//! state, or a state outside it. A debug build asserts this. A release build
+//! takes the transition as an external transition.
+//!
 //! # Targets that the engine cannot enter
 //!
 //! The engine enters a target that names a simple state, a final state or a

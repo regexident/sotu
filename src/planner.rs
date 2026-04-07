@@ -112,10 +112,6 @@ pub(crate) fn common_region<M: Machine>(first: Region<M>, second: Region<M>) -> 
 /// The target `source` itself, a sibling of `source` and a vertex outside
 /// `source` are such targets. The driver then runs the segment as an external
 /// segment.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no driver function runs a local segment")
-)]
 pub(crate) fn local_boundary<M: Machine>(
     source: M::CompositeState,
     target: Region<M>,
