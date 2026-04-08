@@ -108,6 +108,7 @@ pub(super) enum Answer {
     Handled,
     Defer,
     Transition(Destination, Option<Effect>),
+    LocalTransition(Destination, Option<Effect>),
 }
 
 /// An event: the answers of the states that answer it.
@@ -134,20 +135,33 @@ impl Event {
             Some(Answer::Handled) => Outcome::Handled,
             Some(Answer::Defer) => Outcome::Defer,
             Some(Answer::Transition(destination, effect)) => {
-                let target = match destination {
-                    Destination::State(state) => Target::state(state),
-                    Destination::Composite(composite) => Target::composite(composite),
-                    Destination::History(composite) => Target::history(composite),
-                    Destination::Choice => Target::choice(Choice::Pick),
-                    Destination::Exit => Target::exit(ExitPoint::Leave),
-                    Destination::Terminate => Target::terminate(),
-                };
+                let target = Self::target(destination);
 
                 match effect {
                     Some(effect) => Outcome::Transition(target.with(effect)),
                     None => Outcome::Transition(target),
                 }
             }
+            Some(Answer::LocalTransition(destination, effect)) => {
+                let target = Self::target(destination);
+
+                match effect {
+                    Some(effect) => Outcome::LocalTransition(target.with(effect)),
+                    None => Outcome::LocalTransition(target),
+                }
+            }
+        }
+    }
+
+    /// Returns the target that names `destination`.
+    fn target<S: Scenario, E: RigError>(destination: Destination) -> Target<Rig<S, E>> {
+        match destination {
+            Destination::State(state) => Target::state(state),
+            Destination::Composite(composite) => Target::composite(composite),
+            Destination::History(composite) => Target::history(composite),
+            Destination::Choice => Target::choice(Choice::Pick),
+            Destination::Exit => Target::exit(ExitPoint::Leave),
+            Destination::Terminate => Target::terminate(),
         }
     }
 }
