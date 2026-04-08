@@ -72,6 +72,7 @@ pub(crate) struct SelectionFailure<M: Machine> {
 }
 
 // sotu[impl vp.selection]
+// sotu[impl error.selection]
 // uml[impl sm.evt.greedy-traversal]
 // uml[impl sm.evt.selection-set]
 // uml[impl sm.evt.selection-conditions]

@@ -31,6 +31,10 @@ fn started_failing<S: Scenario>(call: Call) -> (StateMachine<Rig<S, Fault>>, Vec
 // MARK: Failure during selection
 
 const OUTER_HANDLES: [(Node, Answer); 1] = [(OUTER, Answer::Handled)];
+const DEEP_TO_BESIDE: [(Node, Answer); 1] = [(
+    DEEP,
+    Answer::Transition(Destination::State(State::Beside), None),
+)];
 
 #[test]
 fn failing_handler_of_the_leaf_returns_the_event_and_keeps_the_configuration() {
@@ -49,6 +53,45 @@ fn failing_handler_of_the_leaf_returns_the_event_and_keeps_the_configuration() {
     assert!(!machine.is_poisoned());
 }
 
+// sotu[verify error.selection]
+#[test]
+fn failing_handler_of_the_leaf_calls_no_composite_handler_and_keeps_the_leaf() {
+    let call = Call::StateEvent(State::Deep);
+    let (mut machine, mut trace) = started_failing::<ToDeep>(call);
+
+    let result = machine.handle(OUTER_HANDLES, &mut trace);
+
+    let Err(Failure::Selection { error, event }) = result else {
+        panic!("expected a selection failure, got {result:?}");
+    };
+    assert_eq!(error, Fault(call));
+    assert_eq!(event, Event::from(OUTER_HANDLES));
+    assert_eq!(trace, vec![call]);
+    assert_eq!(machine.state(), Some(&State::Deep));
+    assert!(!machine.is_poisoned());
+
+    // The next event is handled in the same way as in a machine that never
+    // failed: the transition leaves `Deep`, which is the unchanged leaf.
+    machine.disarm();
+    trace.clear();
+    let response = machine.handle(DEEP_TO_BESIDE, &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Deep),
+            Call::StateExit(State::Deep),
+            Call::StateEntry(State::Beside),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Beside));
+}
+
+// sotu[verify error.selection]
 #[test]
 fn failing_handler_of_a_composite_state_stops_selection_and_the_machine_stays_active() {
     let call = Call::CompositeEvent(Composite::Inner);
