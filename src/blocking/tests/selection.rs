@@ -85,6 +85,7 @@ fn state_that_leaves_the_event_unhandled_passes_it_to_each_containing_state() {
 
 // MARK: Internal transitions
 
+// sotu[verify am.entry-behavior]
 // uml[verify sm.trans.internal-kind]
 // uml[verify sm.meta.internal-self-loop]
 #[test]

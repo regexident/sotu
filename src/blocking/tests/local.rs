@@ -7,7 +7,9 @@
 
 use std::vec;
 
-use super::rig::{Answer, Call, Composite, Destination, Effect, Node, State, ToBeside, ToDeep};
+use super::rig::{
+    Answer, Call, Composite, Destination, Effect, Node, State, ToBeside, ToDeep, ToShallow,
+};
 use super::started;
 use crate::Response;
 
@@ -115,6 +117,67 @@ fn local_transition_exits_the_composites_below_the_answering_composite() {
         ]
     );
     assert_eq!(machine.state(), Some(&State::Shallow));
+}
+
+// sotu[verify am.entry-behavior]
+// uml[verify sm.trans.local-group-transition]
+#[test]
+fn local_transition_to_a_nested_leaf_enters_the_composite_between() {
+    let (mut machine, mut trace) = started::<ToShallow>();
+
+    let response = machine.handle([(OUTER, local_to(State::Deep))], &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::CompositeEvent(Composite::Outer),
+            Call::StateExit(State::Shallow),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Inner),
+            Call::StateEntry(State::Deep),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Deep));
+}
+
+// sotu[verify am.entry-behavior]
+#[test]
+fn local_transition_to_a_nested_composite_enters_it_by_default() {
+    let (mut machine, mut trace) = started::<ToShallow>();
+
+    let response = machine.handle(
+        [(
+            OUTER,
+            Answer::LocalTransition(
+                Destination::Composite(Composite::Inner),
+                Some(Effect::Taken),
+            ),
+        )],
+        &mut trace,
+    );
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::CompositeEvent(Composite::Outer),
+            Call::StateExit(State::Shallow),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Inner),
+            Call::Effect(Effect::InnerInitial),
+            Call::StateEntry(State::Deep),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Deep));
 }
 
 #[test]

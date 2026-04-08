@@ -375,6 +375,15 @@ impl Scenario for ToDeep {
     }
 }
 
+/// The initial target is the leaf `Shallow` and has no effect.
+pub(super) struct ToShallow;
+
+impl Scenario for ToShallow {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Shallow)
+    }
+}
+
 /// The initial target is the leaf `Beside` and has no effect.
 pub(super) struct ToBeside;
 
