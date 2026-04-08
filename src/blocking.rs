@@ -19,6 +19,37 @@
 //! effect, and then enters the composite states from the outermost one
 //! inwards. Each entry behavior runs when its state is entered.
 //!
+//! # Failures
+//!
+//! Each function of [`Behavior`] returns a `Result` with the error type
+//! [`Machine::Error`](crate::Machine::Error). The kind of the failure depends
+//! on the function that returns the error.
+//!
+//! - A handler fails during selection. The engine calls no further function.
+//!   [`StateMachine::handle`] returns [`Failure::Selection`] with the error
+//!   and the event. The configuration does not change, and the machine stays
+//!   active.
+//! - An exit behavior, the effect function or an entry behavior fails during
+//!   a transition. The engine calls no further function. [`StateMachine::handle`]
+//!   returns [`Failure::Execution`] with `recovered` set to `false`, and the
+//!   machine is poisoned.
+//!
+//! A poisoned machine has no configuration. Its [`StateMachine::state`]
+//! returns `None`, and its [`StateMachine::is_poisoned`] returns `true`. It
+//! returns each event in [`Failure::Rejected`] with
+//! [`Rejection::Poisoned`](crate::Rejection::Poisoned) and calls no function.
+//! To leave a poisoned machine, drop it, or call [`StateMachine::into_inner`]
+//! to get the data of the machine.
+//!
+//! A failure during the initial transition has the same effect. The method
+//! [`Uninitialized::try_init`] returns an [`InitFailure`] with the error and
+//! the poisoned machine.
+//!
+//! A machine with the error type [`Never`](crate::Never) cannot fail. It has
+//! no value of the failure variants other than [`Failure::Rejected`], and
+//! [`Uninitialized::init`] returns the machine without a `Result`. The method
+//! `init` does not exist for a machine with another error type.
+//!
 //! # Local transitions
 //!
 //! A composite state can answer [`Outcome::LocalTransition`](crate::Outcome::LocalTransition)
@@ -47,6 +78,9 @@
 mod behavior;
 mod driver;
 mod wrapper;
+
+#[cfg(doc)]
+use crate::Failure;
 
 pub use behavior::Behavior;
 pub use wrapper::{InitFailure, StateMachine, Uninitialized};

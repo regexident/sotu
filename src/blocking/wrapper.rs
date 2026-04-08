@@ -160,9 +160,12 @@ impl<M: Behavior> Uninitialized<M> {
     /// composite state, the engine enters the composite states that contain it
     /// and runs no initial transition of them.
     ///
-    /// The engine calls no further function after a function returned an
-    /// error. The failure then holds the error and a machine without
-    /// configuration.
+    /// # Errors
+    ///
+    /// Returns [`InitFailure`] if the effect function or an entry behavior
+    /// returns an error. The engine calls no further function after that. The
+    /// failure holds the error and a machine that is poisoned: its
+    /// [`state`](StateMachine::state) is `None`, and `recovered` is `false`.
     ///
     /// # Panics
     ///
@@ -201,9 +204,42 @@ impl<M: Behavior<Error = Never>> Uninitialized<M> {
     /// its first configuration.
     ///
     /// This function is [`try_init`] for a machine that cannot fail. Its
-    /// documentation describes the transition.
+    /// documentation describes the transition. It exists only for a machine
+    /// with the error type [`Never`]. For a machine with any other error type,
+    /// call [`try_init`] and handle the error.
     ///
     /// [`try_init`]: Uninitialized::try_init
+    ///
+    /// # Examples
+    ///
+    /// A machine with another error type has no `init` method:
+    ///
+    /// ```compile_fail,E0599
+    /// use sotu::blocking::{Behavior, Uninitialized};
+    ///
+    /// fn start<M: Behavior>(machine: Uninitialized<M>, context: &mut M::Context<'_, '_>) {
+    ///     machine.init(context);
+    /// }
+    /// ```
+    ///
+    /// The same function compiles if it calls `try_init`, or if the error type
+    /// is [`Never`]:
+    ///
+    /// ```
+    /// use sotu::Never;
+    /// use sotu::blocking::{Behavior, Uninitialized};
+    ///
+    /// fn start<M: Behavior>(machine: Uninitialized<M>, context: &mut M::Context<'_, '_>) {
+    ///     let _ = machine.try_init(context);
+    /// }
+    ///
+    /// fn start_infallible<M: Behavior<Error = Never>>(
+    ///     machine: Uninitialized<M>,
+    ///     context: &mut M::Context<'_, '_>,
+    /// ) {
+    ///     machine.init(context);
+    /// }
+    /// ```
     ///
     /// # Panics
     ///
@@ -259,12 +295,19 @@ impl<M: Behavior> StateMachine<M> {
     /// [`Rejection::Poisoned`] if the machine has no configuration. No
     /// function of the machine runs in this case.
     ///
-    /// Returns [`Failure::Selection`] with the event if a handler returns an
-    /// error. The configuration does not change.
+    /// Returns [`Failure::Selection`] with the error and the event if a
+    /// handler returns an error. The engine calls no further function. The
+    /// configuration does not change, and the machine stays active, so the
+    /// next event runs from the same leaf state.
     ///
-    /// Returns [`Failure::Execution`] if a function of the transition returns
-    /// an error. The engine calls no further function, and the machine has no
-    /// configuration afterwards.
+    /// Returns [`Failure::Execution`] with `recovered` set to `false` if an
+    /// exit behavior, the effect function or an entry behavior returns an
+    /// error. The engine calls no further function, and the machine is
+    /// poisoned: it has no configuration, [`state`](StateMachine::state)
+    /// returns `None`, and [`is_poisoned`](StateMachine::is_poisoned) returns
+    /// `true`. A poisoned machine returns each later event in
+    /// [`Failure::Rejected`]. To leave a poisoned machine, drop it or call
+    /// [`into_inner`](StateMachine::into_inner).
     ///
     /// # Panics
     ///
@@ -335,6 +378,14 @@ impl<M: Behavior> StateMachine<M> {
     /// the engine cannot enter.
     pub fn is_poisoned(&self) -> bool {
         self.leaf.is_none()
+    }
+
+    /// Returns the data of the machine and drops the engine state.
+    ///
+    /// Use this function to leave a poisoned machine without a reset. It
+    /// runs no behavior.
+    pub fn into_inner(self) -> M {
+        self.machine
     }
 }
 

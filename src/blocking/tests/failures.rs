@@ -221,3 +221,18 @@ fn machine_whose_initial_transition_failed_rejects_the_event() {
     assert_eq!(reason, Rejection::Poisoned);
     assert_eq!(trace, vec![]);
 }
+
+// MARK: Leaving a machine without a configuration
+
+#[test]
+fn into_inner_returns_the_data_of_a_poisoned_machine_with_the_changes_made_through_it() {
+    let call = Call::StateExit(State::Deep);
+    let (_, _, mut machine) = failing_transition(call);
+    assert!(machine.is_poisoned());
+    assert_eq!(machine.armed(), Some(call));
+
+    machine.disarm();
+    let data = machine.into_inner();
+
+    assert_eq!(data.armed(), None);
+}

@@ -96,6 +96,10 @@ pub(crate) struct SelectionFailure<M: Machine> {
 /// [`Behavior::state_event`] if `leaf` is a final state. The offer then starts
 /// at the composite state that contains the final state.
 ///
+/// If a handler returns an error, the selection calls no further handler and
+/// returns the error together with the event. The leaf state is the same as
+/// before the call.
+///
 /// The selection reports the kind of the transition and the state that
 /// answered. It does not check whether a local transition is well-formed,
 /// because that check is a part of the execution.
