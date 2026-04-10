@@ -45,6 +45,7 @@ pub(super) enum Call {
     StateExit(State),
     CompositeEvent(Composite),
     StateEvent(State),
+    StateCompletion(State),
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -105,6 +106,7 @@ pub(super) enum Destination {
 /// The answer of a state to an event.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(super) enum Answer {
+    Unhandled,
     Handled,
     Defer,
     Transition(Destination, Option<Effect>),
@@ -124,26 +126,30 @@ impl<const N: usize> From<[(Node, Answer); N]> for Event {
 impl Event {
     /// Returns the outcome that `node` gives for this event.
     fn outcome<S: Scenario, E: RigError>(&self, node: Node) -> Outcome<Rig<S, E>> {
-        let answer = self
-            .0
+        self.0
             .iter()
             .find(|(answering, _)| *answering == node)
-            .map(|(_, answer)| *answer);
+            .map_or(Outcome::Unhandled, |(_, answer)| answer.outcome())
+    }
+}
 
-        match answer {
-            None => Outcome::Unhandled,
-            Some(Answer::Handled) => Outcome::Handled,
-            Some(Answer::Defer) => Outcome::Defer,
-            Some(Answer::Transition(destination, effect)) => {
-                let target = Self::target(destination);
+impl Answer {
+    /// Returns the outcome that this answer stands for.
+    fn outcome<S: Scenario, E: RigError>(self) -> Outcome<Rig<S, E>> {
+        match self {
+            Self::Unhandled => Outcome::Unhandled,
+            Self::Handled => Outcome::Handled,
+            Self::Defer => Outcome::Defer,
+            Self::Transition(destination, effect) => {
+                let target = destination.target();
 
                 match effect {
                     Some(effect) => Outcome::Transition(target.with(effect)),
                     None => Outcome::Transition(target),
                 }
             }
-            Some(Answer::LocalTransition(destination, effect)) => {
-                let target = Self::target(destination);
+            Self::LocalTransition(destination, effect) => {
+                let target = destination.target();
 
                 match effect {
                     Some(effect) => Outcome::LocalTransition(target.with(effect)),
@@ -152,16 +158,18 @@ impl Event {
             }
         }
     }
+}
 
-    /// Returns the target that names `destination`.
-    fn target<S: Scenario, E: RigError>(destination: Destination) -> Target<Rig<S, E>> {
-        match destination {
-            Destination::State(state) => Target::state(state),
-            Destination::Composite(composite) => Target::composite(composite),
-            Destination::History(composite) => Target::history(composite),
-            Destination::Choice => Target::choice(Choice::Pick),
-            Destination::Exit => Target::exit(ExitPoint::Leave),
-            Destination::Terminate => Target::terminate(),
+impl Destination {
+    /// Returns the target that names this destination.
+    fn target<S: Scenario, E: RigError>(self) -> Target<Rig<S, E>> {
+        match self {
+            Self::State(state) => Target::state(state),
+            Self::Composite(composite) => Target::composite(composite),
+            Self::History(composite) => Target::history(composite),
+            Self::Choice => Target::choice(Choice::Pick),
+            Self::Exit => Target::exit(ExitPoint::Leave),
+            Self::Terminate => Target::terminate(),
         }
     }
 }
@@ -192,6 +200,13 @@ impl RigError for Fault {
 /// The initial target of a machine and thus the scenario that a test runs.
 pub(super) trait Scenario: Sized {
     fn initial<E: RigError>() -> Target<Rig<Self, E>>;
+
+    /// Returns the answer of the completion function of `node`, or `None` if
+    /// the node has no completion function. The machine records a call of a
+    /// completion function only for a node that has one.
+    fn completion(_node: Node) -> Option<Answer> {
+        None
+    }
 }
 
 pub(super) struct Rig<S, E> {
@@ -347,6 +362,20 @@ impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
 
     fn composite_entry(&mut self, composite: Composite, context: &mut Vec<Call>) -> Result<(), E> {
         self.record(context, Call::CompositeEntry(composite))
+    }
+
+    fn state_completion(
+        &mut self,
+        state: &mut State,
+        context: &mut Vec<Call>,
+    ) -> Result<Outcome<Self>, E> {
+        let Some(answer) = S::completion(Node::State(*state)) else {
+            return Ok(Outcome::Unhandled);
+        };
+
+        self.record(context, Call::StateCompletion(*state))?;
+
+        Ok(answer.outcome())
     }
 
     fn effect(&mut self, effect: Effect, context: &mut Vec<Call>) -> Result<(), E> {
