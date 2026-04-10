@@ -19,6 +19,24 @@
 //! effect, and then enters the composite states from the outermost one
 //! inwards. Each entry behavior runs when its state is entered.
 //!
+//! # Completion events
+//!
+//! After a transition makes a state the active leaf, the engine raises the
+//! completion event of that state before the call returns. No other event runs
+//! before it.
+//!
+//! A simple state gets its completion event right after its entry behavior.
+//! The engine calls [`Behavior::state_completion`]. If it returns a
+//! transition, the engine runs it with the simple state as its source. The
+//! engine repeats this for the leaf that a completion transition enters,
+//! so a chain of completion transitions is one step. A completion function
+//! that returns [`Outcome::Unhandled`](crate::Outcome::Unhandled) has a false
+//! guard. The configuration is then stable, and the engine does not raise the
+//! completion event again while the state stays active. A completion event
+//! has no trigger, so the answers `Handled`, `Defer` and `LocalTransition` are
+//! logic errors. A debug build asserts this. A release build takes each of
+//! them as `Unhandled`.
+//!
 //! # Failures
 //!
 //! Each function of [`Behavior`] returns a `Result` with the error type
@@ -29,8 +47,12 @@
 //!   [`StateMachine::handle`] returns [`Failure::Selection`] with the error
 //!   and the event. The configuration does not change, and the machine stays
 //!   active.
+//! - A completion function fails. The engine consumed the completion event.
+//!   [`StateMachine::handle`] returns [`Failure::Completion`] with the error.
+//!   The machine stays active in the state that it entered last.
 //! - An exit behavior, the effect function or an entry behavior fails during
-//!   a transition. The engine calls no further function. [`StateMachine::handle`]
+//!   a transition, also in a transition that a completion function selected.
+//!   The engine calls no further function. [`StateMachine::handle`]
 //!   returns [`Failure::Execution`] with `recovered` set to `false`, and the
 //!   machine is poisoned.
 //!
@@ -43,7 +65,8 @@
 //!
 //! A failure during the initial transition has the same effect. The method
 //! [`Uninitialized::try_init`] returns an [`InitFailure`] with the error and
-//! the poisoned machine.
+//! the poisoned machine. If a completion function fails, the machine in the
+//! [`InitFailure`] is active and `recovered` is `true`.
 //!
 //! A machine with the error type [`Never`](crate::Never) cannot fail. It has
 //! no value of the failure variants other than [`Failure::Rejected`], and
