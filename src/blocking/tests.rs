@@ -148,6 +148,7 @@ fn failing_init(call: Call) -> (InitFailure<Rig<ToOuter, Fault>>, Vec<Call>) {
     (failure, trace)
 }
 
+// sotu[verify error.execution]
 #[test]
 fn failing_effect_stops_init_before_any_entry_behavior() {
     let call = Call::Effect(Effect::Start);
@@ -180,6 +181,29 @@ fn failing_leaf_entry_leaves_the_machine_without_a_configuration() {
     assert_eq!(failure.error, Fault(call));
     assert!(!failure.recovered);
     // The engine wrote the leaf before it called the entry behavior.
+    assert_eq!(failure.machine.state(), None);
+    assert!(failure.machine.is_poisoned());
+}
+
+// sotu[verify error.execution]
+#[test]
+fn failing_entry_of_the_initial_leaf_returns_the_error_and_a_poisoned_machine() {
+    let call = Call::StateEntry(State::Deep);
+    let (failure, trace) = failing_init(call);
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::Effect(Effect::Start),
+            Call::CompositeEntry(Composite::Outer),
+            Call::Effect(Effect::OuterInitial),
+            Call::CompositeEntry(Composite::Inner),
+            Call::Effect(Effect::InnerInitial),
+            call,
+        ]
+    );
+    assert_eq!(failure.error, Fault(call));
+    assert!(!failure.recovered);
     assert_eq!(failure.machine.state(), None);
     assert!(failure.machine.is_poisoned());
 }

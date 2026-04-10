@@ -348,6 +348,7 @@ impl<M: Behavior> StateMachine<M> {
             ) {
                 Ok(()) => Ok(Response::Transitioned),
                 Err(error) => {
+                    // sotu[impl error.execution]
                     // A failed step leaves no configuration, also if the
                     // failing function was the entry behavior of the new leaf.
                     self.leaf = None;
