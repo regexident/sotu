@@ -1,6 +1,6 @@
 use core::ops::{Deref, DerefMut};
 
-use crate::blocking::driver::Selection;
+use crate::blocking::driver::{Interruption, Selection};
 use crate::blocking::{Behavior, driver};
 use crate::{Failed, Failure, Never, Rejection, Response};
 #[cfg(doc)]
@@ -23,10 +23,11 @@ pub struct InitFailure<M: Behavior> {
     /// The error that the failing function returned.
     pub error: M::Error,
 
-    /// Whether the machine recovered from the failure.
+    /// Whether the machine is active after the failure.
     ///
-    /// If this is `true`, the machine is active. If this is `false`, the
-    /// machine has no configuration.
+    /// If this is `true`, the machine is active. This is the case if a
+    /// completion function failed, because the machine is then in the leaf
+    /// that it entered. If this is `false`, the machine has no configuration.
     pub recovered: bool,
 
     /// The machine, in the state that the failure left it in.
@@ -160,12 +161,21 @@ impl<M: Behavior> Uninitialized<M> {
     /// composite state, the engine enters the composite states that contain it
     /// and runs no initial transition of them.
     ///
+    /// After the initial transition, the engine raises the completion event of
+    /// the leaf, and of each leaf that a completion transition enters. The
+    /// machine is stable when no completion function selects a transition.
+    ///
     /// # Errors
     ///
     /// Returns [`InitFailure`] if the effect function or an entry behavior
     /// returns an error. The engine calls no further function after that. The
     /// failure holds the error and a machine that is poisoned: its
     /// [`state`](StateMachine::state) is `None`, and `recovered` is `false`.
+    /// This includes a transition that a completion function selected.
+    ///
+    /// Returns [`InitFailure`] with `recovered` set to `true` if a completion
+    /// function returns an error. The machine is active in the leaf that the
+    /// engine entered last, and the engine consumed the completion event.
     ///
     /// # Panics
     ///
@@ -173,6 +183,10 @@ impl<M: Behavior> Uninitialized<M> {
     /// transition of a composite state, ends at a vertex that the engine
     /// cannot enter. The [module documentation](crate::blocking) lists these
     /// vertices and the behavior of a release build.
+    ///
+    /// Panics in a debug build if a completion function answers
+    /// [`Outcome::Handled`], [`Outcome::Defer`] or [`Outcome::LocalTransition`].
+    /// A release build takes each of them as [`Outcome::Unhandled`].
     pub fn try_init(
         self,
         context: &mut M::Context<'_, '_>,
@@ -182,9 +196,19 @@ impl<M: Behavior> Uninitialized<M> {
             leaf: None,
         };
 
-        match driver::initialize(&mut machine.machine, &mut machine.leaf, context) {
+        let result = driver::initialize(&mut machine.machine, &mut machine.leaf, context)
+            .map_err(Interruption::Execution)
+            .and_then(|()| driver::complete(&mut machine.machine, &mut machine.leaf, context));
+
+        match result {
             Ok(()) => Ok(machine),
-            Err(error) => {
+            Err(Interruption::Completion(error)) => Err(InitFailure {
+                error,
+                // The machine is active in the leaf that it entered.
+                recovered: true,
+                machine,
+            }),
+            Err(Interruption::Execution(error)) => {
                 // A failed step leaves no configuration, also if the failing
                 // function was the entry behavior of the new leaf.
                 machine.leaf = None;
@@ -286,6 +310,14 @@ impl<M: Behavior> StateMachine<M> {
     ///   state, or a state outside it. A debug build asserts this, and a
     ///   release build takes the transition as an external transition.
     ///
+    /// After a transition entered a leaf, the engine raises the completion
+    /// event of that leaf before it returns. A completion function can select
+    /// a transition, and the engine runs it at once with the same rules. A
+    /// chain of completion transitions is one step, and the response is
+    /// [`Response::Transitioned`]. The engine does not raise a completion
+    /// event after [`Outcome::Handled`]. The [module documentation](crate::blocking)
+    /// describes the completion events.
+    ///
     /// The caller owns the event pool and chooses the order of the events,
     /// because each call handles one event.
     ///
@@ -300,9 +332,16 @@ impl<M: Behavior> StateMachine<M> {
     /// configuration does not change, and the machine stays active, so the
     /// next event runs from the same leaf state.
     ///
+    /// Returns [`Failure::Completion`] with the error if a completion function
+    /// returns an error. The transition that entered the state ran, so the
+    /// machine stays active in the state that it entered last. The engine
+    /// consumed the completion event and does not raise it again while this
+    /// state stays active.
+    ///
     /// Returns [`Failure::Execution`] with `recovered` set to `false` if an
     /// exit behavior, the effect function or an entry behavior returns an
-    /// error. The engine calls no further function, and the machine is
+    /// error. This includes a transition that a completion function selected.
+    /// The engine calls no further function, and the machine is
     /// poisoned: it has no configuration, [`state`](StateMachine::state)
     /// returns `None`, and [`is_poisoned`](StateMachine::is_poisoned) returns
     /// `true`. A poisoned machine returns each later event in
@@ -316,6 +355,10 @@ impl<M: Behavior> StateMachine<M> {
     /// lists these vertices and the behavior of a release build.
     ///
     /// Panics in a debug build if a local transition is ill-formed.
+    ///
+    /// Panics in a debug build if a completion function answers
+    /// [`Outcome::Handled`], [`Outcome::Defer`] or [`Outcome::LocalTransition`].
+    /// A release build takes each of them as [`Outcome::Unhandled`].
     pub fn handle(
         &mut self,
         event: impl Into<M::Event>,
@@ -338,27 +381,38 @@ impl<M: Behavior> StateMachine<M> {
                 answerer,
                 kind,
                 target,
-            }) => match driver::execute(
-                &mut self.machine,
-                &mut self.leaf,
-                answerer,
-                kind,
-                target,
-                context,
-            ) {
-                Ok(()) => Ok(Response::Transitioned),
-                Err(error) => {
-                    // sotu[impl error.execution]
-                    // A failed step leaves no configuration, also if the
-                    // failing function was the entry behavior of the new leaf.
-                    self.leaf = None;
+            }) => {
+                let result = driver::execute(
+                    &mut self.machine,
+                    &mut self.leaf,
+                    answerer,
+                    kind,
+                    target,
+                    context,
+                )
+                .map_err(Interruption::Execution)
+                .and_then(|()| driver::complete(&mut self.machine, &mut self.leaf, context));
 
-                    Err(Failure::Execution(Failed {
-                        error,
-                        recovered: false,
-                    }))
+                match result {
+                    Ok(()) => Ok(Response::Transitioned),
+                    // sotu[impl error.completion]
+                    // The completion event is consumed and the leaf is the
+                    // state that the engine entered last.
+                    Err(Interruption::Completion(error)) => Err(Failure::Completion { error }),
+                    Err(Interruption::Execution(error)) => {
+                        // sotu[impl error.execution]
+                        // A failed step leaves no configuration, also if the
+                        // failing function was the entry behavior of the new
+                        // leaf.
+                        self.leaf = None;
+
+                        Err(Failure::Execution(Failed {
+                            error,
+                            recovered: false,
+                        }))
+                    }
                 }
-            },
+            }
             Err(failure) => Err(Failure::Selection {
                 error: failure.error,
                 event: failure.event,

@@ -232,6 +232,7 @@ fn boundary<M: Machine>(answerer: &Answerer<M>, kind: Kind, target: Region<M>) -
 // uml[impl sm.entry.state-exit-behavior]
 // uml[impl sm.entry.exit-behavior-last]
 // uml[impl sm.entry.composite-exit-order]
+// uml[impl sm.meta.final-state-no-exit-behavior]
 /// Exits the active leaf and then the composite states below `boundary`,
 /// innermost first.
 ///
@@ -259,6 +260,103 @@ fn exit_below<M: Behavior>(
     }
 
     Ok(())
+}
+
+/// The failure of a function after the engine made a state the active leaf.
+///
+/// The two origins have different consequences. A failing completion function
+/// leaves the machine in the leaf that it entered, and a failing function of
+/// the transition that a completion function selected leaves the machine
+/// without a configuration.
+pub(crate) enum Interruption<E> {
+    /// A completion function returned the error.
+    Completion(E),
+
+    /// The execution of a transition returned the error.
+    Execution(E),
+}
+
+// uml[impl sm.trans.completion-transition]
+// uml[impl sm.trans.completion-simple-state]
+// uml[impl sm.trans.completion-dispatch-priority]
+// uml[impl sm.trans.completion-transition-guard]
+// uml[impl sm.trans.compound-transition-roots]
+// uml[impl sm.evt.completion-event-priority]
+// uml[impl sm.hier.stable-configuration]
+/// Raises the completion event of the active leaf, and of each leaf that a
+/// completion transition enters, until the configuration is stable.
+///
+/// A completion event has priority over every other event, so the function
+/// runs before the engine returns from the step that made the leaf active.
+///
+/// - A simple state has a completion event right after its entry behavior. The
+///   function asks [`Behavior::state_completion`]. A returned transition has
+///   the state as its source.
+/// - The configuration is stable in every other case, and after the answer
+///   [`Outcome::Unhandled`]. The completion event is consumed in both cases,
+///   so it is not raised again while the leaf stays active.
+///
+/// Each completion transition runs as a step of a loop, so the stack does not
+/// grow with the length of a chain of completion transitions.
+///
+/// If a completion function returns an error, the function returns it as
+/// [`Interruption::Completion`]. The leaf is the state that the engine entered
+/// last. If a function of a completion transition returns an error, the
+/// function returns it as [`Interruption::Execution`], and the caller removes
+/// the leaf.
+pub(crate) fn complete<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<(), Interruption<M::Error>> {
+    loop {
+        // A machine without a leaf has no state that can complete.
+        let Some(state) = leaf.as_mut() else {
+            return Ok(());
+        };
+
+        let (answerer, outcome) = match state.kind() {
+            StateKind::Simple => {
+                let region = state.parent();
+                let outcome = machine
+                    .state_completion(state, context)
+                    .map_err(Interruption::Completion)?;
+
+                (Answerer::Leaf(region), outcome)
+            }
+            StateKind::Final | StateKind::Submachine => return Ok(()),
+        };
+
+        let Some(target) = completion_target(outcome) else {
+            return Ok(());
+        };
+
+        execute(machine, leaf, answerer, Kind::External, target, context)
+            .map_err(Interruption::Execution)?;
+    }
+}
+
+// sotu[impl illformed.outcome]
+/// Returns the target of the transition that a completion function selected,
+/// or `None` if it selected none.
+///
+/// A completion event has no trigger, so a completion function can select a
+/// transition or none. The answers [`Outcome::Handled`], [`Outcome::Defer`]
+/// and [`Outcome::LocalTransition`] are logic errors. A debug build asserts
+/// this. A release build takes each of them as [`Outcome::Unhandled`].
+fn completion_target<M: Machine>(outcome: Outcome<M>) -> Option<Target<M>> {
+    match outcome {
+        Outcome::Transition(target) => Some(target),
+        Outcome::Unhandled => None,
+        Outcome::Handled | Outcome::Defer | Outcome::LocalTransition(_) => {
+            debug_assert!(
+                false,
+                "ill-formed completion outcome: a completion function answers a transition or `Unhandled`"
+            );
+
+            None
+        }
+    }
 }
 
 // uml[impl sm.trans.initial-transition-root]
@@ -347,6 +445,7 @@ fn enter_path<M: Behavior>(
 }
 
 // uml[impl sm.entry.state-entry-behavior]
+// uml[impl sm.meta.final-state-no-entry-behavior]
 /// Makes `state` the active leaf after the entry of the composite states
 /// between `boundary` and `state`.
 ///

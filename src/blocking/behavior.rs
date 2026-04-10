@@ -94,6 +94,34 @@ pub trait Behavior: Machine {
         Ok(())
     }
 
+    /// Answers the completion event of the leaf state `state`.
+    ///
+    /// The engine calls this function once, right after the entry behavior of
+    /// `state` returned and `state` is the active leaf. The completion event
+    /// of `state` is consumed by this call. The engine does not raise it again
+    /// while `state` stays active.
+    ///
+    /// The completion function of a state is the guard and the target of its
+    /// completion transition. Return [`Outcome::Transition`] to take the
+    /// transition. The engine runs it with `state` as the source before the
+    /// call to `init` or `handle` returns. Return [`Outcome::Unhandled`] if the
+    /// guard of the transition is false.
+    ///
+    /// A completion event has no trigger, so [`Outcome::Handled`],
+    /// [`Outcome::Defer`] and [`Outcome::LocalTransition`] are logic errors. A
+    /// debug build asserts this. A release build takes each of them as
+    /// [`Outcome::Unhandled`].
+    ///
+    /// The engine does not call this function for a final state. The default
+    /// completion function answers [`Outcome::Unhandled`].
+    fn state_completion(
+        &mut self,
+        _state: &mut Self::State,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Result<Outcome<Self>, Self::Error> {
+        Ok(Outcome::Unhandled)
+    }
+
     /// Runs `effect`, the effect that a transition carries.
     ///
     /// The engine calls this function at the point where UML runs the effect
