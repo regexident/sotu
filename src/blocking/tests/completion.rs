@@ -8,10 +8,11 @@ use std::vec;
 use std::vec::Vec;
 
 use super::rig::{
-    Answer, Call, Composite, Destination, Effect, Node, Rig, RigError, Scenario, State,
+    Answer, Call, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario, State,
 };
 use super::{init, started};
-use crate::{Response, Target};
+use crate::blocking::{StateMachine, Uninitialized};
+use crate::{Failed, Failure, Response, Target};
 
 const IDLE: Node = Node::State(State::Idle);
 const BESIDE: Node = Node::State(State::Beside);
@@ -194,4 +195,157 @@ fn completion_event_is_raised_again_after_the_state_is_entered_again() {
             Call::StateCompletion(State::Idle),
         ]
     );
+}
+
+// MARK: Failures
+
+/// The initial leaf is `Beside`. `Idle` has a completion function that answers
+/// `Unhandled`.
+struct EntersIdle;
+
+impl Scenario for EntersIdle {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Beside)
+    }
+
+    fn completion(node: Node) -> Option<Answer> {
+        (node == IDLE).then_some(Answer::Unhandled)
+    }
+}
+
+/// Initializes a machine that fails on `call` and returns it with an empty
+/// trace. The call must not occur during the initial transition.
+fn started_failing<S: Scenario>(call: Call) -> (StateMachine<Rig<S, Fault>>, Vec<Call>) {
+    let mut trace = Vec::new();
+    let machine = Uninitialized::new(Rig::failing_on(call)).try_init(&mut trace);
+    let Ok(machine) = machine else {
+        panic!("the initial transition does not call {call:?}");
+    };
+
+    trace.clear();
+
+    (machine, trace)
+}
+
+// sotu[verify error.completion]
+#[test]
+fn failing_completion_after_a_transition_keeps_the_entered_state_and_consumes_the_event() {
+    let call = Call::StateCompletion(State::Idle);
+    let (mut machine, mut trace) = started_failing::<EntersIdle>(call);
+
+    let result = machine.handle(BESIDE_TO_IDLE, &mut trace);
+
+    let Err(Failure::Completion { error }) = result else {
+        panic!("expected a completion failure, got {result:?}");
+    };
+    assert_eq!(error, Fault(call));
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Beside),
+            Call::StateExit(State::Beside),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+            Call::StateEntry(State::Idle),
+            call,
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert!(!machine.is_poisoned());
+
+    // The next event is handled by the entered state, and the completion
+    // function is not called again.
+    machine.disarm();
+    trace.clear();
+    let response = machine.handle([(IDLE, Answer::Handled)], &mut trace);
+
+    assert!(matches!(response, Ok(Response::Consumed)), "{response:?}");
+    assert_eq!(trace, vec![Call::StateEvent(State::Idle)]);
+}
+
+// sotu[verify error.completion]
+#[test]
+fn failing_completion_in_a_chain_keeps_the_state_that_the_chain_entered_last() {
+    let call = Call::StateCompletion(State::Shallow);
+    let (mut machine, mut trace) = started_failing::<ChainFromBeside>(call);
+
+    let result = machine.handle(BESIDE_TO_IDLE, &mut trace);
+
+    let Err(Failure::Completion { error }) = result else {
+        panic!("expected a completion failure, got {result:?}");
+    };
+    assert_eq!(error, Fault(call));
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Beside),
+            Call::StateExit(State::Beside),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+            Call::StateEntry(State::Idle),
+            Call::StateCompletion(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Outer),
+            Call::StateEntry(State::Shallow),
+            call,
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Shallow));
+    assert!(!machine.is_poisoned());
+}
+
+// sotu[verify error.completion]
+#[test]
+fn failing_completion_during_init_returns_the_active_machine() {
+    let call = Call::StateCompletion(State::Idle);
+    let mut trace = Vec::new();
+
+    let result = Uninitialized::new(Rig::<Quiet, Fault>::failing_on(call)).try_init(&mut trace);
+
+    let Err(failure) = result else {
+        panic!("the machine was set to fail on {call:?}");
+    };
+    assert_eq!(failure.error, Fault(call));
+    assert!(failure.recovered);
+    assert_eq!(trace, vec![Call::StateEntry(State::Idle), call]);
+    assert_eq!(failure.machine.state(), Some(&State::Idle));
+    assert!(!failure.machine.is_poisoned());
+}
+
+// sotu[verify error.execution]
+#[test]
+fn failing_entry_in_a_completion_transition_poisons_the_machine() {
+    let call = Call::StateEntry(State::Shallow);
+    let (mut machine, mut trace) = started_failing::<ChainFromBeside>(call);
+
+    let result = machine.handle(BESIDE_TO_IDLE, &mut trace);
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("expected an execution failure, got {result:?}");
+    };
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(call),
+            recovered: false,
+        }
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Beside),
+            Call::StateExit(State::Beside),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+            Call::StateEntry(State::Idle),
+            Call::StateCompletion(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Outer),
+            call,
+        ]
+    );
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
 }
