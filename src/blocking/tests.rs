@@ -7,6 +7,7 @@ use crate::blocking::{InitFailure, StateMachine, Uninitialized};
 
 mod failures;
 mod ill_formed;
+mod infallible;
 mod local;
 mod rig;
 mod selection;
