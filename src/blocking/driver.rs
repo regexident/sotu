@@ -177,6 +177,10 @@ pub(crate) fn select<M: Behavior>(
 /// active state or a composite state that contains the active leaf, so the
 /// boundary contains the active leaf. [`boundary`] gives the boundary.
 ///
+/// An exit point belongs to no region of the machine, so its boundary is the
+/// top region. The transition then exits every active state before it runs its
+/// effect, and it returns [`Conclusion::Exited`].
+///
 /// If a function returns an error, the engine calls no further function. The
 /// leaf is then `None`, or it is the leaf that the engine wrote last. The
 /// caller removes it.
@@ -187,7 +191,7 @@ pub(crate) fn execute<M: Behavior>(
     kind: Kind,
     target: Target<M>,
     context: &mut M::Context<'_, '_>,
-) -> Result<(), M::Error> {
+) -> Result<Conclusion<M>, M::Error> {
     let boundary = boundary::<M>(&answerer, kind, vertex_region::<M>(target.vertex()));
 
     exit_below(machine, leaf, boundary, context)?;
@@ -276,23 +280,50 @@ pub(crate) enum Interruption<E> {
     Execution(E),
 }
 
-/// How a configuration became stable.
-pub(crate) enum Conclusion {
-    /// The machine is in an active leaf and waits for the next event.
+/// How a transition or a chain of completion transitions ended.
+pub(crate) enum Conclusion<M: Machine> {
+    /// The machine is in an active leaf and waits for the next event, or it has
+    /// no configuration because a transition ended at a vertex that the driver
+    /// cannot enter.
     Settled,
 
     /// The top region of the machine reached a final state.
     Completed,
+
+    /// A transition left the machine through an exit point. The machine
+    /// exited every state before it ran the effect of the transition. A parent
+    /// of a submachine reads the exit point from this value.
+    Exited(M::ExitPoint),
 }
 
-impl Conclusion {
-    /// Returns the termination that this conclusion causes, or `None` if the
-    /// machine stays active.
-    pub(crate) fn into_termination<M: Machine>(self) -> Option<Termination<M>> {
+impl<M: Machine> Conclusion<M> {
+    /// Returns the termination that this conclusion causes for a root machine,
+    /// or `None` if the machine stays active.
+    pub(crate) fn into_termination(self) -> Option<Termination<M>> {
         match self {
             Self::Settled => None,
             Self::Completed => Some(Termination::Completed),
+            Self::Exited(exit_point) => Some(Termination::Exited(exit_point)),
         }
+    }
+}
+
+/// Raises the completion events that a transition causes, unless the
+/// transition ended the machine.
+///
+/// `conclusion` is the result of the transition. If it is
+/// [`Conclusion::Settled`], the function runs [`complete`]. Any other
+/// conclusion returns as it is, because a machine that left through an exit
+/// point has no leaf that could complete.
+pub(crate) fn settle<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    conclusion: Conclusion<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
+    match conclusion {
+        Conclusion::Settled => complete(machine, leaf, context),
+        Conclusion::Completed | Conclusion::Exited(_) => Ok(conclusion),
     }
 }
 
@@ -340,7 +371,7 @@ pub(crate) fn complete<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
     context: &mut M::Context<'_, '_>,
-) -> Result<Conclusion, Interruption<M::Error>> {
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
     loop {
         // A machine without a leaf has no state that can complete.
         let Some(state) = leaf.as_mut() else {
@@ -377,8 +408,14 @@ pub(crate) fn complete<M: Behavior>(
             return Ok(Conclusion::Settled);
         };
 
-        execute(machine, leaf, answerer, Kind::External, target, context)
+        let conclusion = execute(machine, leaf, answerer, Kind::External, target, context)
             .map_err(Interruption::Execution)?;
+
+        // A transition that leaves the machine ends the chain, because the
+        // machine has no leaf that could complete.
+        if !matches!(conclusion, Conclusion::Settled) {
+            return Ok(conclusion);
+        }
     }
 }
 
@@ -409,13 +446,13 @@ fn completion_target<M: Machine>(outcome: Outcome<M>) -> Option<Target<M>> {
 /// Runs the initial compound transition of the machine.
 ///
 /// The transition starts in the top region and leaves the active leaf in
-/// `leaf`. If it ends at a vertex that the driver cannot enter, `leaf` is
-/// `None`.
+/// `leaf`. If it ends at a vertex that the driver cannot enter, or at an exit
+/// point, `leaf` is `None`.
 pub(crate) fn initialize<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
     context: &mut M::Context<'_, '_>,
-) -> Result<(), M::Error> {
+) -> Result<Conclusion<M>, M::Error> {
     enter_segment(machine, leaf, None, M::initial(), context)
 }
 
@@ -427,14 +464,29 @@ pub(crate) fn initialize<M: Behavior>(
 /// composite state starts its own initial transition as the next segment, from
 /// inside that composite state. A loop runs these segments one after the
 /// other, so the stack does not grow with the depth of the hierarchy.
+///
+/// An exit point leaves the machine. The segment first exits the composite
+/// states that it entered itself, innermost first. These are the composite
+/// states that contain the initial transition of a composite state that has an
+/// exit point as its target. The states that were active before the transition
+/// are already exited. The segment then runs the effect and returns
+/// [`Conclusion::Exited`].
 pub(crate) fn enter_segment<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
     mut boundary: Region<M>,
     mut target: Target<M>,
     context: &mut M::Context<'_, '_>,
-) -> Result<(), M::Error> {
+) -> Result<Conclusion<M>, M::Error> {
     loop {
+        // sotu[impl root.exit-point]
+        // uml[impl sm.core.transitive-vertices]
+        if matches!(target.vertex(), Vertex::Exit(_)) {
+            for composite in exit_path::<M>(boundary, None) {
+                machine.composite_exit(composite, context)?;
+            }
+        }
+
         let (vertex, effect) = target.into_parts();
 
         // uml[impl sm.entry.entry-after-effect]
@@ -457,7 +509,8 @@ pub(crate) fn enter_segment<M: Behavior>(
 
                 composite
             }
-            Vertex::Choice(_) | Vertex::Submachine(_) | Vertex::Exit(_) | Vertex::Terminate => {
+            Vertex::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
+            Vertex::Choice(_) | Vertex::Submachine(_) | Vertex::Terminate => {
                 return leave_unconfigured::<M>(leaf);
             }
         };
@@ -502,20 +555,22 @@ fn enter_state<M: Behavior>(
     boundary: Region<M>,
     state: M::State,
     context: &mut M::Context<'_, '_>,
-) -> Result<(), M::Error> {
+) -> Result<Conclusion<M>, M::Error> {
     match state.kind() {
         StateKind::Simple => {
             enter_path(machine, boundary, state.parent(), context)?;
 
             let state = leaf.insert(state);
 
-            machine.state_entry(state, context)
+            machine.state_entry(state, context)?;
+
+            Ok(Conclusion::Settled)
         }
         StateKind::Final => {
             enter_path(machine, boundary, state.parent(), context)?;
             *leaf = Some(state);
 
-            Ok(())
+            Ok(Conclusion::Settled)
         }
         StateKind::Submachine => leave_unconfigured::<M>(leaf),
     }
@@ -525,10 +580,10 @@ fn enter_state<M: Behavior>(
 ///
 /// A debug build asserts that this does not happen. A release build removes
 /// the active leaf, so that the machine has no configuration.
-fn leave_unconfigured<M: Machine>(leaf: &mut Option<M::State>) -> Result<(), M::Error> {
+fn leave_unconfigured<M: Machine>(leaf: &mut Option<M::State>) -> Result<Conclusion<M>, M::Error> {
     debug_assert!(false, "the driver cannot enter this kind of vertex");
 
     *leaf = None;
 
-    Ok(())
+    Ok(Conclusion::Settled)
 }

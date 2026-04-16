@@ -172,9 +172,10 @@ impl<M: Behavior> Uninitialized<M> {
     /// machine is stable when no completion function selects a transition.
     ///
     /// If the initial transition ends at a final state in the top region, the
-    /// returned machine is terminated with [`Termination::Completed`]. Its
-    /// [`state`](StateMachine::state) is `None`, and its
-    /// [`termination`](StateMachine::termination) tells how it ended.
+    /// returned machine is terminated with [`Termination::Completed`]. If it
+    /// goes to an exit point, the machine is terminated with
+    /// [`Termination::Exited`]. Its [`state`](StateMachine::state) is `None`,
+    /// and its [`termination`](StateMachine::termination) tells how it ended.
     ///
     /// # Errors
     ///
@@ -210,7 +211,9 @@ impl<M: Behavior> Uninitialized<M> {
 
         let result = driver::initialize(&mut machine.machine, &mut machine.leaf, context)
             .map_err(Interruption::Execution)
-            .and_then(|()| driver::complete(&mut machine.machine, &mut machine.leaf, context));
+            .and_then(|conclusion| {
+                driver::settle(&mut machine.machine, &mut machine.leaf, conclusion, context)
+            });
 
         match result {
             Ok(conclusion) => {
@@ -342,6 +345,11 @@ impl<M: Behavior> StateMachine<M> {
     /// configuration afterwards, and [`termination`](StateMachine::termination)
     /// returns how it ended.
     ///
+    /// A transition to an exit point exits every active state, innermost first,
+    /// and then runs the effect. The machine ends with
+    /// [`Termination::Exited`] and the call returns [`Response::Terminated`].
+    /// This also holds for a transition that a completion function selected.
+    ///
     /// The caller owns the event pool and chooses the order of the events,
     /// because each call handles one event.
     ///
@@ -415,7 +423,9 @@ impl<M: Behavior> StateMachine<M> {
                     context,
                 )
                 .map_err(Interruption::Execution)
-                .and_then(|()| driver::complete(&mut self.machine, &mut self.leaf, context));
+                .and_then(|conclusion| {
+                    driver::settle(&mut self.machine, &mut self.leaf, conclusion, context)
+                });
 
                 match result {
                     Ok(conclusion) => match conclusion.into_termination() {

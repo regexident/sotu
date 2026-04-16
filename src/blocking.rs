@@ -55,6 +55,14 @@
 //! initial transition ends at such a final state is terminated when
 //! [`Uninitialized::init`] returns.
 //!
+//! A transition to an exit point ends a root machine in another way. The
+//! engine exits every active state, innermost first, and then runs the effect
+//! of the transition. [`StateMachine::termination`] returns
+//! [`Termination::Exited`](crate::Termination::Exited) with the exit point,
+//! and [`StateMachine::handle`] returns
+//! [`Response::Terminated`](crate::Response::Terminated). The same holds if
+//! the initial transition or a completion transition goes to an exit point.
+//!
 //! A terminated machine has no configuration, so [`StateMachine::state`]
 //! returns `None`. It is not poisoned.
 //!
@@ -111,8 +119,8 @@
 //!
 //! The engine enters a target that names a simple state, a final state or a
 //! composite state. A target that names a history, a choice, a submachine
-//! state, an exit point or the terminate pseudostate is a logic error. A debug
-//! build asserts this. A release build runs the exit behaviors and the effect
+//! state or the terminate pseudostate is a logic error. A debug build asserts
+//! this. A release build runs the exit behaviors and the effect
 //! of the transition, and then ends the transition at once. An initial
 //! transition has no exit behaviors. The machine has then no configuration,
 //! and [`StateMachine::is_poisoned`] returns `true`. The one exception is a

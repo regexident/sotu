@@ -208,6 +208,12 @@ pub(super) trait Scenario: Sized {
     fn completion(_node: Node) -> Option<Answer> {
         None
     }
+
+    /// Returns the initial target of `composite` in place of the one that the
+    /// hierarchy gives it, or `None` to keep the default.
+    fn composite_initial<E: RigError>(_composite: Composite) -> Option<Target<Rig<Self, E>>> {
+        None
+    }
 }
 
 pub(super) struct Rig<S, E> {
@@ -310,6 +316,10 @@ impl<S: Scenario, E: RigError> CompositeNode<Rig<S, E>> for Composite {
     }
 
     fn initial(self) -> Target<Rig<S, E>> {
+        if let Some(target) = S::composite_initial::<E>(self) {
+            return target;
+        }
+
         match self {
             Self::Outer => Target::composite(Self::Inner).with(Effect::OuterInitial),
             Self::Inner => Target::state(State::Deep).with(Effect::InnerInitial),

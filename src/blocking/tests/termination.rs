@@ -7,7 +7,8 @@
 use std::vec;
 
 use super::rig::{
-    Answer, Call, Composite, Destination, Effect, Node, Rig, RigError, Scenario, State, ToDeep,
+    Answer, Call, Composite, Destination, Effect, ExitPoint, Node, Rig, RigError, Scenario, State,
+    ToDeep, ToExit,
 };
 use super::{init, started};
 use crate::{Response, Target, Termination};
@@ -87,4 +88,99 @@ fn completion_transition_to_a_top_level_final_state_completes_the_machine_in_ini
     );
     assert_eq!(machine.state(), None);
     assert!(!machine.is_poisoned());
+}
+
+// MARK: Exit point
+
+/// The event that moves `Deep` to the exit point with an effect.
+const DEEP_TO_EXIT: [(Node, Answer); 1] = [(
+    DEEP,
+    Answer::Transition(Destination::Exit, Some(Effect::Taken)),
+)];
+
+// sotu[verify root.exit-point]
+// uml[verify sm.core.transitive-vertices]
+#[test]
+fn transition_to_an_exit_point_exits_every_state_before_the_effect_and_ends_the_machine() {
+    let (mut machine, mut trace) = started::<ToDeep>();
+
+    let response = machine.handle(DEEP_TO_EXIT, &mut trace);
+
+    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Deep),
+            Call::StateExit(State::Deep),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::Taken),
+        ]
+    );
+    assert!(
+        matches!(
+            machine.termination(),
+            Some(Termination::Exited(ExitPoint::Leave))
+        ),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+}
+
+// sotu[verify root.exit-point]
+#[test]
+fn initial_transition_to_an_exit_point_runs_its_effect_and_ends_the_machine() {
+    let (machine, trace) = init::<ToExit>();
+
+    assert_eq!(trace, vec![Call::Effect(Effect::Start)]);
+    assert!(
+        matches!(
+            machine.termination(),
+            Some(Termination::Exited(ExitPoint::Leave))
+        ),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+}
+
+/// The initial target is `Outer`. The initial transition of `Outer` goes to the
+/// exit point with an effect.
+struct OuterInitialExits;
+
+impl Scenario for OuterInitialExits {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::composite(Composite::Outer)
+    }
+
+    fn composite_initial<E: RigError>(_composite: Composite) -> Option<Target<Rig<Self, E>>> {
+        Some(Target::exit(ExitPoint::Leave).with(Effect::OuterInitial))
+    }
+}
+
+// sotu[verify root.exit-point]
+#[test]
+fn exit_point_in_an_initial_transition_exits_the_composite_state_that_was_entered_first() {
+    let (machine, trace) = init::<OuterInitialExits>();
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::CompositeEntry(Composite::Outer),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::OuterInitial),
+        ]
+    );
+    assert!(
+        matches!(
+            machine.termination(),
+            Some(Termination::Exited(ExitPoint::Leave))
+        ),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
 }

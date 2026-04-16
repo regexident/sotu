@@ -6,7 +6,7 @@
 
 #[cfg(not(debug_assertions))]
 use super::rig::Call;
-use super::rig::{Answer, Composite, Destination, Effect, Node, State, ToDeep, ToIdle};
+use super::rig::{Answer, Composite, Destination, Effect, Node, State, ToIdle};
 use super::started;
 #[cfg(not(debug_assertions))]
 use crate::Response;
@@ -55,7 +55,6 @@ macro_rules! unsupported_vertex {
 }
 
 const IDLE: Node = Node::State(State::Idle);
-const DEEP: Node = Node::State(State::Deep);
 
 unsupported_vertex!(
     submachine_state,
@@ -89,20 +88,6 @@ unsupported_vertex!(
     vec![
         Call::StateEvent(State::Idle),
         Call::StateExit(State::Idle),
-        Call::Effect(Effect::Taken),
-    ],
-    None
-);
-unsupported_vertex!(
-    exit_point,
-    ToDeep,
-    DEEP,
-    Destination::Exit,
-    vec![
-        Call::StateEvent(State::Deep),
-        Call::StateExit(State::Deep),
-        Call::CompositeExit(Composite::Inner),
-        Call::CompositeExit(Composite::Outer),
         Call::Effect(Effect::Taken),
     ],
     None

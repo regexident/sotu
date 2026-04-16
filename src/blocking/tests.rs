@@ -18,7 +18,7 @@ mod unsupported;
 
 use rig::{
     Call, Composite, Effect, Fault, Rig, Scenario, State, ToChoice, ToDeep, ToDocked, ToDone,
-    ToExit, ToHistory, ToIdle, ToOuter, ToTerminate,
+    ToHistory, ToIdle, ToOuter, ToTerminate,
 };
 
 /// Initializes a machine that cannot fail and returns it with its trace.
@@ -274,7 +274,6 @@ unsupported_vertex!(
     vec![Call::Effect(Effect::Start)],
     None
 );
-unsupported_vertex!(exit_target, ToExit, vec![Call::Effect(Effect::Start)], None);
 unsupported_vertex!(
     terminate_target,
     ToTerminate,
