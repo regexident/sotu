@@ -278,11 +278,15 @@ pub(crate) enum Interruption<E> {
 
 // uml[impl sm.trans.completion-transition]
 // uml[impl sm.trans.completion-simple-state]
+// uml[impl sm.trans.completion-composite-state]
 // uml[impl sm.trans.completion-dispatch-priority]
 // uml[impl sm.trans.completion-transition-guard]
 // uml[impl sm.trans.compound-transition-roots]
 // uml[impl sm.evt.completion-event-priority]
 // uml[impl sm.hier.stable-configuration]
+// uml[impl sm.hier.final-state]
+// uml[impl sm.hier.composite-state-exit]
+// uml[impl sm.meta.final-state-no-outgoing]
 /// Raises the completion event of the active leaf, and of each leaf that a
 /// completion transition enters, until the configuration is stable.
 ///
@@ -292,6 +296,11 @@ pub(crate) enum Interruption<E> {
 /// - A simple state has a completion event right after its entry behavior. The
 ///   function asks [`Behavior::state_completion`]. A returned transition has
 ///   the state as its source.
+/// - A final state in the region of a composite state completes this region.
+///   The function asks [`Behavior::composite_completion`]. A returned
+///   transition has the composite state as its source, so it exits the final
+///   state and the composite state. A final state has no completion
+///   transition of its own.
 /// - The configuration is stable in every other case, and after the answer
 ///   [`Outcome::Unhandled`]. The completion event is consumed in both cases,
 ///   so it is not raised again while the leaf stays active.
@@ -324,7 +333,19 @@ pub(crate) fn complete<M: Behavior>(
 
                 (Answerer::Leaf(region), outcome)
             }
-            StateKind::Final | StateKind::Submachine => return Ok(()),
+            StateKind::Final => {
+                // A final state in the top region completes the machine
+                // itself, which is no completion event of a state.
+                let Some(composite) = state.parent() else {
+                    return Ok(());
+                };
+                let outcome = machine
+                    .composite_completion(composite, context)
+                    .map_err(Interruption::Completion)?;
+
+                (Answerer::Composite(composite), outcome)
+            }
+            StateKind::Submachine => return Ok(()),
         };
 
         let Some(target) = completion_target(outcome) else {

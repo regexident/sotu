@@ -122,6 +122,24 @@ pub trait Behavior: Machine {
         Ok(Outcome::Unhandled)
     }
 
+    /// Answers the completion event of the composite state `composite`.
+    ///
+    /// The engine calls this function once, right after the region of
+    /// `composite` reached a final state and that final state became the
+    /// active leaf. The engine runs a returned transition with `composite` as
+    /// the source. Its other rules are the rules of
+    /// [`Behavior::state_completion`].
+    ///
+    /// The default completion function answers [`Outcome::Unhandled`]. In this
+    /// case `composite` stays active in its final state.
+    fn composite_completion(
+        &mut self,
+        _composite: Self::CompositeState,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Result<Outcome<Self>, Self::Error> {
+        Ok(Outcome::Unhandled)
+    }
+
     /// Runs `effect`, the effect that a transition carries.
     ///
     /// The engine calls this function at the point where UML runs the effect

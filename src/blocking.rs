@@ -27,8 +27,15 @@
 //!
 //! A simple state gets its completion event right after its entry behavior.
 //! The engine calls [`Behavior::state_completion`]. If it returns a
-//! transition, the engine runs it with the simple state as its source. The
-//! engine repeats this for the leaf that a completion transition enters,
+//! transition, the engine runs it with the simple state as its source.
+//!
+//! A final state in the region of a composite state completes the composite
+//! state. The engine calls [`Behavior::composite_completion`]. If it returns a
+//! transition, the engine runs it with the composite state as its source. A
+//! final state has no exit behavior, so the transition runs the exit behavior
+//! of the composite state right after the entry of the final state.
+//!
+//! The engine repeats this for the leaf that a completion transition enters,
 //! so a chain of completion transitions is one step. A completion function
 //! that returns [`Outcome::Unhandled`](crate::Outcome::Unhandled) has a false
 //! guard. The configuration is then stable, and the engine does not raise the

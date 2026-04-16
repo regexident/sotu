@@ -45,6 +45,7 @@ pub(super) enum Call {
     StateExit(State),
     CompositeEvent(Composite),
     StateEvent(State),
+    CompositeCompletion(Composite),
     StateCompletion(State),
 }
 
@@ -374,6 +375,20 @@ impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
         };
 
         self.record(context, Call::StateCompletion(*state))?;
+
+        Ok(answer.outcome())
+    }
+
+    fn composite_completion(
+        &mut self,
+        composite: Composite,
+        context: &mut Vec<Call>,
+    ) -> Result<Outcome<Self>, E> {
+        let Some(answer) = S::completion(Node::Composite(composite)) else {
+            return Ok(Outcome::Unhandled);
+        };
+
+        self.record(context, Call::CompositeCompletion(composite))?;
 
         Ok(answer.outcome())
     }
