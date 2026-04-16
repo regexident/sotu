@@ -492,3 +492,93 @@ fn failing_entry_in_a_completion_transition_poisons_the_machine() {
     assert_eq!(machine.state(), None);
     assert!(machine.is_poisoned());
 }
+
+// MARK: Ill-formed answers
+
+/// Defines a scenario whose start leaf is `$initial` and whose completion
+/// function of `$node` answers `$answer`, with the debug test and the release
+/// test of the ill-formed answer.
+macro_rules! ill_formed_completion {
+    (
+        $name:ident, $initial:expr, $node:expr, $answer:expr,
+        $release_trace:expr, $release_state:expr
+    ) => {
+        mod $name {
+            use super::*;
+
+            struct Start;
+
+            impl Scenario for Start {
+                fn initial<E: super::RigError>() -> Target<Rig<Self, E>> {
+                    Target::state($initial)
+                }
+
+                fn completion(node: Node) -> Option<Answer> {
+                    (node == $node).then_some($answer)
+                }
+            }
+
+            #[cfg(debug_assertions)]
+            #[test]
+            #[should_panic(expected = "ill-formed completion outcome")]
+            fn init_asserts_in_a_debug_build() {
+                init::<Start>();
+            }
+
+            #[cfg(not(debug_assertions))]
+            // sotu[verify illformed.outcome]
+            #[test]
+            fn init_takes_the_answer_as_unhandled_in_a_release_build() {
+                let (machine, trace) = init::<Start>();
+
+                assert_eq!(trace, $release_trace);
+                assert_eq!(machine.state(), Some(&$release_state));
+            }
+        }
+    };
+}
+
+ill_formed_completion!(
+    handled_from_a_simple_state,
+    State::Idle,
+    IDLE,
+    Answer::Handled,
+    vec![
+        Call::StateEntry(State::Idle),
+        Call::StateCompletion(State::Idle)
+    ],
+    State::Idle
+);
+ill_formed_completion!(
+    defer_from_a_simple_state,
+    State::Idle,
+    IDLE,
+    Answer::Defer,
+    vec![
+        Call::StateEntry(State::Idle),
+        Call::StateCompletion(State::Idle)
+    ],
+    State::Idle
+);
+ill_formed_completion!(
+    local_transition_from_a_simple_state,
+    State::Idle,
+    IDLE,
+    Answer::LocalTransition(Destination::State(State::Shallow), None),
+    vec![
+        Call::StateEntry(State::Idle),
+        Call::StateCompletion(State::Idle)
+    ],
+    State::Idle
+);
+ill_formed_completion!(
+    defer_from_a_composite_state,
+    State::Finished,
+    SIDE,
+    Answer::Defer,
+    vec![
+        Call::CompositeEntry(Composite::Side),
+        Call::CompositeCompletion(Composite::Side)
+    ],
+    State::Finished
+);
