@@ -2,8 +2,8 @@ use std::sync::Mutex;
 use std::vec;
 use std::vec::Vec;
 
-use crate::Never;
 use crate::blocking::{InitFailure, StateMachine, Uninitialized};
+use crate::{Never, Termination};
 
 mod completion;
 mod failures;
@@ -12,6 +12,7 @@ mod infallible;
 mod local;
 mod rig;
 mod selection;
+mod termination;
 mod transitions;
 mod unsupported;
 
@@ -94,12 +95,20 @@ fn init_without_an_effect_calls_no_effect_function() {
     assert_eq!(machine.state(), Some(&State::Idle));
 }
 
+// uml[verify sm.trans.termination-on-completion]
+// uml[verify sm.meta.final-state-no-entry-behavior]
 #[test]
-fn init_with_final_state_target_makes_it_the_leaf_and_runs_no_entry_behavior() {
+fn init_with_top_level_final_state_target_terminates_the_machine_without_entry_behavior() {
     let (machine, trace) = init::<ToDone>();
 
     assert_eq!(trace, vec![Call::Effect(Effect::Start)]);
-    assert_eq!(machine.state(), Some(&State::Done));
+    assert!(
+        matches!(machine.termination(), Some(Termination::Completed)),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
 }
 
 // MARK: Uninitialized

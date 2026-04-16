@@ -11,7 +11,7 @@
 use crate::blocking::Behavior;
 use crate::planner::{Region, common_region, entry_path, exit_path, local_boundary, vertex_region};
 use crate::target::Vertex;
-use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
+use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target, Termination};
 
 /// The result of a selection that did not fail.
 pub(crate) enum Selection<M: Machine> {
@@ -276,6 +276,26 @@ pub(crate) enum Interruption<E> {
     Execution(E),
 }
 
+/// How a configuration became stable.
+pub(crate) enum Conclusion {
+    /// The machine is in an active leaf and waits for the next event.
+    Settled,
+
+    /// The top region of the machine reached a final state.
+    Completed,
+}
+
+impl Conclusion {
+    /// Returns the termination that this conclusion causes, or `None` if the
+    /// machine stays active.
+    pub(crate) fn into_termination<M: Machine>(self) -> Option<Termination<M>> {
+        match self {
+            Self::Settled => None,
+            Self::Completed => Some(Termination::Completed),
+        }
+    }
+}
+
 // uml[impl sm.trans.completion-transition]
 // uml[impl sm.trans.completion-simple-state]
 // uml[impl sm.trans.completion-composite-state]
@@ -301,6 +321,9 @@ pub(crate) enum Interruption<E> {
 ///   transition has the composite state as its source, so it exits the final
 ///   state and the composite state. A final state has no completion
 ///   transition of its own.
+/// - A final state in the top region completes the machine. The function
+///   returns [`Conclusion::Completed`] and calls no function. The leaf stays
+///   as it is, and the caller removes it.
 /// - The configuration is stable in every other case, and after the answer
 ///   [`Outcome::Unhandled`]. The completion event is consumed in both cases,
 ///   so it is not raised again while the leaf stays active.
@@ -317,11 +340,11 @@ pub(crate) fn complete<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
     context: &mut M::Context<'_, '_>,
-) -> Result<(), Interruption<M::Error>> {
+) -> Result<Conclusion, Interruption<M::Error>> {
     loop {
         // A machine without a leaf has no state that can complete.
         let Some(state) = leaf.as_mut() else {
-            return Ok(());
+            return Ok(Conclusion::Settled);
         };
 
         let (answerer, outcome) = match state.kind() {
@@ -337,7 +360,9 @@ pub(crate) fn complete<M: Behavior>(
                 // A final state in the top region completes the machine
                 // itself, which is no completion event of a state.
                 let Some(composite) = state.parent() else {
-                    return Ok(());
+                    // uml[impl sm.trans.termination-on-completion]
+                    // uml[impl sm.core.stable-vertices]
+                    return Ok(Conclusion::Completed);
                 };
                 let outcome = machine
                     .composite_completion(composite, context)
@@ -345,11 +370,11 @@ pub(crate) fn complete<M: Behavior>(
 
                 (Answerer::Composite(composite), outcome)
             }
-            StateKind::Submachine => return Ok(()),
+            StateKind::Submachine => return Ok(Conclusion::Settled),
         };
 
         let Some(target) = completion_target(outcome) else {
-            return Ok(());
+            return Ok(Conclusion::Settled);
         };
 
         execute(machine, leaf, answerer, Kind::External, target, context)

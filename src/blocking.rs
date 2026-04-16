@@ -44,6 +44,20 @@
 //! logic errors. A debug build asserts this. A release build takes each of
 //! them as `Unhandled`.
 //!
+//! # Termination
+//!
+//! A root machine ends if the top region reaches a final state. The engine
+//! then calls no function. In particular, it runs no exit behavior for the
+//! final state or for any other state. [`StateMachine::handle`] returns
+//! [`Response::Terminated`](crate::Response::Terminated), and
+//! [`StateMachine::termination`] returns
+//! [`Termination::Completed`](crate::Termination::Completed). A machine whose
+//! initial transition ends at such a final state is terminated when
+//! [`Uninitialized::init`] returns.
+//!
+//! A terminated machine has no configuration, so [`StateMachine::state`]
+//! returns `None`. It is not poisoned.
+//!
 //! # Failures
 //!
 //! Each function of [`Behavior`] returns a `Result` with the error type

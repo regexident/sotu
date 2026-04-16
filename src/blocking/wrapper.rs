@@ -2,7 +2,7 @@ use core::ops::{Deref, DerefMut};
 
 use crate::blocking::driver::{Interruption, Selection};
 use crate::blocking::{Behavior, driver};
-use crate::{Failed, Failure, Never, Rejection, Response};
+use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
 use crate::{Machine, Outcome};
 
@@ -40,16 +40,22 @@ pub struct InitFailure<M: Behavior> {
 /// dereferences to the data of the machine, which is the type `M` that
 /// implements [`Behavior`].
 ///
-/// A machine that has no configuration is poisoned. Its [`state`] returns
-/// `None`.
+/// A machine that has no configuration is poisoned or terminated. Its
+/// [`state`] returns `None` in both cases. A terminated machine has a
+/// [`termination`] that tells how it ended.
 ///
 /// [`state`]: StateMachine::state
+/// [`termination`]: StateMachine::termination
 // uml[impl sm.hier.active-configuration]
 // uml[impl sm.hier.active-state]
 // uml[impl sm.hier.always-in-configuration]
 pub struct StateMachine<M: Behavior> {
     machine: M,
     leaf: Option<M::State>,
+
+    /// The way in which the machine ended. The machine has no leaf if this is
+    /// `Some`.
+    termination: Option<Termination<M>>,
 }
 
 impl<M: Behavior> Uninitialized<M> {
@@ -165,6 +171,11 @@ impl<M: Behavior> Uninitialized<M> {
     /// the leaf, and of each leaf that a completion transition enters. The
     /// machine is stable when no completion function selects a transition.
     ///
+    /// If the initial transition ends at a final state in the top region, the
+    /// returned machine is terminated with [`Termination::Completed`]. Its
+    /// [`state`](StateMachine::state) is `None`, and its
+    /// [`termination`](StateMachine::termination) tells how it ended.
+    ///
     /// # Errors
     ///
     /// Returns [`InitFailure`] if the effect function or an entry behavior
@@ -194,6 +205,7 @@ impl<M: Behavior> Uninitialized<M> {
         let mut machine = StateMachine {
             machine: self.machine,
             leaf: None,
+            termination: None,
         };
 
         let result = driver::initialize(&mut machine.machine, &mut machine.leaf, context)
@@ -201,7 +213,13 @@ impl<M: Behavior> Uninitialized<M> {
             .and_then(|()| driver::complete(&mut machine.machine, &mut machine.leaf, context));
 
         match result {
-            Ok(()) => Ok(machine),
+            Ok(conclusion) => {
+                if let Some(termination) = conclusion.into_termination() {
+                    machine.terminate(termination);
+                }
+
+                Ok(machine)
+            }
             Err(Interruption::Completion(error)) => Err(InitFailure {
                 error,
                 // The machine is active in the leaf that it entered.
@@ -318,6 +336,12 @@ impl<M: Behavior> StateMachine<M> {
     /// event after [`Outcome::Handled`]. The [module documentation](crate::blocking)
     /// describes the completion events.
     ///
+    /// If the top region reaches a final state, the machine ends with
+    /// [`Termination::Completed`] and the call returns [`Response::Terminated`].
+    /// The engine runs no exit behavior for the final state. The machine has no
+    /// configuration afterwards, and [`termination`](StateMachine::termination)
+    /// returns how it ended.
+    ///
     /// The caller owns the event pool and chooses the order of the events,
     /// because each call handles one event.
     ///
@@ -394,7 +418,14 @@ impl<M: Behavior> StateMachine<M> {
                 .and_then(|()| driver::complete(&mut self.machine, &mut self.leaf, context));
 
                 match result {
-                    Ok(()) => Ok(Response::Transitioned),
+                    Ok(conclusion) => match conclusion.into_termination() {
+                        None => Ok(Response::Transitioned),
+                        Some(termination) => {
+                            self.terminate(termination);
+
+                            Ok(Response::Terminated)
+                        }
+                    },
                     // sotu[impl error.completion]
                     // The completion event is consumed and the leaf is the
                     // state that the engine entered last.
@@ -426,13 +457,31 @@ impl<M: Behavior> StateMachine<M> {
         self.leaf.as_ref()
     }
 
-    /// Returns `true` if the machine has no configuration.
+    /// Returns how the machine ended, or `None` if it did not end.
+    ///
+    /// A machine ends if the top region reaches a final state, or if a
+    /// transition goes to an exit point or to the terminate pseudostate. A
+    /// terminated machine has no configuration, so [`state`] returns `None`.
+    ///
+    /// [`state`]: StateMachine::state
+    pub fn termination(&self) -> Option<&Termination<M>> {
+        self.termination.as_ref()
+    }
+
+    /// Returns `true` if the machine has no configuration and did not end.
     ///
     /// A machine has no configuration after a failed step that the machine
     /// did not recover from, and after a transition that ends at a vertex that
-    /// the engine cannot enter.
+    /// the engine cannot enter. A terminated machine is not poisoned.
     pub fn is_poisoned(&self) -> bool {
-        self.leaf.is_none()
+        self.leaf.is_none() && self.termination.is_none()
+    }
+
+    /// Ends the machine with `termination`. The machine has no configuration
+    /// afterwards.
+    fn terminate(&mut self, termination: Termination<M>) {
+        self.leaf = None;
+        self.termination = Some(termination);
     }
 
     /// Returns the data of the machine and drops the engine state.
