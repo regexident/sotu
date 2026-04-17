@@ -211,37 +211,13 @@ impl<M: Behavior> Uninitialized<M> {
             termination: None,
         };
 
-        let result = driver::initialize(&mut machine.machine, &mut machine.leaf, context)
-            .map_err(Interruption::Execution)
-            .and_then(|conclusion| {
-                driver::settle(&mut machine.machine, &mut machine.leaf, conclusion, context)
-            });
-
-        match result {
-            Ok(conclusion) => {
-                if let Some(termination) = conclusion.into_termination() {
-                    machine.terminate(termination);
-                }
-
-                Ok(machine)
-            }
-            Err(Interruption::Completion(error)) => Err(InitFailure {
+        match machine.start(context) {
+            Ok(()) => Ok(machine),
+            Err(Failed { error, recovered }) => Err(InitFailure {
                 error,
-                // The machine is active in the leaf that it entered.
-                recovered: true,
+                recovered,
                 machine,
             }),
-            Err(Interruption::Execution(error)) => {
-                // A failed step leaves no configuration, also if the failing
-                // function was the entry behavior of the new leaf.
-                machine.leaf = None;
-
-                Err(InitFailure {
-                    error,
-                    recovered: false,
-                    machine,
-                })
-            }
         }
     }
 }
@@ -497,6 +473,46 @@ impl<M: Behavior> StateMachine<M> {
     /// the engine cannot enter. A terminated machine is not poisoned.
     pub fn is_poisoned(&self) -> bool {
         self.leaf.is_none() && self.termination.is_none()
+    }
+
+    /// Runs the initial transition and the completion events that it causes.
+    ///
+    /// The function first drops the configuration and the termination of the
+    /// machine. It runs no exit behavior for them.
+    fn start(&mut self, context: &mut M::Context<'_, '_>) -> Result<(), Failed<M::Error>> {
+        self.leaf = None;
+        self.termination = None;
+
+        let result = driver::initialize(&mut self.machine, &mut self.leaf, context)
+            .map_err(Interruption::Execution)
+            .and_then(|conclusion| {
+                driver::settle(&mut self.machine, &mut self.leaf, conclusion, context)
+            });
+
+        match result {
+            Ok(conclusion) => {
+                if let Some(termination) = conclusion.into_termination() {
+                    self.terminate(termination);
+                }
+
+                Ok(())
+            }
+            Err(Interruption::Completion(error)) => Err(Failed {
+                error,
+                // The machine is active in the leaf that it entered.
+                recovered: true,
+            }),
+            Err(Interruption::Execution(error)) => {
+                // A failed step leaves no configuration, also if the failing
+                // function was the entry behavior of the new leaf.
+                self.leaf = None;
+
+                Err(Failed {
+                    error,
+                    recovered: false,
+                })
+            }
+        }
     }
 
     /// Ends the machine with `termination`. The machine has no configuration
