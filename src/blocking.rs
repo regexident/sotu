@@ -71,7 +71,10 @@
 //! [`Response::Terminated`](crate::Response::Terminated).
 //!
 //! A terminated machine has no configuration, so [`StateMachine::state`]
-//! returns `None`. It is not poisoned.
+//! returns `None`. It is not poisoned. It returns each event in
+//! [`Failure::Rejected`] with
+//! [`Rejection::Terminated`](crate::Rejection::Terminated) and calls no
+//! function.
 //!
 //! # Failures
 //!

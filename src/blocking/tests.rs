@@ -9,6 +9,7 @@ mod completion;
 mod failures;
 mod ill_formed;
 mod infallible;
+mod lifecycle;
 mod local;
 mod rig;
 mod selection;

@@ -56,10 +56,17 @@ pub enum Termination<M: Machine> {
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
 pub enum Rejection {
     /// The machine ended before the call.
+    ///
+    /// The termination of the machine tells how it ended. A reset puts the
+    /// machine back to work.
     Terminated,
 
-    /// The machine has no configuration, because a step failed without
-    /// recovery or the caller dropped the future of an awaitable step.
+    /// The machine has no configuration and did not end.
+    ///
+    /// This is the case after a step that failed without recovery, after an
+    /// initial transition that failed or that ended at a vertex that the
+    /// engine cannot enter, and after the caller dropped the future of an
+    /// awaitable step.
     ///
     /// A reset puts the machine back to work.
     Poisoned,

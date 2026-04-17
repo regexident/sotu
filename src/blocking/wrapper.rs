@@ -361,9 +361,10 @@ impl<M: Behavior> StateMachine<M> {
     ///
     /// # Errors
     ///
-    /// Returns [`Failure::Rejected`] with the event and
-    /// [`Rejection::Poisoned`] if the machine has no configuration. No
-    /// function of the machine runs in this case.
+    /// Returns [`Failure::Rejected`] with the event if the machine has no
+    /// configuration. The reason is [`Rejection::Terminated`] if the machine
+    /// ended, and [`Rejection::Poisoned`] if it did not end. No function of the
+    /// machine runs in this case, and the event returns to the caller.
     ///
     /// Returns [`Failure::Selection`] with the error and the event if a
     /// handler returns an error. The engine calls no further function. The
@@ -405,10 +406,15 @@ impl<M: Behavior> StateMachine<M> {
         let event = event.into();
 
         let Some(leaf) = self.leaf.as_mut() else {
-            return Err(Failure::Rejected {
-                event,
-                reason: Rejection::Poisoned,
-            });
+            // sotu[impl lifecycle.rejection]
+            // The termination tells the two kinds of machine without a leaf
+            // apart.
+            let reason = match self.termination {
+                Some(_) => Rejection::Terminated,
+                None => Rejection::Poisoned,
+            };
+
+            return Err(Failure::Rejected { event, reason });
         };
 
         match driver::select(&mut self.machine, leaf, event, context) {
