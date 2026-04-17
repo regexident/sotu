@@ -42,10 +42,12 @@ pub struct InitFailure<M: Behavior> {
 ///
 /// A machine that has no configuration is poisoned or terminated. Its
 /// [`state`] returns `None` in both cases. A terminated machine has a
-/// [`termination`] that tells how it ended.
+/// [`termination`] that tells how it ended. It rejects each event. The method
+/// [`try_reset`] puts a machine in each status back to work.
 ///
 /// [`state`]: StateMachine::state
 /// [`termination`]: StateMachine::termination
+/// [`try_reset`]: StateMachine::try_reset
 // uml[impl sm.hier.active-configuration]
 // uml[impl sm.hier.active-state]
 // uml[impl sm.hier.always-in-configuration]
@@ -360,7 +362,8 @@ impl<M: Behavior> StateMachine<M> {
     /// poisoned: it has no configuration, [`state`](StateMachine::state)
     /// returns `None`, and [`is_poisoned`](StateMachine::is_poisoned) returns
     /// `true`. A poisoned machine returns each later event in
-    /// [`Failure::Rejected`]. To leave a poisoned machine, drop it or call
+    /// [`Failure::Rejected`]. To put it back to work, call
+    /// [`try_reset`](StateMachine::try_reset). To leave it, drop it or call
     /// [`into_inner`](StateMachine::into_inner).
     ///
     /// # Panics
@@ -475,6 +478,39 @@ impl<M: Behavior> StateMachine<M> {
         self.leaf.is_none() && self.termination.is_none()
     }
 
+    // sotu[impl lifecycle.reset]
+    /// Puts the machine back to work and runs its initial transition again.
+    ///
+    /// This function works in each status of the machine: active, terminated
+    /// and poisoned. It drops the configuration and the termination, and it
+    /// runs no exit behavior. Then it runs the initial transition in the same
+    /// way as [`Uninitialized::try_init`], including the completion events
+    /// that the transition causes. The machine has no history afterwards. The
+    /// data of the machine stays as the earlier behaviors left it.
+    ///
+    /// If the initial transition ends at a final state in the top region, at
+    /// an exit point or at the terminate pseudostate, the machine is
+    /// terminated again.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Failed`] with `recovered` set to `false` if the effect
+    /// function or an entry behavior returns an error. The engine calls no
+    /// further function. The machine is poisoned. This includes a transition
+    /// that a completion function selected.
+    ///
+    /// Returns [`Failed`] with `recovered` set to `true` if a completion
+    /// function returns an error. The machine is active in the leaf that the
+    /// engine entered last, and the engine consumed the completion event.
+    ///
+    /// # Panics
+    ///
+    /// Panics in a debug build in the same cases as
+    /// [`Uninitialized::try_init`].
+    pub fn try_reset(&mut self, context: &mut M::Context<'_, '_>) -> Result<(), Failed<M::Error>> {
+        self.start(context)
+    }
+
     /// Runs the initial transition and the completion events that it causes.
     ///
     /// The function first drops the configuration and the termination of the
@@ -524,10 +560,31 @@ impl<M: Behavior> StateMachine<M> {
 
     /// Returns the data of the machine and drops the engine state.
     ///
-    /// Use this function to leave a poisoned machine without a reset. It
-    /// runs no behavior.
+    /// This function works in each status of the machine. It runs no
+    /// behavior, so it leaves a poisoned or terminated machine without a
+    /// reset.
     pub fn into_inner(self) -> M {
         self.machine
+    }
+}
+
+impl<M: Behavior<Error = Never>> StateMachine<M> {
+    /// Puts the machine back to work and runs its initial transition again.
+    ///
+    /// This function is [`try_reset`] for a machine that cannot fail. Its
+    /// documentation describes the transition. It exists only for a machine
+    /// with the error type [`Never`]. For a machine with any other error type,
+    /// call [`try_reset`] and handle the error.
+    ///
+    /// [`try_reset`]: StateMachine::try_reset
+    ///
+    /// # Panics
+    ///
+    /// Panics in a debug build in the same cases as [`try_reset`].
+    pub fn reset(&mut self, context: &mut M::Context<'_, '_>) {
+        if let Err(failed) = self.try_reset(context) {
+            match failed.error {}
+        }
     }
 }
 

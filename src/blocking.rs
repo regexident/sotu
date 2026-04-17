@@ -76,6 +76,14 @@
 //! [`Rejection::Terminated`](crate::Rejection::Terminated) and calls no
 //! function.
 //!
+//! # Reset
+//!
+//! [`StateMachine::try_reset`] puts a machine back to work in each status:
+//! active, terminated and poisoned. The engine drops the configuration without
+//! a call of an exit behavior, and then runs the initial transition as
+//! [`Uninitialized::try_init`] does. The data of the machine keeps the changes
+//! that the earlier behaviors made.
+//!
 //! # Failures
 //!
 //! Each function of [`Behavior`] returns a `Result` with the error type
@@ -99,18 +107,21 @@
 //! returns `None`, and its [`StateMachine::is_poisoned`] returns `true`. It
 //! returns each event in [`Failure::Rejected`] with
 //! [`Rejection::Poisoned`](crate::Rejection::Poisoned) and calls no function.
-//! To leave a poisoned machine, drop it, or call [`StateMachine::into_inner`]
-//! to get the data of the machine.
+//! To put a poisoned machine back to work, call [`StateMachine::try_reset`].
+//! To leave it, drop it, or call [`StateMachine::into_inner`] to get the data
+//! of the machine.
 //!
 //! A failure during the initial transition has the same effect. The method
 //! [`Uninitialized::try_init`] returns an [`InitFailure`] with the error and
 //! the poisoned machine. If a completion function fails, the machine in the
-//! [`InitFailure`] is active and `recovered` is `true`.
+//! [`InitFailure`] is active and `recovered` is `true`. The method
+//! [`StateMachine::try_reset`] reports the same two cases in a [`Failed`].
 //!
 //! A machine with the error type [`Never`](crate::Never) cannot fail. It has
 //! no value of the failure variants other than [`Failure::Rejected`], and
-//! [`Uninitialized::init`] returns the machine without a `Result`. The method
-//! `init` does not exist for a machine with another error type.
+//! [`Uninitialized::init`] and [`StateMachine::reset`] return without a
+//! `Result`. The methods `init` and `reset` do not exist for a machine with
+//! another error type.
 //!
 //! # Local transitions
 //!
@@ -142,7 +153,7 @@ mod driver;
 mod wrapper;
 
 #[cfg(doc)]
-use crate::Failure;
+use crate::{Failed, Failure};
 
 pub use behavior::Behavior;
 pub use wrapper::{InitFailure, StateMachine, Uninitialized};

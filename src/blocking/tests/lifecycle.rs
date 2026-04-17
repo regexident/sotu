@@ -5,11 +5,12 @@ use std::vec;
 use std::vec::Vec;
 
 use super::rig::{
-    Answer, Call, Composite, Destination, Effect, Event, Node, Rig, Scenario, State, ToDeep,
+    Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, Scenario, State, ToDeep,
+    ToOuter,
 };
 use super::started;
-use crate::blocking::StateMachine;
-use crate::{Failure, Never, Rejection, Response, Termination};
+use crate::blocking::{StateMachine, Uninitialized};
+use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 
 const IDLE: Node = Node::State(State::Idle);
 const DEEP: Node = Node::State(State::Deep);
@@ -132,4 +133,154 @@ fn machine_that_terminated_rejects_the_event_and_returns_it() {
         "{:?}",
         machine.termination()
     );
+}
+
+// MARK: Reset
+
+/// The trace of the initial transition of `ToOuter`.
+fn outer_initial_trace() -> Vec<Call> {
+    vec![
+        Call::Effect(Effect::Start),
+        Call::CompositeEntry(Composite::Outer),
+        Call::Effect(Effect::OuterInitial),
+        Call::CompositeEntry(Composite::Inner),
+        Call::Effect(Effect::InnerInitial),
+        Call::StateEntry(State::Deep),
+    ]
+}
+
+/// The trace of the initial transition of `ToDeep`.
+fn deep_initial_trace() -> Vec<Call> {
+    vec![
+        Call::Effect(Effect::Start),
+        Call::CompositeEntry(Composite::Outer),
+        Call::CompositeEntry(Composite::Inner),
+        Call::StateEntry(State::Deep),
+    ]
+}
+
+const DEEP_TO_SHALLOW: [(Node, Answer); 1] = [(
+    DEEP,
+    Answer::Transition(Destination::State(State::Shallow), None),
+)];
+
+const DEEP_TO_BESIDE: [(Node, Answer); 1] = [(
+    DEEP,
+    Answer::Transition(Destination::State(State::Beside), None),
+)];
+
+/// Handles `DEEP_TO_BESIDE` and asserts the trace and the leaf of the
+/// transition, which shows that the machine is active in `Deep`.
+fn assert_machine_handles_event_in_deep<S: Scenario>(machine: &mut StateMachine<Rig<S, Never>>) {
+    let mut trace = Vec::new();
+
+    let response = machine.handle(DEEP_TO_BESIDE, &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Deep),
+            Call::StateExit(State::Deep),
+            Call::StateEntry(State::Beside),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Beside));
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn reset_of_an_active_machine_runs_the_initial_transition_without_exit_behaviors() {
+    let (mut machine, mut trace) = started::<ToOuter>();
+    let response = machine.handle(DEEP_TO_SHALLOW, &mut trace);
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(machine.state(), Some(&State::Shallow));
+    trace.clear();
+
+    machine.reset(&mut trace);
+
+    // `Shallow` and `Outer` were active, and neither one is exited.
+    assert_eq!(trace, outer_initial_trace());
+    assert_eq!(machine.state(), Some(&State::Deep));
+    assert!(machine.termination().is_none());
+    assert!(!machine.is_poisoned());
+    assert_machine_handles_event_in_deep(&mut machine);
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn reset_of_a_terminated_machine_starts_it_again_and_clears_the_termination() {
+    let (mut machine, mut trace) = started::<ToDeep>();
+    let response = machine.handle(
+        [(DEEP, Answer::Transition(Destination::Exit, None))],
+        &mut trace,
+    );
+    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
+    assert!(machine.termination().is_some());
+    trace.clear();
+
+    machine.reset(&mut trace);
+
+    assert_eq!(trace, deep_initial_trace());
+    assert_eq!(machine.state(), Some(&State::Deep));
+    assert!(machine.termination().is_none());
+    assert!(!machine.is_poisoned());
+    assert_machine_handles_event_in_deep(&mut machine);
+}
+
+/// Poisons a machine in `ToDeep` that fails on the exit of `Deep`, makes it
+/// stop failing, and returns it with an empty trace.
+fn poisoned_machine() -> (StateMachine<Rig<ToDeep, Fault>>, Vec<Call>) {
+    let call = Call::StateExit(State::Deep);
+    let mut trace = Vec::new();
+    let machine = Uninitialized::new(Rig::<ToDeep, Fault>::failing_on(call)).try_init(&mut trace);
+    let Ok(mut machine) = machine else {
+        panic!("the initial transition does not call {call:?}");
+    };
+
+    let result = machine.handle(DEEP_TO_SHALLOW, &mut trace);
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("expected an execution failure, got {result:?}");
+    };
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(call),
+            recovered: false
+        }
+    );
+    assert!(machine.is_poisoned());
+
+    machine.disarm();
+    trace.clear();
+
+    (machine, trace)
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn try_reset_of_a_poisoned_machine_starts_it_again() {
+    let (mut machine, mut trace) = poisoned_machine();
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(result, Ok(()));
+    assert_eq!(trace, deep_initial_trace());
+    assert_eq!(machine.state(), Some(&State::Deep));
+    assert!(!machine.is_poisoned());
+
+    let response = machine.handle(DEEP_TO_BESIDE, &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(machine.state(), Some(&State::Beside));
 }
