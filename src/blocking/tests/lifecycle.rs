@@ -5,10 +5,10 @@ use std::vec;
 use std::vec::Vec;
 
 use super::rig::{
-    Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, Scenario, State, ToDeep,
-    ToOuter,
+    Answer, Call, Composite, Destination, Effect, Event, ExitPoint, Fault, Node, Rig, Scenario,
+    State, ToDeep, ToDone, ToExit, ToOuter, ToTerminate,
 };
-use super::started;
+use super::{init, started};
 use crate::blocking::{StateMachine, Uninitialized};
 use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 
@@ -232,6 +232,78 @@ fn reset_of_a_terminated_machine_starts_it_again_and_clears_the_termination() {
     assert!(machine.termination().is_none());
     assert!(!machine.is_poisoned());
     assert_machine_handles_event_in_deep(&mut machine);
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn try_reset_ends_a_machine_again_at_a_top_level_final_state() {
+    let (mut machine, mut trace) = init::<ToDone>();
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Completed)
+    ));
+    trace.clear();
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(result, Ok(()));
+    assert_eq!(trace, vec![Call::Effect(Effect::Start)]);
+    assert!(
+        matches!(machine.termination(), Some(Termination::Completed)),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn try_reset_ends_a_machine_again_at_an_exit_point() {
+    let (mut machine, mut trace) = init::<ToExit>();
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Exited(ExitPoint::Leave))
+    ));
+    trace.clear();
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(result, Ok(()));
+    assert_eq!(trace, vec![Call::Effect(Effect::Start)]);
+    assert!(
+        matches!(
+            machine.termination(),
+            Some(Termination::Exited(ExitPoint::Leave))
+        ),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn try_reset_ends_a_machine_again_at_terminate() {
+    let (mut machine, mut trace) = init::<ToTerminate>();
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Terminated)
+    ));
+    trace.clear();
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(result, Ok(()));
+    assert_eq!(trace, vec![Call::Effect(Effect::Start)]);
+    assert!(
+        matches!(machine.termination(), Some(Termination::Terminated)),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
 }
 
 /// Poisons a machine in `ToDeep` that fails on the exit of `Deep`, makes it
