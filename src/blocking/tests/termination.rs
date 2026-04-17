@@ -5,13 +5,15 @@
 //! configuration. A terminated machine has no state and is not poisoned.
 
 use std::vec;
+use std::vec::Vec;
 
 use super::rig::{
-    Answer, Call, Composite, Destination, Effect, ExitPoint, Node, Rig, RigError, Scenario, State,
-    ToDeep, ToExit,
+    Answer, Call, Composite, Destination, Effect, ExitPoint, Fault, Node, Rig, RigError, Scenario,
+    State, ToDeep, ToExit,
 };
 use super::{init, started};
-use crate::{Response, Target, Termination};
+use crate::blocking::{StateMachine, Uninitialized};
+use crate::{Failed, Failure, Response, Target, Termination};
 
 const IDLE: Node = Node::State(State::Idle);
 const DEEP: Node = Node::State(State::Deep);
@@ -145,6 +147,119 @@ fn initial_transition_to_an_exit_point_runs_its_effect_and_ends_the_machine() {
     );
     assert_eq!(machine.state(), None);
     assert!(!machine.is_poisoned());
+}
+
+/// The initial leaf is `Idle`. Its completion function goes to the exit point
+/// with an effect.
+struct IdleCompletesToExit;
+
+impl Scenario for IdleCompletesToExit {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn completion(node: Node) -> Option<Answer> {
+        (node == IDLE).then_some(Answer::Transition(Destination::Exit, Some(Effect::Taken)))
+    }
+}
+
+// sotu[verify root.exit-point]
+#[test]
+fn completion_transition_to_an_exit_point_ends_the_machine_in_init() {
+    let (machine, trace) = init::<IdleCompletesToExit>();
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEntry(State::Idle),
+            Call::StateCompletion(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::Effect(Effect::Taken),
+        ]
+    );
+    assert!(
+        matches!(
+            machine.termination(),
+            Some(Termination::Exited(ExitPoint::Leave))
+        ),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
+}
+
+/// Runs the transition from `Deep` to the exit point in a machine that fails
+/// on `call`, and returns the failure with the trace and the machine.
+fn failing_exit(call: Call) -> (Failed<Fault>, Vec<Call>, StateMachine<Rig<ToDeep, Fault>>) {
+    let mut trace = Vec::new();
+    let machine = Uninitialized::new(Rig::<ToDeep, Fault>::failing_on(call)).try_init(&mut trace);
+    let Ok(mut machine) = machine else {
+        panic!("the initial transition does not call {call:?}");
+    };
+
+    trace.clear();
+
+    let result = machine.handle(DEEP_TO_EXIT, &mut trace);
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("expected an execution failure, got {result:?}");
+    };
+
+    (failed, trace, machine)
+}
+
+// sotu[verify root.exit-point]
+// sotu[verify error.execution]
+#[test]
+fn failing_exit_behavior_on_the_way_to_an_exit_point_poisons_the_machine_without_termination() {
+    let call = Call::CompositeExit(Composite::Inner);
+    let (failed, trace, machine) = failing_exit(call);
+
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(call),
+            recovered: false
+        }
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Deep),
+            Call::StateExit(State::Deep),
+            call
+        ]
+    );
+    assert!(machine.termination().is_none());
+    assert!(machine.is_poisoned());
+}
+
+// sotu[verify root.exit-point]
+// sotu[verify error.execution]
+#[test]
+fn failing_effect_of_a_transition_to_an_exit_point_poisons_the_machine_without_termination() {
+    let call = Call::Effect(Effect::Taken);
+    let (failed, trace, machine) = failing_exit(call);
+
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(call),
+            recovered: false
+        }
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Deep),
+            Call::StateExit(State::Deep),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+            call,
+        ]
+    );
+    assert!(machine.termination().is_none());
+    assert!(machine.is_poisoned());
 }
 
 /// The initial target is `Outer`. The initial transition of `Outer` goes to the
