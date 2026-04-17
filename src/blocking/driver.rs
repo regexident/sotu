@@ -181,6 +181,9 @@ pub(crate) fn select<M: Behavior>(
 /// top region. The transition then exits every active state before it runs its
 /// effect, and it returns [`Conclusion::Exited`].
 ///
+/// A transition to the terminate pseudostate exits no state. It runs its effect
+/// and returns [`Conclusion::Terminated`], and `leaf` stays as it was.
+///
 /// If a function returns an error, the engine calls no further function. The
 /// leaf is then `None`, or it is the leaf that the engine wrote last. The
 /// caller removes it.
@@ -194,7 +197,11 @@ pub(crate) fn execute<M: Behavior>(
 ) -> Result<Conclusion<M>, M::Error> {
     let boundary = boundary::<M>(&answerer, kind, vertex_region::<M>(target.vertex()));
 
-    exit_below(machine, leaf, boundary, context)?;
+    // uml[impl sm.pseudo.terminate-ends-machine]
+    if !matches!(target.vertex(), Vertex::Terminate) {
+        exit_below(machine, leaf, boundary, context)?;
+    }
+
     enter_segment(machine, leaf, boundary, target, context)
 }
 
@@ -294,6 +301,10 @@ pub(crate) enum Conclusion<M: Machine> {
     /// exited every state before it ran the effect of the transition. A parent
     /// of a submachine reads the exit point from this value.
     Exited(M::ExitPoint),
+
+    /// A transition went to the terminate pseudostate. The machine ran no exit
+    /// behavior. The leaf is the leaf that was active before the transition.
+    Terminated,
 }
 
 impl<M: Machine> Conclusion<M> {
@@ -304,6 +315,7 @@ impl<M: Machine> Conclusion<M> {
             Self::Settled => None,
             Self::Completed => Some(Termination::Completed),
             Self::Exited(exit_point) => Some(Termination::Exited(exit_point)),
+            Self::Terminated => Some(Termination::Terminated),
         }
     }
 }
@@ -323,7 +335,7 @@ pub(crate) fn settle<M: Behavior>(
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
     match conclusion {
         Conclusion::Settled => complete(machine, leaf, context),
-        Conclusion::Completed | Conclusion::Exited(_) => Ok(conclusion),
+        Conclusion::Completed | Conclusion::Exited(_) | Conclusion::Terminated => Ok(conclusion),
     }
 }
 
@@ -510,7 +522,9 @@ pub(crate) fn enter_segment<M: Behavior>(
                 composite
             }
             Vertex::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
-            Vertex::Choice(_) | Vertex::Submachine(_) | Vertex::Terminate => {
+            // sotu[impl root.terminate]
+            Vertex::Terminate => return Ok(Conclusion::Terminated),
+            Vertex::Choice(_) | Vertex::Submachine(_) => {
                 return leave_unconfigured::<M>(leaf);
             }
         };

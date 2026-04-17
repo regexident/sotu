@@ -174,8 +174,10 @@ impl<M: Behavior> Uninitialized<M> {
     /// If the initial transition ends at a final state in the top region, the
     /// returned machine is terminated with [`Termination::Completed`]. If it
     /// goes to an exit point, the machine is terminated with
-    /// [`Termination::Exited`]. Its [`state`](StateMachine::state) is `None`,
-    /// and its [`termination`](StateMachine::termination) tells how it ended.
+    /// [`Termination::Exited`]. If it goes to the terminate pseudostate, the
+    /// machine is terminated with [`Termination::Terminated`]. Its
+    /// [`state`](StateMachine::state) is `None`, and its
+    /// [`termination`](StateMachine::termination) tells how it ended.
     ///
     /// # Errors
     ///
@@ -349,6 +351,10 @@ impl<M: Behavior> StateMachine<M> {
     /// and then runs the effect. The machine ends with
     /// [`Termination::Exited`] and the call returns [`Response::Terminated`].
     /// This also holds for a transition that a completion function selected.
+    ///
+    /// A transition to the terminate pseudostate runs its effect and no exit
+    /// behavior. The machine ends with [`Termination::Terminated`] and the
+    /// call returns [`Response::Terminated`].
     ///
     /// The caller owns the event pool and chooses the order of the events,
     /// because each call handles one event.

@@ -63,6 +63,13 @@
 //! [`Response::Terminated`](crate::Response::Terminated). The same holds if
 //! the initial transition or a completion transition goes to an exit point.
 //!
+//! A transition to the terminate pseudostate ends a root machine at once. The
+//! engine runs the effect of the transition and no exit behavior.
+//! [`StateMachine::termination`] returns
+//! [`Termination::Terminated`](crate::Termination::Terminated), and
+//! [`StateMachine::handle`] returns
+//! [`Response::Terminated`](crate::Response::Terminated).
+//!
 //! A terminated machine has no configuration, so [`StateMachine::state`]
 //! returns `None`. It is not poisoned.
 //!
@@ -118,14 +125,14 @@
 //! # Targets that the engine cannot enter
 //!
 //! The engine enters a target that names a simple state, a final state or a
-//! composite state. A target that names a history, a choice, a submachine
-//! state or the terminate pseudostate is a logic error. A debug build asserts
-//! this. A release build runs the exit behaviors and the effect
-//! of the transition, and then ends the transition at once. An initial
-//! transition has no exit behaviors. The machine has then no configuration,
-//! and [`StateMachine::is_poisoned`] returns `true`. The one exception is a
-//! history target: a release build enters the composite state by default, as
-//! it does for a composite state without history.
+//! composite state. A target that names a history, a choice or a submachine
+//! state is a logic error. A debug build asserts this. A release build runs
+//! the exit behaviors and the effect of the transition, and then ends the
+//! transition at once. An initial transition has no exit behaviors. The
+//! machine has then no configuration, and [`StateMachine::is_poisoned`]
+//! returns `true`. The one exception is a history target: a release build
+//! enters the composite state by default, as it does for a composite state
+//! without history.
 
 mod behavior;
 mod driver;
