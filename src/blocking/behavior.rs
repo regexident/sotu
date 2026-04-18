@@ -1,4 +1,4 @@
-use crate::{Machine, Outcome};
+use crate::{Machine, Outcome, Target};
 
 /// The functions of a machine that the blocking engine calls.
 ///
@@ -9,7 +9,8 @@ use crate::{Machine, Outcome};
 ///
 /// Each function returns a `Result` with the error type [`Machine::Error`].
 /// If a function returns an error, the engine stops the step at once and calls
-/// no further function of the machine. A machine with the error type
+/// no further function of the machine, except [`Behavior::recovery`] and the
+/// functions that run after it. A machine with the error type
 /// [`Never`](crate::Never) cannot fail, and the engine has no failure path
 /// for it.
 pub trait Behavior: Machine {
@@ -152,4 +153,34 @@ pub trait Behavior: Machine {
         effect: Self::Effect,
         context: &mut Self::Context<'_, '_>,
     ) -> Result<(), Self::Error>;
+
+    /// Names the target that the machine enters after a behavior failed.
+    ///
+    /// The engine calls this function if an exit behavior, the effect function
+    /// or an entry behavior returned `error` during a transition. It does not
+    /// call this function if a handler or a completion function failed, because
+    /// the configuration of the machine is valid in these cases.
+    ///
+    /// If the function returns a target, the engine drops what is left of the
+    /// configuration and runs no exit behavior. It then runs a transition from
+    /// the top region to the target: the effect of the target, the entry
+    /// behaviors from the outermost composite state inwards, and the completion
+    /// events. The machine is then active, and the caller still receives
+    /// `error`. A function of the machine that fails during this transition
+    /// poisons the machine. A completion function that fails during this
+    /// transition does not poison it. A target of [`Target::terminate`] or
+    /// [`Target::exit`] ends the machine.
+    ///
+    /// If the function returns `None`, the machine is poisoned. This is the
+    /// default.
+    ///
+    /// The function cannot fail. The engine does not recover from a failure
+    /// that occurs during the recovery.
+    fn recovery(
+        &mut self,
+        _error: &Self::Error,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Option<Target<Self>> {
+        None
+    }
 }

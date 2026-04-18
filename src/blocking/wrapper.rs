@@ -60,6 +60,18 @@ pub struct StateMachine<M: Behavior> {
     termination: Option<Termination<M>>,
 }
 
+/// The failure that a step reports after the machine tried to recover from a
+/// failed transition.
+enum Reported<E> {
+    /// A behavior failed, and the machine recovered or is without a
+    /// configuration.
+    Execution(Failed<E>),
+
+    /// A completion function failed while the machine entered the recovery
+    /// target. The machine is active.
+    Completion(E),
+}
+
 impl<M: Behavior> Uninitialized<M> {
     /// Returns an uninitialized machine that holds `machine`.
     ///
@@ -385,16 +397,36 @@ impl<M: Behavior> StateMachine<M> {
     /// consumed the completion event and does not raise it again while this
     /// state stays active.
     ///
-    /// Returns [`Failure::Execution`] with `recovered` set to `false` if an
-    /// exit behavior, the effect function or an entry behavior returns an
-    /// error. This includes a transition that a completion function selected.
-    /// The engine calls no further function, and the machine is
-    /// poisoned: it has no configuration, [`state`](StateMachine::state)
-    /// returns `None`, and [`is_poisoned`](StateMachine::is_poisoned) returns
-    /// `true`. A poisoned machine returns each later event in
-    /// [`Failure::Rejected`]. To put it back to work, call
-    /// [`try_reset`](StateMachine::try_reset). To leave it, drop it or call
-    /// [`into_inner`](StateMachine::into_inner).
+    /// Returns [`Failure::Execution`] if an exit behavior, the effect function
+    /// or an entry behavior returns an error. This includes a transition that
+    /// a completion function selected. The engine calls no further function,
+    /// except [`Behavior::recovery`] and the functions of the transition that
+    /// it starts.
+    ///
+    /// - If [`Behavior::recovery`] returns no target, which is the default,
+    ///   `recovered` is `false` and the machine is poisoned: it has no
+    ///   configuration, [`state`](StateMachine::state) returns `None`, and
+    ///   [`is_poisoned`](StateMachine::is_poisoned) returns `true`. A poisoned
+    ///   machine returns each later event in [`Failure::Rejected`]. To put it
+    ///   back to work, call [`try_reset`](StateMachine::try_reset). To leave
+    ///   it, drop it or call [`into_inner`](StateMachine::into_inner).
+    /// - If [`Behavior::recovery`] returns a target, the engine drops the
+    ///   configuration without an exit behavior, and enters the target from
+    ///   the top region with its effect, its entry behaviors and the
+    ///   completion events. The error is the error that the failing behavior
+    ///   returned, and `recovered` is `true`. The machine is active in the
+    ///   leaf that the engine entered.
+    /// - If a behavior fails while the engine enters the recovery target, the
+    ///   machine is poisoned. The error is the error of this behavior, and
+    ///   `recovered` is `false`.
+    /// - If a recovery target ends the machine, `recovered` is `false`, and
+    ///   [`termination`](StateMachine::termination) tells how the machine
+    ///   ended.
+    ///
+    /// Returns [`Failure::Completion`], and not [`Failure::Execution`], if a
+    /// completion function fails while the engine enters the recovery target.
+    /// The error is the error of the completion function, and the machine is
+    /// active in the leaf that the engine entered.
     ///
     /// # Panics
     ///
@@ -462,16 +494,10 @@ impl<M: Behavior> StateMachine<M> {
                     // state that the engine entered last.
                     Err(Interruption::Completion(error)) => Err(Failure::Completion { error }),
                     Err(Interruption::Execution(error)) => {
-                        // sotu[impl error.execution]
-                        // A failed step leaves no configuration, also if the
-                        // failing function was the entry behavior of the new
-                        // leaf.
-                        self.leaf = None;
-
-                        Err(Failure::Execution(Failed {
-                            error,
-                            recovered: false,
-                        }))
+                        Err(match self.recover(error, context) {
+                            Reported::Execution(failed) => Failure::Execution(failed),
+                            Reported::Completion(error) => Failure::Completion { error },
+                        })
                     }
                 }
             }
@@ -574,6 +600,70 @@ impl<M: Behavior> StateMachine<M> {
                 self.leaf = None;
 
                 Err(Failed {
+                    error,
+                    recovered: false,
+                })
+            }
+        }
+    }
+
+    // sotu[impl error.recovery]
+    /// Deals with the failure `error` of a behavior during a transition.
+    ///
+    /// The function asks [`Behavior::recovery`] for a target. Without one, the
+    /// machine has no configuration and is poisoned. With one, the function
+    /// drops what is left of the configuration, which drops its data and runs
+    /// no exit behavior, and then enters the target from the top region.
+    /// Entry behaviors and the effect of the target run as in an initial
+    /// transition, and the completion events follow.
+    ///
+    /// The machine stays without a configuration while the target is entered.
+    /// A failure of a behavior in this transition therefore leaves the machine
+    /// poisoned, and the failure that it reports is the error of that behavior.
+    /// A failing completion function leaves the machine active in the leaf
+    /// that the engine entered.
+    ///
+    /// A recovery target that ends the machine leaves it terminated. The
+    /// machine is not active then, so the report says `recovered` is `false`.
+    fn recover(&mut self, error: M::Error, context: &mut M::Context<'_, '_>) -> Reported<M::Error> {
+        let target = self.machine.recovery(&error, context);
+
+        // sotu[impl error.execution]
+        // A failed step leaves no configuration, also if the failing function
+        // was the entry behavior of the new leaf. This drops the data of the
+        // leaf.
+        self.leaf = None;
+
+        let Some(target) = target else {
+            return Reported::Execution(Failed {
+                error,
+                recovered: false,
+            });
+        };
+
+        let result =
+            driver::enter_segment(&mut self.machine, &mut self.leaf, None, target, context)
+                .map_err(Interruption::Execution)
+                .and_then(|conclusion| {
+                    driver::settle(&mut self.machine, &mut self.leaf, conclusion, context)
+                });
+
+        match result {
+            Ok(conclusion) => {
+                if let Some(termination) = conclusion.into_termination() {
+                    self.terminate(termination);
+                }
+
+                Reported::Execution(Failed {
+                    error,
+                    recovered: self.leaf.is_some(),
+                })
+            }
+            Err(Interruption::Completion(error)) => Reported::Completion(error),
+            Err(Interruption::Execution(error)) => {
+                self.leaf = None;
+
+                Reported::Execution(Failed {
                     error,
                     recovered: false,
                 })

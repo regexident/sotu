@@ -108,9 +108,10 @@
 //!   The machine stays active in the state that it entered last.
 //! - An exit behavior, the effect function or an entry behavior fails during
 //!   a transition, also in a transition that a completion function selected.
-//!   The engine calls no further function. [`StateMachine::handle`]
-//!   returns [`Failure::Execution`] with `recovered` set to `false`, and the
-//!   machine is poisoned.
+//!   The engine calls no further function, except [`Behavior::recovery`]
+//!   and the functions that run after it. [`StateMachine::handle`] returns
+//!   [`Failure::Execution`]. If the machine has no recovery function, the
+//!   field `recovered` is `false` and the machine is poisoned.
 //!
 //! A poisoned machine has no configuration. Its [`StateMachine::state`]
 //! returns `None`, and its [`StateMachine::is_poisoned`] returns `true`. It
