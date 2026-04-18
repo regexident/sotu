@@ -245,6 +245,11 @@ impl<S: Scenario, E: RigError> Rig<S, E> {
         self.fail_on
     }
 
+    /// Makes the machine fail on `call`.
+    pub(super) fn arm(&mut self, call: Call) {
+        self.fail_on = Some(call);
+    }
+
     /// Makes the machine fail on no call.
     pub(super) fn disarm(&mut self) {
         self.fail_on = None;

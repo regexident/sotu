@@ -5,12 +5,12 @@ use std::vec;
 use std::vec::Vec;
 
 use super::rig::{
-    Answer, Call, Composite, Destination, Effect, Event, ExitPoint, Fault, Node, Rig, Scenario,
-    State, ToDeep, ToDone, ToExit, ToOuter, ToTerminate,
+    Answer, Call, Composite, Destination, Effect, Event, ExitPoint, Fault, Node, Rig, RigError,
+    Scenario, State, ToDeep, ToDone, ToExit, ToOuter, ToTerminate,
 };
 use super::{init, started};
 use crate::blocking::{StateMachine, Uninitialized};
-use crate::{Failed, Failure, Never, Rejection, Response, Termination};
+use crate::{Failed, Failure, Never, Rejection, Response, Target, Termination};
 
 const IDLE: Node = Node::State(State::Idle);
 const DEEP: Node = Node::State(State::Deep);
@@ -355,4 +355,99 @@ fn try_reset_of_a_poisoned_machine_starts_it_again() {
         "{response:?}"
     );
     assert_eq!(machine.state(), Some(&State::Beside));
+}
+
+// sotu[verify lifecycle.reset]
+// sotu[verify error.execution]
+#[test]
+fn failing_entry_in_try_reset_poisons_the_machine_and_a_later_reset_recovers_it() {
+    let call = Call::StateEntry(State::Deep);
+    let (mut machine, mut trace) = poisoned_machine();
+    machine.arm(call);
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(
+        result,
+        Err(Failed {
+            error: Fault(call),
+            recovered: false
+        })
+    );
+    assert_eq!(trace, deep_initial_trace());
+    // The engine wrote the leaf before it called its entry behavior.
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
+
+    machine.disarm();
+    trace.clear();
+
+    assert_eq!(machine.try_reset(&mut trace), Ok(()));
+    assert_eq!(trace, deep_initial_trace());
+    assert_eq!(machine.state(), Some(&State::Deep));
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn failing_effect_in_try_reset_of_an_active_machine_runs_no_entry_behavior() {
+    let call = Call::Effect(Effect::Start);
+    let mut trace = Vec::new();
+    let Ok(mut machine) = Uninitialized::new(Rig::<ToDeep, Fault>::new()).try_init(&mut trace)
+    else {
+        panic!("a machine that is not armed initializes");
+    };
+    machine.arm(call);
+    trace.clear();
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(
+        result,
+        Err(Failed {
+            error: Fault(call),
+            recovered: false
+        })
+    );
+    assert_eq!(trace, vec![call]);
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
+}
+
+/// The initial leaf is `Idle`, whose completion function answers `Unhandled`.
+struct Quiet;
+
+impl Scenario for Quiet {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn completion(node: Node) -> Option<Answer> {
+        (node == IDLE).then_some(Answer::Unhandled)
+    }
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn failing_completion_function_in_try_reset_leaves_the_machine_active_in_the_entered_leaf() {
+    let call = Call::StateCompletion(State::Idle);
+    let mut trace = Vec::new();
+    let Ok(mut machine) = Uninitialized::new(Rig::<Quiet, Fault>::new()).try_init(&mut trace)
+    else {
+        panic!("a machine that is not armed initializes");
+    };
+    machine.arm(call);
+    trace.clear();
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(
+        result,
+        Err(Failed {
+            error: Fault(call),
+            recovered: true
+        })
+    );
+    assert_eq!(trace, vec![Call::StateEntry(State::Idle), call]);
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert!(!machine.is_poisoned());
 }
