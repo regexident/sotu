@@ -244,11 +244,16 @@ fn boundary<M: Machine>(answerer: &Answerer<M>, kind: Kind, target: Region<M>) -
 // uml[impl sm.entry.exit-behavior-last]
 // uml[impl sm.entry.composite-exit-order]
 // uml[impl sm.meta.final-state-no-exit-behavior]
+// uml[impl sm.entry.left-after-exit-behavior]
+// sotu[impl state.data]
 /// Exits the active leaf and then the composite states below `boundary`,
 /// innermost first.
 ///
 /// A final state has no exit behavior. The function removes the leaf after
-/// its exit behavior returned. A machine without a leaf has nothing to exit.
+/// its exit behavior returned, so the data of the leaf is alive during the
+/// exit behavior. The removal drops the data of the leaf before the exit of
+/// the composite states and before the effect of the transition. A machine
+/// without a leaf has nothing to exit.
 fn exit_below<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -559,8 +564,13 @@ fn enter_path<M: Behavior>(
 
 // uml[impl sm.entry.state-entry-behavior]
 // uml[impl sm.meta.final-state-no-entry-behavior]
+// uml[impl sm.entry.membership-before-behaviors]
+// sotu[impl state.data]
 /// Makes `state` the active leaf after the entry of the composite states
 /// between `boundary` and `state`.
+///
+/// The leaf holds the data that `state` carries from the moment it is active,
+/// so the entry behavior and each later function of the state receive it.
 ///
 /// A final state has no behavior, so its entry runs no function.
 fn enter_state<M: Behavior>(

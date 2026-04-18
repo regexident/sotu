@@ -1,0 +1,301 @@
+//! Tests of the data that a simple state holds in its variant.
+//!
+//! The machine in this file has two states. `Idle` holds no data. `Counting`
+//! holds a [`Counter`], whose destructor appends the record [`Record::Dropped`]
+//! to the log that every behavior of the machine writes to. The log therefore
+//! shows the moment at which the data dies, relative to the behaviors.
+
+use core::cell::RefCell;
+use std::rc::Rc;
+use std::vec;
+use std::vec::Vec;
+
+use crate::blocking::{Behavior, StateMachine, Uninitialized};
+use crate::{Machine, Never, Outcome, Response, StateKind, StateNode, Target};
+
+type Log = Rc<RefCell<Vec<Record>>>;
+
+/// One call of a behavior or one drop of data, with the value of the counter
+/// that the call saw.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+enum Record {
+    Entry(u32),
+    Event(u32),
+    Completion(u32),
+    Exit(u32),
+    Effect,
+    Dropped(u32),
+}
+
+/// The data of the state `Counting`.
+struct Counter {
+    value: u32,
+    log: Log,
+}
+
+impl Counter {
+    fn new(value: u32, log: &Log) -> Self {
+        Self {
+            value,
+            log: Rc::clone(log),
+        }
+    }
+}
+
+impl Drop for Counter {
+    fn drop(&mut self) {
+        self.log.borrow_mut().push(Record::Dropped(self.value));
+    }
+}
+
+enum Phase {
+    Idle,
+    Counting(Counter),
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+enum Input {
+    /// Moves `Idle` to `Counting` with a counter that starts at the value.
+    Start(u32),
+    /// Adds one to the counter and consumes the event.
+    Increment,
+    /// Moves `Counting` to `Idle` with an effect.
+    Stop,
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+struct Moved;
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+struct Refused;
+
+struct Tally {
+    log: Log,
+    refuse_exit: bool,
+}
+
+impl Machine for Tally {
+    type State = Phase;
+    type CompositeState = Never;
+    type Choice = Never;
+    type SubmachineEntry = Never;
+    type History = ();
+    type Event = Input;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Effect = Moved;
+    type Error = Refused;
+    type EntryPoint = Never;
+    type ExitPoint = Never;
+
+    fn initial() -> Target<Self> {
+        Target::state(Phase::Idle)
+    }
+
+    fn entry_point(entry_point: Never) -> Target<Self> {
+        match entry_point {}
+    }
+
+    fn choice_parent(choice: &Never) -> Option<Never> {
+        match *choice {}
+    }
+}
+
+impl StateNode<Tally> for Phase {
+    fn parent(&self) -> Option<Never> {
+        None
+    }
+
+    fn kind(&self) -> StateKind {
+        StateKind::Simple
+    }
+}
+
+impl Behavior for Tally {
+    fn state_event(
+        &mut self,
+        state: &mut Phase,
+        event: &Input,
+        _context: &mut (),
+    ) -> Result<Outcome<Self>, Refused> {
+        let outcome = match (state, *event) {
+            (Phase::Idle, Input::Start(value)) => Outcome::Transition(Target::state(
+                Phase::Counting(Counter::new(value, &self.log)),
+            )),
+            (Phase::Counting(counter), event) => {
+                self.log.borrow_mut().push(Record::Event(counter.value));
+
+                match event {
+                    Input::Increment => {
+                        counter.value += 1;
+
+                        Outcome::Handled
+                    }
+                    Input::Stop => Outcome::Transition(Target::state(Phase::Idle).with(Moved)),
+                    Input::Start(_) => Outcome::Unhandled,
+                }
+            }
+            (Phase::Idle, _) => Outcome::Unhandled,
+        };
+
+        Ok(outcome)
+    }
+
+    fn composite_event(
+        &mut self,
+        composite: Never,
+        _event: &Input,
+        _context: &mut (),
+    ) -> Result<Outcome<Self>, Refused> {
+        match composite {}
+    }
+
+    fn state_entry(&mut self, state: &mut Phase, _context: &mut ()) -> Result<(), Refused> {
+        if let Phase::Counting(counter) = state {
+            self.log.borrow_mut().push(Record::Entry(counter.value));
+        }
+
+        Ok(())
+    }
+
+    fn state_exit(&mut self, state: &mut Phase, _context: &mut ()) -> Result<(), Refused> {
+        let Phase::Counting(counter) = state else {
+            return Ok(());
+        };
+
+        self.log.borrow_mut().push(Record::Exit(counter.value));
+
+        match self.refuse_exit {
+            true => Err(Refused),
+            false => Ok(()),
+        }
+    }
+
+    fn state_completion(
+        &mut self,
+        state: &mut Phase,
+        _context: &mut (),
+    ) -> Result<Outcome<Self>, Refused> {
+        if let Phase::Counting(counter) = state {
+            self.log
+                .borrow_mut()
+                .push(Record::Completion(counter.value));
+        }
+
+        Ok(Outcome::Unhandled)
+    }
+
+    fn effect(&mut self, _effect: Moved, _context: &mut ()) -> Result<(), Refused> {
+        self.log.borrow_mut().push(Record::Effect);
+
+        Ok(())
+    }
+}
+
+/// Returns a machine in `Idle` and its log. The exit behavior of `Counting`
+/// fails if `refuse_exit` is `true`.
+fn idle(refuse_exit: bool) -> (StateMachine<Tally>, Log) {
+    let log = Log::default();
+    let tally = Tally {
+        log: Rc::clone(&log),
+        refuse_exit,
+    };
+    let Ok(machine) = Uninitialized::new(tally).try_init(&mut ()) else {
+        panic!("the initial transition of the machine cannot fail");
+    };
+
+    (machine, log)
+}
+
+/// Returns a machine in `Counting` with a counter that starts at `value`, and
+/// its log. The log is empty.
+fn counting(value: u32, refuse_exit: bool) -> (StateMachine<Tally>, Log) {
+    let (mut machine, log) = idle(refuse_exit);
+    let started = machine.handle(Input::Start(value), &mut ());
+
+    assert!(matches!(started, Ok(Response::Transitioned)), "{started:?}");
+
+    log.borrow_mut().clear();
+
+    (machine, log)
+}
+
+/// Returns the value of the counter of the active state.
+fn counter_value(machine: &StateMachine<Tally>) -> Option<u32> {
+    match machine.state() {
+        Some(Phase::Counting(counter)) => Some(counter.value),
+        Some(Phase::Idle) | None => None,
+    }
+}
+
+// MARK: Visibility of the data
+
+// sotu[verify state.data]
+// uml[verify sm.entry.membership-before-behaviors]
+#[test]
+fn data_of_the_target_is_visible_to_the_entry_behavior_and_the_completion_function() {
+    let (mut machine, log) = idle(false);
+
+    let response = machine.handle(Input::Start(5), &mut ());
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(*log.borrow(), vec![Record::Entry(5), Record::Completion(5)]);
+    assert_eq!(counter_value(&machine), Some(5));
+}
+
+// sotu[verify state.data]
+// uml[verify sm.entry.left-after-exit-behavior]
+#[test]
+fn changes_of_a_handler_persist_across_internal_transitions_and_reach_the_exit_behavior() {
+    let (mut machine, log) = counting(5, false);
+
+    let first = machine.handle(Input::Increment, &mut ());
+    let second = machine.handle(Input::Increment, &mut ());
+
+    assert!(matches!(first, Ok(Response::Consumed)), "{first:?}");
+    assert!(matches!(second, Ok(Response::Consumed)), "{second:?}");
+    assert_eq!(counter_value(&machine), Some(7));
+
+    let third = machine.handle(Input::Stop, &mut ());
+
+    assert!(matches!(third, Ok(Response::Transitioned)), "{third:?}");
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            Record::Event(5),
+            Record::Event(6),
+            Record::Event(7),
+            Record::Exit(7),
+            Record::Dropped(7),
+            Record::Effect,
+        ]
+    );
+}
+
+// MARK: Drop of the data
+
+// sotu[verify state.data]
+// uml[verify sm.entry.left-after-exit-behavior]
+#[test]
+fn data_is_dropped_after_the_exit_behavior_and_before_the_effect() {
+    let (mut machine, log) = counting(3, false);
+
+    let response = machine.handle(Input::Stop, &mut ());
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            Record::Event(3),
+            Record::Exit(3),
+            Record::Dropped(3),
+            Record::Effect,
+        ]
+    );
+    assert!(matches!(machine.state(), Some(Phase::Idle)));
+}

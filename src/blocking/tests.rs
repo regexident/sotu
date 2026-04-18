@@ -6,6 +6,7 @@ use crate::blocking::{InitFailure, StateMachine, Uninitialized};
 use crate::{Never, Termination};
 
 mod completion;
+mod data;
 mod failures;
 mod ill_formed;
 mod infallible;
