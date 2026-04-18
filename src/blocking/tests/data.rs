@@ -11,7 +11,9 @@ use std::vec;
 use std::vec::Vec;
 
 use crate::blocking::{Behavior, StateMachine, Uninitialized};
-use crate::{Machine, Never, Outcome, Response, StateKind, StateNode, Target};
+use crate::{
+    Failed, Failure, Machine, Never, Outcome, Response, StateKind, StateNode, Target, Termination,
+};
 
 type Log = Rc<RefCell<Vec<Record>>>;
 
@@ -61,10 +63,17 @@ enum Input {
     Increment,
     /// Moves `Counting` to `Idle` with an effect.
     Stop,
+    /// Moves `Counting` to `Counting` with a counter that starts at the value.
+    Restart(u32),
+    /// Moves `Counting` to an exit point with an effect.
+    Quit,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 struct Moved;
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+struct Left;
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 struct Refused;
@@ -85,7 +94,7 @@ impl Machine for Tally {
     type Effect = Moved;
     type Error = Refused;
     type EntryPoint = Never;
-    type ExitPoint = Never;
+    type ExitPoint = Left;
 
     fn initial() -> Target<Self> {
         Target::state(Phase::Idle)
@@ -131,6 +140,10 @@ impl Behavior for Tally {
                         Outcome::Handled
                     }
                     Input::Stop => Outcome::Transition(Target::state(Phase::Idle).with(Moved)),
+                    Input::Restart(value) => Outcome::Transition(
+                        Target::state(Phase::Counting(Counter::new(value, &self.log))).with(Moved),
+                    ),
+                    Input::Quit => Outcome::Transition(Target::exit(Left).with(Moved)),
                     Input::Start(_) => Outcome::Unhandled,
                 }
             }
@@ -298,4 +311,80 @@ fn data_is_dropped_after_the_exit_behavior_and_before_the_effect() {
         ]
     );
     assert!(matches!(machine.state(), Some(Phase::Idle)));
+}
+
+// sotu[verify state.data]
+// uml[verify sm.entry.left-after-exit-behavior]
+#[test]
+fn self_transition_replaces_the_data_after_the_exit_behavior_of_the_old_data() {
+    let (mut machine, log) = counting(5, false);
+
+    let response = machine.handle(Input::Restart(8), &mut ());
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            Record::Event(5),
+            Record::Exit(5),
+            Record::Dropped(5),
+            Record::Effect,
+            Record::Entry(8),
+            Record::Completion(8),
+        ]
+    );
+    assert_eq!(counter_value(&machine), Some(8));
+}
+
+// sotu[verify state.data]
+// sotu[verify root.exit-point]
+#[test]
+fn transition_to_an_exit_point_drops_the_data_before_the_effect() {
+    let (mut machine, log) = counting(4, false);
+
+    let response = machine.handle(Input::Quit, &mut ());
+
+    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            Record::Event(4),
+            Record::Exit(4),
+            Record::Dropped(4),
+            Record::Effect,
+        ]
+    );
+    assert!(
+        matches!(machine.termination(), Some(Termination::Exited(Left))),
+        "{:?}",
+        machine.termination()
+    );
+}
+
+// sotu[verify state.data]
+// sotu[verify error.execution]
+#[test]
+fn failing_exit_behavior_drops_the_data_and_leaves_no_configuration() {
+    let (mut machine, log) = counting(6, true);
+
+    let result = machine.handle(Input::Stop, &mut ());
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("expected an execution failure, got {result:?}");
+    };
+    assert_eq!(
+        failed,
+        Failed {
+            error: Refused,
+            recovered: false,
+        }
+    );
+    assert_eq!(
+        *log.borrow(),
+        vec![Record::Event(6), Record::Exit(6), Record::Dropped(6)]
+    );
+    assert!(machine.is_poisoned());
 }
