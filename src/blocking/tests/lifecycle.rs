@@ -452,6 +452,33 @@ fn failing_completion_function_in_try_reset_leaves_the_machine_active_in_the_ent
     assert!(!machine.is_poisoned());
 }
 
+// MARK: Data of the machine
+
+#[test]
+fn uninitialized_machine_returns_the_data_it_was_built_with() {
+    let call = Call::StateEntry(State::Deep);
+    let uninitialized = Uninitialized::new(Rig::<ToDeep, Never>::failing_on(call));
+
+    let data = uninitialized.into_inner();
+
+    assert_eq!(data.armed(), Some(call));
+}
+
+#[test]
+fn terminated_machine_returns_the_data_with_the_changes_made_through_it() {
+    let (mut machine, mut trace) = started::<ToDeep>();
+    let response = machine.handle(
+        [(DEEP, Answer::Transition(Destination::Terminate, None))],
+        &mut trace,
+    );
+    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
+    machine.arm(Call::StateEntry(State::Idle));
+
+    let data = machine.into_inner();
+
+    assert_eq!(data.armed(), Some(Call::StateEntry(State::Idle)));
+}
+
 // MARK: Resume
 
 const DEEP_TO_IDLE: [(Node, Answer); 1] = [(

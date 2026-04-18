@@ -245,6 +245,13 @@ impl<M: Behavior> Uninitialized<M> {
             termination: None,
         }
     }
+
+    /// Returns the data of the machine.
+    ///
+    /// This function runs no behavior.
+    pub fn into_inner(self) -> M {
+        self.machine
+    }
 }
 
 impl<M: Behavior<Error = Never>> Uninitialized<M> {
