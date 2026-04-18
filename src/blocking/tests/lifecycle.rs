@@ -451,3 +451,75 @@ fn failing_completion_function_in_try_reset_leaves_the_machine_active_in_the_ent
     assert_eq!(machine.state(), Some(&State::Idle));
     assert!(!machine.is_poisoned());
 }
+
+// MARK: Resume
+
+const DEEP_TO_IDLE: [(Node, Answer); 1] = [(
+    DEEP,
+    Answer::Transition(Destination::State(State::Idle), Some(Effect::Taken)),
+)];
+
+// sotu[verify lifecycle.resume]
+#[test]
+fn resume_at_a_nested_leaf_runs_the_exit_behaviors_of_the_containing_composite_states() {
+    let machine = Uninitialized::new(Rig::<ToDeep, Never>::new());
+
+    let mut machine = machine.resume(State::Deep);
+
+    assert_eq!(machine.state(), Some(&State::Deep));
+    assert!(machine.termination().is_none());
+    assert!(!machine.is_poisoned());
+
+    let mut trace = Vec::new();
+    let response = machine.handle(DEEP_TO_IDLE, &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    let expected = vec![
+        Call::StateEvent(State::Deep),
+        Call::StateExit(State::Deep),
+        Call::CompositeExit(Composite::Inner),
+        Call::CompositeExit(Composite::Outer),
+        Call::Effect(Effect::Taken),
+        Call::StateEntry(State::Idle),
+    ];
+    assert_eq!(trace, expected);
+    assert_eq!(machine.state(), Some(&State::Idle));
+
+    // A machine that reached `Deep` through its initial transition does the
+    // same.
+    let (mut reached, mut reached_trace) = started::<ToDeep>();
+    let reached_response = reached.handle(DEEP_TO_IDLE, &mut reached_trace);
+
+    assert!(
+        matches!(reached_response, Ok(Response::Transitioned)),
+        "{reached_response:?}"
+    );
+    assert_eq!(reached_trace, expected);
+    assert_eq!(reached.state(), Some(&State::Idle));
+}
+
+// sotu[verify lifecycle.resume]
+#[test]
+fn resume_at_a_nested_leaf_offers_the_event_to_each_containing_composite_state() {
+    let mut machine = Uninitialized::new(Rig::<ToDeep, Never>::new()).resume(State::Deep);
+    let mut trace = Vec::new();
+
+    let response = machine.handle(
+        [(Node::Composite(Composite::Outer), Answer::Handled)],
+        &mut trace,
+    );
+
+    assert!(matches!(response, Ok(Response::Consumed)), "{response:?}");
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Deep),
+            Call::CompositeEvent(Composite::Inner),
+            Call::CompositeEvent(Composite::Outer),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Deep));
+}

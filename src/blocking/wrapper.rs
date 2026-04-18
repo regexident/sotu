@@ -224,6 +224,29 @@ impl<M: Behavior> Uninitialized<M> {
     }
 }
 
+impl<M: Behavior> Uninitialized<M> {
+    // sotu[impl lifecycle.resume]
+    /// Returns the machine in the configuration that has `state` as its
+    /// active leaf, and runs no behavior.
+    ///
+    /// The composite states that contain `state` are active, in the same way
+    /// as in a machine that entered `state` through transitions. The engine
+    /// runs no initial transition, no entry behavior, no effect and no
+    /// completion event. The machine has no history, which is the history of
+    /// a machine that did not run yet.
+    ///
+    /// The engine does not check `state`. Use a leaf state that a machine can
+    /// be active in. A final state in the top region ends a machine when a
+    /// transition enters it, but this function does not end the machine.
+    pub fn resume(self, state: M::State) -> StateMachine<M> {
+        StateMachine {
+            machine: self.machine,
+            leaf: Some(state),
+            termination: None,
+        }
+    }
+}
+
 impl<M: Behavior<Error = Never>> Uninitialized<M> {
     /// Runs the initial transition of the machine and returns the machine in
     /// its first configuration.

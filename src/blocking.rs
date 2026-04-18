@@ -76,6 +76,15 @@
 //! [`Rejection::Terminated`](crate::Rejection::Terminated) and calls no
 //! function.
 //!
+//! # Resume
+//!
+//! [`Uninitialized::resume`] starts a machine at a given leaf state and runs no
+//! behavior. The composite states that contain the leaf are active, so a
+//! handler of such a composite state answers an event that the leaf leaves
+//! unhandled, and a transition out of such a composite state runs its exit
+//! behavior. Use this function to start a machine at a configuration that the
+//! initial transition does not reach.
+//!
 //! # Reset
 //!
 //! [`StateMachine::try_reset`] puts a machine back to work in each status:
