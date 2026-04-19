@@ -50,16 +50,17 @@ fn beside_entry_trace() -> Vec<Call> {
     ]
 }
 
-type Fallible = Rig<Recovering, Fault>;
+type Fallible<S = Recovering> = Rig<S, Fault>;
 
-/// Starts a machine in `Shallow` that fails on `call`, runs the transition
-/// `SHALLOW_TO_AUX`, and returns the failure, the trace of the transition and
-/// the machine.
-fn failing_transition(call: Call) -> (Failure<Fallible>, Vec<Call>, StateMachine<Fallible>) {
+/// Starts `rig` in `Shallow`, runs the transition `SHALLOW_TO_AUX`, and
+/// returns the failure, the trace of the transition and the machine. The
+/// initial transition must not fail.
+fn run_failing_transition<S: Scenario>(
+    rig: Fallible<S>,
+) -> (Failure<Fallible<S>>, Vec<Call>, StateMachine<Fallible<S>>) {
     let mut trace = Vec::new();
-    let Ok(mut machine) = Uninitialized::new(Fallible::failing_on(call)).try_init(&mut trace)
-    else {
-        panic!("the initial transition does not call {call:?}");
+    let Ok(mut machine) = Uninitialized::new(rig).try_init(&mut trace) else {
+        panic!("the initial transition must not fail");
     };
     assert_eq!(machine.state(), Some(&State::Shallow));
     trace.clear();
@@ -71,6 +72,11 @@ fn failing_transition(call: Call) -> (Failure<Fallible>, Vec<Call>, StateMachine
     };
 
     (failure, trace, machine)
+}
+
+/// Runs the transition `SHALLOW_TO_AUX` of a machine that fails on `call`.
+fn failing_transition(call: Call) -> (Failure<Fallible>, Vec<Call>, StateMachine<Fallible>) {
+    run_failing_transition(Fallible::failing_on(call))
 }
 
 /// Asserts that the transition that failed on `call` ended in the recovery
@@ -223,6 +229,100 @@ fn recovered_machine_handles_the_next_event_from_the_recovery_target() {
     assert_eq!(machine.state(), Some(&State::Idle));
 }
 
+// MARK: Failure while entering the recovery target
+
+/// Runs the transition `SHALLOW_TO_AUX` of a machine that fails on `Taken`, and
+/// then on `second` in the transition to the recovery target. Asserts the
+/// failure and returns the trace and the poisoned machine.
+fn failing_recovery_target(second: Call) -> (Vec<Call>, StateMachine<Fallible>) {
+    let first = Call::Effect(Effect::Taken);
+    let rig = Fallible::failing_on(first).and_on(second);
+
+    let (failure, trace, machine) = run_failing_transition(rig);
+
+    let Failure::Execution(failed) = failure else {
+        panic!("expected an execution failure, got {failure:?}");
+    };
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(second),
+            recovered: false
+        }
+    );
+    assert_eq!(machine.recovered_from(), Some(first));
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
+    assert!(machine.termination().is_none());
+
+    (trace, machine)
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn failing_entry_of_the_recovery_target_poisons_the_machine_and_reports_its_error() {
+    let second = Call::StateEntry(State::Beside);
+
+    let (trace, _) = failing_recovery_target(second);
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::StateExit(State::Shallow),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::Taken),
+            Call::Recovery,
+            Call::Effect(Effect::Start),
+            Call::CompositeEntry(Composite::Outer),
+            Call::CompositeEntry(Composite::Inner),
+            second,
+        ]
+    );
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn failing_effect_of_the_recovery_target_poisons_the_machine_before_any_entry() {
+    let second = Call::Effect(Effect::Start);
+
+    let (trace, _) = failing_recovery_target(second);
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::StateExit(State::Shallow),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::Taken),
+            Call::Recovery,
+            second,
+        ]
+    );
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn try_reset_of_a_poisoned_machine_with_a_recovery_function_runs_only_the_initial_transition() {
+    let (_, mut machine) = failing_recovery_target(Call::StateEntry(State::Beside));
+    machine.disarm();
+    let mut trace = Vec::new();
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(result, Ok(()));
+    // The recovery function does not run, because the reset does not fail.
+    assert_eq!(
+        trace,
+        vec![
+            Call::CompositeEntry(Composite::Outer),
+            Call::StateEntry(State::Shallow),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Shallow));
+    assert!(!machine.is_poisoned());
+}
+
 // MARK: Initial transition and reset
 
 /// The initial target is `Outer`. The recovery function names `Idle`.
@@ -274,6 +374,26 @@ fn try_init_with_failing_entry_returns_the_error_and_the_machine_in_the_recovery
 }
 
 // sotu[verify error.recovery]
+#[test]
+fn try_init_with_failing_recovery_target_returns_the_poisoned_machine() {
+    let first = Call::StateEntry(State::Deep);
+    let second = Call::StateEntry(State::Idle);
+    let mut trace = Vec::new();
+    let rig = Rig::<StartingInOuter, Fault>::failing_on(first).and_on(second);
+
+    let result = Uninitialized::new(rig).try_init(&mut trace);
+
+    let Err(failure) = result else {
+        panic!("the machine was set to fail on {first:?}");
+    };
+    assert_eq!(failure.error, Fault(second));
+    assert!(!failure.recovered);
+    assert_eq!(trace, initial_transition_with_recovery());
+    assert_eq!(failure.machine.state(), None);
+    assert!(failure.machine.is_poisoned());
+}
+
+// sotu[verify error.recovery]
 // sotu[verify lifecycle.reset]
 #[test]
 fn try_reset_with_failing_entry_applies_the_recovery_function_in_the_same_way() {
@@ -310,7 +430,8 @@ fn try_reset_with_failing_entry_applies_the_recovery_function_in_the_same_way() 
 fn failing_handler_does_not_call_the_recovery_function() {
     let call = Call::StateEvent(State::Shallow);
     let mut trace = Vec::new();
-    let Ok(mut machine) = Uninitialized::new(Fallible::failing_on(call)).try_init(&mut trace)
+    let Ok(mut machine) =
+        Uninitialized::new(Rig::<Recovering, Fault>::failing_on(call)).try_init(&mut trace)
     else {
         panic!("the initial transition does not call {call:?}");
     };

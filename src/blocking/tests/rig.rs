@@ -237,6 +237,7 @@ pub(super) trait Scenario: Sized {
 
 pub(super) struct Rig<S, E> {
     fail_on: Option<Call>,
+    also_fail_on: Option<Call>,
     recovered_from: Option<Call>,
     marker: PhantomData<(S, E)>,
 }
@@ -246,6 +247,7 @@ impl<S, E> Rig<S, E> {
     pub(super) const fn new() -> Self {
         Self {
             fail_on: None,
+            also_fail_on: None,
             recovered_from: None,
             marker: PhantomData,
         }
@@ -255,9 +257,19 @@ impl<S, E> Rig<S, E> {
     pub(super) fn failing_on(call: Call) -> Self {
         Self {
             fail_on: Some(call),
+            also_fail_on: None,
             recovered_from: None,
             marker: PhantomData,
         }
+    }
+
+    /// Returns the machine, set to fail on `call` as well. A test uses this to
+    /// make a call fail that runs after the first failure, such as a call of
+    /// the recovery target.
+    pub(super) fn and_on(mut self, call: Call) -> Self {
+        self.also_fail_on = Some(call);
+
+        self
     }
 }
 
@@ -281,6 +293,7 @@ impl<S: Scenario, E: RigError> Rig<S, E> {
     /// Makes the machine fail on no call.
     pub(super) fn disarm(&mut self) {
         self.fail_on = None;
+        self.also_fail_on = None;
     }
 
     /// Appends `call` to the trace and fails if the machine is set to fail on
@@ -288,7 +301,7 @@ impl<S: Scenario, E: RigError> Rig<S, E> {
     fn record(&self, trace: &mut Vec<Call>, call: Call) -> Result<(), E> {
         trace.push(call);
 
-        match self.fail_on == Some(call) {
+        match self.fail_on == Some(call) || self.also_fail_on == Some(call) {
             true => E::raised(call).map_or(Ok(()), Err),
             false => Ok(()),
         }
