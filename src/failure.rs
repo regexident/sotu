@@ -12,7 +12,8 @@ pub struct Failed<E> {
     /// Whether the machine recovered from the failure.
     ///
     /// If this is `true`, the machine is active. If this is `false`, the
-    /// machine has no configuration and rejects events until a reset.
+    /// machine has no configuration and rejects events until a reset. It is
+    /// then poisoned, or it is terminated if the recovery target ended it.
     pub recovered: bool,
 }
 

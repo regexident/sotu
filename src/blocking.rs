@@ -135,6 +135,38 @@
 //! `Result`. The methods `init` and `reset` do not exist for a machine with
 //! another error type.
 //!
+//! # Recovery
+//!
+//! A machine can name a place to go after a failure during a transition. The
+//! default function [`Behavior::recovery`] returns `None`. A machine that
+//! overrides it returns a target.
+//!
+//! If an exit behavior, the effect function or an entry behavior fails, the
+//! engine calls [`Behavior::recovery`] with a reference to the error. If the
+//! function returns a target, the engine drops the rest of the configuration
+//! and runs no exit behavior. It then runs a transition from the top region to
+//! the target: the effect of the target, the entry behaviors from the outermost
+//! composite state inwards, and the completion events. The machine is then
+//! active, and [`StateMachine::handle`] returns [`Failure::Execution`] with the
+//! error that the failing behavior returned and `recovered` set to `true`. The
+//! engine does not call [`Behavior::recovery`] if a handler or a completion
+//! function fails, because the configuration is valid in these cases.
+//!
+//! The machine has no configuration while the engine enters the recovery
+//! target. A behavior that fails in this transition leaves the machine
+//! poisoned, and the failure holds the error of this behavior with `recovered`
+//! set to `false`. The engine does not recover from it. A completion function
+//! that fails in this transition does not poison the machine, and
+//! [`StateMachine::handle`] returns [`Failure::Completion`] with its error. A
+//! recovery target of the terminate pseudostate or of an exit point ends the
+//! machine, as it does in a transition of a handler. The failure then has
+//! `recovered` set to `false`, because the machine is not active, and
+//! [`StateMachine::termination`] tells how it ended.
+//!
+//! The engine runs no exit behavior during recovery. A resource that an exit
+//! behavior would release must be released by the recovery function or by the
+//! entry behaviors of the recovery target.
+//!
 //! # Local transitions
 //!
 //! A composite state can answer [`Outcome::LocalTransition`](crate::Outcome::LocalTransition)

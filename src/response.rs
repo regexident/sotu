@@ -63,7 +63,8 @@ pub enum Rejection {
 
     /// The machine has no configuration and did not end.
     ///
-    /// This is the case after a step that failed without recovery, after an
+    /// This is the case after a step that failed without recovery, after a
+    /// step whose recovery failed, after an
     /// initial transition that failed or that ended at a vertex that the
     /// engine cannot enter, and after the caller dropped the future of an
     /// awaitable step.
