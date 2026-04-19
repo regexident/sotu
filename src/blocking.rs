@@ -123,9 +123,11 @@
 //!
 //! A failure during the initial transition has the same effect. The method
 //! [`Uninitialized::try_init`] returns an [`InitFailure`] with the error and
-//! the poisoned machine. If a completion function fails, the machine in the
-//! [`InitFailure`] is active and `recovered` is `true`. The method
-//! [`StateMachine::try_reset`] reports the same two cases in a [`Failed`].
+//! the machine. The machine is poisoned, unless [`Behavior::recovery`] names a
+//! target that the engine entered. In this case the machine is active and
+//! `recovered` is `true`. If a completion function fails, the machine in the
+//! [`InitFailure`] is also active and `recovered` is `true`. The method
+//! [`StateMachine::try_reset`] reports the same cases in a [`Failed`].
 //!
 //! A machine with the error type [`Never`](crate::Never) cannot fail. It has
 //! no value of the failure variants other than [`Failure::Rejected`], and

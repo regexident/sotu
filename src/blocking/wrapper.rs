@@ -27,7 +27,9 @@ pub struct InitFailure<M: Behavior> {
     ///
     /// If this is `true`, the machine is active. This is the case if a
     /// completion function failed, because the machine is then in the leaf
-    /// that it entered. If this is `false`, the machine has no configuration.
+    /// that it entered. It is also the case if [`Behavior::recovery`] named a
+    /// target and the engine entered it. If this is `false`, the machine has no
+    /// configuration.
     pub recovered: bool,
 
     /// The machine, in the state that the failure left it in.
@@ -196,14 +198,28 @@ impl<M: Behavior> Uninitialized<M> {
     /// # Errors
     ///
     /// Returns [`InitFailure`] if the effect function or an entry behavior
-    /// returns an error. The engine calls no further function after that. The
-    /// failure holds the error and a machine that is poisoned: its
-    /// [`state`](StateMachine::state) is `None`, and `recovered` is `false`.
-    /// This includes a transition that a completion function selected.
+    /// returns an error. This includes a transition that a completion function
+    /// selected. The engine calls no further function, except
+    /// [`Behavior::recovery`] and the functions that run after it.
+    ///
+    /// - If [`Behavior::recovery`] returns no target, which is the default,
+    ///   the failure holds the error and a machine that is poisoned: its
+    ///   [`state`](StateMachine::state) is `None`, and `recovered` is `false`.
+    /// - If [`Behavior::recovery`] returns a target, the engine enters it from
+    ///   the top region in the way that [`StateMachine::handle`] does. The
+    ///   failure holds the error that the failing behavior returned. The
+    ///   machine is active, and `recovered` is `true`.
+    /// - If a behavior fails while the engine enters the recovery target, the
+    ///   machine is poisoned and `recovered` is `false`. The error is the
+    ///   error of this behavior.
+    /// - If the recovery target ends the machine, `recovered` is `false`, and
+    ///   the [`termination`](StateMachine::termination) of the machine tells
+    ///   how it ended.
     ///
     /// Returns [`InitFailure`] with `recovered` set to `true` if a completion
-    /// function returns an error. The machine is active in the leaf that the
-    /// engine entered last, and the engine consumed the completion event.
+    /// function returns an error, also while the engine enters the recovery
+    /// target. The machine is active in the leaf that the engine entered last,
+    /// and the engine consumed the completion event.
     ///
     /// # Panics
     ///
@@ -550,10 +566,13 @@ impl<M: Behavior> StateMachine<M> {
     ///
     /// # Errors
     ///
-    /// Returns [`Failed`] with `recovered` set to `false` if the effect
-    /// function or an entry behavior returns an error. The engine calls no
-    /// further function. The machine is poisoned. This includes a transition
-    /// that a completion function selected.
+    /// Returns [`Failed`] if the effect function or an entry behavior returns
+    /// an error. This includes a transition that a completion function
+    /// selected. The engine applies [`Behavior::recovery`] in the same way as
+    /// [`Uninitialized::try_init`]. Without a recovery target, `recovered` is
+    /// `false` and the machine is poisoned. With a recovery target that the
+    /// engine entered, `recovered` is `true` and the machine is active. A
+    /// recovery that fails or ends the machine has `recovered` set to `false`.
     ///
     /// Returns [`Failed`] with `recovered` set to `true` if a completion
     /// function returns an error. The machine is active in the leaf that the
@@ -594,16 +613,14 @@ impl<M: Behavior> StateMachine<M> {
                 // The machine is active in the leaf that it entered.
                 recovered: true,
             }),
-            Err(Interruption::Execution(error)) => {
-                // A failed step leaves no configuration, also if the failing
-                // function was the entry behavior of the new leaf.
-                self.leaf = None;
-
-                Err(Failed {
+            Err(Interruption::Execution(error)) => Err(match self.recover(error, context) {
+                Reported::Execution(failed) => failed,
+                // The machine is active in the leaf that it entered.
+                Reported::Completion(error) => Failed {
                     error,
-                    recovered: false,
-                })
-            }
+                    recovered: true,
+                },
+            }),
         }
     }
 

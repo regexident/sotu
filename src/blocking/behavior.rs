@@ -157,9 +157,10 @@ pub trait Behavior: Machine {
     /// Names the target that the machine enters after a behavior failed.
     ///
     /// The engine calls this function if an exit behavior, the effect function
-    /// or an entry behavior returned `error` during a transition. It does not
-    /// call this function if a handler or a completion function failed, because
-    /// the configuration of the machine is valid in these cases.
+    /// or an entry behavior returned `error` during a transition, also during
+    /// the initial transition. It does not call this function if a handler or a
+    /// completion function failed, because the configuration of the machine is
+    /// valid in these cases.
     ///
     /// If the function returns a target, the engine drops what is left of the
     /// configuration and runs no exit behavior. It then runs a transition from

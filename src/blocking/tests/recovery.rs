@@ -223,6 +223,86 @@ fn recovered_machine_handles_the_next_event_from_the_recovery_target() {
     assert_eq!(machine.state(), Some(&State::Idle));
 }
 
+// MARK: Initial transition and reset
+
+/// The initial target is `Outer`. The recovery function names `Idle`.
+struct StartingInOuter;
+
+impl Scenario for StartingInOuter {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::composite(Composite::Outer).with(Effect::Start)
+    }
+
+    fn recovery<E: RigError>() -> Option<Target<Rig<Self, E>>> {
+        Some(Target::state(State::Idle))
+    }
+}
+
+/// The calls of the initial transition up to the failing entry of `Deep`, the
+/// recovery function and the entry of the recovery target.
+fn initial_transition_with_recovery() -> Vec<Call> {
+    vec![
+        Call::Effect(Effect::Start),
+        Call::CompositeEntry(Composite::Outer),
+        Call::Effect(Effect::OuterInitial),
+        Call::CompositeEntry(Composite::Inner),
+        Call::Effect(Effect::InnerInitial),
+        Call::StateEntry(State::Deep),
+        Call::Recovery,
+        Call::StateEntry(State::Idle),
+    ]
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn try_init_with_failing_entry_returns_the_error_and_the_machine_in_the_recovery_target() {
+    let call = Call::StateEntry(State::Deep);
+    let mut trace = Vec::new();
+
+    let result =
+        Uninitialized::new(Rig::<StartingInOuter, Fault>::failing_on(call)).try_init(&mut trace);
+
+    let Err(failure) = result else {
+        panic!("the machine was set to fail on {call:?}");
+    };
+    assert_eq!(failure.error, Fault(call));
+    assert!(failure.recovered);
+    assert_eq!(trace, initial_transition_with_recovery());
+    assert_eq!(failure.machine.state(), Some(&State::Idle));
+    assert!(!failure.machine.is_poisoned());
+    assert_eq!(failure.machine.recovered_from(), Some(call));
+}
+
+// sotu[verify error.recovery]
+// sotu[verify lifecycle.reset]
+#[test]
+fn try_reset_with_failing_entry_applies_the_recovery_function_in_the_same_way() {
+    let call = Call::StateEntry(State::Deep);
+    let mut trace = Vec::new();
+    let Ok(mut machine) =
+        Uninitialized::new(Rig::<StartingInOuter, Fault>::new()).try_init(&mut trace)
+    else {
+        panic!("a machine that is not armed initializes");
+    };
+    assert_eq!(machine.state(), Some(&State::Deep));
+    machine.arm(call);
+    trace.clear();
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(
+        result,
+        Err(Failed {
+            error: Fault(call),
+            recovered: true
+        })
+    );
+    // `Deep`, `Inner` and `Outer` were active, and none of them is exited.
+    assert_eq!(trace, initial_transition_with_recovery());
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert!(!machine.is_poisoned());
+}
+
 // MARK: Failures that do not recover
 
 // sotu[verify error.recovery]
