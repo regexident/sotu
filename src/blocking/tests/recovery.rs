@@ -12,11 +12,11 @@ use std::vec;
 use std::vec::Vec;
 
 use super::rig::{
-    Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, RigError, Scenario,
-    State,
+    Answer, Call, Composite, Destination, Effect, Event, ExitPoint, Fault, Node, Rig, RigError,
+    Scenario, State,
 };
 use crate::blocking::{StateMachine, Uninitialized};
-use crate::{Failed, Failure, Response, Target};
+use crate::{Failed, Failure, Response, Target, Termination};
 
 const SHALLOW: Node = Node::State(State::Shallow);
 const BESIDE: Node = Node::State(State::Beside);
@@ -509,6 +509,116 @@ fn try_reset_with_failing_completion_function_of_the_recovery_target_returns_an_
     expected.push(second);
     assert_eq!(trace, expected);
     assert_eq!(machine.state(), Some(&State::Beside));
+    assert!(!machine.is_poisoned());
+}
+
+// MARK: Recovery targets that end the machine
+
+/// Like [`Recovering`], and the recovery target is the terminate pseudostate.
+struct Terminating;
+
+impl Scenario for Terminating {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Shallow)
+    }
+
+    fn recovery<E: RigError>() -> Option<Target<Rig<Self, E>>> {
+        Some(Target::terminate())
+    }
+}
+
+/// Like [`Recovering`], and the recovery target is an exit point with an
+/// effect.
+struct Leaving;
+
+impl Scenario for Leaving {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Shallow)
+    }
+
+    fn recovery<E: RigError>() -> Option<Target<Rig<Self, E>>> {
+        Some(Target::exit(ExitPoint::Leave).with(Effect::Start))
+    }
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn recovery_target_terminate_ends_the_machine_without_a_further_call() {
+    let call = Call::Effect(Effect::Taken);
+
+    let (failure, trace, machine) =
+        run_failing_transition(Fallible::<Terminating>::failing_on(call));
+
+    let Failure::Execution(failed) = failure else {
+        panic!("expected an execution failure, got {failure:?}");
+    };
+    // The machine is not active, so the failure does not report a recovery.
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(call),
+            recovered: false
+        }
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::StateExit(State::Shallow),
+            Call::CompositeExit(Composite::Outer),
+            call,
+            Call::Recovery,
+        ]
+    );
+    assert!(
+        matches!(machine.termination(), Some(Termination::Terminated)),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn recovery_target_exit_point_ends_the_machine_without_an_exit_behavior() {
+    let call = Call::StateEntry(State::Aux);
+
+    let (failure, trace, machine) = run_failing_transition(Fallible::<Leaving>::failing_on(call));
+
+    let Failure::Execution(failed) = failure else {
+        panic!("expected an execution failure, got {failure:?}");
+    };
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(call),
+            recovered: false
+        }
+    );
+    // `Side` and `Aux` were entered, and neither one is exited.
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::StateExit(State::Shallow),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Side),
+            call,
+            Call::Recovery,
+            Call::Effect(Effect::Start),
+        ]
+    );
+    assert!(
+        matches!(
+            machine.termination(),
+            Some(Termination::Exited(ExitPoint::Leave))
+        ),
+        "{:?}",
+        machine.termination()
+    );
+    assert_eq!(machine.state(), None);
     assert!(!machine.is_poisoned());
 }
 
