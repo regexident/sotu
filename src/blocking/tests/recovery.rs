@@ -12,12 +12,14 @@ use std::vec;
 use std::vec::Vec;
 
 use super::rig::{
-    Answer, Call, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario, State,
+    Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, RigError, Scenario,
+    State,
 };
 use crate::blocking::{StateMachine, Uninitialized};
-use crate::{Failed, Failure, Target};
+use crate::{Failed, Failure, Response, Target};
 
 const SHALLOW: Node = Node::State(State::Shallow);
+const BESIDE: Node = Node::State(State::Beside);
 
 /// The initial leaf is `Shallow`. The recovery function names `Beside`.
 struct Recovering;
@@ -184,4 +186,64 @@ fn recovery_function_receives_the_error_that_the_call_returns() {
     };
     assert_eq!(machine.recovered_from(), Some(call));
     assert_eq!(failed.error, Fault(call));
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn recovered_machine_handles_the_next_event_from_the_recovery_target() {
+    let call = Call::StateEntry(State::Aux);
+    let (_, _, mut machine) = failing_transition(call);
+    let mut trace = Vec::new();
+
+    let response = machine.handle(
+        [(
+            BESIDE,
+            Answer::Transition(Destination::State(State::Idle), None),
+        )],
+        &mut trace,
+    );
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    // The exits of `Inner` and `Outer` show that the machine entered the
+    // composite states of the recovery target. No exit of `Side` shows that
+    // the failed transition left no active state behind.
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Beside),
+            Call::StateExit(State::Beside),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+            Call::StateEntry(State::Idle),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+}
+
+// MARK: Failures that do not recover
+
+// sotu[verify error.recovery]
+#[test]
+fn failing_handler_does_not_call_the_recovery_function() {
+    let call = Call::StateEvent(State::Shallow);
+    let mut trace = Vec::new();
+    let Ok(mut machine) = Uninitialized::new(Fallible::failing_on(call)).try_init(&mut trace)
+    else {
+        panic!("the initial transition does not call {call:?}");
+    };
+    trace.clear();
+
+    let result = machine.handle(SHALLOW_TO_AUX, &mut trace);
+
+    let Err(Failure::Selection { error, event }) = result else {
+        panic!("expected a selection failure, got {result:?}");
+    };
+    assert_eq!(error, Fault(call));
+    assert_eq!(event, Event::from(SHALLOW_TO_AUX));
+    assert_eq!(trace, vec![call]);
+    assert_eq!(machine.recovered_from(), None);
+    assert_eq!(machine.state(), Some(&State::Shallow));
 }
