@@ -12,6 +12,7 @@ mod ill_formed;
 mod infallible;
 mod lifecycle;
 mod local;
+mod recovery;
 mod rig;
 mod selection;
 mod termination;

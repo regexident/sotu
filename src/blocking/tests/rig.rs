@@ -47,6 +47,7 @@ pub(super) enum Call {
     StateEvent(State),
     CompositeCompletion(Composite),
     StateCompletion(State),
+    Recovery,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -184,17 +185,28 @@ pub(super) trait RigError: Sized {
     /// Returns the error for a failed `call`, or `None` if the type has no
     /// value.
     fn raised(call: Call) -> Option<Self>;
+
+    /// Returns the call that failed with this error.
+    fn call(&self) -> Call;
 }
 
 impl RigError for Never {
     fn raised(_call: Call) -> Option<Self> {
         None
     }
+
+    fn call(&self) -> Call {
+        match *self {}
+    }
 }
 
 impl RigError for Fault {
     fn raised(call: Call) -> Option<Self> {
         Some(Self(call))
+    }
+
+    fn call(&self) -> Call {
+        self.0
     }
 }
 
@@ -214,10 +226,18 @@ pub(super) trait Scenario: Sized {
     fn composite_initial<E: RigError>(_composite: Composite) -> Option<Target<Rig<Self, E>>> {
         None
     }
+
+    /// Returns the target that the recovery function names, or `None` if the
+    /// machine has no recovery function. The machine records a call of the
+    /// recovery function only for a scenario that names a target.
+    fn recovery<E: RigError>() -> Option<Target<Rig<Self, E>>> {
+        None
+    }
 }
 
 pub(super) struct Rig<S, E> {
     fail_on: Option<Call>,
+    recovered_from: Option<Call>,
     marker: PhantomData<(S, E)>,
 }
 
@@ -226,14 +246,16 @@ impl<S, E> Rig<S, E> {
     pub(super) const fn new() -> Self {
         Self {
             fail_on: None,
+            recovered_from: None,
             marker: PhantomData,
         }
     }
 
-    /// Returns a machine in which the first matching call returns an error.
+    /// Returns a machine in which each matching call returns an error.
     pub(super) fn failing_on(call: Call) -> Self {
         Self {
             fail_on: Some(call),
+            recovered_from: None,
             marker: PhantomData,
         }
     }
@@ -243,6 +265,12 @@ impl<S: Scenario, E: RigError> Rig<S, E> {
     /// Returns the call that the machine fails on, if it is set to fail.
     pub(super) fn armed(&self) -> Option<Call> {
         self.fail_on
+    }
+
+    /// Returns the call that failed with the error that the recovery function
+    /// received last, or `None` if the function did not run.
+    pub(super) fn recovered_from(&self) -> Option<Call> {
+        self.recovered_from
     }
 
     /// Makes the machine fail on `call`.
@@ -410,6 +438,15 @@ impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
 
     fn effect(&mut self, effect: Effect, context: &mut Vec<Call>) -> Result<(), E> {
         self.record(context, Call::Effect(effect))
+    }
+
+    fn recovery(&mut self, error: &E, context: &mut Vec<Call>) -> Option<Target<Self>> {
+        let target = S::recovery::<E>()?;
+
+        context.push(Call::Recovery);
+        self.recovered_from = Some(error.call());
+
+        Some(target)
     }
 }
 
