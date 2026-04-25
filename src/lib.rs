@@ -27,6 +27,7 @@
 extern crate std;
 
 pub mod blocking;
+mod carries;
 mod failure;
 mod machine;
 mod never;
@@ -36,6 +37,7 @@ pub mod prelude;
 mod response;
 mod target;
 
+pub use carries::Carries;
 pub use failure::{Failed, Failure};
 pub use machine::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode};
 pub use never::Never;
