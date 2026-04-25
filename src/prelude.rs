@@ -4,6 +4,9 @@
 //! variants of [`Outcome`], so that a handler can write `Transition(target)`
 //! and `Handled` without a path.
 //!
+//! With the `macros` feature, the prelude also includes the derive macro
+//! `Event`.
+//!
 //! The traits [`StateNode`](crate::StateNode),
 //! [`CompositeNode`](crate::CompositeNode) and
 //! [`HistoryStore`](crate::HistoryStore) are not in the prelude. A
@@ -27,6 +30,9 @@
 
 pub use crate::Outcome::{Defer, Handled, LocalTransition, Transition, Unhandled};
 pub use crate::{Failure, Machine, Never, Outcome, Response, Target, Termination};
+
+#[cfg(feature = "macros")]
+pub use crate::Event;
 
 #[cfg(test)]
 mod tests;

@@ -45,5 +45,18 @@ pub use outcome::Outcome;
 pub use response::{Rejection, Response, Termination};
 pub use target::Target;
 
+#[cfg(feature = "macros")]
+pub use sotu_macros::Event;
+
+/// The items that the code of the macros refers to.
+///
+/// This module is not part of the public interface. Its content can change in
+/// every release. The macros reach the items of this crate only through this
+/// module, so that the generated code has one place to depend on.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::Carries;
+}
+
 #[cfg(test)]
 mod tests;
