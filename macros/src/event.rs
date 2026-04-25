@@ -201,3 +201,6 @@ fn generate(model: &EventModel) -> TokenStream {
 
     quote!(#(#impls)*)
 }
+
+#[cfg(test)]
+mod tests;
