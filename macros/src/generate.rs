@@ -31,3 +31,6 @@ fn state_type(model: &Model) -> TokenStream {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
