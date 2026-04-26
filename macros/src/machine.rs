@@ -2,23 +2,26 @@
 //!
 //! `#[state_machine]` runs the stages in order, and the result of each stage
 //! is the only input of the next stage. The expansion is always the `impl`
-//! block, with its attributes of this crate removed, followed by one
-//! `compile_error!` for each error. Because the block stays, an error in the
-//! attributes does not hide the user's own functions from the compiler.
+//! block, with its attributes of this crate removed, followed by the items that
+//! the generator can make and by one `compile_error!` for each error. Because
+//! the block stays, an error in the attributes does not hide the user's own
+//! functions from the compiler.
 
 use proc_macro2::{Span, TokenStream};
-use quote::ToTokens;
 use syn::Error;
 
+use crate::analyze::analyze;
+use crate::generate::generate;
 use crate::parse::{Parsed, parse};
 
 /// Expands `#[state_machine(attribute)]` on `item`.
 pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> TokenStream {
     match parse(attribute, item) {
         Parsed::Impl(syntax) => {
-            let mut tokens = syntax.item.into_token_stream();
+            let analysis = analyze(*syntax);
+            let mut tokens = generate(&analysis.model);
 
-            tokens.extend(syntax.errors.into_iter().map(Error::into_compile_error));
+            tokens.extend(analysis.errors.into_iter().map(Error::into_compile_error));
 
             tokens
         }

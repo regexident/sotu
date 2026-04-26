@@ -9,7 +9,9 @@
 
 use proc_macro::TokenStream;
 
+mod analyze;
 mod event;
+mod generate;
 mod machine;
 mod parse;
 

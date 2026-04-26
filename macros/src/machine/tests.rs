@@ -5,7 +5,7 @@ use quote::quote;
 use super::{expand, expand_state};
 
 #[test]
-fn expansion_of_a_valid_block_is_the_block_without_the_state_attribute() {
+fn expansion_of_a_valid_block_is_the_block_without_the_state_attribute_and_the_state_type() {
     let output = expand(
         quote!(),
         quote! {
@@ -16,10 +16,12 @@ fn expansion_of_a_valid_block_is_the_block_without_the_state_attribute() {
         },
     );
 
-    assert_eq!(
-        output.to_string(),
-        quote!(impl Lamp { fn off() {} }).to_string()
-    );
+    let expected = quote! {
+        impl Lamp { fn off() {} }
+        pub enum State { Off, }
+    };
+
+    assert_eq!(output.to_string(), expected.to_string());
 }
 
 #[test]
@@ -36,6 +38,7 @@ fn expansion_keeps_the_block_and_adds_one_compile_error_for_each_error() {
 
     let expected = quote! {
         impl Lamp { fn off() {} }
+        pub enum State { Off, }
         ::core::compile_error! { "Unknown key `speed`. This attribute has no keys." }
         ::core::compile_error! { "Unknown key `depth`. This attribute has no keys." }
     };

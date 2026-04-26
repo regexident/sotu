@@ -14,7 +14,7 @@
 use proc_macro2::TokenStream;
 use syn::parse::{Parse, ParseStream, Parser};
 use syn::punctuated::Punctuated;
-use syn::{Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Token};
+use syn::{Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Signature, Token};
 
 // MARK: Keys
 
@@ -45,9 +45,17 @@ pub(crate) struct Syntax {
     /// The block without the attributes that this crate defines.
     pub(crate) item: ItemImpl,
 
+    /// The functions of the block that carry `#[state]`, in source order.
+    pub(crate) functions: Vec<Function>,
+
     /// The errors in the attribute of the machine and in the attributes of
     /// its functions.
     pub(crate) errors: Vec<Error>,
+}
+
+/// A function that carries `#[state]`.
+pub(crate) struct Function {
+    pub(crate) signature: Signature,
 }
 
 // MARK: Parse
@@ -80,10 +88,13 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
 
     parse_entries(attribute, MACHINE_KEYS, &mut errors);
 
+    let mut functions = Vec::new();
+
     for member in &mut item_impl.items {
         let ImplItem::Fn(function) = member else {
             continue;
         };
+        let mut is_state = false;
 
         function.attrs.retain(|attribute| {
             if !attribute.path().is_ident("state") {
@@ -91,13 +102,21 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
             }
 
             check_state_attribute(attribute, &mut errors);
+            is_state = true;
 
             false
         });
+
+        if is_state {
+            functions.push(Function {
+                signature: function.sig.clone(),
+            });
+        }
     }
 
     Parsed::Impl(Box::new(Syntax {
         item: item_impl,
+        functions,
         errors,
     }))
 }
