@@ -54,3 +54,6 @@ pub(crate) fn expand_state(item: TokenStream) -> TokenStream {
 
     tokens
 }
+
+#[cfg(test)]
+mod tests;
