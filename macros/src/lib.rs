@@ -10,6 +10,25 @@
 use proc_macro::TokenStream;
 
 mod event;
+mod machine;
+mod parse;
+
+/// Generates a state machine from an inherent `impl` block.
+///
+/// The attribute applies to an `impl` block without a trait. The functions of
+/// the block that carry `#[state]` are the states of the machine. The attribute
+/// keeps the block as it is, with the attributes of this crate removed.
+///
+/// The attribute reports each problem that it finds in the block or in the
+/// attributes, and keeps the block, so that the compiler also reports the
+/// errors in the code of the user.
+///
+/// The generated code names the library through the crate `sotu`, so the crate
+/// that uses the attribute must depend on `sotu` under that name.
+#[proc_macro_attribute]
+pub fn state_machine(attribute: TokenStream, item: TokenStream) -> TokenStream {
+    machine::expand(attribute.into(), item.into()).into()
+}
 
 /// Derives `From` and `Carries` for each type that an event enum holds.
 ///
