@@ -107,3 +107,6 @@ fn variant_name(function: &Ident) -> Option<Ident> {
 
     Some(variant)
 }
+
+#[cfg(test)]
+mod tests;
