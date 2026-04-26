@@ -191,3 +191,6 @@ fn unknown_key(key: &Ident, accepted: &[&str]) -> Error {
 
     Error::new(key.span(), format!("Unknown key `{key}`. {advice}"))
 }
+
+#[cfg(test)]
+mod tests;

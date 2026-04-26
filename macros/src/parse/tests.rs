@@ -1,0 +1,215 @@
+//! Unit tests of the parse stage.
+//!
+//! The tests parse source text outside a compiler run. The `span-locations`
+//! feature of `proc-macro2` makes the span of an error report the source text
+//! that it covers, so that an assertion on that text shows the token that the
+//! error is attached to.
+
+use proc_macro2::TokenStream;
+use quote::ToTokens;
+use syn::Error;
+
+use super::{Parsed, Syntax, parse, parse_entries};
+
+const NOT_AN_IMPL: &str = "Expected an inherent `impl` block. \
+                           Apply `#[state_machine]` to an `impl` block without a trait.";
+
+fn tokens(source: &str) -> TokenStream {
+    source.parse().expect("the test source is valid tokens")
+}
+
+fn parse_source(attribute: &str, item: &str) -> Parsed {
+    parse(tokens(attribute), tokens(item))
+}
+
+fn syntax_of(attribute: &str, item: &str) -> Syntax {
+    match parse_source(attribute, item) {
+        Parsed::Impl(syntax) => *syntax,
+        Parsed::Rejected { errors, .. } => panic!("rejected: {errors:?}"),
+    }
+}
+
+/// Returns the message of `error` and the source text that its span covers.
+fn located(error: &Error) -> (String, Option<String>) {
+    (error.to_string(), error.span().source_text())
+}
+
+fn normalized(tokens: impl ToTokens) -> String {
+    tokens.into_token_stream().to_string()
+}
+
+// MARK: The item
+
+#[test]
+fn item_that_is_not_an_impl_block_is_returned_unchanged_with_an_error_at_the_item() {
+    let Parsed::Rejected { item, errors } = parse_source("", "struct Lamp;") else {
+        panic!("a struct is not an `impl` block");
+    };
+
+    assert_eq!(normalized(item), "struct Lamp ;");
+    assert_eq!(
+        errors.iter().map(located).collect::<Vec<_>>(),
+        [(NOT_AN_IMPL.to_owned(), Some("struct Lamp;".to_owned()))]
+    );
+}
+
+#[test]
+fn impl_block_of_a_trait_is_rejected_at_the_item() {
+    let Parsed::Rejected { errors, .. } =
+        parse_source("", "impl Drop for Lamp { fn drop(&mut self) {} }")
+    else {
+        panic!("an `impl` block of a trait is not inherent");
+    };
+
+    assert_eq!(
+        errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            NOT_AN_IMPL.to_owned(),
+            Some("impl Drop for Lamp { fn drop(&mut self) {} }".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn tokens_that_are_not_an_item_are_returned_with_the_syntax_error() {
+    let Parsed::Rejected { item, errors } = parse_source("", "impl Lamp { fn }") else {
+        panic!("a function without a name is not an item");
+    };
+
+    assert_eq!(normalized(item), "impl Lamp { fn }");
+    assert_eq!(errors.len(), 1);
+}
+
+// MARK: Attributes of functions
+
+#[test]
+fn state_attribute_is_removed_and_other_attributes_and_functions_stay() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[state]
+            #[inline]
+            fn off() {}
+
+            fn helper() {}
+        }",
+    );
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens("impl Lamp { #[inline] fn off() {} fn helper() {} }"))
+    );
+}
+
+#[test]
+fn key_of_a_state_attribute_is_reported_at_the_key_and_the_attribute_is_removed() {
+    let syntax = syntax_of("", "impl Lamp { #[state(speed = 3)] fn off() {} }");
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Unknown key `speed`. This attribute has no keys.".to_owned(),
+            Some("speed".to_owned())
+        )]
+    );
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens("impl Lamp { fn off() {} }"))
+    );
+}
+
+#[test]
+fn state_attribute_with_a_value_is_reported_at_the_attribute() {
+    let syntax = syntax_of("", "impl Lamp { #[state = 3] fn off() {} }");
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "This attribute takes no value with `=`. Write `#[state]`.".to_owned(),
+            Some("#[state = 3]".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn state_attribute_on_an_item_that_is_not_a_function_is_not_removed() {
+    let syntax = syntax_of("", "impl Lamp { #[state] const LIMIT: u8 = 3; }");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens("impl Lamp { #[state] const LIMIT: u8 = 3; }"))
+    );
+}
+
+// MARK: Keys of the machine
+
+#[test]
+fn key_of_the_machine_attribute_is_reported_at_the_key() {
+    let syntax = syntax_of("speed = 3, other = 4", "impl Lamp {}");
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unknown key `speed`. This attribute has no keys.".to_owned(),
+                Some("speed".to_owned())
+            ),
+            (
+                "Unknown key `other`. This attribute has no keys.".to_owned(),
+                Some("other".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn malformed_attribute_of_the_machine_keeps_the_block() {
+    let syntax = syntax_of("speed", "impl Lamp {}");
+
+    assert_eq!(syntax.errors.len(), 1);
+    assert_eq!(normalized(syntax.item), "impl Lamp { }");
+}
+
+#[test]
+fn unknown_key_lists_the_accepted_keys() {
+    let mut errors = Vec::new();
+
+    parse_entries(tokens("speed = 3"), &["initial", "event"], &mut errors);
+
+    assert_eq!(
+        errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Unknown key `speed`. The accepted keys are `initial`, `event`.".to_owned(),
+            Some("speed".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn repeated_key_is_reported_at_its_second_occurrence_and_dropped() {
+    let mut errors = Vec::new();
+
+    let entries = parse_entries(
+        tokens("initial = 1, event = 2, initial = 3"),
+        &["initial", "event"],
+        &mut errors,
+    );
+
+    assert_eq!(
+        errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate key `initial`. Give each key one value only.".to_owned(),
+            Some("initial".to_owned())
+        )]
+    );
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.key.to_string())
+            .collect::<Vec<_>>(),
+        ["initial", "event"]
+    );
+    assert_eq!(errors[0].span().start().column, 24);
+}
