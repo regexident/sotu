@@ -16,7 +16,7 @@ mod parse;
 /// Generates a state machine from an inherent `impl` block.
 ///
 /// The attribute applies to an `impl` block without a trait. The functions of
-/// the block that carry `#[state]` are the states of the machine. The attribute
+/// the block that carry [`state`] are the states of the machine. The attribute
 /// keeps the block as it is, with the attributes of this crate removed.
 ///
 /// The attribute reports each problem that it finds in the block or in the
@@ -28,6 +28,16 @@ mod parse;
 #[proc_macro_attribute]
 pub fn state_machine(attribute: TokenStream, item: TokenStream) -> TokenStream {
     machine::expand(attribute.into(), item.into()).into()
+}
+
+/// Marks a function of an `impl` block as a state of the machine.
+///
+/// The attribute has meaning only in an `impl` block that has
+/// [`state_machine`]. That attribute reads and removes it. If the block has no
+/// `state_machine`, the compiler reports an error at this attribute.
+#[proc_macro_attribute]
+pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
+    machine::expand_state(item.into()).into()
 }
 
 /// Derives `From` and `Carries` for each type that an event enum holds.
