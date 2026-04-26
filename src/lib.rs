@@ -46,7 +46,7 @@ pub use response::{Rejection, Response, Termination};
 pub use target::Target;
 
 #[cfg(feature = "macros")]
-pub use sotu_macros::Event;
+pub use sotu_macros::{Event, state, state_machine};
 
 /// The items that the code of the macros refers to.
 ///

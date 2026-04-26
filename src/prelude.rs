@@ -5,7 +5,7 @@
 //! and `Handled` without a path.
 //!
 //! With the `macros` feature, the prelude also includes the derive macro
-//! `Event`.
+//! `Event` and the attribute macros `state_machine` and `state`.
 //!
 //! The traits [`StateNode`](crate::StateNode),
 //! [`CompositeNode`](crate::CompositeNode) and
@@ -32,7 +32,7 @@ pub use crate::Outcome::{Defer, Handled, LocalTransition, Transition, Unhandled}
 pub use crate::{Failure, Machine, Never, Outcome, Response, Target, Termination};
 
 #[cfg(feature = "macros")]
-pub use crate::Event;
+pub use crate::{Event, state, state_machine};
 
 #[cfg(test)]
 mod tests;
