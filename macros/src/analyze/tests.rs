@@ -5,6 +5,7 @@
 //! of an error report the source text that it covers.
 
 use proc_macro2::TokenStream;
+use quote::ToTokens;
 use syn::Error;
 
 use super::{Analysis, analyze};
@@ -141,4 +142,186 @@ fn errors_of_the_parse_stage_come_first_and_the_states_stay() {
         ]
     );
     assert_eq!(variants(&analysis), ["Off"]);
+}
+
+// MARK: Model of a machine
+
+fn normalized(tokens: impl ToTokens) -> String {
+    tokens.into_token_stream().to_string()
+}
+
+fn messages(analysis: &Analysis) -> Vec<String> {
+    analysis.errors.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn two_state_block_gives_both_states_the_initial_target_and_the_event_type() {
+    let analysis = analyze_source(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state]
+            fn off(&mut self, event: &Command<'static>) -> Outcome<Self> { Handled }
+
+            #[state]
+            fn on(event: &Command<'static>) -> Outcome<Self> { Handled }
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(variants(&analysis), ["Off", "On"]);
+    assert_eq!(
+        analysis.model.initial.map(normalized).as_deref(),
+        Some("State :: Off")
+    );
+    assert_eq!(
+        analysis.model.event.map(normalized).as_deref(),
+        Some("Command < 'static >")
+    );
+}
+
+#[test]
+fn event_type_is_the_one_of_the_first_handler_that_declares_it() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off() {}
+            #[state] fn on(event: &First) {}
+            #[state] fn dim(event: &Second) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        analysis.model.event.map(normalized).as_deref(),
+        Some("First")
+    );
+}
+
+#[test]
+fn attribute_without_initial_is_reported_and_the_states_stay() {
+    let analysis = analyze_source("", "impl Lamp { #[state] fn off(event: &Input) {} }");
+
+    assert_eq!(
+        messages(&analysis),
+        ["Missing `initial`. Add the key, as in `#[state_machine(initial = State::Name)]`."]
+    );
+    assert!(analysis.model.initial.is_none());
+    assert_eq!(variants(&analysis), ["Off"]);
+}
+
+#[test]
+fn block_without_an_event_parameter_is_reported_once() {
+    let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn off(&self) {} }");
+
+    assert_eq!(
+        messages(&analysis),
+        ["The event type is not known. Give a handler the parameter `event: &Type`."]
+    );
+    assert!(analysis.model.event.is_none());
+}
+
+// MARK: Receivers and parameters
+
+#[test]
+fn receivers_by_reference_and_handlers_without_receiver_are_accepted() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn first(&self, event: &Input) {}
+            #[state] fn second(&mut self, event: &Input) {}
+            #[state] fn third(self: &Self, event: &Input) {}
+            #[state] fn fourth(self: &mut Self) {}
+            #[state] fn fifth(event: &Input) {}
+            #[state] fn sixth() {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(analysis.model.states.len(), 6);
+}
+
+#[test]
+fn receiver_by_value_is_reported_at_the_receiver() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn first(self, event: &Input) {}
+            #[state] fn second(mut self) {}
+            #[state] fn third(self: Box<Self>) {}
+        }",
+    );
+    let message = "Expected `&self` or `&mut self`. Take the receiver by reference.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("self".to_owned())),
+            (message.to_owned(), Some("mut self".to_owned())),
+            (message.to_owned(), Some("self: Box<Self>".to_owned())),
+        ]
+    );
+    assert_eq!(variants(&analysis), ["First", "Second", "Third"]);
+}
+
+#[test]
+fn event_parameter_that_is_not_a_shared_reference_is_reported_at_its_type() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn first(event: Input) {}
+            #[state] fn second(event: &mut Input) {}
+        }",
+    );
+    let message = "Expected a shared reference, as in `event: &Type`.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("Input".to_owned())),
+            (message.to_owned(), Some("&mut Input".to_owned())),
+        ]
+    );
+}
+
+#[test]
+fn parameter_with_another_name_is_reported_at_the_parameter() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input, speed: &u8) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Unknown parameter `speed`. A handler takes a receiver and the parameter `event`."
+                .to_owned(),
+            Some("speed: &u8".to_owned())
+        )]
+    );
+    assert_eq!(
+        analysis.model.event.map(normalized).as_deref(),
+        Some("Input")
+    );
+}
+
+#[test]
+fn parameter_that_is_not_a_plain_name_is_reported_at_the_pattern() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn first(event: &Input, (left, right): (u8, u8)) {}
+            #[state] fn second(ref event: &Input) {}
+        }",
+    );
+    let message = "Expected a plain name for this parameter, as in `event: &Type`.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("(left, right)".to_owned())),
+            (message.to_owned(), Some("ref event".to_owned())),
+        ]
+    );
 }
