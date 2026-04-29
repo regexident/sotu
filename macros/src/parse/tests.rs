@@ -146,6 +146,42 @@ fn state_attribute_on_an_item_that_is_not_a_function_is_not_removed() {
 // MARK: Keys of the machine
 
 #[test]
+fn initial_key_gives_its_expression_to_the_syntax() {
+    let syntax = syntax_of("initial = State::Warm { degrees: 20 }", "impl Lamp {}");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        syntax.arguments.initial.map(normalized).as_deref(),
+        Some("State :: Warm { degrees : 20 }")
+    );
+}
+
+#[test]
+fn attribute_without_the_initial_key_gives_no_initial_expression() {
+    let syntax = syntax_of("", "impl Lamp {}");
+
+    assert!(syntax.errors.is_empty());
+    assert!(syntax.arguments.initial.is_none());
+}
+
+#[test]
+fn repeated_initial_key_keeps_the_first_expression() {
+    let syntax = syntax_of("initial = State::Off, initial = State::On", "impl Lamp {}");
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate key `initial`. Give each key one value only.".to_owned(),
+            Some("initial".to_owned())
+        )]
+    );
+    assert_eq!(
+        syntax.arguments.initial.map(normalized).as_deref(),
+        Some("State :: Off")
+    );
+}
+
+#[test]
 fn key_of_the_machine_attribute_is_reported_at_the_key() {
     let syntax = syntax_of("speed = 3, other = 4", "impl Lamp {}");
 
