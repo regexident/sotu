@@ -130,6 +130,10 @@ fn flat_machine_gets_the_conversion_the_structure_and_the_machine_impl() {
                 ":: sotu :: __private :: Machine".to_owned(),
                 "Lamp".to_owned()
             ),
+            (
+                ":: sotu :: __private :: blocking :: Behavior".to_owned(),
+                "Lamp".to_owned()
+            ),
         ]
     );
 }

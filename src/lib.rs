@@ -55,7 +55,12 @@ pub use sotu_macros::{Event, state, state_machine};
 /// module, so that the generated code has one place to depend on.
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::{Carries, Machine, Never, StateKind, StateNode, Target};
+    pub use crate::{Carries, Machine, Never, Outcome, StateKind, StateNode, Target};
+
+    /// The items of the blocking engine.
+    pub mod blocking {
+        pub use crate::blocking::{Behavior, Uninitialized};
+    }
 }
 
 #[cfg(test)]

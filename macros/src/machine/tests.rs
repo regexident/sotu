@@ -36,6 +36,8 @@ fn expansion_of_a_valid_block_is_the_block_and_the_items_of_the_machine() {
             ":: core :: convert :: From < State >",
             ":: sotu :: __private :: StateNode < Lamp >",
             ":: sotu :: __private :: Machine",
+            ":: sotu :: __private :: blocking :: Behavior",
+            "impl",
         ]
     );
     assert!(!output.to_string().contains("compile_error"));

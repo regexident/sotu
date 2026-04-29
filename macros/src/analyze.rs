@@ -44,6 +44,22 @@ pub(crate) struct Model {
 pub(crate) struct State {
     /// The name of the variant of the state in the generated `State` type.
     pub(crate) variant: Ident,
+
+    /// The call of the function of the state, or `None` if the signature of
+    /// the function breaks a rule.
+    pub(crate) handler: Option<Handler>,
+}
+
+/// The function that handles the events of a state, and what it takes.
+pub(crate) struct Handler {
+    /// The name of the function in the `impl` block.
+    pub(crate) function: Ident,
+
+    /// Whether the function takes `self`.
+    pub(crate) receiver: bool,
+
+    /// Whether the function takes the parameter `event`.
+    pub(crate) event: bool,
 }
 
 // MARK: Analyze
@@ -62,9 +78,9 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     let mut event = EventParameters::default();
 
     for function in &functions {
-        check_inputs(&function.signature, &mut event, &mut errors);
+        let handler = analyze_handler(&function.signature, &mut event, &mut errors);
 
-        match analyze_state(function) {
+        match analyze_state(function, handler) {
             Ok(state) => states.push(state),
             Err(error) => errors.push(error),
         }
@@ -97,7 +113,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     }
 }
 
-fn analyze_state(function: &Function) -> Result<State, Error> {
+fn analyze_state(function: &Function, handler: Option<Handler>) -> Result<State, Error> {
     let function_name = &function.signature.ident;
     let Some(variant) = variant_name(function_name) else {
         return Err(Error::new(
@@ -107,7 +123,7 @@ fn analyze_state(function: &Function) -> Result<State, Error> {
         ));
     };
 
-    Ok(State { variant })
+    Ok(State { variant, handler })
 }
 
 // MARK: Parameters
@@ -126,11 +142,26 @@ struct EventParameters {
 /// Checks the receiver and the parameters of a handler.
 ///
 /// A handler takes a receiver by reference and the parameter
-/// `event: &Type`, and it can omit each of them.
-fn check_inputs(signature: &Signature, event: &mut EventParameters, errors: &mut Vec<Error>) {
+/// `event: &Type`, and it can omit each of them. The result is `None` if the
+/// signature breaks a rule, so that the generator does not write a call that
+/// the compiler would reject.
+fn analyze_handler(
+    signature: &Signature,
+    event: &mut EventParameters,
+    errors: &mut Vec<Error>,
+) -> Option<Handler> {
+    let errors_before = errors.len();
+    let mut handler = Handler {
+        function: signature.ident.clone(),
+        receiver: false,
+        event: false,
+    };
+
     for input in &signature.inputs {
         match input {
             FnArg::Receiver(receiver) => {
+                handler.receiver = true;
+
                 if !takes_reference(receiver) {
                     errors.push(Error::new_spanned(
                         receiver,
@@ -138,9 +169,13 @@ fn check_inputs(signature: &Signature, event: &mut EventParameters, errors: &mut
                     ));
                 }
             }
-            FnArg::Typed(parameter) => check_parameter(parameter, event, errors),
+            FnArg::Typed(parameter) => {
+                handler.event |= check_parameter(parameter, event, errors);
+            }
         }
     }
+
+    (errors.len() == errors_before).then_some(handler)
 }
 
 /// Returns whether the receiver is `&self`, `&mut self`, `self: &Self` or
@@ -153,7 +188,13 @@ fn takes_reference(receiver: &Receiver) -> bool {
     }
 }
 
-fn check_parameter(parameter: &PatType, event: &mut EventParameters, errors: &mut Vec<Error>) {
+/// Checks one parameter that is not the receiver and returns whether it is
+/// the parameter `event: &Type`.
+fn check_parameter(
+    parameter: &PatType,
+    event: &mut EventParameters,
+    errors: &mut Vec<Error>,
+) -> bool {
     let name = match &*parameter.pat {
         Pat::Ident(pattern) if pattern.by_ref.is_none() && pattern.subpat.is_none() => {
             &pattern.ident
@@ -164,7 +205,7 @@ fn check_parameter(parameter: &PatType, event: &mut EventParameters, errors: &mu
                 "Expected a plain name for this parameter, as in `event: &Type`.",
             ));
 
-            return;
+            return false;
         }
     };
 
@@ -176,7 +217,7 @@ fn check_parameter(parameter: &PatType, event: &mut EventParameters, errors: &mu
             ),
         ));
 
-        return;
+        return false;
     }
 
     event.declared = true;
@@ -184,11 +225,17 @@ fn check_parameter(parameter: &PatType, event: &mut EventParameters, errors: &mu
     match &*parameter.ty {
         Type::Reference(reference) if reference.mutability.is_none() => {
             event.ty.get_or_insert_with(|| (*reference.elem).clone());
+
+            true
         }
-        other => errors.push(Error::new_spanned(
-            other,
-            "Expected a shared reference, as in `event: &Type`.",
-        )),
+        other => {
+            errors.push(Error::new_spanned(
+                other,
+                "Expected a shared reference, as in `event: &Type`.",
+            ));
+
+            false
+        }
     }
 }
 
