@@ -153,11 +153,11 @@ fn key_of_the_machine_attribute_is_reported_at_the_key() {
         syntax.errors.iter().map(located).collect::<Vec<_>>(),
         [
             (
-                "Unknown key `speed`. This attribute has no keys.".to_owned(),
+                "Unknown key `speed`. The accepted keys are `initial`.".to_owned(),
                 Some("speed".to_owned())
             ),
             (
-                "Unknown key `other`. This attribute has no keys.".to_owned(),
+                "Unknown key `other`. The accepted keys are `initial`.".to_owned(),
                 Some("other".to_owned())
             ),
         ]

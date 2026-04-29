@@ -55,7 +55,7 @@ pub use sotu_macros::{Event, state, state_machine};
 /// module, so that the generated code has one place to depend on.
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::Carries;
+    pub use crate::{Carries, Machine, Never, StateKind, StateNode, Target};
 }
 
 #[cfg(test)]

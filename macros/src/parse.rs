@@ -11,7 +11,7 @@
 //! An item that the stage cannot use is returned unchanged with its errors, so
 //! that the errors are the only ones that the compiler reports.
 
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use syn::parse::{Parse, ParseStream, Parser};
 use syn::punctuated::Punctuated;
 use syn::{Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Signature, Token};
@@ -19,7 +19,7 @@ use syn::{Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Signatu
 // MARK: Keys
 
 /// The keys that `#[state_machine(...)]` accepts.
-const MACHINE_KEYS: &[&str] = &[];
+const MACHINE_KEYS: &[&str] = &["initial"];
 
 /// The keys that `#[state(...)]` accepts.
 const STATE_KEYS: &[&str] = &[];
@@ -42,6 +42,9 @@ pub(crate) enum Parsed {
 
 /// The `impl` block of a machine and the errors that the stage found in it.
 pub(crate) struct Syntax {
+    /// The keys of the attribute of the machine.
+    pub(crate) arguments: Arguments,
+
     /// The block without the attributes that this crate defines.
     pub(crate) item: ItemImpl,
 
@@ -51,6 +54,16 @@ pub(crate) struct Syntax {
     /// The errors in the attribute of the machine and in the attributes of
     /// its functions.
     pub(crate) errors: Vec<Error>,
+}
+
+/// The keys of `#[state_machine(...)]`.
+pub(crate) struct Arguments {
+    /// The place of the attribute, for the errors that belong to the attribute
+    /// as a whole.
+    pub(crate) span: Span,
+
+    /// The value of the key `initial`, if the attribute has it.
+    pub(crate) initial: Option<Expr>,
 }
 
 /// A function that carries `#[state]`.
@@ -86,8 +99,13 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
     };
     let mut errors = Vec::new();
 
-    parse_entries(attribute, MACHINE_KEYS, &mut errors);
-
+    let arguments = Arguments {
+        span: Span::call_site(),
+        initial: parse_entries(attribute, MACHINE_KEYS, &mut errors)
+            .into_iter()
+            .find(|entry| entry.key == "initial")
+            .map(|entry| entry.value),
+    };
     let mut functions = Vec::new();
 
     for member in &mut item_impl.items {
@@ -115,6 +133,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
     }
 
     Parsed::Impl(Box::new(Syntax {
+        arguments,
         item: item_impl,
         functions,
         errors,
@@ -140,6 +159,7 @@ fn check_state_attribute(attribute: &Attribute, errors: &mut Vec<Error>) {
 /// One `key = value` pair of an attribute.
 struct Entry {
     key: Ident,
+    value: Expr,
 }
 
 impl Parse for Entry {
@@ -147,9 +167,10 @@ impl Parse for Entry {
         let key = input.parse()?;
 
         input.parse::<Token![=]>()?;
-        input.parse::<Expr>()?;
 
-        Ok(Self { key })
+        let value = input.parse()?;
+
+        Ok(Self { key, value })
     }
 }
 

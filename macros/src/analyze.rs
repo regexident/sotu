@@ -10,7 +10,9 @@
 //! that is valid. In this way, a mistake in one state does not hide the rest of
 //! the machine from the generator.
 
-use syn::{Error, Ident, ItemImpl};
+use syn::{
+    Error, Expr, FnArg, Ident, ItemImpl, Pat, PatType, Receiver, ReceiverKind, Signature, Type,
+};
 
 use crate::parse::{Function, Syntax};
 
@@ -27,6 +29,12 @@ pub(crate) struct Analysis {
 pub(crate) struct Model {
     /// The `impl` block of the user, which the generator writes out again.
     pub(crate) item: ItemImpl,
+
+    /// The target of the initial transition, if the attribute names one.
+    pub(crate) initial: Option<Expr>,
+
+    /// The type of the events, if a handler declares it.
+    pub(crate) event: Option<Type>,
 
     /// The states of the machine in source order.
     pub(crate) states: Vec<State>,
@@ -45,21 +53,46 @@ pub(crate) struct State {
 /// The errors of the parse stage come first in the result.
 pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     let Syntax {
+        arguments,
         item,
         functions,
         mut errors,
     } = syntax;
     let mut states = Vec::new();
+    let mut event = EventParameters::default();
 
     for function in &functions {
+        check_inputs(&function.signature, &mut event, &mut errors);
+
         match analyze_state(function) {
             Ok(state) => states.push(state),
             Err(error) => errors.push(error),
         }
     }
 
+    if arguments.initial.is_none() {
+        errors.push(Error::new(
+            arguments.span,
+            "Missing `initial`. Add the key, as in `#[state_machine(initial = State::Name)]`.",
+        ));
+    }
+
+    // A handler that names the event parameter in a wrong way has its own
+    // error, and a second error about the missing type would only repeat it.
+    if event.ty.is_none() && !event.declared {
+        errors.push(Error::new(
+            arguments.span,
+            "The event type is not known. Give a handler the parameter `event: &Type`.",
+        ));
+    }
+
     Analysis {
-        model: Model { item, states },
+        model: Model {
+            item,
+            initial: arguments.initial,
+            event: event.ty,
+            states,
+        },
         errors,
     }
 }
@@ -75,6 +108,88 @@ fn analyze_state(function: &Function) -> Result<State, Error> {
     };
 
     Ok(State { variant })
+}
+
+// MARK: Parameters
+
+/// What the handlers say about the type of the events.
+#[derive(Default)]
+struct EventParameters {
+    /// The type behind the first parameter `event: &Type` of a handler.
+    ty: Option<Type>,
+
+    /// Whether a handler has a parameter with the name `event`, also in a form
+    /// that is not valid.
+    declared: bool,
+}
+
+/// Checks the receiver and the parameters of a handler.
+///
+/// A handler takes a receiver by reference and the parameter
+/// `event: &Type`, and it can omit each of them.
+fn check_inputs(signature: &Signature, event: &mut EventParameters, errors: &mut Vec<Error>) {
+    for input in &signature.inputs {
+        match input {
+            FnArg::Receiver(receiver) => {
+                if !takes_reference(receiver) {
+                    errors.push(Error::new_spanned(
+                        receiver,
+                        "Expected `&self` or `&mut self`. Take the receiver by reference.",
+                    ));
+                }
+            }
+            FnArg::Typed(parameter) => check_parameter(parameter, event, errors),
+        }
+    }
+}
+
+/// Returns whether the receiver is `&self`, `&mut self`, `self: &Self` or
+/// `self: &mut Self`.
+fn takes_reference(receiver: &Receiver) -> bool {
+    match &receiver.kind {
+        ReceiverKind::Reference(..) => true,
+        ReceiverKind::Typed(_, ty) => matches!(**ty, Type::Reference(_)),
+        _ => false,
+    }
+}
+
+fn check_parameter(parameter: &PatType, event: &mut EventParameters, errors: &mut Vec<Error>) {
+    let name = match &*parameter.pat {
+        Pat::Ident(pattern) if pattern.by_ref.is_none() && pattern.subpat.is_none() => {
+            &pattern.ident
+        }
+        other => {
+            errors.push(Error::new_spanned(
+                other,
+                "Expected a plain name for this parameter, as in `event: &Type`.",
+            ));
+
+            return;
+        }
+    };
+
+    if name != "event" {
+        errors.push(Error::new_spanned(
+            parameter,
+            format!(
+                "Unknown parameter `{name}`. A handler takes a receiver and the parameter `event`."
+            ),
+        ));
+
+        return;
+    }
+
+    event.declared = true;
+
+    match &*parameter.ty {
+        Type::Reference(reference) if reference.mutability.is_none() => {
+            event.ty.get_or_insert_with(|| (*reference.elem).clone());
+        }
+        other => errors.push(Error::new_spanned(
+            other,
+            "Expected a shared reference, as in `event: &Type`.",
+        )),
+    }
 }
 
 /// Returns the `PascalCase` name of the state that a function with the name

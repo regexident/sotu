@@ -22,6 +22,8 @@ fn analyze_source(attribute: &str, item: &str) -> Analysis {
     }
 }
 
+const INITIAL: &str = "initial = State::Off";
+
 /// Returns the message of `error` and the source text that its span covers.
 fn located(error: &Error) -> (String, Option<String>) {
     (error.to_string(), error.span().source_text())
@@ -41,9 +43,9 @@ fn variants(analysis: &Analysis) -> Vec<String> {
 #[test]
 fn each_state_function_gives_one_state_in_source_order() {
     let analysis = analyze_source(
-        "",
+        INITIAL,
         "impl Lamp {
-            #[state] fn off() {}
+            #[state] fn off(event: &Input) {}
             fn helper() {}
             #[state] fn on() {}
         }",
@@ -56,9 +58,9 @@ fn each_state_function_gives_one_state_in_source_order() {
 #[test]
 fn function_name_in_snake_case_gives_a_variant_name_in_pascal_case() {
     let analysis = analyze_source(
-        "",
+        INITIAL,
         "impl Lamp {
-            #[state] fn warming_up() {}
+            #[state] fn warming_up(event: &Input) {}
             #[state] fn step2() {}
             #[state] fn r#type() {}
             #[state] fn _hidden() {}
@@ -75,7 +77,10 @@ fn function_name_in_snake_case_gives_a_variant_name_in_pascal_case() {
 
 #[test]
 fn variant_has_the_span_of_its_function_name() {
-    let analysis = analyze_source("", "impl Lamp { #[state] fn warming_up() {} }");
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp { #[state] fn warming_up(event: &Input) {} }",
+    );
 
     assert_eq!(
         analysis.model.states[0].variant.span().source_text(),
@@ -86,12 +91,12 @@ fn variant_has_the_span_of_its_function_name() {
 #[test]
 fn function_name_without_a_valid_variant_is_reported_at_the_name_and_skipped() {
     let analysis = analyze_source(
-        "",
+        INITIAL,
         "impl Lamp {
             #[state] fn __() {}
             #[state] fn _1st() {}
             #[state] fn self_() {}
-            #[state] fn on() {}
+            #[state] fn on(event: &Input) {}
         }",
     );
     let message = "This function name does not give a valid state name. \
@@ -113,9 +118,9 @@ fn function_name_without_a_valid_variant_is_reported_at_the_name_and_skipped() {
 #[test]
 fn errors_of_the_parse_stage_come_first_and_the_states_stay() {
     let analysis = analyze_source(
-        "speed = 3",
+        "initial = State::Off, speed = 3",
         "impl Lamp {
-            #[state] fn off() {}
+            #[state] fn off(event: &Input) {}
             #[state] fn __() {}
         }",
     );
@@ -124,7 +129,7 @@ fn errors_of_the_parse_stage_come_first_and_the_states_stay() {
         analysis.errors.iter().map(located).collect::<Vec<_>>(),
         [
             (
-                "Unknown key `speed`. This attribute has no keys.".to_owned(),
+                "Unknown key `speed`. The accepted keys are `initial`.".to_owned(),
                 Some("speed".to_owned())
             ),
             (

@@ -1,27 +1,44 @@
 //! Unit tests of the expansion of `#[state_machine]` and `#[state]`.
 
 use quote::quote;
+use syn::{File, Item};
 
 use super::{expand, expand_state};
 
 #[test]
-fn expansion_of_a_valid_block_is_the_block_without_the_state_attribute_and_the_state_type() {
+fn expansion_of_a_valid_block_is_the_block_and_the_items_of_the_machine() {
     let output = expand(
-        quote!(),
+        quote!(initial = State::Off),
         quote! {
             impl Lamp {
                 #[state]
-                fn off() {}
+                fn off(event: &Input) {}
             }
         },
     );
+    let file: File = syn::parse2(output.clone()).expect("the expansion is a list of items");
 
-    let expected = quote! {
-        impl Lamp { fn off() {} }
-        pub enum State { Off, }
-    };
-
-    assert_eq!(output.to_string(), expected.to_string());
+    assert_eq!(
+        file.items
+            .iter()
+            .map(|item| match item {
+                Item::Impl(item) => item
+                    .trait_
+                    .as_ref()
+                    .map_or_else(|| "impl".to_owned(), |(path, _)| quote!(#path).to_string()),
+                Item::Enum(item) => item.ident.to_string(),
+                _ => "other".to_owned(),
+            })
+            .collect::<Vec<_>>(),
+        [
+            "impl",
+            "State",
+            ":: core :: convert :: From < State >",
+            ":: sotu :: __private :: StateNode < Lamp >",
+            ":: sotu :: __private :: Machine",
+        ]
+    );
+    assert!(!output.to_string().contains("compile_error"));
 }
 
 #[test]
@@ -31,16 +48,20 @@ fn expansion_keeps_the_block_and_adds_one_compile_error_for_each_error() {
         quote! {
             impl Lamp {
                 #[state(depth = 1)]
-                fn off() {}
+                fn off(event: &Input) {}
             }
         },
     );
 
     let expected = quote! {
-        impl Lamp { fn off() {} }
+        impl Lamp { fn off(event: &Input) {} }
+        #[allow(missing_docs)]
         pub enum State { Off, }
-        ::core::compile_error! { "Unknown key `speed`. This attribute has no keys." }
+        ::core::compile_error! { "Unknown key `speed`. The accepted keys are `initial`." }
         ::core::compile_error! { "Unknown key `depth`. This attribute has no keys." }
+        ::core::compile_error! {
+            "Missing `initial`. Add the key, as in `#[state_machine(initial = State::Name)]`."
+        }
     };
 
     assert_eq!(output.to_string(), expected.to_string());
