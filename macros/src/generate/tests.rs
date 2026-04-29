@@ -6,14 +6,20 @@
 
 use proc_macro2::TokenStream;
 use quote::ToTokens;
-use syn::{File, Item};
+use syn::{File, ImplItem, Item, ItemImpl};
 
 use super::generate;
 use crate::analyze::analyze;
 use crate::parse::{Parsed, parse};
 
 fn generate_source(item: &str) -> File {
-    let attribute = TokenStream::new();
+    generate_with("", item)
+}
+
+fn generate_with(attribute: &str, item: &str) -> File {
+    let attribute: TokenStream = attribute
+        .parse()
+        .expect("the test attribute is valid tokens");
     let item: TokenStream = item.parse().expect("the test item is valid tokens");
     let Parsed::Impl(syntax) = parse(attribute, item) else {
         panic!("the test item is an `impl` block");
@@ -70,4 +76,218 @@ fn block_of_the_user_comes_first_and_keeps_every_function() {
         block.to_token_stream().to_string(),
         "impl Lamp { fn off () { } fn helper () { } }"
     );
+}
+
+// MARK: Impls of the machine
+
+const FLAT: &str = "impl Lamp {
+    #[state] fn off(&mut self, event: &Input) -> Outcome<Self> { Handled }
+    #[state] fn on(event: &Input) -> Outcome<Self> { Handled }
+}";
+
+/// Returns the `impl` items of `file` that implement a trait, with the path
+/// of the trait.
+fn trait_impls(file: &File) -> Vec<(String, &ItemImpl)> {
+    file.items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Impl(item) => item
+                .trait_
+                .as_ref()
+                .map(|(path, _)| (path.to_token_stream().to_string(), item)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn impl_of<'a>(file: &'a File, trait_path: &str) -> &'a ItemImpl {
+    trait_impls(file)
+        .into_iter()
+        .find(|(path, _)| path == trait_path)
+        .map(|(_, item)| item)
+        .unwrap_or_else(|| panic!("the output has no impl of `{trait_path}`"))
+}
+
+#[test]
+fn flat_machine_gets_the_conversion_the_structure_and_the_machine_impl() {
+    let file = generate_with("initial = State::Off", FLAT);
+
+    assert_eq!(
+        trait_impls(&file)
+            .into_iter()
+            .map(|(path, item)| (path, item.self_ty.to_token_stream().to_string()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                ":: core :: convert :: From < State >".to_owned(),
+                ":: sotu :: __private :: Target < Lamp >".to_owned()
+            ),
+            (
+                ":: sotu :: __private :: StateNode < Lamp >".to_owned(),
+                "State".to_owned()
+            ),
+            (
+                ":: sotu :: __private :: Machine".to_owned(),
+                "Lamp".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn machine_impl_uses_never_and_unit_for_the_features_a_flat_machine_lacks() {
+    let file = generate_with("initial = State::Off", FLAT);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let types: Vec<(String, String)> = machine
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ImplItem::Type(item) => Some((
+                item.ident.to_string(),
+                item.ty.to_token_stream().to_string(),
+            )),
+            _ => None,
+        })
+        .collect();
+    let never = ":: sotu :: __private :: Never";
+
+    assert_eq!(
+        types,
+        [
+            ("State", "State"),
+            ("CompositeState", never),
+            ("Choice", never),
+            ("SubmachineEntry", never),
+            ("History", "()"),
+            ("Event", "Input"),
+            ("Context", "()"),
+            ("Effect", "()"),
+            ("Error", never),
+            ("EntryPoint", never),
+            ("ExitPoint", never),
+        ]
+        .map(|(name, ty)| (name.to_owned(), ty.to_owned()))
+    );
+}
+
+#[test]
+fn initial_function_converts_the_initial_expression_into_a_target() {
+    let file = generate_with("initial = State::Warm { degrees: 20 }", FLAT);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let initial = machine
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == "initial" => Some(item),
+            _ => None,
+        })
+        .expect("the machine impl has the function `initial`");
+
+    assert_eq!(
+        initial.block.to_token_stream().to_string(),
+        "{ :: core :: convert :: Into :: into (State :: Warm { degrees : 20 }) }"
+    );
+}
+
+#[test]
+fn state_structure_has_no_parent_and_the_kind_simple() {
+    let file = generate_with("initial = State::Off", FLAT);
+    let structure = impl_of(&file, ":: sotu :: __private :: StateNode < Lamp >");
+    let bodies: Vec<(String, String)> = structure
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ImplItem::Fn(item) => Some((
+                item.sig.ident.to_string(),
+                item.block.to_token_stream().to_string(),
+            )),
+            _ => None,
+        })
+        .collect();
+
+    assert_eq!(
+        bodies,
+        [
+            (
+                "parent".to_owned(),
+                "{ :: core :: option :: Option :: None }".to_owned()
+            ),
+            (
+                "kind".to_owned(),
+                "{ :: sotu :: __private :: StateKind :: Simple }".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn impls_carry_the_generics_of_the_block_and_the_state_type_has_none() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl<'a, T: Clone> Lamp<'a, T> where T: Copy {
+            #[state] fn off(event: &Input<'a>) {}
+        }",
+    );
+    let Some(Item::Enum(state)) = file.items.get(1) else {
+        panic!("the second item is the `State` type");
+    };
+
+    assert!(state.generics.params.is_empty());
+
+    for (path, item) in trait_impls(&file) {
+        assert_eq!(
+            item.generics.to_token_stream().to_string(),
+            "< 'a , T : Clone >",
+            "{path}"
+        );
+        assert_eq!(
+            item.generics.where_clause.to_token_stream().to_string(),
+            "where T : Copy",
+            "{path}"
+        );
+    }
+
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+
+    assert_eq!(
+        machine.self_ty.to_token_stream().to_string(),
+        "Lamp < 'a , T >"
+    );
+}
+
+#[test]
+fn machine_with_an_error_in_the_attribute_or_the_handlers_gets_no_impl() {
+    let without_initial = generate_with("", FLAT);
+    let without_event = generate_with("initial = State::Off", "impl Lamp { #[state] fn off() {} }");
+
+    assert!(trait_impls(&without_initial).is_empty());
+    assert!(trait_impls(&without_event).is_empty());
+    assert_eq!(without_initial.items.len(), 2);
+    assert_eq!(without_event.items.len(), 2);
+}
+
+#[test]
+fn generated_items_hold_no_closure_and_no_generic_function() {
+    let file = generate_with("initial = State::Off", FLAT);
+
+    for (path, item) in trait_impls(&file) {
+        for member in &item.items {
+            let ImplItem::Fn(function) = member else {
+                continue;
+            };
+
+            assert!(
+                function.sig.generics.params.is_empty(),
+                "{path}: {}",
+                function.sig.ident
+            );
+            assert!(
+                !function.block.to_token_stream().to_string().contains('|'),
+                "{path}: {}",
+                function.sig.ident
+            );
+        }
+    }
+
+    assert!(file.items.iter().all(|item| !matches!(item, Item::Fn(_))));
 }
