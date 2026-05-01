@@ -11,18 +11,47 @@
 //! An item that the stage cannot use is returned unchanged with its errors, so
 //! that the errors are the only ones that the compiler reports.
 
-use proc_macro2::{Span, TokenStream};
-use syn::parse::{Parse, ParseStream, Parser};
-use syn::punctuated::Punctuated;
+use proc_macro2::{Span, TokenStream, TokenTree};
+use syn::parse::{ParseStream, Parser};
 use syn::{Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Signature, Token};
 
 // MARK: Keys
 
+/// A key of an attribute, with the function that reads the value after it.
+///
+/// A table of keys is the only place that names the keys of an attribute. The
+/// parser matches against the table, and the message for an unknown key lists
+/// the names in it.
+struct Key<Setting> {
+    name: &'static str,
+
+    /// Reads the tokens after the key and returns the setting that they give.
+    parse: fn(ParseStream) -> syn::Result<Setting>,
+}
+
+/// The value of a key of `#[state_machine(...)]`.
+enum MachineSetting {
+    Initial(Expr),
+}
+
 /// The keys that `#[state_machine(...)]` accepts.
-const MACHINE_KEYS: &[&str] = &["initial"];
+const MACHINE_KEYS: &[Key<MachineSetting>] = &[Key {
+    name: "initial",
+    parse: |input| Ok(MachineSetting::Initial(equals_then(input)?)),
+}];
+
+/// The value of a key of `#[state(...)]`. The attribute has no keys yet.
+enum StateSetting {}
 
 /// The keys that `#[state(...)]` accepts.
-const STATE_KEYS: &[&str] = &[];
+const STATE_KEYS: &[Key<StateSetting>] = &[];
+
+/// Reads `= value`.
+fn equals_then<T: syn::parse::Parse>(input: ParseStream) -> syn::Result<T> {
+    input.parse::<Token![=]>()?;
+
+    input.parse()
+}
 
 // MARK: Model
 
@@ -66,6 +95,25 @@ pub(crate) struct Arguments {
     pub(crate) initial: Option<Expr>,
 }
 
+impl Arguments {
+    /// Reads the keys of the attribute. The place of the attribute is the place
+    /// of the call.
+    fn read(attribute: TokenStream, errors: &mut Vec<Error>) -> Self {
+        let mut arguments = Self {
+            span: Span::call_site(),
+            initial: None,
+        };
+
+        for entry in parse_entries(attribute, MACHINE_KEYS, errors) {
+            match entry.setting {
+                MachineSetting::Initial(initial) => arguments.initial = Some(initial),
+            }
+        }
+
+        arguments
+    }
+}
+
 /// A function that carries `#[state]`.
 pub(crate) struct Function {
     pub(crate) signature: Signature,
@@ -99,13 +147,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
     };
     let mut errors = Vec::new();
 
-    let arguments = Arguments {
-        span: Span::call_site(),
-        initial: parse_entries(attribute, MACHINE_KEYS, &mut errors)
-            .into_iter()
-            .find(|entry| entry.key == "initial")
-            .map(|entry| entry.value),
-    };
+    let arguments = Arguments::read(attribute, &mut errors);
     let mut functions = Vec::new();
 
     for member in &mut item_impl.items {
@@ -156,74 +198,113 @@ fn check_state_attribute(attribute: &Attribute, errors: &mut Vec<Error>) {
 
 // MARK: Entries
 
-/// One `key = value` pair of an attribute.
-struct Entry {
+/// One key of an attribute with the setting that its value gives.
+struct Entry<Setting> {
     key: Ident,
-    value: Expr,
+    setting: Setting,
 }
 
-impl Parse for Entry {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
-        let key = input.parse()?;
-
-        input.parse::<Token![=]>()?;
-
-        let value = input.parse()?;
-
-        Ok(Self { key, value })
-    }
-}
-
-/// Parses a list of `key = value` pairs and reports each key that is not in
-/// `accepted` and each key that is repeated.
+/// Parses a list of keys with their values and reports each key that is not in
+/// `keys` and each key that is repeated.
 ///
-/// The entries that remain are returned in source order.
-fn parse_entries(tokens: TokenStream, accepted: &[&str], errors: &mut Vec<Error>) -> Vec<Entry> {
-    let entries = match Punctuated::<Entry, Token![,]>::parse_terminated.parse2(tokens) {
-        Ok(entries) => entries,
+/// The entries that remain are returned in source order. The parser reads the
+/// value of an unknown key as far as the next comma, so that the keys after it
+/// are still checked.
+fn parse_entries<Setting>(
+    tokens: TokenStream,
+    keys: &[Key<Setting>],
+    errors: &mut Vec<Error>,
+) -> Vec<Entry<Setting>> {
+    let found = match (|input: ParseStream| read_entries(input, keys)).parse2(tokens) {
+        Ok(found) => found,
         Err(error) => {
             errors.push(error);
 
             return Vec::new();
         }
     };
-    let mut kept: Vec<Entry> = Vec::new();
+    let mut kept: Vec<Entry<Setting>> = Vec::new();
 
-    for entry in entries {
-        let name = entry.key.to_string();
-
-        if !accepted.contains(&name.as_str()) {
-            errors.push(unknown_key(&entry.key, accepted));
+    for (key, setting) in found {
+        let Some(setting) = setting else {
+            errors.push(unknown_key(&key, keys));
 
             continue;
-        }
+        };
 
-        if kept.iter().any(|earlier| earlier.key == entry.key) {
+        if kept.iter().any(|earlier| earlier.key == key) {
             errors.push(Error::new(
-                entry.key.span(),
-                format!("Duplicate key `{name}`. Give each key one value only."),
+                key.span(),
+                format!("Duplicate key `{key}`. Give each key one value only."),
             ));
 
             continue;
         }
 
-        kept.push(entry);
+        kept.push(Entry { key, setting });
     }
 
     kept
+}
+
+/// Reads the keys with their values. The setting of an unknown key is `None`.
+fn read_entries<Setting>(
+    input: ParseStream,
+    keys: &[Key<Setting>],
+) -> syn::Result<Vec<(Ident, Option<Setting>)>> {
+    let mut found = Vec::new();
+
+    while !input.is_empty() {
+        let key: Ident = input.parse()?;
+        let setting = match keys.iter().find(|candidate| key == candidate.name) {
+            Some(known) => Some((known.parse)(input)?),
+            None => {
+                skip_to_comma(input)?;
+
+                None
+            }
+        };
+
+        found.push((key, setting));
+
+        if input.is_empty() {
+            break;
+        }
+
+        input.parse::<Token![,]>()?;
+    }
+
+    Ok(found)
+}
+
+/// Reads the tokens up to the next comma, or up to the end.
+fn skip_to_comma(input: ParseStream) -> syn::Result<()> {
+    input.step(|cursor| {
+        let mut rest = *cursor;
+
+        while let Some((tree, next)) = rest.token_tree() {
+            if matches!(&tree, TokenTree::Punct(punct) if punct.as_char() == ',') {
+                break;
+            }
+
+            rest = next;
+        }
+
+        Ok(((), rest))
+    })
 }
 
 /// Returns the error for a key that an attribute does not accept.
 ///
 /// The message lists the accepted keys. The same table that the parser matches
 /// against gives the list.
-fn unknown_key(key: &Ident, accepted: &[&str]) -> Error {
-    let list = accepted
+fn unknown_key<Setting>(key: &Ident, keys: &[Key<Setting>]) -> Error {
+    let list = keys
         .iter()
-        .map(|name| format!("`{name}`"))
+        .map(|key| format!("`{}`", key.name))
         .collect::<Vec<_>>()
         .join(", ");
-    let advice = if accepted.is_empty() {
+    let advice = if keys.is_empty() {
         "This attribute has no keys.".to_owned()
     } else {
         format!("The accepted keys are {list}.")

@@ -9,7 +9,7 @@ use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::Error;
 
-use super::{Parsed, Syntax, parse, parse_entries};
+use super::{MACHINE_KEYS, Parsed, Syntax, parse, parse_entries};
 
 const NOT_AN_IMPL: &str = "Expected an inherent `impl` block. \
                            Apply `#[state_machine]` to an `impl` block without a trait.";
@@ -201,6 +201,32 @@ fn key_of_the_machine_attribute_is_reported_at_the_key() {
 }
 
 #[test]
+fn value_of_an_unknown_key_does_not_hide_the_keys_after_it() {
+    let syntax = syntax_of(
+        "speed = (1, 2), other, initial = State::Off",
+        "impl Lamp {}",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unknown key `speed`. The accepted keys are `initial`.".to_owned(),
+                Some("speed".to_owned())
+            ),
+            (
+                "Unknown key `other`. The accepted keys are `initial`.".to_owned(),
+                Some("other".to_owned())
+            ),
+        ]
+    );
+    assert_eq!(
+        syntax.arguments.initial.map(normalized).as_deref(),
+        Some("State :: Off")
+    );
+}
+
+#[test]
 fn malformed_attribute_of_the_machine_keeps_the_block() {
     let syntax = syntax_of("speed", "impl Lamp {}");
 
@@ -212,12 +238,12 @@ fn malformed_attribute_of_the_machine_keeps_the_block() {
 fn unknown_key_lists_the_accepted_keys() {
     let mut errors = Vec::new();
 
-    parse_entries(tokens("speed = 3"), &["initial", "event"], &mut errors);
+    parse_entries(tokens("speed = 3"), MACHINE_KEYS, &mut errors);
 
     assert_eq!(
         errors.iter().map(located).collect::<Vec<_>>(),
         [(
-            "Unknown key `speed`. The accepted keys are `initial`, `event`.".to_owned(),
+            "Unknown key `speed`. The accepted keys are `initial`.".to_owned(),
             Some("speed".to_owned())
         )]
     );
@@ -228,8 +254,8 @@ fn repeated_key_is_reported_at_its_second_occurrence_and_dropped() {
     let mut errors = Vec::new();
 
     let entries = parse_entries(
-        tokens("initial = 1, event = 2, initial = 3"),
-        &["initial", "event"],
+        tokens("initial = State::Off, initial = State::On"),
+        MACHINE_KEYS,
         &mut errors,
     );
 
@@ -245,7 +271,7 @@ fn repeated_key_is_reported_at_its_second_occurrence_and_dropped() {
             .iter()
             .map(|entry| entry.key.to_string())
             .collect::<Vec<_>>(),
-        ["initial", "event"]
+        ["initial"]
     );
-    assert_eq!(errors[0].span().start().column, 24);
+    assert_eq!(errors[0].span().start().column, 22);
 }
