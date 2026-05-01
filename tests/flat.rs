@@ -329,3 +329,196 @@ fn state_machine_builds_the_uninitialized_machine_in_a_constant() {
 
     assert_eq!(machine.state().map(lamp::name), Some("Off"));
 }
+
+// MARK: Handler signatures
+
+mod shapes {
+    use super::*;
+
+    /// The events of the machine with one handler of each signature.
+    #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+    pub(super) enum Step {
+        Next,
+        Add(u32),
+    }
+
+    pub(super) struct Shapes {
+        pub(super) limit: u32,
+        pub(super) total: u32,
+        pub(super) writes: u32,
+    }
+
+    #[state_machine(initial = State::Bare)]
+    impl Shapes {
+        #[state]
+        fn bare() -> Outcome<Self> {
+            Transition(State::Reads.into())
+        }
+
+        #[state]
+        fn reads(&self) -> Outcome<Self> {
+            if self.limit > 0 {
+                Transition(State::Writes.into())
+            } else {
+                Handled
+            }
+        }
+
+        #[state]
+        fn writes(&mut self) -> Outcome<Self> {
+            self.writes += 1;
+
+            Transition(State::EventOnly.into())
+        }
+
+        #[state]
+        fn event_only(event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Next => Transition(State::ReadsEvent.into()),
+                Step::Add(_) => Handled,
+            }
+        }
+
+        #[state]
+        fn reads_event(&self, event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Next if self.limit > 0 => Transition(State::WritesEvent.into()),
+                _ => Handled,
+            }
+        }
+
+        #[state]
+        fn writes_event(&mut self, event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Next => Transition(State::Bare.into()),
+                Step::Add(amount) => {
+                    self.total += amount;
+
+                    Handled
+                }
+            }
+        }
+    }
+
+    pub(super) fn name(state: &State) -> &'static str {
+        match state {
+            State::Bare => "Bare",
+            State::Reads => "Reads",
+            State::Writes => "Writes",
+            State::EventOnly => "EventOnly",
+            State::ReadsEvent => "ReadsEvent",
+            State::WritesEvent => "WritesEvent",
+        }
+    }
+}
+
+#[test]
+fn handlers_with_each_combination_of_receiver_and_event_receive_their_calls() {
+    let mut machine = shapes::Shapes {
+        limit: 2,
+        total: 0,
+        writes: 0,
+    }
+    .state_machine()
+    .init(&mut ());
+    let mut trace = Vec::new();
+
+    for step in [
+        shapes::Step::Next,
+        shapes::Step::Next,
+        shapes::Step::Next,
+        shapes::Step::Next,
+        shapes::Step::Next,
+        shapes::Step::Add(5),
+        shapes::Step::Add(3),
+        shapes::Step::Next,
+    ] {
+        let response = machine.handle(step, &mut ());
+
+        trace.push((
+            matches!(response, Ok(Response::Transitioned)),
+            machine.state().map_or("None", shapes::name),
+        ));
+    }
+
+    // Each of the first five events leaves one state, which has a different
+    // handler signature: no inputs, `&self`, `&mut self`, the event only, and
+    // `&self` with the event. The two `Add` events reach the handler with
+    // `&mut self` and the event, and the last event leaves it.
+    assert_eq!(
+        trace,
+        [
+            (true, "Reads"),
+            (true, "Writes"),
+            (true, "EventOnly"),
+            (true, "ReadsEvent"),
+            (true, "WritesEvent"),
+            (false, "WritesEvent"),
+            (false, "WritesEvent"),
+            (true, "Bare"),
+        ]
+    );
+    assert_eq!(machine.writes, 1);
+    assert_eq!(machine.total, 8);
+}
+
+#[test]
+fn handler_that_reads_the_machine_sees_its_data() {
+    let mut machine = shapes::Shapes {
+        limit: 0,
+        total: 0,
+        writes: 0,
+    }
+    .state_machine()
+    .init(&mut ());
+
+    let first = machine.handle(shapes::Step::Next, &mut ());
+    let second = machine.handle(shapes::Step::Next, &mut ());
+
+    assert!(matches!(first, Ok(Response::Transitioned)));
+    assert!(matches!(second, Ok(Response::Consumed)));
+    assert_eq!(machine.state().map(shapes::name), Some("Reads"));
+    assert_eq!(machine.writes, 0);
+}
+
+// MARK: Generic machines
+
+mod echo {
+    use super::*;
+
+    /// The event of a machine that is generic over the sound that it hears.
+    pub(super) struct Sound<T>(pub(super) T);
+
+    pub(super) struct Echo<'a, T: Copy> {
+        pub(super) heard: &'a mut Vec<T>,
+    }
+
+    #[state_machine(initial = State::Listening)]
+    impl<'a, T: Copy> Echo<'a, T> {
+        #[state]
+        fn listening(&mut self, event: &Sound<T>) -> Outcome<Self> {
+            self.heard.push(event.0);
+
+            Handled
+        }
+    }
+}
+
+#[test]
+fn machine_with_a_lifetime_and_a_type_parameter_keeps_its_generics() {
+    let mut heard = Vec::new();
+
+    {
+        let mut machine = echo::Echo { heard: &mut heard }
+            .state_machine()
+            .init(&mut ());
+
+        let first = machine.handle(echo::Sound(3_u8), &mut ());
+        let second = machine.handle(echo::Sound(4_u8), &mut ());
+
+        assert!(matches!(first, Ok(Response::Consumed)));
+        assert!(matches!(second, Ok(Response::Consumed)));
+    }
+
+    assert_eq!(heard, [3, 4]);
+}
