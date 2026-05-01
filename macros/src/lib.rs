@@ -21,6 +21,24 @@ mod parse;
 /// the block that carry [`state`] are the states of the machine. The attribute
 /// keeps the block as it is, with the attributes of this crate removed.
 ///
+/// The key `initial` is required. Its value is an expression that converts
+/// into a `Target` of the machine, such as `State::Idle`.
+///
+/// The attribute generates these items next to the block:
+///
+/// - the enum `State`, with one variant for each state
+/// - `From<State>` for `Target`, so that `State::Idle.into()` is a target
+/// - the impls of `Machine`, `StateNode` and `blocking::Behavior`
+/// - the function `state_machine`, which makes an `Uninitialized` machine in a
+///   `const` context
+///
+/// The name of a variant is the name of its function in `PascalCase`.
+///
+/// A state function is a handler. It takes an optional receiver, `&self` or
+/// `&mut self`, and an optional parameter `event: &Type`. The type of the
+/// events of the machine is the type in the first such parameter. The handler
+/// returns an `Outcome<Self>`.
+///
 /// The attribute reports each problem that it finds in the block or in the
 /// attributes, and keeps the block, so that the compiler also reports the
 /// errors in the code of the user.
