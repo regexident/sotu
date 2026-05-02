@@ -6,7 +6,7 @@
 
 use proc_macro2::TokenStream;
 use quote::ToTokens;
-use syn::{File, ImplItem, Item, ItemImpl};
+use syn::{File, FnArg, ImplItem, ImplItemFn, Item, ItemImpl};
 
 use super::generate;
 use crate::analyze::analyze;
@@ -294,4 +294,74 @@ fn generated_items_hold_no_closure_and_no_generic_function() {
     }
 
     assert!(file.items.iter().all(|item| !matches!(item, Item::Fn(_))));
+}
+
+// MARK: Calls of handlers
+
+/// Returns the function `name` of the impl of `Behavior`.
+fn behavior_function<'a>(file: &'a File, name: &str) -> &'a ImplItemFn {
+    impl_of(file, ":: sotu :: __private :: blocking :: Behavior")
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == name => Some(item),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("the impl of `Behavior` has no function `{name}`"))
+}
+
+/// Returns the names of the parameters of `function` after the receiver.
+fn parameter_names(function: &ImplItemFn) -> Vec<String> {
+    function
+        .sig
+        .inputs
+        .iter()
+        .filter_map(|input| match input {
+            FnArg::Typed(parameter) => Some(parameter.pat.to_token_stream().to_string()),
+            FnArg::Receiver(_) => None,
+        })
+        .collect()
+}
+
+#[test]
+fn state_event_arm_calls_the_function_with_its_arguments_in_the_order_of_its_parameters() {
+    let file = generate_with(
+        "initial = State::First",
+        "impl Lamp {
+            #[state] fn first(&self, event: &Input, context: &mut ()) -> Outcome<Self> { Handled }
+            #[state] fn second(&mut self, context: &mut (), event: &Input) -> Outcome<Self> { Handled }
+            #[state] fn third(context: &mut (), event: &Input) -> Outcome<Self> { Handled }
+            #[state] fn fourth() -> Outcome<Self> { Handled }
+        }",
+    );
+    let function = behavior_function(&file, "state_event");
+    let expected = quote::quote! {
+        {
+            match *state {
+                State::First => ::core::result::Result::Ok(Self::first(self, event, context)),
+                State::Second => ::core::result::Result::Ok(Self::second(self, context, event)),
+                State::Third => ::core::result::Result::Ok(Self::third(context, event)),
+                State::Fourth => ::core::result::Result::Ok(Self::fourth()),
+            }
+        }
+    };
+
+    assert_eq!(
+        function.block.to_token_stream().to_string(),
+        expected.to_string()
+    );
+    assert_eq!(parameter_names(function), ["state", "event", "context"]);
+}
+
+#[test]
+fn parameter_that_no_handler_reads_has_a_name_with_an_underscore() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Lamp { #[state] fn idle(event: &Input) -> Outcome<Self> { Handled } }",
+    );
+
+    assert_eq!(
+        parameter_names(behavior_function(&file, "state_event")),
+        ["state", "event", "_context"]
+    );
 }

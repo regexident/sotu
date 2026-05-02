@@ -8,7 +8,7 @@ use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::Error;
 
-use super::{Analysis, analyze};
+use super::{Analysis, Argument, analyze};
 use crate::parse::{Parsed, parse};
 
 fn analyze_source(attribute: &str, item: &str) -> Analysis {
@@ -304,6 +304,81 @@ fn parameter_with_another_name_is_reported_at_the_parameter() {
     assert_eq!(
         analysis.model.event.map(normalized).as_deref(),
         Some("Input")
+    );
+}
+
+// MARK: Order of the arguments
+
+/// Returns the arguments of the handler of each state.
+fn handler_arguments(analysis: &Analysis) -> Vec<Vec<Argument>> {
+    analysis
+        .model
+        .states
+        .iter()
+        .map(|state| {
+            state
+                .handler
+                .as_ref()
+                .map(|call| call.arguments.clone())
+                .expect("the handler of the state has no error")
+        })
+        .collect()
+}
+
+#[test]
+fn handler_arguments_follow_the_order_of_the_parameters() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn first(&self, event: &Input, context: &mut Log) {}
+            #[state] fn second(&mut self, context: &mut Log, event: &Input) {}
+            #[state] fn third(context: &mut Log, event: &Input) {}
+            #[state] fn fourth(event: &Input, context: &mut Log) {}
+            #[state] fn fifth(&self, context: &mut Log) {}
+            #[state] fn sixth(context: &mut Log) {}
+            #[state] fn seventh() {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        handler_arguments(&analysis),
+        [
+            vec![Argument::Receiver, Argument::Event, Argument::Context],
+            vec![Argument::Receiver, Argument::Context, Argument::Event],
+            vec![Argument::Context, Argument::Event],
+            vec![Argument::Event, Argument::Context],
+            vec![Argument::Receiver, Argument::Context],
+            vec![Argument::Context],
+            vec![],
+        ]
+    );
+}
+
+#[test]
+fn context_parameter_that_is_not_a_mutable_reference_is_reported_at_its_type() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn first(event: &Input, context: &Log) {}
+            #[state] fn second(context: Log) {}
+        }",
+    );
+    let message = "Expected a mutable reference, as in `context: &mut Type`.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("&Log".to_owned())),
+            (message.to_owned(), Some("Log".to_owned())),
+        ]
+    );
+    assert!(
+        analysis
+            .model
+            .states
+            .iter()
+            .all(|state| state.handler.is_none())
     );
 }
 
