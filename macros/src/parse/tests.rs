@@ -202,6 +202,79 @@ fn key_of_the_machine_attribute_is_reported_at_the_key() {
     );
 }
 
+/// Returns the name and the type of a declared key.
+fn declared(declared: Option<super::Declared>) -> (Option<String>, String) {
+    let declared = declared.expect("the attribute has the key");
+
+    (
+        declared.identifier.map(|identifier| identifier.to_string()),
+        normalized(declared.ty),
+    )
+}
+
+#[test]
+fn keys_event_and_context_accept_a_type_alone() {
+    let syntax = syntax_of(
+        "event = Command<'static>, context = Sink<'ctx, 'data>",
+        "impl Lamp {}",
+    );
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        declared(syntax.arguments.event),
+        (None, "Command < 'static >".to_owned())
+    );
+    assert_eq!(
+        declared(syntax.arguments.context),
+        (None, "Sink < 'ctx , 'data >".to_owned())
+    );
+}
+
+#[test]
+fn keys_event_and_context_accept_an_identifier_and_a_type() {
+    let syntax = syntax_of(
+        "event = command: Command, context = sink: Sink<'ctx, 'data>",
+        "impl Lamp {}",
+    );
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        declared(syntax.arguments.event),
+        (Some("command".to_owned()), "Command".to_owned())
+    );
+    assert_eq!(
+        declared(syntax.arguments.context),
+        (Some("sink".to_owned()), "Sink < 'ctx , 'data >".to_owned())
+    );
+}
+
+#[test]
+fn type_with_a_path_is_not_taken_for_an_identifier_and_a_type() {
+    let syntax = syntax_of(
+        "event = input::Command, context = ::log::Sink",
+        "impl Lamp {}",
+    );
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        declared(syntax.arguments.event),
+        (None, "input :: Command".to_owned())
+    );
+    assert_eq!(
+        declared(syntax.arguments.context),
+        (None, ":: log :: Sink".to_owned())
+    );
+}
+
+#[test]
+fn key_event_with_a_value_that_is_no_type_is_reported_once_and_keeps_the_block() {
+    let syntax = syntax_of("event = 3", "impl Lamp {}");
+
+    assert_eq!(syntax.errors.len(), 1);
+    assert!(syntax.arguments.event.is_none());
+    assert_eq!(normalized(syntax.item), "impl Lamp { }");
+}
+
 #[test]
 fn value_of_an_unknown_key_does_not_hide_the_keys_after_it() {
     let syntax = syntax_of(

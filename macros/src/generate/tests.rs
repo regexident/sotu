@@ -353,6 +353,83 @@ fn state_event_arm_calls_the_function_with_its_arguments_in_the_order_of_its_par
     assert_eq!(parameter_names(function), ["state", "event", "context"]);
 }
 
+/// Returns the types of the parameters of `function`, after the receiver.
+fn parameter_types(function: &ImplItemFn) -> Vec<String> {
+    function
+        .sig
+        .inputs
+        .iter()
+        .filter_map(|input| match input {
+            FnArg::Typed(parameter) => Some(parameter.ty.to_token_stream().to_string()),
+            FnArg::Receiver(_) => None,
+        })
+        .collect()
+}
+
+#[test]
+fn context_type_of_the_machine_is_the_type_of_the_key_and_the_functions_take_it_anonymously() {
+    let file = generate_with(
+        "initial = State::Idle, event = Input, context = sink: Sink<'ctx, 'data>",
+        "impl Lamp { #[state] fn idle(sink: &mut Sink<'_, '_>) -> Outcome<Self> { Handled } }",
+    );
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let context = machine
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Type(item) if item.ident == "Context" => Some(item),
+            _ => None,
+        })
+        .expect("the machine impl has the type `Context`");
+
+    assert_eq!(
+        context.generics.to_token_stream().to_string(),
+        "< 'ctx , 'data : 'ctx >"
+    );
+    assert_eq!(
+        context.ty.to_token_stream().to_string(),
+        "Sink < 'ctx , 'data >"
+    );
+
+    for name in ["state_event", "composite_event", "effect"] {
+        let types = parameter_types(behavior_function(&file, name));
+
+        assert_eq!(
+            types.last().map(String::as_str),
+            Some("& mut Sink < '_ , '_ >"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn lifetimes_of_other_names_and_the_path_of_the_context_type_stay() {
+    let file = generate_with(
+        "initial = State::Idle, event = Input, context = log::Sink<'a, 'ctx, &'data str>",
+        "impl<'a> Lamp<'a> { #[state] fn idle() -> Outcome<Self> { Handled } }",
+    );
+
+    assert_eq!(
+        parameter_types(behavior_function(&file, "state_event"))
+            .last()
+            .map(String::as_str),
+        Some("& mut log :: Sink < 'a , '_ , & '_ str >")
+    );
+}
+
+#[test]
+fn event_key_makes_an_unused_event_parameter_without_a_handler_that_reads_it() {
+    let file = generate_with(
+        "initial = State::Idle, event = Input",
+        "impl Lamp { #[state] fn idle() -> Outcome<Self> { Handled } }",
+    );
+
+    assert_eq!(
+        parameter_names(behavior_function(&file, "state_event")),
+        ["state", "_event", "_context"]
+    );
+}
+
 #[test]
 fn parameter_that_no_handler_reads_has_a_name_with_an_underscore() {
     let file = generate_with(

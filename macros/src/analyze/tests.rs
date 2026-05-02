@@ -357,6 +357,90 @@ fn handler_arguments_follow_the_order_of_the_parameters() {
 }
 
 #[test]
+fn identifiers_in_the_keys_name_the_event_and_the_context_parameters() {
+    let analysis = analyze_source(
+        "initial = State::Off, event = command: Command, context = sink: Sink<'ctx, 'data>",
+        "impl Lamp {
+            #[state] fn first(&self, command: &Command, sink: &mut Sink<'_, '_>) {}
+            #[state] fn second(sink: &mut Sink<'_, '_>, command: &Command) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        handler_arguments(&analysis),
+        [
+            vec![Argument::Receiver, Argument::Event, Argument::Context],
+            vec![Argument::Context, Argument::Event],
+        ]
+    );
+    assert_eq!(
+        analysis.model.context.map(normalized).as_deref(),
+        Some("Sink < 'ctx , 'data >")
+    );
+}
+
+#[test]
+fn default_names_are_unknown_parameters_when_a_key_gives_other_names() {
+    let analysis = analyze_source(
+        "initial = State::Off, event = command: Command, context = sink: Sink<'ctx, 'data>",
+        "impl Lamp {
+            #[state] fn first(event: &Command, context: &mut Sink<'_, '_>) {}
+        }",
+    );
+
+    assert_eq!(
+        messages(&analysis),
+        [
+            "Unknown parameter `event`. \
+             A handler takes a receiver, the parameter `command` and the parameter `sink`.",
+            "Unknown parameter `context`. \
+             A handler takes a receiver, the parameter `command` and the parameter `sink`.",
+        ]
+    );
+}
+
+#[test]
+fn event_key_gives_the_event_type_without_a_handler_parameter() {
+    let analysis = analyze_source(
+        "initial = State::Off, event = Command<'static>",
+        "impl Lamp {
+            #[state] fn first() {}
+            #[state] fn second(event: &Other) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        analysis.model.event.map(normalized).as_deref(),
+        Some("Command < 'static >")
+    );
+}
+
+#[test]
+fn event_parameter_with_the_name_from_the_key_must_be_a_shared_reference() {
+    let analysis = analyze_source(
+        "initial = State::Off, event = command: Command",
+        "impl Lamp { #[state] fn first(command: Command) {} }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Expected a shared reference, as in `command: &Type`.".to_owned(),
+            Some("Command".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn model_has_no_context_type_without_the_key() {
+    let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");
+
+    assert!(analysis.model.context.is_none());
+}
+
+#[test]
 fn context_parameter_that_is_not_a_mutable_reference_is_reported_at_its_type() {
     let analysis = analyze_source(
         INITIAL,
