@@ -59,7 +59,9 @@ fn expansion_keeps_the_block_and_adds_one_compile_error_for_each_error() {
         impl Lamp { fn off(event: &Input) {} }
         #[allow(missing_docs)]
         pub enum State { Off, }
-        ::core::compile_error! { "Unknown key `speed`. The accepted keys are `initial`." }
+        ::core::compile_error! {
+            "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`."
+        }
         ::core::compile_error! { "Unknown key `depth`. This attribute has no keys." }
         ::core::compile_error! {
             "Missing `initial`. Add the key, as in `#[state_machine(initial = State::Name)]`."

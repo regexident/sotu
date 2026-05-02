@@ -189,11 +189,13 @@ fn key_of_the_machine_attribute_is_reported_at_the_key() {
         syntax.errors.iter().map(located).collect::<Vec<_>>(),
         [
             (
-                "Unknown key `speed`. The accepted keys are `initial`.".to_owned(),
+                "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`."
+                    .to_owned(),
                 Some("speed".to_owned())
             ),
             (
-                "Unknown key `other`. The accepted keys are `initial`.".to_owned(),
+                "Unknown key `other`. The accepted keys are `initial`, `event`, `context`."
+                    .to_owned(),
                 Some("other".to_owned())
             ),
         ]
@@ -211,11 +213,13 @@ fn value_of_an_unknown_key_does_not_hide_the_keys_after_it() {
         syntax.errors.iter().map(located).collect::<Vec<_>>(),
         [
             (
-                "Unknown key `speed`. The accepted keys are `initial`.".to_owned(),
+                "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`."
+                    .to_owned(),
                 Some("speed".to_owned())
             ),
             (
-                "Unknown key `other`. The accepted keys are `initial`.".to_owned(),
+                "Unknown key `other`. The accepted keys are `initial`, `event`, `context`."
+                    .to_owned(),
                 Some("other".to_owned())
             ),
         ]
@@ -243,7 +247,7 @@ fn unknown_key_lists_the_accepted_keys() {
     assert_eq!(
         errors.iter().map(located).collect::<Vec<_>>(),
         [(
-            "Unknown key `speed`. The accepted keys are `initial`.".to_owned(),
+            "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`.".to_owned(),
             Some("speed".to_owned())
         )]
     );

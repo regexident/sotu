@@ -130,7 +130,8 @@ fn errors_of_the_parse_stage_come_first_and_the_states_stay() {
         analysis.errors.iter().map(located).collect::<Vec<_>>(),
         [
             (
-                "Unknown key `speed`. The accepted keys are `initial`.".to_owned(),
+                "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`."
+                    .to_owned(),
                 Some("speed".to_owned())
             ),
             (

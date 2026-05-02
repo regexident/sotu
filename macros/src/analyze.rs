@@ -15,7 +15,7 @@ use syn::{
     Error, Expr, FnArg, Ident, ItemImpl, Pat, PatType, Receiver, ReceiverKind, Signature, Type,
 };
 
-use crate::parse::{Function, Syntax};
+use crate::parse::{Declared, Function, Syntax};
 
 // MARK: Model
 
@@ -34,8 +34,11 @@ pub(crate) struct Model {
     /// The target of the initial transition, if the attribute names one.
     pub(crate) initial: Option<Expr>,
 
-    /// The type of the events, if a handler declares it.
+    /// The type of the events, from the key `event` or from a handler.
     pub(crate) event: Option<Type>,
+
+    /// The type of the context, or `None` for the context `()`.
+    pub(crate) context: Option<Type>,
 
     /// The states of the machine in source order.
     pub(crate) states: Vec<State>,
@@ -92,11 +95,14 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         mut errors,
     } = syntax;
     let names = Names {
-        event: Ident::new("event", Span::call_site()),
-        context: Ident::new("context", Span::call_site()),
+        event: declared_name(arguments.event.as_ref(), "event"),
+        context: declared_name(arguments.context.as_ref(), "context"),
     };
     let mut states = Vec::new();
-    let mut event = EventParameters::default();
+    let mut event = EventParameters {
+        ty: arguments.event.map(|declared| declared.ty),
+        ..EventParameters::default()
+    };
 
     for function in &functions {
         let handler = analyze_handler(&function.signature, &names, &mut event, &mut errors);
@@ -128,10 +134,19 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             item,
             initial: arguments.initial,
             event: event.ty,
+            context: arguments.context.map(|declared| declared.ty),
             states,
         },
         errors,
     }
+}
+
+/// Returns the name that the key gives to a parameter, or `default` if the key
+/// is absent or has the form `Type`.
+fn declared_name(declared: Option<&Declared>, default: &str) -> Ident {
+    declared
+        .and_then(|declared| declared.identifier.clone())
+        .unwrap_or_else(|| Ident::new(default, Span::call_site()))
 }
 
 fn analyze_state(function: &Function, handler: Option<Call>) -> Result<State, Error> {

@@ -13,7 +13,7 @@
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 use syn::parse::{ParseStream, Parser};
-use syn::{Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Signature, Token};
+use syn::{Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Signature, Token, Type};
 
 // MARK: Keys
 
@@ -32,19 +32,65 @@ struct Key<Setting> {
 /// The value of a key of `#[state_machine(...)]`.
 enum MachineSetting {
     Initial(Expr),
+    Event(Declared),
+    Context(Declared),
 }
 
 /// The keys that `#[state_machine(...)]` accepts.
-const MACHINE_KEYS: &[Key<MachineSetting>] = &[Key {
-    name: "initial",
-    parse: |input| Ok(MachineSetting::Initial(equals_then(input)?)),
-}];
+const MACHINE_KEYS: &[Key<MachineSetting>] = &[
+    Key {
+        name: "initial",
+        parse: |input| Ok(MachineSetting::Initial(equals_then(input)?)),
+    },
+    Key {
+        name: "event",
+        parse: |input| Ok(MachineSetting::Event(equals_then(input)?)),
+    },
+    Key {
+        name: "context",
+        parse: |input| Ok(MachineSetting::Context(equals_then(input)?)),
+    },
+];
 
 /// The value of a key of `#[state(...)]`. The attribute has no keys yet.
 enum StateSetting {}
 
 /// The keys that `#[state(...)]` accepts.
 const STATE_KEYS: &[Key<StateSetting>] = &[];
+
+/// A type that a key declares, with the name of the parameter that carries it.
+///
+/// The form `Type` leaves the name to its default. The form `name: Type` gives
+/// the name.
+pub(crate) struct Declared {
+    /// The name that a parameter of a function has to use, if the key gives it.
+    pub(crate) identifier: Option<Ident>,
+
+    /// The type that the key declares.
+    pub(crate) ty: Type,
+}
+
+impl syn::parse::Parse for Declared {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        // A path such as `a::B` also starts with an identifier and a colon, so
+        // the identifier form needs a single colon.
+        let identifier = if input.peek(Ident) && input.peek2(Token![:]) && !input.peek2(Token![::])
+        {
+            let identifier = input.parse()?;
+
+            input.parse::<Token![:]>()?;
+
+            Some(identifier)
+        } else {
+            None
+        };
+
+        Ok(Self {
+            identifier,
+            ty: input.parse()?,
+        })
+    }
+}
 
 /// Reads `= value`.
 fn equals_then<T: syn::parse::Parse>(input: ParseStream) -> syn::Result<T> {
@@ -93,6 +139,12 @@ pub(crate) struct Arguments {
 
     /// The value of the key `initial`, if the attribute has it.
     pub(crate) initial: Option<Expr>,
+
+    /// The value of the key `event`, if the attribute has it.
+    pub(crate) event: Option<Declared>,
+
+    /// The value of the key `context`, if the attribute has it.
+    pub(crate) context: Option<Declared>,
 }
 
 impl Arguments {
@@ -102,11 +154,15 @@ impl Arguments {
         let mut arguments = Self {
             span: Span::call_site(),
             initial: None,
+            event: None,
+            context: None,
         };
 
         for entry in parse_entries(attribute, MACHINE_KEYS, errors) {
             match entry.setting {
                 MachineSetting::Initial(initial) => arguments.initial = Some(initial),
+                MachineSetting::Event(event) => arguments.event = Some(event),
+                MachineSetting::Context(context) => arguments.context = Some(context),
             }
         }
 

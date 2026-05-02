@@ -13,7 +13,7 @@
 //! event type, and an impl that is built on a wrong value would only add
 //! errors that follow from the first one.
 
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use quote::quote;
 use syn::{Expr, Ident, Type};
 
@@ -107,6 +107,10 @@ fn state_node(model: &Model) -> TokenStream {
 fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
+    let context = model
+        .context
+        .as_ref()
+        .map_or_else(|| quote!(()), |ty| quote!(#ty));
 
     quote! {
         #[automatically_derived]
@@ -117,7 +121,7 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
             type SubmachineEntry = ::sotu::__private::Never;
             type History = ();
             type Event = #event;
-            type Context<'ctx, 'data: 'ctx> = ();
+            type Context<'ctx, 'data: 'ctx> = #context;
             type Effect = ();
             type Error = ::sotu::__private::Never;
             type EntryPoint = ::sotu::__private::Never;
@@ -156,9 +160,8 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
 /// from the one that the analysis reports.
 ///
 /// The signatures name the types of the machine and not the associated types
-/// of its traits. The type `Self::Context<'_, '_>` does not hold for the
-/// anonymous lifetimes of an impl, because the associated type requires
-/// `'data: 'ctx`.
+/// of its traits. [`context_type`] gives the reason for the type of the
+/// context.
 fn behavior(model: &Model, event: &Type) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
@@ -177,6 +180,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
 
         quote!(State::#variant => ::core::result::Result::Ok(#answer))
     });
+    let context = context_type(model);
     let unused_context = parameter("context", false);
 
     quote! {
@@ -186,7 +190,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
                 &mut self,
                 state: &mut State,
                 #event_name: &#event,
-                #context_name: &mut (),
+                #context_name: &mut #context,
             ) -> ::core::result::Result<
                 ::sotu::__private::Outcome<Self>,
                 ::sotu::__private::Never,
@@ -200,7 +204,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
                 &mut self,
                 composite: ::sotu::__private::Never,
                 _event: &#event,
-                #unused_context: &mut (),
+                #unused_context: &mut #context,
             ) -> ::core::result::Result<
                 ::sotu::__private::Outcome<Self>,
                 ::sotu::__private::Never,
@@ -211,7 +215,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
             fn effect(
                 &mut self,
                 _effect: (),
-                #unused_context: &mut (),
+                #unused_context: &mut #context,
             ) -> ::core::result::Result<(), ::sotu::__private::Never> {
                 ::core::result::Result::Ok(())
             }
@@ -242,6 +246,61 @@ fn takes(handlers: &[(&Ident, Option<&Call>)], argument: Argument) -> bool {
     handlers
         .iter()
         .any(|(_, call)| call.is_some_and(|call| call.arguments.contains(&argument)))
+}
+
+/// Returns the type of the context parameter of a function of `Behavior`.
+///
+/// The type is the context type of the machine with the lifetimes `'ctx` and
+/// `'data` replaced by `'_`. The trait takes the context with these two
+/// lifetimes as anonymous lifetimes, and a method of an impl that has named
+/// lifetime parameters with the bound `'data: 'ctx` does not match it. The
+/// associated type `<Self as Machine>::Context<'_, '_>` is not an option
+/// either. The compiler does not know the bound for a context type that has no
+/// lifetime, such as `()`, because it replaces the associated type by the
+/// context type before it checks the bound.
+fn context_type(model: &Model) -> TokenStream {
+    model
+        .context
+        .as_ref()
+        .map_or_else(|| quote!(()), |ty| anonymous_lifetimes(quote!(#ty)))
+}
+
+/// Replaces each lifetime `'ctx` and `'data` in `tokens` by `'_`.
+fn anonymous_lifetimes(tokens: TokenStream) -> TokenStream {
+    let mut result = TokenStream::new();
+    let mut trees = tokens.into_iter().peekable();
+
+    while let Some(tree) = trees.next() {
+        match tree {
+            TokenTree::Punct(quote) if quote.as_char() == '\'' => {
+                let named = matches!(
+                    trees.peek(),
+                    Some(TokenTree::Ident(name)) if name == "ctx" || name == "data"
+                );
+
+                if named {
+                    let name = trees.next();
+                    let span = name.map_or_else(|| quote.span(), |name| name.span());
+
+                    result.extend([
+                        TokenTree::Punct(quote),
+                        TokenTree::Ident(Ident::new("_", span)),
+                    ]);
+                } else {
+                    result.extend([TokenTree::Punct(quote)]);
+                }
+            }
+            TokenTree::Group(group) => {
+                let mut inner = Group::new(group.delimiter(), anonymous_lifetimes(group.stream()));
+
+                inner.set_span(group.span());
+                result.extend([TokenTree::Group(inner)]);
+            }
+            other => result.extend([other]),
+        }
+    }
+
+    result
 }
 
 /// Generates the call of the function that `call` names, with the arguments
