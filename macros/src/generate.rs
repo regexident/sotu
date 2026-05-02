@@ -13,11 +13,11 @@
 //! event type, and an impl that is built on a wrong value would only add
 //! errors that follow from the first one.
 
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::{Expr, Type};
+use syn::{Expr, Ident, Type};
 
-use crate::analyze::Model;
+use crate::analyze::{Argument, Call, Model};
 
 /// Generates the `impl` block of the user and the items of the machine.
 pub(crate) fn generate(model: &Model) -> TokenStream {
@@ -162,22 +162,22 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
 fn behavior(model: &Model, event: &Type) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
-    let arms = model.states.iter().map(|state| {
-        let variant = &state.variant;
-        let answer = match &state.handler {
-            Some(handler) => {
-                let function = &handler.function;
-                let receiver = handler.receiver.then(|| quote!(self));
-                let event = handler.event.then(|| quote!(event));
-                let arguments = receiver.into_iter().chain(event);
-
-                quote!(Self::#function(#(#arguments),*))
-            }
+    let handlers: Vec<_> = model
+        .states
+        .iter()
+        .map(|state| (&state.variant, state.handler.as_ref()))
+        .collect();
+    let event_name = parameter("event", takes(&handlers, Argument::Event));
+    let context_name = parameter("context", takes(&handlers, Argument::Context));
+    let arms = handlers.iter().map(|(variant, handler)| {
+        let answer = match handler {
+            Some(call) => call_of(call),
             None => quote!(::sotu::__private::Outcome::Unhandled),
         };
 
         quote!(State::#variant => ::core::result::Result::Ok(#answer))
     });
+    let unused_context = parameter("context", false);
 
     quote! {
         #[automatically_derived]
@@ -185,8 +185,8 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
             fn state_event(
                 &mut self,
                 state: &mut State,
-                event: &#event,
-                _context: &mut (),
+                #event_name: &#event,
+                #context_name: &mut (),
             ) -> ::core::result::Result<
                 ::sotu::__private::Outcome<Self>,
                 ::sotu::__private::Never,
@@ -200,7 +200,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
                 &mut self,
                 composite: ::sotu::__private::Never,
                 _event: &#event,
-                _context: &mut (),
+                #unused_context: &mut (),
             ) -> ::core::result::Result<
                 ::sotu::__private::Outcome<Self>,
                 ::sotu::__private::Never,
@@ -211,12 +211,58 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
             fn effect(
                 &mut self,
                 _effect: (),
-                _context: &mut (),
+                #unused_context: &mut (),
             ) -> ::core::result::Result<(), ::sotu::__private::Never> {
                 ::core::result::Result::Ok(())
             }
         }
     }
+}
+
+// MARK: Calls
+
+/// Returns the name of a parameter that the generated code declares.
+///
+/// The name has the hygiene of the generated code, so that a name that the
+/// user chose for a function of the block, such as the name of the event or of
+/// the context, cannot hide it. A parameter that no arm reads has a name that
+/// starts with an underscore.
+fn parameter(name: &str, used: bool) -> Ident {
+    let name = if used {
+        name.to_owned()
+    } else {
+        format!("_{name}")
+    };
+
+    Ident::new(&name, Span::mixed_site())
+}
+
+/// Returns whether the call of any handler takes `argument`.
+fn takes(handlers: &[(&Ident, Option<&Call>)], argument: Argument) -> bool {
+    handlers
+        .iter()
+        .any(|(_, call)| call.is_some_and(|call| call.arguments.contains(&argument)))
+}
+
+/// Generates the call of the function that `call` names, with the arguments
+/// in the order of the parameters of the function.
+fn call_of(call: &Call) -> TokenStream {
+    let function = &call.function;
+    let arguments = call.arguments.iter().map(|argument| match argument {
+        Argument::Receiver => quote!(self),
+        Argument::Event => {
+            let name = parameter("event", true);
+
+            quote!(#name)
+        }
+        Argument::Context => {
+            let name = parameter("context", true);
+
+            quote!(#name)
+        }
+    });
+
+    quote!(Self::#function(#(#arguments),*))
 }
 
 /// Generates the function that starts the machine in a `const` context.

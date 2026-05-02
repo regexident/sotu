@@ -10,6 +10,7 @@
 //! that is valid. In this way, a mistake in one state does not hide the rest of
 //! the machine from the generator.
 
+use proc_macro2::Span;
 use syn::{
     Error, Expr, FnArg, Ident, ItemImpl, Pat, PatType, Receiver, ReceiverKind, Signature, Type,
 };
@@ -47,19 +48,35 @@ pub(crate) struct State {
 
     /// The call of the function of the state, or `None` if the signature of
     /// the function breaks a rule.
-    pub(crate) handler: Option<Handler>,
+    pub(crate) handler: Option<Call>,
 }
 
-/// The function that handles the events of a state, and what it takes.
-pub(crate) struct Handler {
+/// A call of a function of the `impl` block.
+pub(crate) struct Call {
     /// The name of the function in the `impl` block.
     pub(crate) function: Ident,
 
-    /// Whether the function takes `self`.
-    pub(crate) receiver: bool,
+    /// What the function takes, in the order of its parameters.
+    pub(crate) arguments: Vec<Argument>,
+}
 
-    /// Whether the function takes the parameter `event`.
-    pub(crate) event: bool,
+/// A value that a call passes to a function.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) enum Argument {
+    /// The machine, for a function that takes `&self` or `&mut self`.
+    Receiver,
+
+    /// The event, for the parameter that has the name of the event.
+    Event,
+
+    /// The context, for the parameter that has the name of the context.
+    Context,
+}
+
+/// The names that identify the parameters of a function.
+struct Names {
+    event: Ident,
+    context: Ident,
 }
 
 // MARK: Analyze
@@ -74,11 +91,15 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         functions,
         mut errors,
     } = syntax;
+    let names = Names {
+        event: Ident::new("event", Span::call_site()),
+        context: Ident::new("context", Span::call_site()),
+    };
     let mut states = Vec::new();
     let mut event = EventParameters::default();
 
     for function in &functions {
-        let handler = analyze_handler(&function.signature, &mut event, &mut errors);
+        let handler = analyze_handler(&function.signature, &names, &mut event, &mut errors);
 
         match analyze_state(function, handler) {
             Ok(state) => states.push(state),
@@ -113,7 +134,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     }
 }
 
-fn analyze_state(function: &Function, handler: Option<Handler>) -> Result<State, Error> {
+fn analyze_state(function: &Function, handler: Option<Call>) -> Result<State, Error> {
     let function_name = &function.signature.ident;
     let Some(variant) = variant_name(function_name) else {
         return Err(Error::new(
@@ -141,26 +162,25 @@ struct EventParameters {
 
 /// Checks the receiver and the parameters of a handler.
 ///
-/// A handler takes a receiver by reference and the parameter
-/// `event: &Type`, and it can omit each of them. The result is `None` if the
-/// signature breaks a rule, so that the generator does not write a call that
-/// the compiler would reject.
+/// A handler takes a receiver by reference, the event as `event: &Type` and the
+/// context as `context: &mut Type`, in any order, and it can omit each of them.
+/// The names `event` and `context` are the defaults, and the keys of the
+/// same names replace them. The call lists the arguments in the order of the
+/// parameters. The result is `None` if the signature breaks a rule, so that the
+/// generator does not write a call that the compiler would reject.
 fn analyze_handler(
     signature: &Signature,
+    names: &Names,
     event: &mut EventParameters,
     errors: &mut Vec<Error>,
-) -> Option<Handler> {
+) -> Option<Call> {
     let errors_before = errors.len();
-    let mut handler = Handler {
-        function: signature.ident.clone(),
-        receiver: false,
-        event: false,
-    };
+    let mut arguments = Vec::new();
 
     for input in &signature.inputs {
         match input {
             FnArg::Receiver(receiver) => {
-                handler.receiver = true;
+                arguments.push(Argument::Receiver);
 
                 if !takes_reference(receiver) {
                     errors.push(Error::new_spanned(
@@ -170,12 +190,15 @@ fn analyze_handler(
                 }
             }
             FnArg::Typed(parameter) => {
-                handler.event |= check_parameter(parameter, event, errors);
+                arguments.extend(check_parameter(parameter, names, event, errors));
             }
         }
     }
 
-    (errors.len() == errors_before).then_some(handler)
+    (errors.len() == errors_before).then(|| Call {
+        function: signature.ident.clone(),
+        arguments,
+    })
 }
 
 /// Returns whether the receiver is `&self`, `&mut self`, `self: &Self` or
@@ -188,13 +211,14 @@ fn takes_reference(receiver: &Receiver) -> bool {
     }
 }
 
-/// Checks one parameter that is not the receiver and returns whether it is
-/// the parameter `event: &Type`.
+/// Checks one parameter that is not the receiver and returns the argument that
+/// it takes, or `None` if the parameter breaks a rule.
 fn check_parameter(
     parameter: &PatType,
+    names: &Names,
     event: &mut EventParameters,
     errors: &mut Vec<Error>,
-) -> bool {
+) -> Option<Argument> {
     let name = match &*parameter.pat {
         Pat::Ident(pattern) if pattern.by_ref.is_none() && pattern.subpat.is_none() => {
             &pattern.ident
@@ -205,38 +229,54 @@ fn check_parameter(
                 "Expected a plain name for this parameter, as in `event: &Type`.",
             ));
 
-            return false;
+            return None;
         }
     };
 
-    if name != "event" {
-        errors.push(Error::new_spanned(
-            parameter,
-            format!(
-                "Unknown parameter `{name}`. A handler takes a receiver and the parameter `event`."
-            ),
-        ));
+    if *name == names.event {
+        event.declared = true;
 
-        return false;
+        return match &*parameter.ty {
+            Type::Reference(reference) if reference.mutability.is_none() => {
+                event.ty.get_or_insert_with(|| (*reference.elem).clone());
+
+                Some(Argument::Event)
+            }
+            other => {
+                errors.push(Error::new_spanned(
+                    other,
+                    format!("Expected a shared reference, as in `{name}: &Type`."),
+                ));
+
+                None
+            }
+        };
     }
 
-    event.declared = true;
+    if *name == names.context {
+        return match &*parameter.ty {
+            Type::Reference(reference) if reference.mutability.is_some() => Some(Argument::Context),
+            other => {
+                errors.push(Error::new_spanned(
+                    other,
+                    format!("Expected a mutable reference, as in `{name}: &mut Type`."),
+                ));
 
-    match &*parameter.ty {
-        Type::Reference(reference) if reference.mutability.is_none() => {
-            event.ty.get_or_insert_with(|| (*reference.elem).clone());
-
-            true
-        }
-        other => {
-            errors.push(Error::new_spanned(
-                other,
-                "Expected a shared reference, as in `event: &Type`.",
-            ));
-
-            false
-        }
+                None
+            }
+        };
     }
+
+    errors.push(Error::new_spanned(
+        parameter,
+        format!(
+            "Unknown parameter `{name}`. \
+             A handler takes a receiver, the parameter `{}` and the parameter `{}`.",
+            names.event, names.context
+        ),
+    ));
+
+    None
 }
 
 /// Returns the `PascalCase` name of the state that a function with the name

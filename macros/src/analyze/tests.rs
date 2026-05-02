@@ -295,7 +295,8 @@ fn parameter_with_another_name_is_reported_at_the_parameter() {
     assert_eq!(
         analysis.errors.iter().map(located).collect::<Vec<_>>(),
         [(
-            "Unknown parameter `speed`. A handler takes a receiver and the parameter `event`."
+            "Unknown parameter `speed`. \
+             A handler takes a receiver, the parameter `event` and the parameter `context`."
                 .to_owned(),
             Some("speed: &u8".to_owned())
         )]
