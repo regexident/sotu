@@ -433,6 +433,34 @@ fn event_parameter_with_the_name_from_the_key_must_be_a_shared_reference() {
 }
 
 #[test]
+fn model_is_public_and_derives_nothing_without_the_keys() {
+    let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");
+
+    assert_eq!(normalized(&analysis.model.visibility), "pub");
+    assert!(analysis.model.derives.is_empty());
+}
+
+#[test]
+fn model_takes_the_visibility_and_the_derives_from_the_keys() {
+    let analysis = analyze_source(
+        "initial = State::Off, visibility = pub(crate), derive(Clone, Debug)",
+        "impl Lamp { #[state] fn first(event: &Input) {} }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(normalized(&analysis.model.visibility), "pub (crate)");
+    assert_eq!(
+        analysis
+            .model
+            .derives
+            .iter()
+            .map(normalized)
+            .collect::<Vec<_>>(),
+        ["Clone", "Debug"]
+    );
+}
+
+#[test]
 fn model_has_no_context_type_without_the_key() {
     let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");
 

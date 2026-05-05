@@ -59,6 +59,54 @@ fn state_type_has_one_variant_for_each_state_in_source_order() {
     );
 }
 
+/// Returns the attributes of the `State` type as text, without the lint
+/// attribute for the documentation.
+fn state_attributes(file: &File) -> (Vec<String>, String) {
+    let Some(Item::Enum(state)) = file.items.get(1) else {
+        panic!("the second item is the `State` type");
+    };
+
+    (
+        state
+            .attrs
+            .iter()
+            .filter(|attribute| !attribute.path().is_ident("allow"))
+            .map(|attribute| attribute.to_token_stream().to_string())
+            .collect(),
+        state.vis.to_token_stream().to_string(),
+    )
+}
+
+#[test]
+fn state_type_is_public_without_derives_by_default() {
+    let file = generate_source("impl Lamp { #[state] fn off() {} }");
+
+    assert_eq!(state_attributes(&file), (vec![], "pub".to_owned()));
+}
+
+#[test]
+fn state_type_has_the_visibility_and_the_derives_of_the_keys_in_their_order() {
+    let file = generate_with(
+        "visibility = pub(crate), derive(Debug, PartialEq)",
+        "impl Lamp { #[state] fn off() {} }",
+    );
+
+    assert_eq!(
+        state_attributes(&file),
+        (
+            vec!["# [derive (Debug , PartialEq)]".to_owned()],
+            "pub (crate)".to_owned()
+        )
+    );
+}
+
+#[test]
+fn state_type_with_an_empty_derive_list_has_no_derive_attribute() {
+    let file = generate_with("derive()", "impl Lamp { #[state] fn off() {} }");
+
+    assert_eq!(state_attributes(&file), (vec![], "pub".to_owned()));
+}
+
 #[test]
 fn block_of_the_user_comes_first_and_keeps_every_function() {
     let file = generate_source(

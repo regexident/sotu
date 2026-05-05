@@ -271,6 +271,88 @@ fn type_with_a_path_is_not_taken_for_an_identifier_and_a_type() {
 }
 
 #[test]
+fn key_visibility_accepts_each_form_of_a_visibility() {
+    for visibility in ["pub", "pub(crate)", "pub(super)", "pub(in crate::door)"] {
+        let syntax = syntax_of(&format!("visibility = {visibility}"), "impl Lamp {}");
+
+        assert!(syntax.errors.is_empty(), "{visibility}");
+        assert_eq!(
+            syntax.arguments.visibility.map(normalized),
+            Some(normalized(tokens(visibility))),
+            "{visibility}"
+        );
+    }
+}
+
+#[test]
+fn key_visibility_without_a_visibility_gives_the_private_visibility() {
+    let syntax = syntax_of("visibility =", "impl Lamp {}");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        syntax.arguments.visibility.map(normalized).as_deref(),
+        Some("")
+    );
+}
+
+#[test]
+fn key_derive_takes_a_list_of_paths_in_parentheses() {
+    let syntax = syntax_of("derive(Clone, Debug, serde::Serialize)", "impl Lamp {}");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        syntax
+            .arguments
+            .derive
+            .expect("the attribute has the key")
+            .into_iter()
+            .map(normalized)
+            .collect::<Vec<_>>(),
+        ["Clone", "Debug", "serde :: Serialize"]
+    );
+}
+
+#[test]
+fn key_derive_accepts_an_empty_list_and_a_trailing_comma() {
+    let empty = syntax_of("derive()", "impl Lamp {}");
+    let trailing = syntax_of("derive(Debug,)", "impl Lamp {}");
+
+    assert!(empty.errors.is_empty());
+    assert_eq!(empty.arguments.derive.map(|paths| paths.len()), Some(0));
+    assert!(trailing.errors.is_empty());
+    assert_eq!(trailing.arguments.derive.map(|paths| paths.len()), Some(1));
+}
+
+#[test]
+fn key_derive_with_an_equals_sign_is_reported_and_keeps_the_block() {
+    let syntax = syntax_of("derive = Debug", "impl Lamp {}");
+
+    assert_eq!(syntax.errors.len(), 1);
+    assert!(syntax.arguments.derive.is_none());
+    assert_eq!(normalized(syntax.item), "impl Lamp { }");
+}
+
+#[test]
+fn repeated_key_derive_is_reported_and_keeps_the_first_list() {
+    let syntax = syntax_of("derive(Clone), derive(Debug)", "impl Lamp {}");
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate key `derive`. Give each key one value only.".to_owned(),
+            Some("derive".to_owned())
+        )]
+    );
+    assert_eq!(
+        syntax
+            .arguments
+            .derive
+            .map(|paths| paths.into_iter().map(normalized).collect::<Vec<_>>()),
+        Some(vec!["Clone".to_owned()])
+    );
+}
+
+#[test]
 fn key_event_with_a_value_that_is_no_type_is_reported_once_and_keeps_the_block() {
     let syntax = syntax_of("event = 3", "impl Lamp {}");
 
