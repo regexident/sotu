@@ -119,7 +119,7 @@ fn function_name_without_a_valid_variant_is_reported_at_the_name_and_skipped() {
 #[test]
 fn errors_of_the_parse_stage_come_first_and_the_states_stay() {
     let analysis = analyze_source(
-        "initial = State::Off, speed = 3",
+        "initial = State::Off, initial = State::On",
         "impl Lamp {
             #[state] fn off(event: &Input) {}
             #[state] fn __() {}
@@ -130,9 +130,8 @@ fn errors_of_the_parse_stage_come_first_and_the_states_stay() {
         analysis.errors.iter().map(located).collect::<Vec<_>>(),
         [
             (
-                "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`."
-                    .to_owned(),
-                Some("speed".to_owned())
+                "Duplicate key `initial`. Give each key one value only.".to_owned(),
+                Some("initial".to_owned())
             ),
             (
                 "This function name does not give a valid state name. \

@@ -13,7 +13,11 @@
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 use syn::parse::{ParseStream, Parser};
-use syn::{Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Signature, Token, Type};
+use syn::punctuated::Punctuated;
+use syn::{
+    Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Path, Signature, Token, Type,
+    Visibility, parenthesized,
+};
 
 // MARK: Keys
 
@@ -34,6 +38,8 @@ enum MachineSetting {
     Initial(Expr),
     Event(Declared),
     Context(Declared),
+    Visibility(Visibility),
+    Derive(Vec<Path>),
 }
 
 /// The keys that `#[state_machine(...)]` accepts.
@@ -49,6 +55,24 @@ const MACHINE_KEYS: &[Key<MachineSetting>] = &[
     Key {
         name: "context",
         parse: |input| Ok(MachineSetting::Context(equals_then(input)?)),
+    },
+    Key {
+        name: "visibility",
+        parse: |input| Ok(MachineSetting::Visibility(equals_then(input)?)),
+    },
+    Key {
+        name: "derive",
+        parse: |input| {
+            let traits;
+
+            parenthesized!(traits in input);
+
+            Ok(MachineSetting::Derive(
+                Punctuated::<Path, Token![,]>::parse_terminated(&traits)?
+                    .into_iter()
+                    .collect(),
+            ))
+        },
     },
 ];
 
@@ -145,6 +169,12 @@ pub(crate) struct Arguments {
 
     /// The value of the key `context`, if the attribute has it.
     pub(crate) context: Option<Declared>,
+
+    /// The value of the key `visibility`, if the attribute has it.
+    pub(crate) visibility: Option<Visibility>,
+
+    /// The traits of the key `derive`, if the attribute has it.
+    pub(crate) derive: Option<Vec<Path>>,
 }
 
 impl Arguments {
@@ -156,6 +186,8 @@ impl Arguments {
             initial: None,
             event: None,
             context: None,
+            visibility: None,
+            derive: None,
         };
 
         for entry in parse_entries(attribute, MACHINE_KEYS, errors) {
@@ -163,6 +195,8 @@ impl Arguments {
                 MachineSetting::Initial(initial) => arguments.initial = Some(initial),
                 MachineSetting::Event(event) => arguments.event = Some(event),
                 MachineSetting::Context(context) => arguments.context = Some(context),
+                MachineSetting::Visibility(visibility) => arguments.visibility = Some(visibility),
+                MachineSetting::Derive(derive) => arguments.derive = Some(derive),
             }
         }
 

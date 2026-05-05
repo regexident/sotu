@@ -34,6 +34,18 @@ fn located(error: &Error) -> (String, Option<String>) {
     (error.to_string(), error.span().source_text())
 }
 
+/// Returns the first sentence of the message of `error` and the source text
+/// that its span covers.
+fn problem(error: &Error) -> (String, Option<String>) {
+    let message = error.to_string();
+    let first = message
+        .split_inclusive(". ")
+        .next()
+        .map_or(&*message, str::trim_end);
+
+    (first.to_owned(), error.span().source_text())
+}
+
 fn normalized(tokens: impl ToTokens) -> String {
     tokens.into_token_stream().to_string()
 }
@@ -186,18 +198,10 @@ fn key_of_the_machine_attribute_is_reported_at_the_key() {
     let syntax = syntax_of("speed = 3, other = 4", "impl Lamp {}");
 
     assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        syntax.errors.iter().map(problem).collect::<Vec<_>>(),
         [
-            (
-                "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`."
-                    .to_owned(),
-                Some("speed".to_owned())
-            ),
-            (
-                "Unknown key `other`. The accepted keys are `initial`, `event`, `context`."
-                    .to_owned(),
-                Some("other".to_owned())
-            ),
+            ("Unknown key `speed`.".to_owned(), Some("speed".to_owned())),
+            ("Unknown key `other`.".to_owned(), Some("other".to_owned())),
         ]
     );
 }
@@ -283,18 +287,10 @@ fn value_of_an_unknown_key_does_not_hide_the_keys_after_it() {
     );
 
     assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        syntax.errors.iter().map(problem).collect::<Vec<_>>(),
         [
-            (
-                "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`."
-                    .to_owned(),
-                Some("speed".to_owned())
-            ),
-            (
-                "Unknown key `other`. The accepted keys are `initial`, `event`, `context`."
-                    .to_owned(),
-                Some("other".to_owned())
-            ),
+            ("Unknown key `speed`.".to_owned(), Some("speed".to_owned())),
+            ("Unknown key `other`.".to_owned(), Some("other".to_owned())),
         ]
     );
     assert_eq!(
@@ -320,7 +316,9 @@ fn unknown_key_lists_the_accepted_keys() {
     assert_eq!(
         errors.iter().map(located).collect::<Vec<_>>(),
         [(
-            "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`.".to_owned(),
+            "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, \
+             `visibility`, `derive`."
+                .to_owned(),
             Some("speed".to_owned())
         )]
     );

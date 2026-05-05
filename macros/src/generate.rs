@@ -44,12 +44,22 @@ pub(crate) fn generate(model: &Model) -> TokenStream {
 /// The type allows missing documentation, because the user cannot write a
 /// documentation comment for a type that the macro generates, and a crate with
 /// `#![deny(missing_docs)]` must still compile.
+///
+/// The type has the visibility of the key `visibility` and derives the traits
+/// of the key `derive`.
 fn state_type(model: &Model) -> TokenStream {
     let variants = model.states.iter().map(|state| &state.variant);
+    let visibility = &model.visibility;
+    let derives = (!model.derives.is_empty()).then(|| {
+        let traits = &model.derives;
+
+        quote!(#[derive(#(#traits),*)])
+    });
 
     quote! {
         #[allow(missing_docs)]
-        pub enum State {
+        #derives
+        #visibility enum State {
             #(#variants,)*
         }
     }

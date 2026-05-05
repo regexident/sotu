@@ -12,7 +12,8 @@
 
 use proc_macro2::Span;
 use syn::{
-    Error, Expr, FnArg, Ident, ItemImpl, Pat, PatType, Receiver, ReceiverKind, Signature, Type,
+    Error, Expr, FnArg, Ident, ItemImpl, Pat, PatType, Path, Receiver, ReceiverKind, Signature,
+    Token, Type, Visibility,
 };
 
 use crate::parse::{Declared, Function, Syntax};
@@ -39,6 +40,12 @@ pub(crate) struct Model {
 
     /// The type of the context, or `None` for the context `()`.
     pub(crate) context: Option<Type>,
+
+    /// The visibility of the generated types.
+    pub(crate) visibility: Visibility,
+
+    /// The traits that the generated `State` type derives.
+    pub(crate) derives: Vec<Path>,
 
     /// The states of the machine in source order.
     pub(crate) states: Vec<State>,
@@ -135,6 +142,10 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             initial: arguments.initial,
             event: event.ty,
             context: arguments.context.map(|declared| declared.ty),
+            visibility: arguments
+                .visibility
+                .unwrap_or_else(|| Visibility::Public(Token![pub](Span::call_site()))),
+            derives: arguments.derive.unwrap_or_default(),
             states,
         },
         errors,
