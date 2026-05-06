@@ -8,7 +8,7 @@ use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::Error;
 
-use super::{Analysis, Argument, analyze};
+use super::{Analysis, Argument, Call, State, analyze};
 use crate::parse::{Parsed, parse};
 
 fn analyze_source(attribute: &str, item: &str) -> Analysis {
@@ -430,6 +430,159 @@ fn event_parameter_with_the_name_from_the_key_must_be_a_shared_reference() {
             Some("Command".to_owned())
         )]
     );
+}
+
+// MARK: Entry, exit and completion functions
+
+/// Returns the function and the arguments of the call that `select` picks for
+/// the state `variant`.
+fn call_of(
+    analysis: &Analysis,
+    variant: &str,
+    select: fn(&State) -> &Option<Call>,
+) -> Option<(String, Vec<Argument>)> {
+    let state = analysis
+        .model
+        .states
+        .iter()
+        .find(|state| state.variant == variant)
+        .expect("the model has the state");
+
+    select(state)
+        .as_ref()
+        .map(|call| (call.function.to_string(), call.arguments.clone()))
+}
+
+#[test]
+fn keys_of_a_state_give_calls_of_plain_functions_of_the_block() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(entry = warm_up, exit = cool_down, completion = settle)]
+            fn on(event: &Input) {}
+
+            #[state]
+            fn off(event: &Input) {}
+
+            fn warm_up(&mut self, context: &mut Log) {}
+            fn cool_down(context: &mut Log) {}
+            fn settle(&self) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        call_of(&analysis, "On", |state| &state.entry),
+        Some((
+            "warm_up".to_owned(),
+            vec![Argument::Receiver, Argument::Context]
+        ))
+    );
+    assert_eq!(
+        call_of(&analysis, "On", |state| &state.exit),
+        Some(("cool_down".to_owned(), vec![Argument::Context]))
+    );
+    assert_eq!(
+        call_of(&analysis, "On", |state| &state.completion),
+        Some(("settle".to_owned(), vec![Argument::Receiver]))
+    );
+    assert_eq!(call_of(&analysis, "Off", |state| &state.entry), None);
+    assert_eq!(call_of(&analysis, "Off", |state| &state.exit), None);
+    assert_eq!(call_of(&analysis, "Off", |state| &state.completion), None);
+}
+
+#[test]
+fn key_that_names_no_function_of_the_block_is_reported_at_the_value() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(entry = warm_up, exit = cool_down, completion = settle)]
+            fn on(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        ["warm_up", "cool_down", "settle"].map(|name| (
+            format!(
+                "No function named `{name}` in this `impl` block. \
+                 Name a function of the block, or remove the key."
+            ),
+            Some(name.to_owned())
+        ))
+    );
+    assert_eq!(variants(&analysis), ["On"]);
+    assert!(call_of(&analysis, "On", |state| &state.entry).is_none());
+    assert!(call_of(&analysis, "On", |state| &state.handler).is_some());
+}
+
+#[test]
+fn behavior_function_that_takes_the_event_is_reported_at_the_parameter() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(entry = warm_up, exit = cool_down)]
+            fn on(event: &Input) {}
+
+            fn warm_up(event: &Input) {}
+            fn cool_down(&self, event: &Input, context: &mut Log) {}
+        }",
+    );
+    let message = "This function does not receive the event. Remove the parameter.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("event: &Input".to_owned())),
+            (message.to_owned(), Some("event: &Input".to_owned())),
+        ]
+    );
+    assert!(call_of(&analysis, "On", |state| &state.entry).is_none());
+    assert!(call_of(&analysis, "On", |state| &state.exit).is_none());
+}
+
+#[test]
+fn behavior_function_with_a_parameter_of_another_name_is_reported_at_the_parameter() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(entry = warm_up)]
+            fn on(event: &Input) {}
+
+            fn warm_up(&self, speed: &u8) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Unknown parameter `speed`. This function takes a receiver and the parameter `context`."
+                .to_owned(),
+            Some("speed: &u8".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn function_that_two_states_name_is_the_function_of_both() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(exit = leave)] fn on(event: &Input) {}
+            #[state(exit = leave)] fn off(event: &Input) {}
+            fn leave(&mut self) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+
+    for variant in ["On", "Off"] {
+        assert_eq!(
+            call_of(&analysis, variant, |state| &state.exit),
+            Some(("leave".to_owned(), vec![Argument::Receiver])),
+            "{variant}"
+        );
+    }
 }
 
 #[test]
