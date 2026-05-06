@@ -17,7 +17,7 @@ use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use quote::quote;
 use syn::{Expr, Ident, Type};
 
-use crate::analyze::{Argument, Call, Model};
+use crate::analyze::{Argument, Call, Model, State};
 
 /// Generates the `impl` block of the user and the items of the machine.
 pub(crate) fn generate(model: &Model) -> TokenStream {
@@ -159,15 +159,15 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
 // uml[impl sm.trans.transition-triggers]
 /// Generates the `Behavior` impl of the blocking engine.
 ///
-/// The machine has no composite state, entry or exit behavior, completion
-/// function or effect, so that the impl needs only the handlers. Its error
-/// type is `Never`, so that each call of a handler is wrapped in `Ok` and the
-/// engine has no failure path.
+/// The machine has no composite state and no effect. Its error type is `Never`,
+/// so that each call of a function is wrapped in `Ok` and the engine has no
+/// failure path.
 ///
 /// The function `state_event` has one arm for each state, and the arm is one
 /// call of the function of the state. A state whose function breaks a rule
 /// answers `Unhandled`, so that the compiler reports no error that follows
-/// from the one that the analysis reports.
+/// from the one that the analysis reports. [`state_functions`] adds the
+/// functions for the entry and exit behaviors and the completion functions.
 ///
 /// The signatures name the types of the machine and not the associated types
 /// of its traits. [`context_type`] gives the reason for the type of the
@@ -192,6 +192,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
     });
     let context = context_type(model);
     let unused_context = parameter("context", false);
+    let state_functions = state_functions(model);
 
     quote! {
         #[automatically_derived]
@@ -209,6 +210,8 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
                     #(#arms,)*
                 }
             }
+
+            #(#state_functions)*
 
             fn composite_event(
                 &mut self,
@@ -231,6 +234,104 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
             }
         }
     }
+}
+
+// MARK: State functions
+
+/// The method of `Behavior` for one kind of function of a state.
+struct StateFunction {
+    /// The name of the method.
+    name: &'static str,
+
+    /// The type that the method returns in `Ok`.
+    output: TokenStream,
+
+    /// The answer for a state that declares no such function.
+    default: TokenStream,
+
+    /// Returns the call of the function that the state declares.
+    call: fn(&State) -> Option<&Call>,
+}
+
+// uml[impl sm.entry.state-entry-behavior]
+// uml[impl sm.entry.state-exit-behavior]
+// uml[impl sm.trans.completion-simple-state]
+/// Generates the methods for the entry behaviors, the exit behaviors and the
+/// completion functions of the states.
+///
+/// A method exists only if a state declares a function of its kind, and it has
+/// an arm for each state that does. The other states get the answer of the
+/// default method, which is the arm `_`. The arm is left out if all states have
+/// the function, because the compiler warns about an arm that no value reaches.
+fn state_functions(model: &Model) -> Vec<TokenStream> {
+    let functions = [
+        StateFunction {
+            name: "state_entry",
+            output: quote!(()),
+            default: quote!(()),
+            call: |state| state.entry.as_ref(),
+        },
+        StateFunction {
+            name: "state_exit",
+            output: quote!(()),
+            default: quote!(()),
+            call: |state| state.exit.as_ref(),
+        },
+        StateFunction {
+            name: "state_completion",
+            output: quote!(::sotu::__private::Outcome<Self>),
+            default: quote!(::sotu::__private::Outcome::Unhandled),
+            call: |state| state.completion.as_ref(),
+        },
+    ];
+
+    functions
+        .iter()
+        .filter_map(|function| state_function(model, function))
+        .collect()
+}
+
+/// Generates one method of [`state_functions`], or `None` if no state declares
+/// a function of its kind.
+fn state_function(model: &Model, function: &StateFunction) -> Option<TokenStream> {
+    let declared: Vec<_> = model
+        .states
+        .iter()
+        .filter_map(|state| (function.call)(state).map(|call| (&state.variant, call)))
+        .collect();
+
+    if declared.is_empty() {
+        return None;
+    }
+
+    let name = Ident::new(function.name, Span::call_site());
+    let output = &function.output;
+    let context = context_type(model);
+    let takes_context = declared
+        .iter()
+        .any(|(_, call)| call.arguments.contains(&Argument::Context));
+    let context_name = parameter("context", takes_context);
+    let arms = declared.iter().map(|(variant, call)| {
+        let call = call_of(call);
+
+        quote!(State::#variant => ::core::result::Result::Ok(#call))
+    });
+    let default = &function.default;
+    let fallback = (declared.len() < model.states.len())
+        .then(|| quote!(_ => ::core::result::Result::Ok(#default),));
+
+    Some(quote! {
+        fn #name(
+            &mut self,
+            state: &mut State,
+            #context_name: &mut #context,
+        ) -> ::core::result::Result<#output, ::sotu::__private::Never> {
+            match *state {
+                #(#arms,)*
+                #fallback
+            }
+        }
+    })
 }
 
 // MARK: Calls

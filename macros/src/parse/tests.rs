@@ -121,7 +121,7 @@ fn key_of_a_state_attribute_is_reported_at_the_key_and_the_attribute_is_removed(
     assert_eq!(
         syntax.errors.iter().map(located).collect::<Vec<_>>(),
         [(
-            "Unknown key `speed`. This attribute has no keys.".to_owned(),
+            "Unknown key `speed`. The accepted keys are `entry`, `exit`, `completion`.".to_owned(),
             Some("speed".to_owned())
         )]
     );

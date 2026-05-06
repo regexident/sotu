@@ -59,6 +59,16 @@ pub(crate) struct State {
     /// The call of the function of the state, or `None` if the signature of
     /// the function breaks a rule.
     pub(crate) handler: Option<Call>,
+
+    /// The call of the entry behavior, if the state names a valid function.
+    pub(crate) entry: Option<Call>,
+
+    /// The call of the exit behavior, if the state names a valid function.
+    pub(crate) exit: Option<Call>,
+
+    /// The call of the completion function, if the state names a valid
+    /// function.
+    pub(crate) completion: Option<Call>,
 }
 
 /// A call of a function of the `impl` block.
@@ -112,9 +122,29 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     };
 
     for function in &functions {
-        let handler = analyze_handler(&function.signature, &names, &mut event, &mut errors);
+        let Some(keys) = &function.state else {
+            continue;
+        };
+        let handler = analyze_call(
+            &function.signature,
+            Role::Handler,
+            &names,
+            &mut event,
+            &mut errors,
+        );
+        let calls = [&keys.entry, &keys.exit, &keys.completion].map(|key| {
+            let named = find_function(&functions, key.as_ref(), &mut errors)?;
 
-        match analyze_state(function, handler) {
+            analyze_call(
+                &named.signature,
+                Role::Behavior,
+                &names,
+                &mut event,
+                &mut errors,
+            )
+        });
+
+        match analyze_state(function, handler, calls) {
             Ok(state) => states.push(state),
             Err(error) => errors.push(error),
         }
@@ -160,7 +190,15 @@ fn declared_name(declared: Option<&Declared>, default: &str) -> Ident {
         .unwrap_or_else(|| Ident::new(default, Span::call_site()))
 }
 
-fn analyze_state(function: &Function, handler: Option<Call>) -> Result<State, Error> {
+/// Builds the state of a function that carries `#[state]`.
+///
+/// `calls` are the calls of the entry, exit and completion functions in this
+/// order.
+fn analyze_state(
+    function: &Function,
+    handler: Option<Call>,
+    calls: [Option<Call>; 3],
+) -> Result<State, Error> {
     let function_name = &function.signature.ident;
     let Some(variant) = variant_name(function_name) else {
         return Err(Error::new(
@@ -169,8 +207,40 @@ fn analyze_state(function: &Function, handler: Option<Call>) -> Result<State, Er
              Start the name with a letter, after any underscores.",
         ));
     };
+    let [entry, exit, completion] = calls;
 
-    Ok(State { variant, handler })
+    Ok(State {
+        variant,
+        handler,
+        entry,
+        exit,
+        completion,
+    })
+}
+
+/// Returns the function that a key names, or `None` if the key is absent or
+/// the block has no function with this name.
+fn find_function<'a>(
+    functions: &'a [Function],
+    name: Option<&Ident>,
+    errors: &mut Vec<Error>,
+) -> Option<&'a Function> {
+    let name = name?;
+    let found = functions
+        .iter()
+        .find(|function| function.signature.ident == *name);
+
+    if found.is_none() {
+        errors.push(Error::new(
+            name.span(),
+            format!(
+                "No function named `{name}` in this `impl` block. \
+                 Name a function of the block, or remove the key."
+            ),
+        ));
+    }
+
+    found
 }
 
 // MARK: Parameters
@@ -186,16 +256,29 @@ struct EventParameters {
     declared: bool,
 }
 
-/// Checks the receiver and the parameters of a handler.
+/// The part that a function plays for a state.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+enum Role {
+    /// The function answers the events of the state.
+    Handler,
+
+    /// The function is an entry behavior, an exit behavior or a completion
+    /// function. These functions do not receive the event.
+    Behavior,
+}
+
+/// Checks the receiver and the parameters of a function of a state.
 ///
-/// A handler takes a receiver by reference, the event as `event: &Type` and the
-/// context as `context: &mut Type`, in any order, and it can omit each of them.
-/// The names `event` and `context` are the defaults, and the keys of the
-/// same names replace them. The call lists the arguments in the order of the
-/// parameters. The result is `None` if the signature breaks a rule, so that the
-/// generator does not write a call that the compiler would reject.
-fn analyze_handler(
+/// The function takes a receiver by reference, the event as `event: &Type` and
+/// the context as `context: &mut Type`, in any order, and it can omit each of
+/// them. Only a handler takes the event. The names `event` and `context` are the
+/// defaults, and the keys of the same names replace them. The call lists the
+/// arguments in the order of the parameters. The result is `None` if the
+/// signature breaks a rule, so that the generator does not write a call that
+/// the compiler would reject.
+fn analyze_call(
     signature: &Signature,
+    role: Role,
     names: &Names,
     event: &mut EventParameters,
     errors: &mut Vec<Error>,
@@ -216,7 +299,7 @@ fn analyze_handler(
                 }
             }
             FnArg::Typed(parameter) => {
-                arguments.extend(check_parameter(parameter, names, event, errors));
+                arguments.extend(check_parameter(parameter, role, names, event, errors));
             }
         }
     }
@@ -241,6 +324,7 @@ fn takes_reference(receiver: &Receiver) -> bool {
 /// it takes, or `None` if the parameter breaks a rule.
 fn check_parameter(
     parameter: &PatType,
+    role: Role,
     names: &Names,
     event: &mut EventParameters,
     errors: &mut Vec<Error>,
@@ -258,6 +342,15 @@ fn check_parameter(
             return None;
         }
     };
+
+    if *name == names.event && role == Role::Behavior {
+        errors.push(Error::new_spanned(
+            parameter,
+            "This function does not receive the event. Remove the parameter.",
+        ));
+
+        return None;
+    }
 
     if *name == names.event {
         event.declared = true;
@@ -293,13 +386,20 @@ fn check_parameter(
         };
     }
 
-    errors.push(Error::new_spanned(
-        parameter,
-        format!(
-            "Unknown parameter `{name}`. \
-             A handler takes a receiver, the parameter `{}` and the parameter `{}`.",
+    let allowed = match role {
+        Role::Handler => format!(
+            "A handler takes a receiver, the parameter `{}` and the parameter `{}`.",
             names.event, names.context
         ),
+        Role::Behavior => format!(
+            "This function takes a receiver and the parameter `{}`.",
+            names.context
+        ),
+    };
+
+    errors.push(Error::new_spanned(
+        parameter,
+        format!("Unknown parameter `{name}`. {allowed}"),
     ));
 
     None

@@ -76,11 +76,28 @@ const MACHINE_KEYS: &[Key<MachineSetting>] = &[
     },
 ];
 
-/// The value of a key of `#[state(...)]`. The attribute has no keys yet.
-enum StateSetting {}
+/// The value of a key of `#[state(...)]`: the name of a function of the block.
+enum StateSetting {
+    Entry(Ident),
+    Exit(Ident),
+    Completion(Ident),
+}
 
 /// The keys that `#[state(...)]` accepts.
-const STATE_KEYS: &[Key<StateSetting>] = &[];
+const STATE_KEYS: &[Key<StateSetting>] = &[
+    Key {
+        name: "entry",
+        parse: |input| Ok(StateSetting::Entry(equals_then(input)?)),
+    },
+    Key {
+        name: "exit",
+        parse: |input| Ok(StateSetting::Exit(equals_then(input)?)),
+    },
+    Key {
+        name: "completion",
+        parse: |input| Ok(StateSetting::Completion(equals_then(input)?)),
+    },
+];
 
 /// A type that a key declares, with the name of the parameter that carries it.
 ///
@@ -147,7 +164,7 @@ pub(crate) struct Syntax {
     /// The block without the attributes that this crate defines.
     pub(crate) item: ItemImpl,
 
-    /// The functions of the block that carry `#[state]`, in source order.
+    /// The functions of the block, in source order.
     pub(crate) functions: Vec<Function>,
 
     /// The errors in the attribute of the machine and in the attributes of
@@ -204,9 +221,20 @@ impl Arguments {
     }
 }
 
-/// A function that carries `#[state]`.
+/// A function of the `impl` block.
 pub(crate) struct Function {
     pub(crate) signature: Signature,
+
+    /// The keys of the attribute `#[state]`, if the function carries it.
+    pub(crate) state: Option<StateAttribute>,
+}
+
+/// The keys of `#[state(...)]`. Each key names a function of the block.
+#[derive(Default)]
+pub(crate) struct StateAttribute {
+    pub(crate) entry: Option<Ident>,
+    pub(crate) exit: Option<Ident>,
+    pub(crate) completion: Option<Ident>,
 }
 
 // MARK: Parse
@@ -244,24 +272,32 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
         let ImplItem::Fn(function) = member else {
             continue;
         };
-        let mut is_state = false;
+        let mut state = None;
 
         function.attrs.retain(|attribute| {
             if !attribute.path().is_ident("state") {
                 return true;
             }
 
-            check_state_attribute(attribute, &mut errors);
-            is_state = true;
+            let read = read_state_attribute(attribute, &mut errors);
+
+            if state.is_some() {
+                errors.push(Error::new_spanned(
+                    attribute,
+                    "A function declares one vertex. \
+                     Remove this attribute, or move it to another function.",
+                ));
+            } else {
+                state = Some(read);
+            }
 
             false
         });
 
-        if is_state {
-            functions.push(Function {
-                signature: function.sig.clone(),
-            });
-        }
+        functions.push(Function {
+            signature: function.sig.clone(),
+            state,
+        });
     }
 
     Parsed::Impl(Box::new(Syntax {
@@ -272,18 +308,28 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
     }))
 }
 
-/// Reports the keys of a `#[state]` attribute, which has none yet.
-fn check_state_attribute(attribute: &Attribute, errors: &mut Vec<Error>) {
+/// Reads the keys of a `#[state]` attribute.
+fn read_state_attribute(attribute: &Attribute, errors: &mut Vec<Error>) -> StateAttribute {
+    let mut state = StateAttribute::default();
+
     match &attribute.meta {
         Meta::Path(_) => {}
         Meta::List(list) => {
-            parse_entries(list.tokens.clone(), STATE_KEYS, errors);
+            for entry in parse_entries(list.tokens.clone(), STATE_KEYS, errors) {
+                match entry.setting {
+                    StateSetting::Entry(function) => state.entry = Some(function),
+                    StateSetting::Exit(function) => state.exit = Some(function),
+                    StateSetting::Completion(function) => state.completion = Some(function),
+                }
+            }
         }
         Meta::NameValue(_) => errors.push(Error::new_spanned(
             attribute,
             "This attribute takes no value with `=`. Write `#[state]`.",
         )),
     }
+
+    state
 }
 
 // MARK: Entries
