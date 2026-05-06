@@ -131,6 +131,138 @@ fn key_of_a_state_attribute_is_reported_at_the_key_and_the_attribute_is_removed(
     );
 }
 
+/// Returns the names that the keys of the `#[state]` attribute of each function
+/// give, with `None` for a function without the attribute.
+type Keys = Option<[Option<String>; 3]>;
+
+fn state_keys(syntax: &Syntax) -> Vec<(String, Keys)> {
+    syntax
+        .functions
+        .iter()
+        .map(|function| {
+            let name = |name: &Option<syn::Ident>| name.as_ref().map(ToString::to_string);
+
+            (
+                function.signature.ident.to_string(),
+                function.state.as_ref().map(|state| {
+                    [
+                        name(&state.entry),
+                        name(&state.exit),
+                        name(&state.completion),
+                    ]
+                }),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn state_attribute_keys_name_the_entry_the_exit_and_the_completion_function() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[state(entry = warm_up, exit = cool_down, completion = settle)]
+            fn on() {}
+
+            #[state(exit = cool_down)]
+            fn off() {}
+
+            #[state]
+            fn dim() {}
+
+            fn warm_up() {}
+        }",
+    );
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        state_keys(&syntax),
+        [
+            (
+                "on".to_owned(),
+                Some([
+                    Some("warm_up".to_owned()),
+                    Some("cool_down".to_owned()),
+                    Some("settle".to_owned())
+                ])
+            ),
+            (
+                "off".to_owned(),
+                Some([None, Some("cool_down".to_owned()), None])
+            ),
+            ("dim".to_owned(), Some([None, None, None])),
+            ("warm_up".to_owned(), None),
+        ]
+    );
+}
+
+#[test]
+fn repeated_key_of_a_state_attribute_is_reported_at_the_second_key() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp { #[state(entry = first, entry = second)] fn on() {} }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate key `entry`. Give each key one value only.".to_owned(),
+            Some("entry".to_owned())
+        )]
+    );
+    assert_eq!(
+        state_keys(&syntax),
+        [(
+            "on".to_owned(),
+            Some([Some("first".to_owned()), None, None])
+        )]
+    );
+}
+
+#[test]
+fn key_of_a_state_attribute_with_a_value_that_is_no_name_is_reported_once() {
+    let syntax = syntax_of("", "impl Lamp { #[state(entry = 3)] fn on() {} }");
+
+    assert_eq!(syntax.errors.len(), 1);
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens("impl Lamp { fn on() {} }"))
+    );
+}
+
+#[test]
+fn second_state_attribute_of_a_function_is_reported_at_the_second_attribute() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[state(entry = first)]
+            #[state(entry = second)]
+            fn on() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "A function declares one vertex. \
+             Remove this attribute, or move it to another function."
+                .to_owned(),
+            Some("#[state(entry = second)]".to_owned())
+        )]
+    );
+    assert_eq!(
+        state_keys(&syntax),
+        [(
+            "on".to_owned(),
+            Some([Some("first".to_owned()), None, None])
+        )]
+    );
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens("impl Lamp { fn on() {} }"))
+    );
+}
+
 #[test]
 fn state_attribute_with_a_value_is_reported_at_the_attribute() {
     let syntax = syntax_of("", "impl Lamp { #[state = 3] fn off() {} }");
