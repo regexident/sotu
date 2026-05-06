@@ -478,6 +478,155 @@ fn event_key_makes_an_unused_event_parameter_without_a_handler_that_reads_it() {
     );
 }
 
+// MARK: Entry, exit and completion
+
+/// Returns the text of the body of the method `name` of `Behavior`.
+fn body(file: &File, name: &str) -> String {
+    behavior_function(file, name)
+        .block
+        .to_token_stream()
+        .to_string()
+}
+
+/// Returns whether the impl of `Behavior` has the method `name`.
+fn has_function(file: &File, name: &str) -> bool {
+    impl_of(file, ":: sotu :: __private :: blocking :: Behavior")
+        .items
+        .iter()
+        .any(|item| matches!(item, ImplItem::Fn(item) if item.sig.ident == name))
+}
+
+#[test]
+fn methods_for_entry_exit_and_completion_exist_only_if_a_state_declares_the_function() {
+    let file = generate_with("initial = State::Off", FLAT);
+
+    for name in ["state_entry", "state_exit", "state_completion"] {
+        assert!(!has_function(&file, name), "{name}");
+    }
+
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state(exit = leave)]
+            fn off(event: &Input) -> Outcome<Self> { Handled }
+            fn leave() {}
+        }",
+    );
+
+    assert!(has_function(&file, "state_exit"));
+    assert!(!has_function(&file, "state_entry"));
+    assert!(!has_function(&file, "state_completion"));
+}
+
+#[test]
+fn entry_method_calls_the_function_of_each_state_that_declares_one_and_ignores_the_rest() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state(entry = warm_up)]
+            fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[state(entry = warm_up)]
+            fn on(event: &Input) -> Outcome<Self> { Handled }
+            #[state]
+            fn dim(event: &Input) -> Outcome<Self> { Handled }
+            fn warm_up(&mut self, context: &mut ()) {}
+        }",
+    );
+    let expected = quote::quote! {
+        {
+            match *state {
+                State::Off => ::core::result::Result::Ok(Self::warm_up(self, context)),
+                State::On => ::core::result::Result::Ok(Self::warm_up(self, context)),
+                _ => ::core::result::Result::Ok(()),
+            }
+        }
+    };
+
+    assert_eq!(body(&file, "state_entry"), expected.to_string());
+    assert_eq!(
+        parameter_names(behavior_function(&file, "state_entry")),
+        ["state", "context"]
+    );
+}
+
+#[test]
+fn method_without_a_state_that_lacks_the_function_has_no_fallback_arm() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state(completion = settle)]
+            fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[state(completion = settle)]
+            fn on(event: &Input) -> Outcome<Self> { Handled }
+            fn settle() -> Outcome<Self> { Unhandled }
+        }",
+    );
+    let expected = quote::quote! {
+        {
+            match *state {
+                State::Off => ::core::result::Result::Ok(Self::settle()),
+                State::On => ::core::result::Result::Ok(Self::settle()),
+            }
+        }
+    };
+
+    assert_eq!(body(&file, "state_completion"), expected.to_string());
+    assert_eq!(
+        parameter_names(behavior_function(&file, "state_completion")),
+        ["state", "_context"]
+    );
+}
+
+#[test]
+fn completion_method_answers_unhandled_for_a_state_without_the_function() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state(completion = settle)]
+            fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[state]
+            fn on(event: &Input) -> Outcome<Self> { Handled }
+            fn settle() -> Outcome<Self> { Unhandled }
+        }",
+    );
+    let function = behavior_function(&file, "state_completion");
+
+    assert!(
+        body(&file, "state_completion")
+            .ends_with("_ => :: core :: result :: Result :: Ok (:: sotu :: __private :: Outcome :: Unhandled) , } }")
+    );
+    assert_eq!(
+        function.sig.output.to_token_stream().to_string(),
+        "-> :: core :: result :: Result < :: sotu :: __private :: Outcome < Self > , \
+         :: sotu :: __private :: Never >"
+    );
+}
+
+#[test]
+fn state_with_a_broken_entry_function_gets_no_arm_and_the_other_states_keep_theirs() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state(entry = bad)]
+            fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[state(entry = good)]
+            fn on(event: &Input) -> Outcome<Self> { Handled }
+            fn bad(self) {}
+            fn good() {}
+        }",
+    );
+    let expected = quote::quote! {
+        {
+            match *state {
+                State::On => ::core::result::Result::Ok(Self::good()),
+                _ => ::core::result::Result::Ok(()),
+            }
+        }
+    };
+
+    assert_eq!(body(&file, "state_entry"), expected.to_string());
+}
+
 #[test]
 fn parameter_that_no_handler_reads_has_a_name_with_an_underscore() {
     let file = generate_with(
