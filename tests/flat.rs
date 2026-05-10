@@ -304,6 +304,20 @@ fn handler_without_a_receiver_answers_the_event_it_receives() {
     assert_eq!(machine.log, ["off"]);
 }
 
+#[test]
+fn machine_without_an_error_type_offers_init_and_reset_without_a_result() {
+    let mut machine = lamp::Lamp::new().state_machine().init(&mut ());
+
+    drive(&mut machine, &mut (), lamp::name, &[Input::Press]);
+
+    assert_eq!(machine.state().map(lamp::name), Some("On"));
+
+    // `reset` returns the unit value, and there is no `Result` to unwrap.
+    let () = machine.reset(&mut ());
+
+    assert_eq!(machine.state().map(lamp::name), Some("Off"));
+}
+
 // MARK: Simple states
 
 // uml[verify sm.core.simple-state]
