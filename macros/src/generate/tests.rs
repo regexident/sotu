@@ -627,6 +627,94 @@ fn state_with_a_broken_entry_function_gets_no_arm_and_the_other_states_keep_thei
     assert_eq!(body(&file, "state_entry"), expected.to_string());
 }
 
+// MARK: Errors
+
+const FALLIBLE: &str = "impl Lamp {
+    #[state(entry = warm_up, exit = cool_down, completion = settle)]
+    fn off(event: &Input) -> Result<Outcome<Self>, Local> { Ok(Handled) }
+    #[state(entry = warm_up)]
+    fn on(event: &Input) -> Outcome<Self> { Handled }
+    fn warm_up() -> Result<(), Local> { Ok(()) }
+    fn cool_down() {}
+    fn settle() -> Result<Outcome<Self>, Local> { Ok(Unhandled) }
+}";
+
+#[test]
+fn call_of_a_function_that_returns_a_result_applies_the_question_mark_in_ok() {
+    let file = generate_with("initial = State::Off, error = Fault", FALLIBLE);
+    let wrapped = |call: &str| format!(":: core :: result :: Result :: Ok ({call})");
+
+    assert_eq!(
+        body(&file, "state_event"),
+        format!(
+            "{{ match * state {{ State :: Off => {} , State :: On => {} , }} }}",
+            wrapped("Self :: off (event) ?"),
+            wrapped("Self :: on (event)")
+        )
+    );
+    assert_eq!(
+        body(&file, "state_entry"),
+        format!(
+            "{{ match * state {{ State :: Off => {} , State :: On => {} , }} }}",
+            wrapped("Self :: warm_up () ?"),
+            wrapped("Self :: warm_up () ?")
+        )
+    );
+    assert_eq!(
+        body(&file, "state_exit"),
+        format!(
+            "{{ match * state {{ State :: Off => {} , _ => {} , }} }}",
+            wrapped("Self :: cool_down ()"),
+            wrapped("()")
+        )
+    );
+    assert_eq!(
+        body(&file, "state_completion"),
+        format!(
+            "{{ match * state {{ State :: Off => {} , _ => {} , }} }}",
+            wrapped("Self :: settle () ?"),
+            wrapped(":: sotu :: __private :: Outcome :: Unhandled")
+        )
+    );
+}
+
+#[test]
+fn error_type_of_the_machine_is_the_key_or_never_and_each_method_returns_it() {
+    let with = generate_with(
+        "initial = State::Off, error = door::Fault<'static>",
+        FALLIBLE,
+    );
+    let without = generate_with("initial = State::Off", FLAT);
+
+    for (file, error) in [
+        (&with, "door :: Fault < 'static >"),
+        (&without, ":: sotu :: __private :: Never"),
+    ] {
+        let machine = impl_of(file, ":: sotu :: __private :: Machine");
+        let declared = machine.items.iter().find_map(|item| match item {
+            ImplItem::Type(item) if item.ident == "Error" => {
+                Some(item.ty.to_token_stream().to_string())
+            }
+            _ => None,
+        });
+
+        assert_eq!(declared.as_deref(), Some(error));
+
+        for name in ["state_event", "composite_event", "effect"] {
+            let output = behavior_function(file, name)
+                .sig
+                .output
+                .to_token_stream()
+                .to_string();
+
+            assert!(
+                output.ends_with(&format!(", {error} >")),
+                "{name}: {output}"
+            );
+        }
+    }
+}
+
 #[test]
 fn parameter_that_no_handler_reads_has_a_name_with_an_underscore() {
     let file = generate_with(

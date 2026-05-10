@@ -585,6 +585,85 @@ fn function_that_two_states_name_is_the_function_of_both() {
     }
 }
 
+// MARK: Fallible functions
+
+/// Returns the source text of the place that marks the handler of the state
+/// `variant` as fallible.
+fn fallible_place(analysis: &Analysis, variant: &str) -> Option<String> {
+    let state = analysis
+        .model
+        .states
+        .iter()
+        .find(|state| state.variant == variant)
+        .expect("the model has the state");
+    let call = state.handler.as_ref().expect("the handler has no error");
+
+    call.fallible
+        .map(|span| span.source_text().expect("the span has a source text"))
+}
+
+#[test]
+fn return_type_whose_last_segment_is_result_makes_the_call_fallible_at_the_return_type() {
+    let analysis = analyze_source(
+        "initial = State::Off, error = Fault",
+        "impl Lamp {
+            #[state] fn plain(event: &Input) -> Result<Outcome<Self>, Local> {}
+            #[state] fn path(event: &Input) -> core::result::Result<Outcome<Self>, Local> {}
+            #[state] fn module(event: &Input) -> io::Result<Outcome<Self>> {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        fallible_place(&analysis, "Plain").as_deref(),
+        Some("Result<Outcome<Self>, Local>")
+    );
+    assert_eq!(
+        fallible_place(&analysis, "Path").as_deref(),
+        Some("core::result::Result<Outcome<Self>, Local>")
+    );
+    assert_eq!(
+        fallible_place(&analysis, "Module").as_deref(),
+        Some("io::Result<Outcome<Self>>")
+    );
+}
+
+#[test]
+fn other_return_types_make_no_call_fallible() {
+    let analysis = analyze_source(
+        "initial = State::Off, error = Fault",
+        "impl Lamp {
+            #[state] fn unit(event: &Input) {}
+            #[state] fn plain(event: &Input) -> Outcome<Self> {}
+            #[state] fn alias(event: &Input) -> LampResult<Outcome<Self>> {}
+            #[state] fn nested(event: &Input) -> Option<Result<Outcome<Self>, Local>> {}
+            #[state] fn qualified(event: &Input) -> <Self as Machine>::Result {}
+            #[state] fn tuple(event: &Input) -> (Result<u8, Local>, u8) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+
+    for variant in ["Unit", "Plain", "Alias", "Nested", "Qualified", "Tuple"] {
+        assert_eq!(fallible_place(&analysis, variant), None, "{variant}");
+    }
+}
+
+#[test]
+fn model_has_the_error_type_of_the_key_and_none_without_it() {
+    let with = analyze_source(
+        "initial = State::Off, error = door::Fault<'static>",
+        "impl Lamp { #[state] fn off(event: &Input) {} }",
+    );
+    let without = analyze_source(INITIAL, "impl Lamp { #[state] fn off(event: &Input) {} }");
+
+    assert_eq!(
+        with.model.error.map(normalized).as_deref(),
+        Some("door :: Fault < 'static >")
+    );
+    assert!(without.model.error.is_none());
+}
+
 #[test]
 fn model_is_public_and_derives_nothing_without_the_keys() {
     let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");

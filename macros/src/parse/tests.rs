@@ -403,6 +403,17 @@ fn type_with_a_path_is_not_taken_for_an_identifier_and_a_type() {
 }
 
 #[test]
+fn key_error_gives_its_type_to_the_syntax() {
+    let syntax = syntax_of("error = door::DoorError<'static>", "impl Lamp {}");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        syntax.arguments.error.map(normalized).as_deref(),
+        Some("door :: DoorError < 'static >")
+    );
+}
+
+#[test]
 fn key_visibility_accepts_each_form_of_a_visibility() {
     for visibility in ["pub", "pub(crate)", "pub(super)", "pub(in crate::door)"] {
         let syntax = syntax_of(&format!("visibility = {visibility}"), "impl Lamp {}");
