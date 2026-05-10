@@ -121,6 +121,7 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
         .context
         .as_ref()
         .map_or_else(|| quote!(()), |ty| quote!(#ty));
+    let error = error_type(model);
 
     quote! {
         #[automatically_derived]
@@ -133,7 +134,7 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
             type Event = #event;
             type Context<'ctx, 'data: 'ctx> = #context;
             type Effect = ();
-            type Error = ::sotu::__private::Never;
+            type Error = #error;
             type EntryPoint = ::sotu::__private::Never;
             type ExitPoint = ::sotu::__private::Never;
 
@@ -184,13 +185,16 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
     let context_name = parameter("context", takes(&handlers, Argument::Context));
     let arms = handlers.iter().map(|(variant, handler)| {
         let answer = match handler {
-            Some(call) => call_of(call),
-            None => quote!(::sotu::__private::Outcome::Unhandled),
+            Some(call) => answer_of(call),
+            None => quote!(::core::result::Result::Ok(
+                ::sotu::__private::Outcome::Unhandled
+            )),
         };
 
-        quote!(State::#variant => ::core::result::Result::Ok(#answer))
+        quote!(State::#variant => #answer)
     });
     let context = context_type(model);
+    let error = error_type(model);
     let unused_context = parameter("context", false);
     let state_functions = state_functions(model);
 
@@ -202,10 +206,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
                 state: &mut State,
                 #event_name: &#event,
                 #context_name: &mut #context,
-            ) -> ::core::result::Result<
-                ::sotu::__private::Outcome<Self>,
-                ::sotu::__private::Never,
-            > {
+            ) -> ::core::result::Result<::sotu::__private::Outcome<Self>, #error> {
                 match *state {
                     #(#arms,)*
                 }
@@ -218,10 +219,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
                 composite: ::sotu::__private::Never,
                 _event: &#event,
                 #unused_context: &mut #context,
-            ) -> ::core::result::Result<
-                ::sotu::__private::Outcome<Self>,
-                ::sotu::__private::Never,
-            > {
+            ) -> ::core::result::Result<::sotu::__private::Outcome<Self>, #error> {
                 match composite {}
             }
 
@@ -229,7 +227,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
                 &mut self,
                 _effect: (),
                 #unused_context: &mut #context,
-            ) -> ::core::result::Result<(), ::sotu::__private::Never> {
+            ) -> ::core::result::Result<(), #error> {
                 ::core::result::Result::Ok(())
             }
         }
@@ -312,20 +310,21 @@ fn state_function(model: &Model, function: &StateFunction) -> Option<TokenStream
         .any(|(_, call)| call.arguments.contains(&Argument::Context));
     let context_name = parameter("context", takes_context);
     let arms = declared.iter().map(|(variant, call)| {
-        let call = call_of(call);
+        let answer = answer_of(call);
 
-        quote!(State::#variant => ::core::result::Result::Ok(#call))
+        quote!(State::#variant => #answer)
     });
     let default = &function.default;
     let fallback = (declared.len() < model.states.len())
         .then(|| quote!(_ => ::core::result::Result::Ok(#default),));
+    let error = error_type(model);
 
     Some(quote! {
         fn #name(
             &mut self,
             state: &mut State,
             #context_name: &mut #context,
-        ) -> ::core::result::Result<#output, ::sotu::__private::Never> {
+        ) -> ::core::result::Result<#output, #error> {
             match *state {
                 #(#arms,)*
                 #fallback
@@ -343,13 +342,19 @@ fn state_function(model: &Model, function: &StateFunction) -> Option<TokenStream
 /// the context, cannot hide it. A parameter that no arm reads has a name that
 /// starts with an underscore.
 fn parameter(name: &str, used: bool) -> Ident {
+    parameter_at(name, used, Span::mixed_site())
+}
+
+/// Returns the name of a parameter with the hygiene of the generated code and
+/// the place of `span`.
+fn parameter_at(name: &str, used: bool, span: Span) -> Ident {
     let name = if used {
         name.to_owned()
     } else {
         format!("_{name}")
     };
 
-    Ident::new(&name, Span::mixed_site())
+    Ident::new(&name, Span::mixed_site().located_at(span))
 }
 
 /// Returns whether the call of any handler takes `argument`.
@@ -414,25 +419,63 @@ fn anonymous_lifetimes(tokens: TokenStream) -> TokenStream {
     result
 }
 
+/// Returns the error type of the machine: the type of the key `error`, or
+/// `Never` for a machine that cannot fail.
+fn error_type(model: &Model) -> TokenStream {
+    model
+        .error
+        .as_ref()
+        .map_or_else(|| quote!(::sotu::__private::Never), |ty| quote!(#ty))
+}
+
+// sotu[impl error.type]
+/// Generates the answer of a method of `Behavior` that calls the function of
+/// `call`.
+///
+/// The answer is the value of the call in `Ok`. If the function returns a
+/// `Result`, the answer applies `?` to the value instead, which converts the
+/// error of the function into the error type of the machine with `From`. The
+/// `?` has the place of the return type of the function, because it is the
+/// token that the compiler reports if the conversion does not exist.
+fn answer_of(call: &Call) -> TokenStream {
+    let value = call_of(call);
+    let question = call.fallible.map(|span| quote::quote_spanned!(span=> ?));
+
+    quote!(::core::result::Result::Ok(#value #question))
+}
+
 /// Generates the call of the function that `call` names, with the arguments
 /// in the order of the parameters of the function.
+///
+/// If the function returns a `Result`, every token of the call has the place of
+/// the return type. The compiler joins the places of the first and the last
+/// token of an expression to the place that it reports. With one place for all
+/// tokens, the joined place is the return type and not the attribute of the
+/// machine. The names of the parameters keep the hygiene of the generated
+/// code and take only the place.
 fn call_of(call: &Call) -> TokenStream {
-    let function = &call.function;
-    let arguments = call.arguments.iter().map(|argument| match argument {
-        Argument::Receiver => quote!(self),
-        Argument::Event => {
-            let name = parameter("event", true);
+    let span = call.fallible.unwrap_or_else(Span::call_site);
+    let mut function = call.function.clone();
 
-            quote!(#name)
+    if call.fallible.is_some() {
+        function.set_span(span);
+    }
+
+    let arguments = call.arguments.iter().map(|argument| match argument {
+        Argument::Receiver => quote::quote_spanned!(span=> self),
+        Argument::Event => {
+            let name = parameter_at("event", true, span);
+
+            quote::quote_spanned!(span=> #name)
         }
         Argument::Context => {
-            let name = parameter("context", true);
+            let name = parameter_at("context", true, span);
 
-            quote!(#name)
+            quote::quote_spanned!(span=> #name)
         }
     });
 
-    quote!(Self::#function(#(#arguments),*))
+    quote::quote_spanned!(span=> Self::#function(#(#arguments),*))
 }
 
 /// Generates the function that starts the machine in a `const` context.

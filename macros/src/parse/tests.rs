@@ -531,7 +531,7 @@ fn unknown_key_lists_the_accepted_keys() {
         errors.iter().map(located).collect::<Vec<_>>(),
         [(
             "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, \
-             `visibility`, `derive`."
+             `error`, `visibility`, `derive`."
                 .to_owned(),
             Some("speed".to_owned())
         )]

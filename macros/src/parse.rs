@@ -38,6 +38,7 @@ enum MachineSetting {
     Initial(Expr),
     Event(Declared),
     Context(Declared),
+    Error(Type),
     Visibility(Visibility),
     Derive(Vec<Path>),
 }
@@ -55,6 +56,10 @@ const MACHINE_KEYS: &[Key<MachineSetting>] = &[
     Key {
         name: "context",
         parse: |input| Ok(MachineSetting::Context(equals_then(input)?)),
+    },
+    Key {
+        name: "error",
+        parse: |input| Ok(MachineSetting::Error(equals_then(input)?)),
     },
     Key {
         name: "visibility",
@@ -187,6 +192,9 @@ pub(crate) struct Arguments {
     /// The value of the key `context`, if the attribute has it.
     pub(crate) context: Option<Declared>,
 
+    /// The value of the key `error`, if the attribute has it.
+    pub(crate) error: Option<Type>,
+
     /// The value of the key `visibility`, if the attribute has it.
     pub(crate) visibility: Option<Visibility>,
 
@@ -205,6 +213,7 @@ impl Arguments {
             context: None,
             visibility: None,
             derive: None,
+            error: None,
         };
 
         for entry in parse_entries(attribute, MACHINE_KEYS, errors) {
@@ -212,6 +221,7 @@ impl Arguments {
                 MachineSetting::Initial(initial) => arguments.initial = Some(initial),
                 MachineSetting::Event(event) => arguments.event = Some(event),
                 MachineSetting::Context(context) => arguments.context = Some(context),
+                MachineSetting::Error(error) => arguments.error = Some(error),
                 MachineSetting::Visibility(visibility) => arguments.visibility = Some(visibility),
                 MachineSetting::Derive(derive) => arguments.derive = Some(derive),
             }

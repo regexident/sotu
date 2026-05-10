@@ -11,9 +11,10 @@
 //! the machine from the generator.
 
 use proc_macro2::Span;
+use syn::spanned::Spanned;
 use syn::{
-    Error, Expr, FnArg, Ident, ItemImpl, Pat, PatType, Path, Receiver, ReceiverKind, Signature,
-    Token, Type, Visibility,
+    Error, Expr, FnArg, Ident, ItemImpl, Pat, PatType, Path, Receiver, ReceiverKind, ReturnType,
+    Signature, Token, Type, Visibility,
 };
 
 use crate::parse::{Declared, Function, Syntax};
@@ -40,6 +41,9 @@ pub(crate) struct Model {
 
     /// The type of the context, or `None` for the context `()`.
     pub(crate) context: Option<Type>,
+
+    /// The error type of the machine, or `None` for `Never`.
+    pub(crate) error: Option<Type>,
 
     /// The visibility of the generated types.
     pub(crate) visibility: Visibility,
@@ -78,6 +82,13 @@ pub(crate) struct Call {
 
     /// What the function takes, in the order of its parameters.
     pub(crate) arguments: Vec<Argument>,
+
+    /// The place of the return type, if its last path segment is `Result`.
+    ///
+    /// The call of such a function converts its error with `?`. The generator
+    /// puts the conversion at this place, so that the compiler reports an error
+    /// that cannot convert at the return type of the function.
+    pub(crate) fallible: Option<Span>,
 }
 
 /// A value that a call passes to a function.
@@ -172,6 +183,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             initial: arguments.initial,
             event: event.ty,
             context: arguments.context.map(|declared| declared.ty),
+            error: arguments.error,
             visibility: arguments
                 .visibility
                 .unwrap_or_else(|| Visibility::Public(Token![pub](Span::call_site()))),
@@ -307,7 +319,25 @@ fn analyze_call(
     (errors.len() == errors_before).then(|| Call {
         function: signature.ident.clone(),
         arguments,
+        fallible: fallible_output(&signature.output),
     })
+}
+
+/// Returns the place of the return type if it is a path whose last segment is
+/// `Result`.
+///
+/// The check is by the written name. A type alias with another name is not
+/// recognized, and neither is a `Result` in another position of the type.
+fn fallible_output(output: &ReturnType) -> Option<Span> {
+    let ReturnType::Type(_, ty) = output else {
+        return None;
+    };
+    let Type::Path(path) = &**ty else {
+        return None;
+    };
+    let last = path.path.segments.last()?;
+
+    (path.qself.is_none() && last.ident == "Result").then(|| ty.span())
 }
 
 /// Returns whether the receiver is `&self`, `&mut self`, `self: &Self` or
