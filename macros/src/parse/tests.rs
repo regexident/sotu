@@ -414,6 +414,22 @@ fn key_error_gives_its_type_to_the_syntax() {
 }
 
 #[test]
+fn key_recovery_names_a_function_and_keeps_the_place_of_the_key() {
+    let syntax = syntax_of("error = Fault, recovery = recover", "impl Lamp {}");
+    let recovery = syntax
+        .arguments
+        .recovery
+        .expect("the attribute has the key");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(recovery.value.to_string(), "recover");
+    assert_eq!(
+        recovery.key.span().source_text().as_deref(),
+        Some("recovery")
+    );
+}
+
+#[test]
 fn key_visibility_accepts_each_form_of_a_visibility() {
     for visibility in ["pub", "pub(crate)", "pub(super)", "pub(in crate::door)"] {
         let syntax = syntax_of(&format!("visibility = {visibility}"), "impl Lamp {}");

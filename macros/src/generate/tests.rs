@@ -716,6 +716,58 @@ fn error_type_of_the_machine_is_the_key_or_never_and_each_method_returns_it() {
 }
 
 #[test]
+fn recovery_method_answers_the_target_that_the_function_returns() {
+    let file = generate_with(
+        "initial = State::Off, error = Fault, recovery = recover",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            fn recover(&mut self, error: &Fault, context: &mut ()) -> Target<Self> {}
+        }",
+    );
+    let function = behavior_function(&file, "recovery");
+
+    assert_eq!(
+        body(&file, "recovery"),
+        "{ :: core :: option :: Option :: Some (Self :: recover (self , error , context)) }"
+    );
+    assert_eq!(parameter_names(function), ["error", "context"]);
+    assert_eq!(parameter_types(function), ["& Fault", "& mut ()"]);
+}
+
+#[test]
+fn recovery_method_names_a_parameter_that_the_function_does_not_take_with_an_underscore() {
+    let file = generate_with(
+        "initial = State::Off, error = Fault, recovery = recover",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            fn recover() -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        parameter_names(behavior_function(&file, "recovery")),
+        ["_error", "_context"]
+    );
+}
+
+#[test]
+fn machine_without_a_recovery_function_keeps_the_default_method() {
+    let file = generate_with("initial = State::Off, error = Fault", FALLIBLE);
+
+    assert!(!has_function(&file, "recovery"));
+
+    let rejected = generate_with(
+        "initial = State::Off, recovery = recover",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            fn recover() -> Target<Self> {}
+        }",
+    );
+
+    assert!(!has_function(&rejected, "recovery"));
+}
+
+#[test]
 fn parameter_that_no_handler_reads_has_a_name_with_an_underscore() {
     let file = generate_with(
         "initial = State::Idle",

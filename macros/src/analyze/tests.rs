@@ -664,6 +664,166 @@ fn model_has_the_error_type_of_the_key_and_none_without_it() {
     assert!(without.model.error.is_none());
 }
 
+// MARK: Recovery
+
+const RECOVERING: &str = "initial = State::Off, error = Fault, recovery = recover";
+
+#[test]
+fn recovery_key_gives_the_call_of_a_plain_function_of_the_block() {
+    let analysis = analyze_source(
+        RECOVERING,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            fn recover(&mut self, context: &mut Log, error: &Fault) -> Target<Self> {}
+        }",
+    );
+    let call = analysis.model.recovery.expect("the model has the recovery");
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(call.function.to_string(), "recover");
+    assert_eq!(
+        call.arguments,
+        [Argument::Receiver, Argument::Context, Argument::Error]
+    );
+    assert!(call.fallible.is_none());
+}
+
+#[test]
+fn recovery_function_may_leave_out_its_parameters_and_name_the_error_as_it_likes() {
+    let without = analyze_source(
+        RECOVERING,
+        "impl Lamp { #[state] fn off(event: &Input) {} fn recover() -> Target<Self> {} }",
+    );
+    let named = analyze_source(
+        RECOVERING,
+        "impl Lamp { #[state] fn off(event: &Input) {} fn recover(cause: &Fault) {} }",
+    );
+
+    assert_eq!(
+        without.model.recovery.map(|call| call.arguments),
+        Some(vec![])
+    );
+    assert_eq!(
+        named.model.recovery.map(|call| call.arguments),
+        Some(vec![Argument::Error])
+    );
+}
+
+#[test]
+fn recovery_function_that_returns_a_result_is_not_converted() {
+    let analysis = analyze_source(
+        RECOVERING,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            fn recover() -> Result<Target<Self>, Fault> {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert!(
+        analysis
+            .model
+            .recovery
+            .is_some_and(|call| call.fallible.is_none())
+    );
+}
+
+#[test]
+fn recovery_without_error_is_reported_at_the_key_and_gives_no_call() {
+    let analysis = analyze_source(
+        "initial = State::Off, recovery = recover",
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            fn recover() -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "`recovery` needs `error`. \
+             Add the key `error = Type`, or remove the key `recovery`."
+                .to_owned(),
+            Some("recovery".to_owned())
+        )]
+    );
+    assert!(analysis.model.recovery.is_none());
+    assert_eq!(variants(&analysis), ["Off"]);
+}
+
+#[test]
+fn recovery_key_that_names_no_function_is_reported_at_the_value() {
+    let analysis = analyze_source(
+        RECOVERING,
+        "impl Lamp { #[state] fn off(event: &Input) {} }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "No function named `recover` in this `impl` block. \
+             Name a function of the block, or remove the key."
+                .to_owned(),
+            Some("recover".to_owned())
+        )]
+    );
+    assert!(analysis.model.recovery.is_none());
+}
+
+#[test]
+fn recovery_without_error_and_without_function_reports_both_problems() {
+    let analysis = analyze_source(
+        "initial = State::Off, recovery = recover",
+        "impl Lamp { #[state] fn off(event: &Input) {} }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "No function named `recover` in this `impl` block. \
+                 Name a function of the block, or remove the key."
+                    .to_owned(),
+                Some("recover".to_owned())
+            ),
+            (
+                "`recovery` needs `error`. \
+                 Add the key `error = Type`, or remove the key `recovery`."
+                    .to_owned(),
+                Some("recovery".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn recovery_function_with_a_second_further_parameter_or_the_event_is_reported() {
+    let analysis = analyze_source(
+        RECOVERING,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            fn recover(error: &Fault, other: &Fault, event: &Input) -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unexpected parameter `other`. \
+                 This function takes the error as its only further parameter."
+                    .to_owned(),
+                Some("other: &Fault".to_owned())
+            ),
+            (
+                "This function does not receive the event. Remove the parameter.".to_owned(),
+                Some("event: &Input".to_owned())
+            ),
+        ]
+    );
+    assert!(analysis.model.recovery.is_none());
+}
+
 #[test]
 fn model_is_public_and_derives_nothing_without_the_keys() {
     let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");
