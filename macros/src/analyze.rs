@@ -18,7 +18,7 @@ use syn::{
     Signature, Token, Type, Visibility,
 };
 
-use crate::parse::{Declared, Function, Syntax};
+use crate::parse::{Declared, Function, Keyed, Syntax};
 
 // MARK: Model
 
@@ -43,6 +43,9 @@ pub(crate) struct Model {
     /// The type of the context, or `None` for the context `()`.
     pub(crate) context: Option<Type>,
 
+    /// The effect of the machine, or `None` for the effect `()`.
+    pub(crate) effect: Option<Effect>,
+
     /// The error type of the machine, or `None` for `Never`.
     pub(crate) error: Option<Type>,
 
@@ -58,6 +61,16 @@ pub(crate) struct Model {
 
     /// The states of the machine in source order.
     pub(crate) states: Vec<State>,
+}
+
+/// The effect type of a machine and the function that interprets it.
+pub(crate) struct Effect {
+    /// The type that the key `effect` declares.
+    pub(crate) ty: Type,
+
+    /// The call of the effect function, or `None` if the machine has no valid
+    /// one.
+    pub(crate) call: Option<Call>,
 }
 
 /// A state that a function of the `impl` block defines.
@@ -111,6 +124,10 @@ pub(crate) enum Argument {
     /// The error that the machine recovers from, for the one further parameter
     /// of the recovery function.
     Error,
+
+    /// The effect of the transition, for the one further parameter of the
+    /// effect function.
+    Effect,
 }
 
 /// The names that identify the parameters of a function.
@@ -170,6 +187,13 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         }
     }
 
+    let effect = analyze_effect(
+        arguments.effect,
+        &functions,
+        &names,
+        &mut event,
+        &mut errors,
+    );
     let recovery = arguments.recovery.and_then(|recovery| {
         let named = find_function(&functions, Some(&recovery.value), &mut errors);
 
@@ -216,6 +240,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             initial: arguments.initial,
             event: event.ty,
             context: arguments.context.map(|declared| declared.ty),
+            effect,
             error: arguments.error,
             recovery,
             visibility: arguments
@@ -234,6 +259,69 @@ fn declared_name(declared: Option<&Declared>, default: &str) -> Ident {
     declared
         .and_then(|declared| declared.identifier.clone())
         .unwrap_or_else(|| Ident::new(default, Span::call_site()))
+}
+
+/// Checks that the key `effect` and the attribute `#[effect]` go together, and
+/// analyzes the effect function.
+///
+/// The key declares the type of the effects, and exactly one function of the
+/// block interprets them. The check reports a key without a function, a
+/// function without the key, and each attribute after the first. A machine that
+/// has the key keeps its effect type, also if the function is missing, so that
+/// the transitions that carry an effect still compile.
+fn analyze_effect(
+    key: Option<Keyed<Type>>,
+    functions: &[Function],
+    names: &Names,
+    event: &mut EventParameters,
+    errors: &mut Vec<Error>,
+) -> Option<Effect> {
+    let attributes: Vec<_> = functions
+        .iter()
+        .flat_map(|function| {
+            function
+                .effect
+                .iter()
+                .map(move |attribute| (function, attribute))
+        })
+        .collect();
+
+    for (_, attribute) in attributes.iter().skip(1) {
+        errors.push(Error::new_spanned(
+            attribute,
+            "A machine has one effect function. \
+             Remove this attribute, or the attribute `#[effect]` of the other function.",
+        ));
+    }
+
+    match (key, attributes.first()) {
+        (Some(key), Some((function, _))) => Some(Effect {
+            call: analyze_call(&function.signature, Role::Effect, names, event, errors),
+            ty: key.value,
+        }),
+        (Some(key), None) => {
+            errors.push(Error::new(
+                key.key.span(),
+                "The key `effect` needs a function with the attribute `#[effect]`. \
+                 Add the attribute to a function of the block, or remove the key.",
+            ));
+
+            Some(Effect {
+                ty: key.value,
+                call: None,
+            })
+        }
+        (None, Some((_, attribute))) => {
+            errors.push(Error::new_spanned(
+                attribute,
+                "The attribute `effect` needs the key `effect`. \
+                 Add `effect = Type` to `#[state_machine]`, or remove this attribute.",
+            ));
+
+            None
+        }
+        (None, None) => None,
+    }
 }
 
 /// Builds the state of a function that carries `#[state]`.
@@ -315,6 +403,10 @@ enum Role {
     /// The function is the recovery function of the machine. It takes the error
     /// and cannot fail.
     Recovery,
+
+    /// The function is the effect function of the machine. It takes the effect
+    /// of a transition.
+    Effect,
 }
 
 impl Role {
@@ -324,7 +416,18 @@ impl Role {
     fn further(self) -> Option<Argument> {
         match self {
             Self::Recovery => Some(Argument::Error),
+            Self::Effect => Some(Argument::Effect),
             Self::Handler | Self::Behavior => None,
+        }
+    }
+
+    /// Returns the name of the value that the further parameter carries, for
+    /// the messages.
+    fn further_name(self) -> &'static str {
+        match self {
+            Self::Recovery => "error",
+            Self::Effect => "effect",
+            Self::Handler | Self::Behavior => "value",
         }
     }
 }
@@ -374,8 +477,9 @@ fn analyze_call(
                         parameter,
                         format!(
                             "Unexpected parameter `{}`. \
-                             This function takes the error as its only further parameter.",
+                             This function takes the {} as its only further parameter.",
                             parameter.pat.to_token_stream(),
+                            role.further_name(),
                         ),
                     ));
                 } else {
@@ -388,7 +492,7 @@ fn analyze_call(
     // The recovery function cannot fail, so that its result is never converted.
     let fallible = match role {
         Role::Recovery => None,
-        Role::Handler | Role::Behavior => fallible_output(&signature.output),
+        Role::Handler | Role::Behavior | Role::Effect => fallible_output(&signature.output),
     };
 
     (errors.len() == errors_before).then(|| Call {
@@ -500,7 +604,7 @@ fn check_parameter(
             "A handler takes a receiver, the parameter `{}` and the parameter `{}`.",
             names.event, names.context
         ),
-        Role::Behavior | Role::Recovery => format!(
+        Role::Behavior | Role::Recovery | Role::Effect => format!(
             "This function takes a receiver and the parameter `{}`.",
             names.context
         ),

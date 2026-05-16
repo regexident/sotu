@@ -38,6 +38,7 @@ enum MachineSetting {
     Initial(Expr),
     Event(Declared),
     Context(Declared),
+    Effect(Type),
     Error(Type),
     Recovery(Ident),
     Visibility(Visibility),
@@ -57,6 +58,10 @@ const MACHINE_KEYS: &[Key<MachineSetting>] = &[
     Key {
         name: "context",
         parse: |input| Ok(MachineSetting::Context(equals_then(input)?)),
+    },
+    Key {
+        name: "effect",
+        parse: |input| Ok(MachineSetting::Effect(equals_then(input)?)),
     },
     Key {
         name: "error",
@@ -85,6 +90,12 @@ const MACHINE_KEYS: &[Key<MachineSetting>] = &[
         },
     },
 ];
+
+/// The value of a key of `#[effect(...)]`. The attribute has no keys.
+enum EffectSetting {}
+
+/// The keys that `#[effect(...)]` accepts.
+const EFFECT_KEYS: &[Key<EffectSetting>] = &[];
 
 /// The value of a key of `#[state(...)]`: the name of a function of the block.
 enum StateSetting {
@@ -197,6 +208,9 @@ pub(crate) struct Arguments {
     /// The value of the key `context`, if the attribute has it.
     pub(crate) context: Option<Declared>,
 
+    /// The value of the key `effect`, if the attribute has it.
+    pub(crate) effect: Option<Keyed<Type>>,
+
     /// The value of the key `error`, if the attribute has it.
     pub(crate) error: Option<Type>,
 
@@ -228,6 +242,7 @@ impl Arguments {
             context: None,
             visibility: None,
             derive: None,
+            effect: None,
             error: None,
             recovery: None,
         };
@@ -237,6 +252,7 @@ impl Arguments {
                 MachineSetting::Initial(initial) => arguments.initial = Some(initial),
                 MachineSetting::Event(event) => arguments.event = Some(event),
                 MachineSetting::Context(context) => arguments.context = Some(context),
+                MachineSetting::Effect(ty) => arguments.effect = Some(Keyed { key, value: ty }),
                 MachineSetting::Error(error) => arguments.error = Some(error),
                 MachineSetting::Recovery(function) => {
                     arguments.recovery = Some(Keyed {
@@ -259,6 +275,10 @@ pub(crate) struct Function {
 
     /// The keys of the attribute `#[state]`, if the function carries it.
     pub(crate) state: Option<StateAttribute>,
+
+    /// The attributes `#[effect]` of the function. A valid function has at most
+    /// one.
+    pub(crate) effect: Vec<Attribute>,
 }
 
 /// The keys of `#[state(...)]`. Each key names a function of the block.
@@ -305,8 +325,16 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
             continue;
         };
         let mut state = None;
+        let mut effect = Vec::new();
 
         function.attrs.retain(|attribute| {
+            if attribute.path().is_ident("effect") {
+                read_attribute(attribute, "effect", EFFECT_KEYS, &mut errors);
+                effect.push(attribute.clone());
+
+                return false;
+            }
+
             if !attribute.path().is_ident("state") {
                 return true;
             }
@@ -329,6 +357,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
         functions.push(Function {
             signature: function.sig.clone(),
             state,
+            effect,
         });
     }
 
@@ -344,24 +373,37 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
 fn read_state_attribute(attribute: &Attribute, errors: &mut Vec<Error>) -> StateAttribute {
     let mut state = StateAttribute::default();
 
-    match &attribute.meta {
-        Meta::Path(_) => {}
-        Meta::List(list) => {
-            for entry in parse_entries(list.tokens.clone(), STATE_KEYS, errors) {
-                match entry.setting {
-                    StateSetting::Entry(function) => state.entry = Some(function),
-                    StateSetting::Exit(function) => state.exit = Some(function),
-                    StateSetting::Completion(function) => state.completion = Some(function),
-                }
-            }
+    for entry in read_attribute(attribute, "state", STATE_KEYS, errors) {
+        match entry.setting {
+            StateSetting::Entry(function) => state.entry = Some(function),
+            StateSetting::Exit(function) => state.exit = Some(function),
+            StateSetting::Completion(function) => state.completion = Some(function),
         }
-        Meta::NameValue(_) => errors.push(Error::new_spanned(
-            attribute,
-            "This attribute takes no value with `=`. Write `#[state]`.",
-        )),
     }
 
     state
+}
+
+/// Reads the keys of an attribute of this crate that is written as `#[name]` or
+/// as `#[name(key = value, ...)]`, and reports a value with `=`.
+fn read_attribute<Setting>(
+    attribute: &Attribute,
+    name: &str,
+    keys: &[Key<Setting>],
+    errors: &mut Vec<Error>,
+) -> Vec<Entry<Setting>> {
+    match &attribute.meta {
+        Meta::Path(_) => Vec::new(),
+        Meta::List(list) => parse_entries(list.tokens.clone(), keys, errors),
+        Meta::NameValue(_) => {
+            errors.push(Error::new_spanned(
+                attribute,
+                format!("This attribute takes no value with `=`. Write `#[{name}]`."),
+            ));
+
+            Vec::new()
+        }
+    }
 }
 
 // MARK: Entries

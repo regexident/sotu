@@ -14,7 +14,7 @@
 //! errors that follow from the first one.
 
 use proc_macro2::{Group, Span, TokenStream, TokenTree};
-use quote::quote;
+use quote::{ToTokens, quote};
 use syn::{Expr, Ident, Type};
 
 use crate::analyze::{Argument, Call, Model, State};
@@ -122,6 +122,10 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
         .as_ref()
         .map_or_else(|| quote!(()), |ty| quote!(#ty));
     let error = error_type(model);
+    let effect = model
+        .effect
+        .as_ref()
+        .map_or_else(|| quote!(()), |effect| effect.ty.to_token_stream());
 
     quote! {
         #[automatically_derived]
@@ -133,7 +137,7 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
             type History = ();
             type Event = #event;
             type Context<'ctx, 'data: 'ctx> = #context;
-            type Effect = ();
+            type Effect = #effect;
             type Error = #error;
             type EntryPoint = ::sotu::__private::Never;
             type ExitPoint = ::sotu::__private::Never;
@@ -198,6 +202,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
     let unused_context = parameter("context", false);
     let state_functions = state_functions(model);
     let recovery = recovery_function(model);
+    let effect = effect_function(model);
 
     quote! {
         #[automatically_derived]
@@ -224,15 +229,48 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
                 match composite {}
             }
 
-            fn effect(
-                &mut self,
-                _effect: (),
-                #unused_context: &mut #context,
-            ) -> ::core::result::Result<(), #error> {
-                ::core::result::Result::Ok(())
-            }
+            #effect
 
             #recovery
+        }
+    }
+}
+
+/// Generates the method `effect`.
+///
+/// The method is one call of the effect function, which receives the effect
+/// that the transition carries. A machine without an effect function has the
+/// effect type `()`, and the method does nothing. The same holds if the effect
+/// function breaks a rule, so that the compiler reports no error that follows
+/// from the one that the analysis reports.
+fn effect_function(model: &Model) -> TokenStream {
+    let error = error_type(model);
+    let context = context_type(model);
+    let effect = model
+        .effect
+        .as_ref()
+        .map_or_else(|| quote!(()), |effect| effect.ty.to_token_stream());
+    let call = model
+        .effect
+        .as_ref()
+        .and_then(|effect| effect.call.as_ref());
+    let effect_name = parameter(
+        "effect",
+        call.is_some_and(|call| call.arguments.contains(&Argument::Effect)),
+    );
+    let context_name = parameter(
+        "context",
+        call.is_some_and(|call| call.arguments.contains(&Argument::Context)),
+    );
+    let answer = call.map_or_else(|| quote!(::core::result::Result::Ok(())), answer_of);
+
+    quote! {
+        fn effect(
+            &mut self,
+            #effect_name: #effect,
+            #context_name: &mut #context,
+        ) -> ::core::result::Result<(), #error> {
+            #answer
         }
     }
 }
@@ -504,6 +542,11 @@ fn call_of(call: &Call) -> TokenStream {
         }
         Argument::Error => {
             let name = parameter_at("error", true, span);
+
+            quote::quote_spanned!(span=> #name)
+        }
+        Argument::Effect => {
+            let name = parameter_at("effect", true, span);
 
             quote::quote_spanned!(span=> #name)
         }
