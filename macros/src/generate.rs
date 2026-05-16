@@ -197,6 +197,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
     let error = error_type(model);
     let unused_context = parameter("context", false);
     let state_functions = state_functions(model);
+    let recovery = recovery_function(model);
 
     quote! {
         #[automatically_derived]
@@ -230,8 +231,36 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
             ) -> ::core::result::Result<(), #error> {
                 ::core::result::Result::Ok(())
             }
+
+            #recovery
         }
     }
+}
+
+// sotu[impl error.recovery]
+/// Generates the method `recovery`, or `None` if the machine names no recovery
+/// function.
+///
+/// The method answers with the target that the function returns. A machine
+/// without the function keeps the default method, which answers `None` and so
+/// poisons the machine after a failed execution.
+fn recovery_function(model: &Model) -> Option<TokenStream> {
+    let call = model.recovery.as_ref()?;
+    let error = error_type(model);
+    let context = context_type(model);
+    let error_name = parameter("error", call.arguments.contains(&Argument::Error));
+    let context_name = parameter("context", call.arguments.contains(&Argument::Context));
+    let value = call_of(call);
+
+    Some(quote! {
+        fn recovery(
+            &mut self,
+            #error_name: &#error,
+            #context_name: &mut #context,
+        ) -> ::core::option::Option<::sotu::__private::Target<Self>> {
+            ::core::option::Option::Some(#value)
+        }
+    })
 }
 
 // MARK: State functions
@@ -470,6 +499,11 @@ fn call_of(call: &Call) -> TokenStream {
         }
         Argument::Context => {
             let name = parameter_at("context", true, span);
+
+            quote::quote_spanned!(span=> #name)
+        }
+        Argument::Error => {
+            let name = parameter_at("error", true, span);
 
             quote::quote_spanned!(span=> #name)
         }

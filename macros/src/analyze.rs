@@ -11,6 +11,7 @@
 //! the machine from the generator.
 
 use proc_macro2::Span;
+use quote::ToTokens;
 use syn::spanned::Spanned;
 use syn::{
     Error, Expr, FnArg, Ident, ItemImpl, Pat, PatType, Path, Receiver, ReceiverKind, ReturnType,
@@ -44,6 +45,10 @@ pub(crate) struct Model {
 
     /// The error type of the machine, or `None` for `Never`.
     pub(crate) error: Option<Type>,
+
+    /// The call of the recovery function, if the attribute names a valid one
+    /// and the machine has an error type.
+    pub(crate) recovery: Option<Call>,
 
     /// The visibility of the generated types.
     pub(crate) visibility: Visibility,
@@ -102,6 +107,10 @@ pub(crate) enum Argument {
 
     /// The context, for the parameter that has the name of the context.
     Context,
+
+    /// The error that the machine recovers from, for the one further parameter
+    /// of the recovery function.
+    Error,
 }
 
 /// The names that identify the parameters of a function.
@@ -161,6 +170,30 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         }
     }
 
+    let recovery = arguments.recovery.and_then(|recovery| {
+        let named = find_function(&functions, Some(&recovery.value), &mut errors);
+
+        // The recovery function receives the error of the machine, so that a
+        // machine without an error type has nothing to recover from.
+        if arguments.error.is_none() {
+            errors.push(Error::new(
+                recovery.key.span(),
+                "`recovery` needs `error`. \
+                 Add the key `error = Type`, or remove the key `recovery`.",
+            ));
+
+            return None;
+        }
+
+        analyze_call(
+            &named?.signature,
+            Role::Recovery,
+            &names,
+            &mut event,
+            &mut errors,
+        )
+    });
+
     if arguments.initial.is_none() {
         errors.push(Error::new(
             arguments.span,
@@ -184,6 +217,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             event: event.ty,
             context: arguments.context.map(|declared| declared.ty),
             error: arguments.error,
+            recovery,
             visibility: arguments
                 .visibility
                 .unwrap_or_else(|| Visibility::Public(Token![pub](Span::call_site()))),
@@ -277,6 +311,22 @@ enum Role {
     /// The function is an entry behavior, an exit behavior or a completion
     /// function. These functions do not receive the event.
     Behavior,
+
+    /// The function is the recovery function of the machine. It takes the error
+    /// and cannot fail.
+    Recovery,
+}
+
+impl Role {
+    /// Returns the argument for the one further parameter that the function
+    /// takes besides the receiver and the context, or `None` if it takes no
+    /// such parameter. The parameter can have any name.
+    fn further(self) -> Option<Argument> {
+        match self {
+            Self::Recovery => Some(Argument::Error),
+            Self::Handler | Self::Behavior => None,
+        }
+    }
 }
 
 /// Checks the receiver and the parameters of a function of a state.
@@ -311,15 +361,40 @@ fn analyze_call(
                 }
             }
             FnArg::Typed(parameter) => {
-                arguments.extend(check_parameter(parameter, role, names, event, errors));
+                let argument = check_parameter(parameter, role, names, event, errors);
+
+                // The further parameter exists once. A second one has no
+                // value that the call could give it.
+                let repeated = argument.is_some_and(|argument| {
+                    Some(argument) == role.further() && arguments.contains(&argument)
+                });
+
+                if repeated {
+                    errors.push(Error::new_spanned(
+                        parameter,
+                        format!(
+                            "Unexpected parameter `{}`. \
+                             This function takes the error as its only further parameter.",
+                            parameter.pat.to_token_stream(),
+                        ),
+                    ));
+                } else {
+                    arguments.extend(argument);
+                }
             }
         }
     }
 
+    // The recovery function cannot fail, so that its result is never converted.
+    let fallible = match role {
+        Role::Recovery => None,
+        Role::Handler | Role::Behavior => fallible_output(&signature.output),
+    };
+
     (errors.len() == errors_before).then(|| Call {
         function: signature.ident.clone(),
         arguments,
-        fallible: fallible_output(&signature.output),
+        fallible,
     })
 }
 
@@ -373,7 +448,7 @@ fn check_parameter(
         }
     };
 
-    if *name == names.event && role == Role::Behavior {
+    if *name == names.event && role != Role::Handler {
         errors.push(Error::new_spanned(
             parameter,
             "This function does not receive the event. Remove the parameter.",
@@ -416,12 +491,16 @@ fn check_parameter(
         };
     }
 
+    if let Some(further) = role.further() {
+        return Some(further);
+    }
+
     let allowed = match role {
         Role::Handler => format!(
             "A handler takes a receiver, the parameter `{}` and the parameter `{}`.",
             names.event, names.context
         ),
-        Role::Behavior => format!(
+        Role::Behavior | Role::Recovery => format!(
             "This function takes a receiver and the parameter `{}`.",
             names.context
         ),

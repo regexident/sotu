@@ -39,6 +39,7 @@ enum MachineSetting {
     Event(Declared),
     Context(Declared),
     Error(Type),
+    Recovery(Ident),
     Visibility(Visibility),
     Derive(Vec<Path>),
 }
@@ -60,6 +61,10 @@ const MACHINE_KEYS: &[Key<MachineSetting>] = &[
     Key {
         name: "error",
         parse: |input| Ok(MachineSetting::Error(equals_then(input)?)),
+    },
+    Key {
+        name: "recovery",
+        parse: |input| Ok(MachineSetting::Recovery(equals_then(input)?)),
     },
     Key {
         name: "visibility",
@@ -195,11 +200,21 @@ pub(crate) struct Arguments {
     /// The value of the key `error`, if the attribute has it.
     pub(crate) error: Option<Type>,
 
+    /// The function that the key `recovery` names, if the attribute has it.
+    pub(crate) recovery: Option<Keyed<Ident>>,
+
     /// The value of the key `visibility`, if the attribute has it.
     pub(crate) visibility: Option<Visibility>,
 
     /// The traits of the key `derive`, if the attribute has it.
     pub(crate) derive: Option<Vec<Path>>,
+}
+
+/// The value of a key together with the key, for the errors that belong to the
+/// key and not to its value.
+pub(crate) struct Keyed<T> {
+    pub(crate) key: Ident,
+    pub(crate) value: T,
 }
 
 impl Arguments {
@@ -214,14 +229,21 @@ impl Arguments {
             visibility: None,
             derive: None,
             error: None,
+            recovery: None,
         };
 
-        for entry in parse_entries(attribute, MACHINE_KEYS, errors) {
-            match entry.setting {
+        for Entry { key, setting } in parse_entries(attribute, MACHINE_KEYS, errors) {
+            match setting {
                 MachineSetting::Initial(initial) => arguments.initial = Some(initial),
                 MachineSetting::Event(event) => arguments.event = Some(event),
                 MachineSetting::Context(context) => arguments.context = Some(context),
                 MachineSetting::Error(error) => arguments.error = Some(error),
+                MachineSetting::Recovery(function) => {
+                    arguments.recovery = Some(Keyed {
+                        key,
+                        value: function,
+                    });
+                }
                 MachineSetting::Visibility(visibility) => arguments.visibility = Some(visibility),
                 MachineSetting::Derive(derive) => arguments.derive = Some(derive),
             }
