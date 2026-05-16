@@ -3,7 +3,7 @@
 use quote::quote;
 use syn::{File, Item};
 
-use super::{expand, expand_state};
+use super::{expand, expand_marker};
 
 #[test]
 fn expansion_of_a_valid_block_is_the_block_and_the_items_of_the_machine() {
@@ -89,15 +89,38 @@ fn expansion_of_another_item_is_the_item_and_one_compile_error() {
 
 #[test]
 fn state_attribute_outside_a_machine_keeps_the_function_and_adds_one_error() {
-    let output = expand_state(quote!(
-        fn off() {}
-    ));
+    let output = expand_marker(
+        "state",
+        quote!(
+            fn off() {}
+        ),
+    );
 
     let message = "The attribute `state` marks a function of an `impl` block that has \
                    `#[state_machine]`. Add `#[state_machine]` to the `impl` block, \
                    or remove this attribute.";
     let expected = quote! {
         fn off() {}
+        ::core::compile_error! { #message }
+    };
+
+    assert_eq!(output.to_string(), expected.to_string());
+}
+
+#[test]
+fn effect_attribute_outside_a_machine_keeps_the_function_and_adds_one_error() {
+    let output = expand_marker(
+        "effect",
+        quote!(
+            fn apply() {}
+        ),
+    );
+
+    let message = "The attribute `effect` marks a function of an `impl` block that has \
+                   `#[state_machine]`. Add `#[state_machine]` to the `impl` block, \
+                   or remove this attribute.";
+    let expected = quote! {
+        fn apply() {}
         ::core::compile_error! { #message }
     };
 

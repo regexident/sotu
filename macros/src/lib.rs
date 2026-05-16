@@ -57,7 +57,19 @@ pub fn state_machine(attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// `state_machine`, the compiler reports an error at this attribute.
 #[proc_macro_attribute]
 pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
-    machine::expand_state(item.into()).into()
+    machine::expand_marker("state", item.into()).into()
+}
+
+/// Marks a function of an `impl` block as the effect function of the machine.
+///
+/// The machine declares the effect type with the key `effect` of
+/// [`state_machine`], and exactly one function of the block carries this
+/// attribute. The attribute has meaning only in an `impl` block that has
+/// [`state_machine`]. That attribute reads and removes it. If the block has no
+/// `state_machine`, the compiler reports an error at this attribute.
+#[proc_macro_attribute]
+pub fn effect(_attribute: TokenStream, item: TokenStream) -> TokenStream {
+    machine::expand_marker("effect", item.into()).into()
 }
 
 /// Derives `From` and `Carries` for each type that an event enum holds.
