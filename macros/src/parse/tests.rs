@@ -414,6 +414,79 @@ fn key_error_gives_its_type_to_the_syntax() {
 }
 
 #[test]
+fn key_effect_gives_its_type_and_keeps_the_place_of_the_key() {
+    let syntax = syntax_of("effect = Heating<'static>", "impl Lamp {}");
+    let effect = syntax.arguments.effect.expect("the attribute has the key");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(normalized(effect.value), "Heating < 'static >");
+    assert_eq!(effect.key.span().source_text().as_deref(), Some("effect"));
+}
+
+#[test]
+fn effect_attribute_is_removed_and_recorded_for_its_function() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[effect]
+            #[inline]
+            fn apply() {}
+
+            fn helper() {}
+        }",
+    );
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        syntax
+            .functions
+            .iter()
+            .map(|function| (function.signature.ident.to_string(), function.effect.len()))
+            .collect::<Vec<_>>(),
+        [("apply".to_owned(), 1), ("helper".to_owned(), 0)]
+    );
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens(
+            "impl Lamp { #[inline] fn apply() {} fn helper() {} }"
+        ))
+    );
+}
+
+#[test]
+fn effect_attribute_with_a_key_or_a_value_is_reported() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[effect(speed = 3)] fn first() {}
+            #[effect = 3] fn second() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unknown key `speed`. This attribute has no keys.".to_owned(),
+                Some("speed".to_owned())
+            ),
+            (
+                "This attribute takes no value with `=`. Write `#[effect]`.".to_owned(),
+                Some("#[effect = 3]".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn each_effect_attribute_of_a_function_is_recorded() {
+    let syntax = syntax_of("", "impl Lamp { #[effect] #[effect] fn apply() {} }");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(syntax.functions[0].effect.len(), 2);
+}
+
+#[test]
 fn key_recovery_names_a_function_and_keeps_the_place_of_the_key() {
     let syntax = syntax_of("error = Fault, recovery = recover", "impl Lamp {}");
     let recovery = syntax

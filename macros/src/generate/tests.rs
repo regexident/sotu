@@ -715,6 +715,90 @@ fn error_type_of_the_machine_is_the_key_or_never_and_each_method_returns_it() {
     }
 }
 
+// MARK: Effect
+
+/// Returns the type that the machine impl gives to `Effect`.
+fn effect_type(file: &File) -> String {
+    impl_of(file, ":: sotu :: __private :: Machine")
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Type(item) if item.ident == "Effect" => {
+                Some(item.ty.to_token_stream().to_string())
+            }
+            _ => None,
+        })
+        .expect("the machine impl has the type `Effect`")
+}
+
+#[test]
+fn effect_method_calls_the_effect_function_with_the_effect_of_the_transition() {
+    let file = generate_with(
+        "initial = State::Off, effect = Heating, context = log: Log<'ctx, 'data>",
+        "impl Lamp {
+            #[state] fn off(event: &Input, log: &mut Log<'_, '_>) -> Outcome<Self> { Handled }
+            #[effect] fn apply(&mut self, log: &mut Log<'_, '_>, heating: Heating) {}
+        }",
+    );
+    let function = behavior_function(&file, "effect");
+
+    assert_eq!(effect_type(&file), "Heating");
+    assert_eq!(
+        body(&file, "effect"),
+        "{ :: core :: result :: Result :: Ok (Self :: apply (self , context , effect)) }"
+    );
+    assert_eq!(parameter_names(function), ["effect", "context"]);
+    assert_eq!(
+        parameter_types(function),
+        ["Heating", "& mut Log < '_ , '_ >"]
+    );
+}
+
+#[test]
+fn effect_method_applies_the_question_mark_for_an_effect_function_that_returns_a_result() {
+    let file = generate_with(
+        "initial = State::Off, effect = Heating, error = Fault",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[effect] fn apply(heating: Heating) -> Result<(), Local> {}
+        }",
+    );
+
+    assert_eq!(
+        body(&file, "effect"),
+        "{ :: core :: result :: Result :: Ok (Self :: apply (effect) ?) }"
+    );
+}
+
+#[test]
+fn machine_without_an_effect_has_the_unit_effect_and_an_empty_effect_method() {
+    let file = generate_with("initial = State::Off", FLAT);
+
+    assert_eq!(effect_type(&file), "()");
+    assert_eq!(
+        body(&file, "effect"),
+        "{ :: core :: result :: Result :: Ok (()) }"
+    );
+    assert_eq!(
+        parameter_names(behavior_function(&file, "effect")),
+        ["_effect", "_context"]
+    );
+}
+
+#[test]
+fn machine_with_an_effect_type_but_no_valid_function_keeps_the_type_and_does_nothing() {
+    let file = generate_with(
+        "initial = State::Off, effect = Heating",
+        "impl Lamp { #[state] fn off(event: &Input) -> Outcome<Self> { Handled } }",
+    );
+
+    assert_eq!(effect_type(&file), "Heating");
+    assert_eq!(
+        body(&file, "effect"),
+        "{ :: core :: result :: Result :: Ok (()) }"
+    );
+}
+
 #[test]
 fn recovery_method_answers_the_target_that_the_function_returns() {
     let file = generate_with(
