@@ -824,6 +824,173 @@ fn recovery_function_with_a_second_further_parameter_or_the_event_is_reported() 
     assert!(analysis.model.recovery.is_none());
 }
 
+// MARK: Effect
+
+const EFFECTIVE: &str = "initial = State::Off, effect = Heating";
+
+#[test]
+fn effect_key_and_function_give_the_effect_type_and_the_call() {
+    let analysis = analyze_source(
+        EFFECTIVE,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[effect] fn apply(&mut self, context: &mut Log, heating: Heating) {}
+            fn helper() {}
+        }",
+    );
+    let effect = analysis.model.effect.expect("the model has the effect");
+    let call = effect.call.expect("the model has the call");
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(normalized(effect.ty), "Heating");
+    assert_eq!(call.function.to_string(), "apply");
+    assert_eq!(
+        call.arguments,
+        [Argument::Receiver, Argument::Context, Argument::Effect]
+    );
+    assert!(call.fallible.is_none());
+}
+
+#[test]
+fn effect_function_may_return_a_result_and_take_the_effect_under_any_name() {
+    let analysis = analyze_source(
+        EFFECTIVE,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[effect] fn apply(what: Heating) -> Result<(), Local> {}
+        }",
+    );
+    let call = analysis
+        .model
+        .effect
+        .and_then(|effect| effect.call)
+        .expect("the model has the call");
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(call.arguments, [Argument::Effect]);
+    assert!(call.fallible.is_some());
+}
+
+#[test]
+fn machine_without_the_key_and_the_attribute_has_no_effect() {
+    let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn off(event: &Input) {} }");
+
+    assert!(analysis.errors.is_empty());
+    assert!(analysis.model.effect.is_none());
+}
+
+#[test]
+fn effect_key_without_an_effect_function_is_reported_at_the_key() {
+    let analysis = analyze_source(
+        EFFECTIVE,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            fn apply(heating: Heating) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "The key `effect` needs a function with the attribute `#[effect]`. \
+             Add the attribute to a function of the block, or remove the key."
+                .to_owned(),
+            Some("effect".to_owned())
+        )]
+    );
+
+    // The machine keeps its effect type, so that transitions with effects
+    // still have a type to name.
+    let effect = analysis.model.effect.expect("the model has the effect");
+
+    assert_eq!(normalized(effect.ty), "Heating");
+    assert!(effect.call.is_none());
+}
+
+#[test]
+fn effect_function_without_the_key_is_reported_at_the_attribute() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[effect] fn apply(heating: Heating) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "The attribute `effect` needs the key `effect`. \
+             Add `effect = Type` to `#[state_machine]`, or remove this attribute."
+                .to_owned(),
+            Some("#[effect]".to_owned())
+        )]
+    );
+    assert!(analysis.model.effect.is_none());
+}
+
+#[test]
+fn second_effect_function_is_reported_at_its_attribute() {
+    let analysis = analyze_source(
+        EFFECTIVE,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[effect] fn first(heating: Heating) {}
+            #[effect] fn second(heating: Heating) {}
+            #[effect] fn third(heating: Heating) {}
+        }",
+    );
+    let message = "A machine has one effect function. \
+                   Remove this attribute, or the attribute `#[effect]` of the other function.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("#[effect]".to_owned())),
+            (message.to_owned(), Some("#[effect]".to_owned())),
+        ]
+    );
+    assert_eq!(
+        analysis.errors[0].span().start().line + 1,
+        analysis.errors[1].span().start().line
+    );
+
+    let call = analysis
+        .model
+        .effect
+        .and_then(|effect| effect.call)
+        .expect("the first function gives the call");
+
+    assert_eq!(call.function.to_string(), "first");
+}
+
+#[test]
+fn effect_function_with_a_second_further_parameter_or_the_event_is_reported() {
+    let analysis = analyze_source(
+        EFFECTIVE,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[effect] fn apply(heating: Heating, other: Heating, event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unexpected parameter `other`. \
+                 This function takes the effect as its only further parameter."
+                    .to_owned(),
+                Some("other: Heating".to_owned())
+            ),
+            (
+                "This function does not receive the event. Remove the parameter.".to_owned(),
+                Some("event: &Input".to_owned())
+            ),
+        ]
+    );
+}
+
 #[test]
 fn model_is_public_and_derives_nothing_without_the_keys() {
     let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");
