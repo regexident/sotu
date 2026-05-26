@@ -14,11 +14,13 @@ use proc_macro2::Span;
 use quote::ToTokens;
 use syn::spanned::Spanned;
 use syn::{
-    Error, Expr, FnArg, Ident, ItemImpl, Pat, PatType, Path, Receiver, ReceiverKind, ReturnType,
-    Signature, Token, Type, Visibility,
+    Error, Expr, FnArg, Generics, Ident, ItemImpl, Pat, PatType, Path, Receiver, ReceiverKind,
+    ReturnType, Signature, Token, Type, Visibility,
 };
 
 use crate::parse::{Declared, Function, Keyed, Syntax};
+
+mod generics;
 
 // MARK: Model
 
@@ -33,6 +35,10 @@ pub(crate) struct Analysis {
 pub(crate) struct Model {
     /// The `impl` block of the user, which the generator writes out again.
     pub(crate) item: ItemImpl,
+
+    /// The generic parameters of the `State` type: the parameters of the block
+    /// that the types of the fields mention.
+    pub(crate) generics: Generics,
 
     /// The target of the initial transition, if the attribute names one.
     pub(crate) initial: Option<Expr>,
@@ -258,9 +264,16 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         ));
     }
 
+    let field_types: Vec<&Type> = states
+        .iter()
+        .flat_map(|state| state.fields.iter().map(|field| &field.ty))
+        .collect();
+    let generics = generics::state_generics(&item.generics, &field_types);
+
     Analysis {
         model: Model {
             item,
+            generics,
             initial: arguments.initial,
             event: event.ty,
             context: arguments.context.map(|declared| declared.ty),

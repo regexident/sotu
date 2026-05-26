@@ -72,19 +72,24 @@ fn state_type(model: &Model) -> TokenStream {
 
         quote!(#[derive(#(#traits),*)])
     });
+    let generics = &model.generics;
+    let where_clause = &generics.where_clause;
 
     quote! {
         #[allow(missing_docs)]
         #derives
-        #visibility enum State {
+        #visibility enum State #generics #where_clause {
             #(#variants,)*
         }
     }
 }
 
-/// Returns the type `State`.
-fn state_path(_model: &Model) -> TokenStream {
-    quote!(State)
+/// Returns the type `State` with the generic arguments that its declaration
+/// has.
+fn state_path(model: &Model) -> TokenStream {
+    let (_, arguments, _) = model.generics.split_for_impl();
+
+    quote!(State #arguments)
 }
 
 /// Returns the pattern of the variant of `state` that binds the fields that
