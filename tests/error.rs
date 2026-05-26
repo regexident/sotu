@@ -39,7 +39,12 @@ struct Kiln {
     stuck: bool,
 }
 
-#[state_machine(initial = State::Cold, error = KilnError, event = command: Command)]
+#[state_machine(
+    initial = State::Cold,
+    error = KilnError,
+    event = command: Command,
+    effect = u8,
+)]
 impl Kiln {
     #[state]
     fn cold(command: &Command) -> Result<Outcome<Self>, Overheat> {
@@ -48,6 +53,7 @@ impl Kiln {
             Command::Heat(1) => Ok(Transition(State::Warm.into())),
             Command::Heat(2) => Ok(Transition(State::Fragile.into())),
             Command::Heat(3) => Ok(Transition(State::Settle.into())),
+            Command::Heat(4) => Ok(Transition(State::Warm.into()).with(60)),
             Command::Heat(degrees) => {
                 Self::limit(degrees)?;
 
@@ -95,6 +101,15 @@ impl Kiln {
         }
     }
 
+    #[effect]
+    fn blow(&mut self, degrees: u8) -> Result<(), Overheat> {
+        if degrees > 50 {
+            Err(Overheat(degrees))
+        } else {
+            Ok(())
+        }
+    }
+
     fn crack() -> Result<(), Overheat> {
         Err(Overheat(100))
     }
@@ -124,6 +139,10 @@ fn name(machine: &StateMachine<Kiln>) -> &'static str {
     }
 }
 
+// The tests below that carry `sotu[verify error.type]` show the conversion for
+// each kind of function that a flat machine has: the handler, the entry and the
+// exit behavior, the completion function and the effect function.
+// sotu[verify error.type]
 #[test]
 fn handler_error_converts_and_comes_back_with_the_event_and_an_unchanged_state() {
     let mut machine = kiln(false);
@@ -160,6 +179,7 @@ fn infallible_and_fallible_functions_of_one_machine_work_side_by_side() {
     assert_eq!(name(&machine), "Cold");
 }
 
+// sotu[verify error.type]
 #[test]
 fn entry_error_converts_and_poisons_the_machine_without_recovery() {
     let mut machine = kiln(false);
@@ -179,6 +199,7 @@ fn entry_error_converts_and_poisons_the_machine_without_recovery() {
     assert_eq!(name(&machine), "None");
 }
 
+// sotu[verify error.type]
 #[test]
 fn exit_error_converts_and_poisons_the_machine_without_recovery() {
     let mut machine = kiln(true);
@@ -201,6 +222,29 @@ fn exit_error_converts_and_poisons_the_machine_without_recovery() {
     assert!(machine.is_poisoned());
 }
 
+// sotu[verify error.type]
+#[test]
+fn effect_error_converts_and_poisons_the_machine_without_recovery() {
+    let mut machine = kiln(false);
+
+    let failure = machine
+        .handle(Command::Heat(4), &mut ())
+        .expect_err("the effect function fails for the effect that this transition carries");
+    let Failure::Execution(failed) = failure else {
+        panic!("a failing effect function is an execution failure");
+    };
+
+    assert_eq!(
+        (failed.error, failed.recovered),
+        (KilnError::TooHot(60), false)
+    );
+    assert!(machine.is_poisoned());
+    // The effect runs before the entry behavior, so the entry behavior of the
+    // target did not run.
+    assert_eq!(machine.warmups, 0);
+}
+
+// sotu[verify error.type]
 #[test]
 fn completion_error_converts_and_keeps_the_machine_in_the_entered_state() {
     let mut machine = kiln(false);
