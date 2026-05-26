@@ -78,6 +78,10 @@ pub(crate) struct State {
     /// The name of the variant of the state in the generated `State` type.
     pub(crate) variant: Ident,
 
+    /// The data of the state: one field for each distinct name of a data
+    /// parameter in the functions of the state, in the order of the first use.
+    pub(crate) fields: Vec<Field>,
+
     /// The call of the function of the state, or `None` if the signature of
     /// the function breaks a rule.
     pub(crate) handler: Option<Call>,
@@ -109,8 +113,20 @@ pub(crate) struct Call {
     pub(crate) fallible: Option<Span>,
 }
 
+/// A value of the data of a state, as a function takes it by reference.
+///
+/// The field has the type behind the reference, so that the function can take
+/// it as `&Type` or as `&mut Type`.
+pub(crate) struct Field {
+    /// The name of the parameter, which is also the name of the field.
+    pub(crate) name: Ident,
+
+    /// The type of the field.
+    pub(crate) ty: Type,
+}
+
 /// A value that a call passes to a function.
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+#[derive(Clone, Eq, PartialEq, Debug)]
 pub(crate) enum Argument {
     /// The machine, for a function that takes `&self` or `&mut self`.
     Receiver,
@@ -128,6 +144,10 @@ pub(crate) enum Argument {
     /// The effect of the transition, for the one further parameter of the
     /// effect function.
     Effect,
+
+    /// A field of the data of the state, for a parameter with the name of the
+    /// field.
+    Field(Ident),
 }
 
 /// The names that identify the parameters of a function.
@@ -162,11 +182,13 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         let Some(keys) = &function.state else {
             continue;
         };
+        let mut fields = Vec::new();
         let handler = analyze_call(
             &function.signature,
             Role::Handler,
             &names,
             &mut event,
+            &mut fields,
             &mut errors,
         );
         let calls = [&keys.entry, &keys.exit, &keys.completion].map(|key| {
@@ -177,11 +199,12 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                 Role::Behavior,
                 &names,
                 &mut event,
+                &mut fields,
                 &mut errors,
             )
         });
 
-        match analyze_state(function, handler, calls) {
+        match analyze_state(function, fields, handler, calls) {
             Ok(state) => states.push(state),
             Err(error) => errors.push(error),
         }
@@ -214,6 +237,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             Role::Recovery,
             &names,
             &mut event,
+            &mut Vec::new(),
             &mut errors,
         )
     });
@@ -296,7 +320,14 @@ fn analyze_effect(
 
     match (key, attributes.first()) {
         (Some(key), Some((function, _))) => Some(Effect {
-            call: analyze_call(&function.signature, Role::Effect, names, event, errors),
+            call: analyze_call(
+                &function.signature,
+                Role::Effect,
+                names,
+                event,
+                &mut Vec::new(),
+                errors,
+            ),
             ty: key.value,
         }),
         (Some(key), None) => {
@@ -326,10 +357,12 @@ fn analyze_effect(
 
 /// Builds the state of a function that carries `#[state]`.
 ///
+/// `fields` are the data parameters that the functions of the state take.
 /// `calls` are the calls of the entry, exit and completion functions in this
 /// order.
 fn analyze_state(
     function: &Function,
+    fields: Vec<Field>,
     handler: Option<Call>,
     calls: [Option<Call>; 3],
 ) -> Result<State, Error> {
@@ -345,6 +378,7 @@ fn analyze_state(
 
     Ok(State {
         variant,
+        fields,
         handler,
         entry,
         exit,
@@ -446,6 +480,7 @@ fn analyze_call(
     role: Role,
     names: &Names,
     event: &mut EventParameters,
+    fields: &mut Vec<Field>,
     errors: &mut Vec<Error>,
 ) -> Option<Call> {
     let errors_before = errors.len();
@@ -464,12 +499,12 @@ fn analyze_call(
                 }
             }
             FnArg::Typed(parameter) => {
-                let argument = check_parameter(parameter, role, names, event, errors);
+                let argument = check_parameter(parameter, role, names, event, fields, errors);
 
                 // The further parameter exists once. A second one has no
                 // value that the call could give it.
-                let repeated = argument.is_some_and(|argument| {
-                    Some(argument) == role.further() && arguments.contains(&argument)
+                let repeated = argument.as_ref().is_some_and(|argument| {
+                    role.further().as_ref() == Some(argument) && arguments.contains(argument)
                 });
 
                 if repeated {
@@ -536,6 +571,7 @@ fn check_parameter(
     role: Role,
     names: &Names,
     event: &mut EventParameters,
+    fields: &mut Vec<Field>,
     errors: &mut Vec<Error>,
 ) -> Option<Argument> {
     let name = match &*parameter.pat {
@@ -599,23 +635,54 @@ fn check_parameter(
         return Some(further);
     }
 
-    let allowed = match role {
-        Role::Handler => format!(
-            "A handler takes a receiver, the parameter `{}` and the parameter `{}`.",
-            names.event, names.context
-        ),
-        Role::Behavior | Role::Recovery | Role::Effect => format!(
-            "This function takes a receiver and the parameter `{}`.",
-            names.context
-        ),
+    check_field(parameter, name, fields, errors)
+}
+
+/// Checks a parameter of a state function that is neither the event nor the
+/// context. The parameter takes a field of the data of the state.
+///
+/// The parameter has the form `name: &Type` or `name: &mut Type`, and the field
+/// has the type behind the reference. Each function of a state names the fields
+/// that it needs. A name that two functions of the state use has one type in
+/// both, otherwise the state would need two fields of the same name.
+fn check_field(
+    parameter: &PatType,
+    name: &Ident,
+    fields: &mut Vec<Field>,
+    errors: &mut Vec<Error>,
+) -> Option<Argument> {
+    let Type::Reference(reference) = &*parameter.ty else {
+        errors.push(Error::new_spanned(
+            &parameter.ty,
+            format!("Expected a reference, as in `{name}: &Type` or `{name}: &mut Type`."),
+        ));
+
+        return None;
     };
+    let ty = &*reference.elem;
 
-    errors.push(Error::new_spanned(
-        parameter,
-        format!("Unknown parameter `{name}`. {allowed}"),
-    ));
+    match fields.iter().find(|field| field.name == *name) {
+        Some(field)
+            if field.ty.to_token_stream().to_string() != ty.to_token_stream().to_string() =>
+        {
+            errors.push(Error::new_spanned(
+                parameter,
+                format!(
+                    "Conflicting types for `{name}`. \
+                     Use the same type for `{name}` in each function of the state."
+                ),
+            ));
 
-    None
+            return None;
+        }
+        Some(_) => {}
+        None => fields.push(Field {
+            name: name.clone(),
+            ty: ty.clone(),
+        }),
+    }
+
+    Some(Argument::Field(name.clone()))
 }
 
 /// Returns the `PascalCase` name of the state that a function with the name

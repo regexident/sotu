@@ -39,6 +39,7 @@ pub(crate) fn generate(model: &Model) -> TokenStream {
     tokens
 }
 
+// sotu[related state.data]
 /// Generates the `State` type with one variant for each state.
 ///
 /// The type allows missing documentation, because the user cannot write a
@@ -46,9 +47,25 @@ pub(crate) fn generate(model: &Model) -> TokenStream {
 /// `#![deny(missing_docs)]` must still compile.
 ///
 /// The type has the visibility of the key `visibility` and derives the traits
-/// of the key `derive`.
+/// of the key `derive`. A state without data is a unit variant. A state with
+/// data is a struct variant with one field for each data parameter, and the
+/// type declares the generic parameters that these fields mention.
 fn state_type(model: &Model) -> TokenStream {
-    let variants = model.states.iter().map(|state| &state.variant);
+    let variants = model.states.iter().map(|state| {
+        let variant = &state.variant;
+
+        if state.fields.is_empty() {
+            quote!(#variant)
+        } else {
+            let fields = state.fields.iter().map(|field| {
+                let (name, ty) = (&field.name, &field.ty);
+
+                quote!(#name: #ty)
+            });
+
+            quote!(#variant { #(#fields),* })
+        }
+    });
     let visibility = &model.visibility;
     let derives = (!model.derives.is_empty()).then(|| {
         let traits = &model.derives;
@@ -65,17 +82,48 @@ fn state_type(model: &Model) -> TokenStream {
     }
 }
 
+/// Returns the type `State`.
+fn state_path(_model: &Model) -> TokenStream {
+    quote!(State)
+}
+
+/// Returns the pattern of the variant of `state` that binds the fields that
+/// `call` takes, each as a reference into the state.
+///
+/// A state that has fields is a struct variant, so that its pattern ends in `..`
+/// and covers the fields that the call does not take.
+fn state_pattern(state: &State, call: Option<&Call>) -> TokenStream {
+    let variant = &state.variant;
+
+    if state.fields.is_empty() {
+        return quote!(State::#variant);
+    }
+
+    let mut names: Vec<&Ident> = Vec::new();
+
+    for argument in call.into_iter().flat_map(|call| &call.arguments) {
+        if let Argument::Field(name) = argument
+            && !names.contains(&name)
+        {
+            names.push(name);
+        }
+    }
+
+    quote!(State::#variant { #(#names,)* .. })
+}
+
 /// Generates the conversion from `State` into a target of the machine.
 fn state_conversion(model: &Model) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
+    let state = state_path(model);
 
     quote! {
         #[automatically_derived]
-        impl #impl_generics ::core::convert::From<State>
+        impl #impl_generics ::core::convert::From<#state>
             for ::sotu::__private::Target<#self_type> #where_clause
         {
-            fn from(state: State) -> Self {
+            fn from(state: #state) -> Self {
                 ::sotu::__private::Target::state(state)
             }
         }
@@ -91,11 +139,12 @@ fn state_conversion(model: &Model) -> TokenStream {
 fn state_node(model: &Model) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
+    let state = state_path(model);
 
     quote! {
         #[automatically_derived]
         impl #impl_generics ::sotu::__private::StateNode<#self_type>
-            for State #where_clause
+            for #state #where_clause
         {
             fn parent(&self) -> ::core::option::Option<::sotu::__private::Never> {
                 ::core::option::Option::None
@@ -122,6 +171,7 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
         .as_ref()
         .map_or_else(|| quote!(()), |ty| quote!(#ty));
     let error = error_type(model);
+    let state = state_path(model);
     let effect = model
         .effect
         .as_ref()
@@ -130,7 +180,7 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
     quote! {
         #[automatically_derived]
         impl #impl_generics ::sotu::__private::Machine for #self_type #where_clause {
-            type State = State;
+            type State = #state;
             type CompositeState = ::sotu::__private::Never;
             type Choice = ::sotu::__private::Never;
             type SubmachineEntry = ::sotu::__private::Never;
@@ -164,9 +214,8 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
 // uml[impl sm.trans.transition-triggers]
 /// Generates the `Behavior` impl of the blocking engine.
 ///
-/// The machine has no composite state and no effect. Its error type is `Never`,
-/// so that each call of a function is wrapped in `Ok` and the engine has no
-/// failure path.
+/// The machine has no composite state. Each call of a function is wrapped in
+/// `Ok`. A machine whose error type is `Never` has no failure path.
 ///
 /// The function `state_event` has one arm for each state, and the arm is one
 /// call of the function of the state. A state whose function breaks a rule
@@ -183,11 +232,12 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
     let handlers: Vec<_> = model
         .states
         .iter()
-        .map(|state| (&state.variant, state.handler.as_ref()))
+        .map(|state| (state, state.handler.as_ref()))
         .collect();
-    let event_name = parameter("event", takes(&handlers, Argument::Event));
-    let context_name = parameter("context", takes(&handlers, Argument::Context));
-    let arms = handlers.iter().map(|(variant, handler)| {
+    let event_name = parameter("event", takes(&handlers, &Argument::Event));
+    let context_name = parameter("context", takes(&handlers, &Argument::Context));
+    let arms = handlers.iter().map(|(state, handler)| {
+        let pattern = state_pattern(state, *handler);
         let answer = match handler {
             Some(call) => answer_of(call),
             None => quote!(::core::result::Result::Ok(
@@ -195,8 +245,9 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
             )),
         };
 
-        quote!(State::#variant => #answer)
+        quote!(#pattern => #answer)
     });
+    let state = state_path(model);
     let context = context_type(model);
     let error = error_type(model);
     let unused_context = parameter("context", false);
@@ -209,11 +260,11 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
         impl #impl_generics ::sotu::__private::blocking::Behavior for #self_type #where_clause {
             fn state_event(
                 &mut self,
-                state: &mut State,
+                state: &mut #state,
                 #event_name: &#event,
                 #context_name: &mut #context,
             ) -> ::core::result::Result<::sotu::__private::Outcome<Self>, #error> {
-                match *state {
+                match state {
                     #(#arms,)*
                 }
             }
@@ -362,7 +413,7 @@ fn state_function(model: &Model, function: &StateFunction) -> Option<TokenStream
     let declared: Vec<_> = model
         .states
         .iter()
-        .filter_map(|state| (function.call)(state).map(|call| (&state.variant, call)))
+        .filter_map(|state| (function.call)(state).map(|call| (state, call)))
         .collect();
 
     if declared.is_empty() {
@@ -371,15 +422,17 @@ fn state_function(model: &Model, function: &StateFunction) -> Option<TokenStream
 
     let name = Ident::new(function.name, Span::call_site());
     let output = &function.output;
+    let state = state_path(model);
     let context = context_type(model);
     let takes_context = declared
         .iter()
         .any(|(_, call)| call.arguments.contains(&Argument::Context));
     let context_name = parameter("context", takes_context);
-    let arms = declared.iter().map(|(variant, call)| {
+    let arms = declared.iter().map(|(state, call)| {
+        let pattern = state_pattern(state, Some(call));
         let answer = answer_of(call);
 
-        quote!(State::#variant => #answer)
+        quote!(#pattern => #answer)
     });
     let default = &function.default;
     let fallback = (declared.len() < model.states.len())
@@ -389,10 +442,10 @@ fn state_function(model: &Model, function: &StateFunction) -> Option<TokenStream
     Some(quote! {
         fn #name(
             &mut self,
-            state: &mut State,
+            state: &mut #state,
             #context_name: &mut #context,
         ) -> ::core::result::Result<#output, #error> {
-            match *state {
+            match state {
                 #(#arms,)*
                 #fallback
             }
@@ -425,10 +478,10 @@ fn parameter_at(name: &str, used: bool, span: Span) -> Ident {
 }
 
 /// Returns whether the call of any handler takes `argument`.
-fn takes(handlers: &[(&Ident, Option<&Call>)], argument: Argument) -> bool {
+fn takes(handlers: &[(&State, Option<&Call>)], argument: &Argument) -> bool {
     handlers
         .iter()
-        .any(|(_, call)| call.is_some_and(|call| call.arguments.contains(&argument)))
+        .any(|(_, call)| call.is_some_and(|call| call.arguments.contains(argument)))
 }
 
 /// Returns the type of the context parameter of a function of `Behavior`.
@@ -547,6 +600,15 @@ fn call_of(call: &Call) -> TokenStream {
         }
         Argument::Effect => {
             let name = parameter_at("effect", true, span);
+
+            quote::quote_spanned!(span=> #name)
+        }
+        Argument::Field(name) => {
+            let mut name = name.clone();
+
+            if call.fallible.is_some() {
+                name.set_span(span);
+            }
 
             quote::quote_spanned!(span=> #name)
         }

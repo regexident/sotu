@@ -4,9 +4,9 @@
 //! compiler run. The `span-locations` feature of `proc-macro2` makes the span
 //! of an error report the source text that it covers.
 
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::ToTokens;
-use syn::Error;
+use syn::{Error, Ident};
 
 use super::{Analysis, Argument, Call, State, analyze};
 use crate::parse::{Parsed, parse};
@@ -283,23 +283,46 @@ fn event_parameter_that_is_not_a_shared_reference_is_reported_at_its_type() {
     );
 }
 
+// MARK: State data
+
+/// Returns the name and the type of each field of the state `variant`.
+fn fields_of(analysis: &Analysis, variant: &str) -> Vec<(String, String)> {
+    analysis
+        .model
+        .states
+        .iter()
+        .find(|state| state.variant == variant)
+        .expect("the model has the state")
+        .fields
+        .iter()
+        .map(|field| (field.name.to_string(), normalized(&field.ty)))
+        .collect()
+}
+
 #[test]
-fn parameter_with_another_name_is_reported_at_the_parameter() {
+fn parameter_with_another_name_is_a_field_of_the_state_and_an_argument_of_the_call() {
     let analysis = analyze_source(
         INITIAL,
         "impl Lamp {
-            #[state] fn off(event: &Input, speed: &u8) {}
+            #[state] fn off(event: &Input, speed: &u8, log: &mut Vec<&'static str>) {}
         }",
     );
 
+    assert!(analysis.errors.is_empty());
     assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "Unknown parameter `speed`. \
-             A handler takes a receiver, the parameter `event` and the parameter `context`."
-                .to_owned(),
-            Some("speed: &u8".to_owned())
-        )]
+        fields_of(&analysis, "Off"),
+        [
+            ("speed".to_owned(), "u8".to_owned()),
+            ("log".to_owned(), "Vec < & 'static str >".to_owned())
+        ]
+    );
+    assert_eq!(
+        handler_arguments(&analysis),
+        [vec![
+            Argument::Event,
+            Argument::Field(Ident::new("speed", Span::call_site())),
+            Argument::Field(Ident::new("log", Span::call_site())),
+        ]]
     );
     assert_eq!(
         analysis.model.event.map(normalized).as_deref(),
@@ -380,22 +403,29 @@ fn identifiers_in_the_keys_name_the_event_and_the_context_parameters() {
 }
 
 #[test]
-fn default_names_are_unknown_parameters_when_a_key_gives_other_names() {
+fn default_names_are_data_parameters_when_a_key_gives_other_names() {
     let analysis = analyze_source(
         "initial = State::Off, event = command: Command, context = sink: Sink<'ctx, 'data>",
         "impl Lamp {
-            #[state] fn first(event: &Command, context: &mut Sink<'_, '_>) {}
+            #[state] fn first(command: &Command, event: &u8, context: &mut u16) {}
         }",
     );
 
+    assert!(analysis.errors.is_empty());
     assert_eq!(
-        messages(&analysis),
+        fields_of(&analysis, "First"),
         [
-            "Unknown parameter `event`. \
-             A handler takes a receiver, the parameter `command` and the parameter `sink`.",
-            "Unknown parameter `context`. \
-             A handler takes a receiver, the parameter `command` and the parameter `sink`.",
+            ("event".to_owned(), "u8".to_owned()),
+            ("context".to_owned(), "u16".to_owned())
         ]
+    );
+    assert_eq!(
+        handler_arguments(&analysis),
+        [vec![
+            Argument::Event,
+            Argument::Field(Ident::new("event", Span::call_site())),
+            Argument::Field(Ident::new("context", Span::call_site())),
+        ]]
     );
 }
 
@@ -542,7 +572,7 @@ fn behavior_function_that_takes_the_event_is_reported_at_the_parameter() {
 }
 
 #[test]
-fn behavior_function_with_a_parameter_of_another_name_is_reported_at_the_parameter() {
+fn behavior_function_with_a_parameter_of_another_name_takes_a_field_of_its_state() {
     let analysis = analyze_source(
         INITIAL,
         "impl Lamp {
@@ -553,13 +583,20 @@ fn behavior_function_with_a_parameter_of_another_name_is_reported_at_the_paramet
         }",
     );
 
+    assert!(analysis.errors.is_empty());
     assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "Unknown parameter `speed`. This function takes a receiver and the parameter `context`."
-                .to_owned(),
-            Some("speed: &u8".to_owned())
-        )]
+        fields_of(&analysis, "On"),
+        [("speed".to_owned(), "u8".to_owned())]
+    );
+    assert_eq!(
+        call_of(&analysis, "On", |state| &state.entry),
+        Some((
+            "warm_up".to_owned(),
+            vec![
+                Argument::Receiver,
+                Argument::Field(Ident::new("speed", Span::call_site()))
+            ]
+        ))
     );
 }
 

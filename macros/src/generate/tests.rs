@@ -385,7 +385,7 @@ fn state_event_arm_calls_the_function_with_its_arguments_in_the_order_of_its_par
     let function = behavior_function(&file, "state_event");
     let expected = quote::quote! {
         {
-            match *state {
+            match state {
                 State::First => ::core::result::Result::Ok(Self::first(self, event, context)),
                 State::Second => ::core::result::Result::Ok(Self::second(self, context, event)),
                 State::Third => ::core::result::Result::Ok(Self::third(context, event)),
@@ -534,7 +534,7 @@ fn entry_method_calls_the_function_of_each_state_that_declares_one_and_ignores_t
     );
     let expected = quote::quote! {
         {
-            match *state {
+            match state {
                 State::Off => ::core::result::Result::Ok(Self::warm_up(self, context)),
                 State::On => ::core::result::Result::Ok(Self::warm_up(self, context)),
                 _ => ::core::result::Result::Ok(()),
@@ -563,7 +563,7 @@ fn method_without_a_state_that_lacks_the_function_has_no_fallback_arm() {
     );
     let expected = quote::quote! {
         {
-            match *state {
+            match state {
                 State::Off => ::core::result::Result::Ok(Self::settle()),
                 State::On => ::core::result::Result::Ok(Self::settle()),
             }
@@ -617,7 +617,7 @@ fn state_with_a_broken_entry_function_gets_no_arm_and_the_other_states_keep_thei
     );
     let expected = quote::quote! {
         {
-            match *state {
+            match state {
                 State::On => ::core::result::Result::Ok(Self::good()),
                 _ => ::core::result::Result::Ok(()),
             }
@@ -647,7 +647,7 @@ fn call_of_a_function_that_returns_a_result_applies_the_question_mark_in_ok() {
     assert_eq!(
         body(&file, "state_event"),
         format!(
-            "{{ match * state {{ State :: Off => {} , State :: On => {} , }} }}",
+            "{{ match state {{ State :: Off => {} , State :: On => {} , }} }}",
             wrapped("Self :: off (event) ?"),
             wrapped("Self :: on (event)")
         )
@@ -655,7 +655,7 @@ fn call_of_a_function_that_returns_a_result_applies_the_question_mark_in_ok() {
     assert_eq!(
         body(&file, "state_entry"),
         format!(
-            "{{ match * state {{ State :: Off => {} , State :: On => {} , }} }}",
+            "{{ match state {{ State :: Off => {} , State :: On => {} , }} }}",
             wrapped("Self :: warm_up () ?"),
             wrapped("Self :: warm_up () ?")
         )
@@ -663,7 +663,7 @@ fn call_of_a_function_that_returns_a_result_applies_the_question_mark_in_ok() {
     assert_eq!(
         body(&file, "state_exit"),
         format!(
-            "{{ match * state {{ State :: Off => {} , _ => {} , }} }}",
+            "{{ match state {{ State :: Off => {} , _ => {} , }} }}",
             wrapped("Self :: cool_down ()"),
             wrapped("()")
         )
@@ -671,7 +671,7 @@ fn call_of_a_function_that_returns_a_result_applies_the_question_mark_in_ok() {
     assert_eq!(
         body(&file, "state_completion"),
         format!(
-            "{{ match * state {{ State :: Off => {} , _ => {} , }} }}",
+            "{{ match state {{ State :: Off => {} , _ => {} , }} }}",
             wrapped("Self :: settle () ?"),
             wrapped(":: sotu :: __private :: Outcome :: Unhandled")
         )
