@@ -330,6 +330,124 @@ fn parameter_with_another_name_is_a_field_of_the_state_and_an_argument_of_the_ca
     );
 }
 
+#[test]
+fn state_without_data_parameters_has_no_fields() {
+    let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn off(event: &Input) {} }");
+
+    assert!(fields_of(&analysis, "Off").is_empty());
+}
+
+#[test]
+fn functions_of_one_state_share_a_field_of_the_same_name_and_type() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(entry = begin, exit = finish, completion = settle)]
+            fn counting(event: &Input, count: &mut u32) {}
+            fn begin(count: &mut u32, total: &u64) {}
+            fn finish(count: &u32) {}
+            fn settle(total: &u64, extra: &String) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        fields_of(&analysis, "Counting"),
+        [
+            ("count".to_owned(), "u32".to_owned()),
+            ("total".to_owned(), "u64".to_owned()),
+            ("extra".to_owned(), "String".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn fields_belong_to_the_state_that_names_the_function() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(exit = leave)] fn on(event: &Input, count: &u32) {}
+            #[state(exit = leave)] fn off(event: &Input, total: &i8) {}
+            fn leave() {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        fields_of(&analysis, "On"),
+        [("count".to_owned(), "u32".to_owned())]
+    );
+    assert_eq!(
+        fields_of(&analysis, "Off"),
+        [("total".to_owned(), "i8".to_owned())]
+    );
+}
+
+#[test]
+fn name_with_two_types_in_one_state_is_reported_at_the_second_parameter() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(exit = finish)]
+            fn counting(event: &Input, count: &mut u32) {}
+            fn finish(count: &u64) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Conflicting types for `count`. \
+             Use the same type for `count` in each function of the state."
+                .to_owned(),
+            Some("count: &u64".to_owned())
+        )]
+    );
+    // The first type stays, so that the state has the field once.
+    assert_eq!(
+        fields_of(&analysis, "Counting"),
+        [("count".to_owned(), "u32".to_owned())]
+    );
+    assert!(call_of(&analysis, "Counting", |state| &state.exit).is_none());
+    assert!(call_of(&analysis, "Counting", |state| &state.handler).is_some());
+}
+
+#[test]
+fn same_name_with_different_types_in_two_states_is_no_conflict() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn on(event: &Input, count: &u32) {}
+            #[state] fn off(event: &Input, count: &u64) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+}
+
+#[test]
+fn data_parameter_that_is_not_a_reference_is_reported_at_its_type() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn on(event: &Input, count: u32, other: &u8) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Expected a reference, as in `count: &Type` or `count: &mut Type`.".to_owned(),
+            Some("u32".to_owned())
+        )]
+    );
+    // The valid parameter still gives its field.
+    assert_eq!(
+        fields_of(&analysis, "On"),
+        [("other".to_owned(), "u8".to_owned())]
+    );
+}
+
 // MARK: Order of the arguments
 
 /// Returns the arguments of the handler of each state.

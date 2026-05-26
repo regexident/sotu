@@ -627,6 +627,130 @@ fn state_with_a_broken_entry_function_gets_no_arm_and_the_other_states_keep_thei
     assert_eq!(body(&file, "state_entry"), expected.to_string());
 }
 
+// MARK: State data
+
+const DATA: &str = "impl Lamp {
+    #[state(entry = begin, exit = finish)]
+    fn counting(event: &Input, count: &mut u32, label: &String) -> Outcome<Self> { Handled }
+    #[state]
+    fn waiting(event: &Input, total: &u8) -> Outcome<Self> { Handled }
+    #[state]
+    fn plain(event: &Input) -> Outcome<Self> { Handled }
+    fn begin(count: &mut u32) {}
+    fn finish(label: &String, count: &u32) {}
+}";
+
+#[test]
+fn state_with_data_is_a_struct_variant_with_one_field_for_each_data_parameter() {
+    let file = generate_with("initial = State::Plain", DATA);
+    let Some(Item::Enum(state)) = file.items.get(1) else {
+        panic!("the second item is the `State` type");
+    };
+    let variants: Vec<(String, String)> = state
+        .variants
+        .iter()
+        .map(|variant| {
+            (
+                variant.ident.to_string(),
+                variant.fields.to_token_stream().to_string(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        variants,
+        [
+            (
+                "Counting".to_owned(),
+                "{ count : u32 , label : String }".to_owned()
+            ),
+            ("Waiting".to_owned(), "{ total : u8 }".to_owned()),
+            ("Plain".to_owned(), String::new()),
+        ]
+    );
+}
+
+#[test]
+fn arms_bind_the_fields_that_the_call_takes_and_leave_the_rest_to_the_rest_pattern() {
+    let file = generate_with("initial = State::Plain", DATA);
+    let expected = quote::quote! {
+        {
+            match state {
+                State::Counting { count, label, .. } =>
+                    ::core::result::Result::Ok(Self::counting(event, count, label)),
+                State::Waiting { total, .. } =>
+                    ::core::result::Result::Ok(Self::waiting(event, total)),
+                State::Plain => ::core::result::Result::Ok(Self::plain(event)),
+            }
+        }
+    };
+
+    assert_eq!(body(&file, "state_event"), expected.to_string());
+}
+
+#[test]
+fn arms_of_the_other_functions_bind_the_fields_of_their_own_call() {
+    let file = generate_with("initial = State::Plain", DATA);
+    let entry = quote::quote! {
+        {
+            match state {
+                State::Counting { count, .. } => ::core::result::Result::Ok(Self::begin(count)),
+                _ => ::core::result::Result::Ok(()),
+            }
+        }
+    };
+    let exit = quote::quote! {
+        {
+            match state {
+                State::Counting { label, count, .. } =>
+                    ::core::result::Result::Ok(Self::finish(label, count)),
+                _ => ::core::result::Result::Ok(()),
+            }
+        }
+    };
+
+    assert_eq!(body(&file, "state_entry"), entry.to_string());
+    assert_eq!(body(&file, "state_exit"), exit.to_string());
+}
+
+#[test]
+fn state_with_data_and_a_function_that_takes_no_field_matches_all_fields() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Lamp {
+            #[state(exit = leave)]
+            fn idle(event: &Input, count: &u32) -> Outcome<Self> { Handled }
+            fn leave() {}
+        }",
+    );
+    let exit = quote::quote! {
+        { match state { State::Idle { .. } => ::core::result::Result::Ok(Self::leave()), } }
+    };
+
+    assert_eq!(body(&file, "state_exit"), exit.to_string());
+}
+
+#[test]
+fn state_with_a_broken_handler_still_has_its_fields_and_answers_unhandled() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Lamp {
+            #[state]
+            fn idle(self, event: &Input, count: &u32) -> Outcome<Self> { Handled }
+        }",
+    );
+    let expected = quote::quote! {
+        {
+            match state {
+                State::Idle { .. } =>
+                    ::core::result::Result::Ok(::sotu::__private::Outcome::Unhandled),
+            }
+        }
+    };
+
+    assert_eq!(body(&file, "state_event"), expected.to_string());
+}
+
 // MARK: Errors
 
 const FALLIBLE: &str = "impl Lamp {
