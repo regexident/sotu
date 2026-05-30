@@ -175,3 +175,6 @@ pub(super) fn state_generics(generics: &Generics, fields: &[&Type]) -> Generics 
         }),
     }
 }
+
+#[cfg(test)]
+mod tests;
