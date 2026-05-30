@@ -21,8 +21,25 @@ mod parse;
 /// the block that carry [`state`] are the states of the machine. The attribute
 /// keeps the block as it is, with the attributes of this crate removed.
 ///
-/// The key `initial` is required. Its value is an expression that converts
-/// into a `Target` of the machine, such as `State::Idle`.
+/// The attribute accepts these keys. Only `initial` is required.
+///
+/// - `initial = expression`: an expression that converts into a `Target` of the
+///   machine, such as `State::Idle`.
+/// - `event = Type` or `event = name: Type`: the type of the events. Without the
+///   key, the type is the one in the first handler parameter `event: &Type`.
+///   The form with a name gives the name of this parameter.
+/// - `context = Type` or `context = name: Type`: the type of the context that
+///   the caller gives to each call. The type can use the lifetimes `'ctx` and
+///   `'data`. The default is `()` with the name `context`.
+/// - `effect = Type`: the type of the effects that a transition can carry. One
+///   function of the block carries [`effect`] and receives each effect.
+/// - `error = Type`: the error type of the machine. The default is `Never`,
+///   and a machine of this kind has no failure.
+/// - `recovery = function`: the function that names the target to enter after
+///   a function failed during a transition. The key needs `error`.
+/// - `visibility = visibility`: the visibility of the generated types. The
+///   default is `pub`.
+/// - `derive(Trait, ...)`: the traits that the type `State` derives.
 ///
 /// The attribute generates these items next to the block:
 ///
@@ -35,9 +52,30 @@ mod parse;
 /// The name of a variant is the name of its function in `PascalCase`.
 ///
 /// A state function is a handler. It takes an optional receiver, `&self` or
-/// `&mut self`, and an optional parameter `event: &Type`. The type of the
-/// events of the machine is the type in the first such parameter. The handler
-/// returns an `Outcome<Self>`.
+/// `&mut self`, the optional event parameter `event: &Type` and the optional
+/// context parameter `context: &mut Type`. The receiver comes first, and the
+/// other parameters follow in any order. The handler returns an `Outcome<Self>`.
+///
+/// The functions that [`state`] names with `entry`, `exit` and `completion`
+/// need no attribute. They take the same parameters as a handler, but not the
+/// event. A function of the block that no key names and that has no attribute
+/// stays an ordinary function.
+///
+/// Each further parameter of the form `name: &Type` or `name: &mut Type` of a
+/// function of a state is data of this state. The variant of the state is then
+/// a struct variant with the field `name: Type`, and every function of the
+/// state that names `name` receives the field. A target that names the state
+/// gives the data, as in `State::Counting { count: 0 }`. All uses of a name in
+/// one state have the same type. The type `State` declares the generic
+/// parameters of the block that its fields mention.
+///
+/// With the key `error`, each function except the recovery function can return
+/// `Result<T, E>` in place of `T`. `E` is the error type of the machine or a
+/// type that converts into it with `From`. The attribute finds such a function
+/// by the written return type: the last segment of its path is `Result`. A type
+/// alias with another name is not found. The recovery function returns
+/// `Target<Self>` and takes the error as its one further parameter. The effect
+/// function takes the effect as its one further parameter.
 ///
 /// The attribute reports each problem that it finds in the block or in the
 /// attributes, and keeps the block, so that the compiler also reports the
@@ -51,6 +89,14 @@ pub fn state_machine(attribute: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// Marks a function of an `impl` block as a state of the machine.
+///
+/// The attribute accepts these keys. Each value is the name of a function of
+/// the same block.
+///
+/// - `entry = function`: the entry behavior of the state.
+/// - `exit = function`: the exit behavior of the state.
+/// - `completion = function`: the completion function of the state. It answers
+///   with `Transition` or `Unhandled` right after the entry behavior.
 ///
 /// The attribute has meaning only in an `impl` block that has
 /// [`state_machine`]. That attribute reads and removes it. If the block has no
