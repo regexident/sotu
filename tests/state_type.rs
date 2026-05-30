@@ -37,7 +37,22 @@ pub mod reachable {
         fn on(event: &Press) -> Outcome<Self> {
             let Press = event;
 
-            Transition(State::Off.into())
+            Transition(State::Dim { level: 3 }.into())
+        }
+
+        // This state has data, so that its variant has a field without a
+        // documentation comment.
+        #[state]
+        fn dim(event: &Press, level: &mut u8) -> Outcome<Self> {
+            let Press = event;
+
+            *level -= 1;
+
+            if *level == 0 {
+                Transition(State::Off.into())
+            } else {
+                Handled
+            }
         }
     }
 }
@@ -48,11 +63,17 @@ fn public_machine_with_a_reachable_state_type_compiles_under_missing_docs() {
 
     assert!(matches!(machine.state(), Some(reachable::State::Off)));
 
-    machine
-        .handle(Press, &mut ())
-        .expect("the lamp cannot fail");
+    // Off to On, On to Dim with level 3, and one press in Dim.
+    for _ in 0..3 {
+        let _ = machine
+            .handle(Press, &mut ())
+            .expect("the lamp cannot fail");
+    }
 
-    assert!(matches!(machine.state(), Some(reachable::State::On)));
+    assert!(matches!(
+        machine.state(),
+        Some(reachable::State::Dim { level: 2 })
+    ));
 }
 
 // MARK: Derives
