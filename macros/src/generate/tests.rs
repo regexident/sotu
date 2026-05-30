@@ -731,6 +731,70 @@ fn state_with_data_and_a_function_that_takes_no_field_matches_all_fields() {
 }
 
 #[test]
+fn state_type_declares_only_the_generics_that_its_fields_mention_and_the_impls_use_them() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl<'a, T: Clone, U> Lamp<'a, T, U> where T: Copy, U: Default {
+            #[state]
+            fn idle(event: &Input, items: &mut Vec<T>) -> Outcome<Self> { Handled }
+        }",
+    );
+    let Some(Item::Enum(state)) = file.items.get(1) else {
+        panic!("the second item is the `State` type");
+    };
+
+    assert_eq!(
+        state.generics.to_token_stream().to_string(),
+        "< T : Clone >"
+    );
+    assert_eq!(
+        state.generics.where_clause.to_token_stream().to_string(),
+        "where T : Copy"
+    );
+
+    let states: Vec<(String, String)> = trait_impls(&file)
+        .into_iter()
+        .map(|(path, item)| (path, item.self_ty.to_token_stream().to_string()))
+        .collect();
+
+    assert_eq!(
+        states,
+        [
+            (
+                ":: core :: convert :: From < State < T > >".to_owned(),
+                ":: sotu :: __private :: Target < Lamp < 'a , T , U > >".to_owned()
+            ),
+            (
+                ":: sotu :: __private :: StateNode < Lamp < 'a , T , U > >".to_owned(),
+                "State < T >".to_owned()
+            ),
+            (
+                ":: sotu :: __private :: Machine".to_owned(),
+                "Lamp < 'a , T , U >".to_owned()
+            ),
+            (
+                ":: sotu :: __private :: blocking :: Behavior".to_owned(),
+                "Lamp < 'a , T , U >".to_owned()
+            ),
+        ]
+    );
+
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let declared = machine.items.iter().find_map(|item| match item {
+        ImplItem::Type(item) if item.ident == "State" => {
+            Some(item.ty.to_token_stream().to_string())
+        }
+        _ => None,
+    });
+
+    assert_eq!(declared.as_deref(), Some("State < T >"));
+    assert_eq!(
+        parameter_types(behavior_function(&file, "state_event"))[0],
+        "& mut State < T >"
+    );
+}
+
+#[test]
 fn state_with_a_broken_handler_still_has_its_fields_and_answers_unhandled() {
     let file = generate_with(
         "initial = State::Idle",

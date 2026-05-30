@@ -125,6 +125,203 @@ fn derive_key_compares_equal_data_equal_and_unequal_data_unequal() {
     );
 }
 
+// MARK: Generics
+
+mod stash {
+    use core::marker::PhantomData;
+
+    use super::*;
+
+    /// The event of the stash: one item.
+    #[derive(Debug)]
+    pub struct Item<T>(pub T);
+
+    /// A machine over a lifetime and two type parameters. Only `T` appears in
+    /// the data of a state, so that `State` declares `T` and nothing else.
+    pub struct Stash<'a, T, U> {
+        pub label: &'a str,
+        pub kinds: PhantomData<(T, U)>,
+    }
+
+    #[state_machine(
+        initial = State::Empty,
+        event = item: Item<T>,
+        derive(Debug, PartialEq),
+    )]
+    impl<'a, T: Copy + Default, U> Stash<'a, T, U> {
+        #[state]
+        fn empty(item: &Item<T>) -> Outcome<Self> {
+            Transition(
+                State::Holding {
+                    items: vec![item.0],
+                }
+                .into(),
+            )
+        }
+
+        #[state(exit = report)]
+        fn holding(item: &Item<T>, items: &mut Vec<T>) -> Outcome<Self> {
+            items.push(item.0);
+
+            Handled
+        }
+
+        fn report(&self, items: &mut Vec<T>) {
+            assert!(!self.label.is_empty() && !items.is_empty());
+
+            items.clear();
+        }
+    }
+}
+
+#[test]
+fn state_over_a_type_parameter_keeps_the_bounds_and_holds_its_data() {
+    use core::marker::PhantomData;
+
+    use stash::{Item, Stash, State};
+
+    let mut machine = Stash::<u8, ()> {
+        label: "box",
+        kinds: PhantomData,
+    }
+    .state_machine()
+    .init(&mut ());
+
+    let _ = machine
+        .handle(Item(4_u8), &mut ())
+        .expect("stash cannot fail");
+    let _ = machine
+        .handle(Item(9_u8), &mut ())
+        .expect("stash cannot fail");
+
+    assert_eq!(machine.state(), Some(&State::Holding { items: vec![4, 9] }));
+}
+
+// A parameter that only a bound or a `where` clause names is no parameter of
+// `State`, because an enum must use each of its parameters. The trait impls
+// keep the full generics of the block.
+
+/// The event of the machines with bounds: one value.
+#[derive(Debug)]
+pub struct Input<T>(pub T);
+
+mod inline {
+    use core::marker::PhantomData;
+
+    use super::*;
+
+    /// A machine whose bound names a second parameter, in the parameter list.
+    pub struct Inline<T, U> {
+        pub converted: Vec<U>,
+        pub kinds: PhantomData<T>,
+    }
+
+    #[state_machine(initial = State::Empty, event = input: Input<T>, derive(Debug, PartialEq))]
+    impl<T: Into<U> + Copy, U> Inline<T, U> {
+        #[state]
+        fn empty(input: &Input<T>) -> Outcome<Self> {
+            Transition(
+                State::Holding {
+                    items: vec![input.0],
+                }
+                .into(),
+            )
+        }
+
+        #[state]
+        fn holding(&mut self, input: &Input<T>, items: &mut Vec<T>) -> Outcome<Self> {
+            items.push(input.0);
+            self.converted.push(input.0.into());
+
+            Handled
+        }
+    }
+}
+
+mod clause {
+    use core::marker::PhantomData;
+
+    use super::*;
+
+    /// A machine whose bound names a second parameter, in a `where` clause.
+    pub struct Clause<T, U> {
+        pub converted: Vec<U>,
+        pub kinds: PhantomData<T>,
+    }
+
+    #[state_machine(initial = State::Empty, event = input: Input<T>, derive(Debug, PartialEq))]
+    impl<T, U> Clause<T, U>
+    where
+        T: Into<U> + Copy,
+        U: Default,
+    {
+        #[state]
+        fn empty(input: &Input<T>) -> Outcome<Self> {
+            Transition(
+                State::Holding {
+                    items: vec![input.0],
+                }
+                .into(),
+            )
+        }
+
+        #[state]
+        fn holding(&mut self, input: &Input<T>, items: &mut Vec<T>) -> Outcome<Self> {
+            items.push(input.0);
+            self.converted.push(input.0.into());
+
+            Handled
+        }
+    }
+}
+
+#[test]
+fn bound_in_the_parameter_list_that_names_another_parameter_compiles_and_runs() {
+    use core::marker::PhantomData;
+
+    use inline::{Inline, State};
+
+    let mut machine = Inline::<u8, u32> {
+        converted: Vec::new(),
+        kinds: PhantomData,
+    }
+    .state_machine()
+    .init(&mut ());
+
+    let _ = machine
+        .handle(Input(1_u8), &mut ())
+        .expect("inline cannot fail");
+    let _ = machine
+        .handle(Input(2_u8), &mut ())
+        .expect("inline cannot fail");
+
+    assert_eq!(machine.state(), Some(&State::Holding { items: vec![1, 2] }));
+    assert_eq!(machine.converted, [2_u32]);
+}
+
+#[test]
+fn where_clause_that_names_another_parameter_compiles_and_runs() {
+    use core::marker::PhantomData;
+
+    use clause::Clause;
+
+    let mut machine = Clause::<u8, u32> {
+        converted: Vec::new(),
+        kinds: PhantomData,
+    }
+    .state_machine()
+    .init(&mut ());
+
+    let _ = machine
+        .handle(Input(5_u8), &mut ())
+        .expect("clause cannot fail");
+    let _ = machine
+        .handle(Input(6_u8), &mut ())
+        .expect("clause cannot fail");
+
+    assert_eq!(machine.converted, [6_u32]);
+}
+
 // MARK: Names
 
 mod shadow {
