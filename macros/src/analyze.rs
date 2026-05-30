@@ -178,7 +178,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         event: declared_name(arguments.event.as_ref(), "event"),
         context: declared_name(arguments.context.as_ref(), "context"),
     };
-    let mut states = Vec::new();
+    let mut states: Vec<State> = Vec::new();
     let mut event = EventParameters {
         ty: arguments.event.map(|declared| declared.ty),
         ..EventParameters::default()
@@ -211,6 +211,23 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         });
 
         match analyze_state(function, fields, handler, calls) {
+            // Two functions that give one name would give the enum two
+            // variants of one name. The later function is reported and left
+            // out, so that the compiler reports nothing that follows from it.
+            Ok(state)
+                if states
+                    .iter()
+                    .any(|earlier| earlier.variant == state.variant) =>
+            {
+                errors.push(Error::new(
+                    state.variant.span(),
+                    format!(
+                        "Duplicate state `{}`. \
+                         Give each function a name that gives a different state name.",
+                        state.variant
+                    ),
+                ));
+            }
             Ok(state) => states.push(state),
             Err(error) => errors.push(error),
         }

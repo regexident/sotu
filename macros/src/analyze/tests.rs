@@ -77,6 +77,30 @@ fn function_name_in_snake_case_gives_a_variant_name_in_pascal_case() {
 }
 
 #[test]
+fn second_function_that_gives_a_state_name_again_is_reported_at_its_name_and_left_out() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn warm_up(event: &Input) {}
+            #[state] fn on(event: &Input) {}
+            #[state] fn warm__up(event: &Input) {}
+            #[state] fn _warm_up(event: &Input) {}
+        }",
+    );
+    let message = "Duplicate state `WarmUp`. \
+                   Give each function a name that gives a different state name.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("warm__up".to_owned())),
+            (message.to_owned(), Some("_warm_up".to_owned())),
+        ]
+    );
+    assert_eq!(variants(&analysis), ["WarmUp", "On"]);
+}
+
+#[test]
 fn variant_has_the_span_of_its_function_name() {
     let analysis = analyze_source(
         INITIAL,
