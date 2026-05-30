@@ -44,7 +44,7 @@ fn expansion_of_a_valid_block_is_the_block_and_the_items_of_the_machine() {
 }
 
 #[test]
-fn expansion_keeps_the_block_and_adds_one_compile_error_for_each_error() {
+fn expansion_keeps_the_block_and_the_items_and_adds_one_compile_error_for_each_error() {
     let output = expand(
         quote!(),
         quote! {
@@ -55,17 +55,23 @@ fn expansion_keeps_the_block_and_adds_one_compile_error_for_each_error() {
         },
     );
 
-    let expected = quote! {
+    let start = quote! {
         impl Lamp { fn off(event: &Input) {} }
         #[allow(missing_docs)]
         pub enum State { Off, }
+    };
+    let end = quote! {
         ::core::compile_error! { "This attribute takes no value with `=`. Write `#[state]`." }
         ::core::compile_error! {
             "Missing `initial`. Add the key, as in `#[state_machine(initial = State::Name)]`."
         }
     };
+    let text = output.to_string();
 
-    assert_eq!(output.to_string(), expected.to_string());
+    assert!(text.starts_with(&start.to_string()), "{text}");
+    assert!(text.ends_with(&end.to_string()), "{text}");
+    assert!(text.contains("blocking :: Behavior for Lamp"), "{text}");
+    assert_eq!(text.matches("compile_error").count(), 2);
 }
 
 #[test]

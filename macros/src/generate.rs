@@ -8,14 +8,18 @@
 //! The generated code reaches the library only through the hidden module
 //! `::sotu::__private`.
 //!
-//! A machine that has an error in its attribute or in its handlers gets the
-//! `State` type, but no trait impl. The impls need the initial target and the
-//! event type, and an impl that is built on a wrong value would only add
-//! errors that follow from the first one.
+//! A machine that has an error in its attribute or in its functions gets all
+//! of its items. The functions of the user return `Outcome<Self>` and use
+//! `Target<Self>`, so that a missing impl of `Machine` would make the compiler
+//! report an error at each of them, and these errors would hide the first one.
+//! The model has no initial target or no event type if the analysis reports
+//! their absence. The generated items then use the type `()` for the events
+//! and a body that never returns for the initial target. This is sound,
+//! because the expansion has an error, so that the code never runs.
 
 use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
-use syn::{Expr, Ident, Type};
+use syn::Ident;
 
 use crate::analyze::{Argument, Call, Model, State};
 
@@ -23,20 +27,31 @@ use crate::analyze::{Argument, Call, Model, State};
 pub(crate) fn generate(model: &Model) -> TokenStream {
     let item = &model.item;
     let state_type = state_type(model);
+    let event = event_type(model);
     let mut tokens = quote! {
         #item
         #state_type
     };
 
-    if let (Some(initial), Some(event)) = (&model.initial, &model.event) {
-        tokens.extend(state_conversion(model));
-        tokens.extend(state_node(model));
-        tokens.extend(machine(model, initial, event));
-        tokens.extend(behavior(model, event));
-        tokens.extend(constructor(model));
-    }
+    tokens.extend(state_conversion(model));
+    tokens.extend(state_node(model));
+    tokens.extend(machine(model, &event));
+    tokens.extend(behavior(model, &event));
+    tokens.extend(constructor(model));
 
     tokens
+}
+
+/// Returns the event type of the machine, or `()` if the analysis found none.
+///
+/// The analysis reports a machine without an event type. No call passes an
+/// event then, because a call passes the event only when a handler declares its
+/// type.
+fn event_type(model: &Model) -> TokenStream {
+    model
+        .event
+        .as_ref()
+        .map_or_else(|| quote!(()), |ty| quote!(#ty))
 }
 
 // sotu[related state.data]
@@ -168,7 +183,10 @@ fn state_node(model: &Model) -> TokenStream {
 /// effect, entry point or exit point uses `Never` or `()` for the types of
 /// these features, so that the functions of these features are a `match` on a
 /// value of an empty type.
-fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
+///
+/// The initial target is the key `initial`. A machine without the key gets a
+/// body that never returns, which the analysis reports as an error.
+fn machine(model: &Model, event: &TokenStream) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
     let context = model
@@ -181,6 +199,12 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
         .effect
         .as_ref()
         .map_or_else(|| quote!(()), |effect| effect.ty.to_token_stream());
+    // `loop {}` has every type and calls no macro, so that the body adds no
+    // diagnostic and no panic to a machine that has an error.
+    let initial = model.initial.as_ref().map_or_else(
+        || quote!(loop {}),
+        |initial| quote!(::core::convert::Into::into(#initial)),
+    );
 
     quote! {
         #[automatically_derived]
@@ -198,7 +222,7 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
             type ExitPoint = ::sotu::__private::Never;
 
             fn initial() -> ::sotu::__private::Target<Self> {
-                ::core::convert::Into::into(#initial)
+                #initial
             }
 
             fn entry_point(
@@ -231,7 +255,7 @@ fn machine(model: &Model, initial: &Expr, event: &Type) -> TokenStream {
 /// The signatures name the types of the machine and not the associated types
 /// of its traits. [`context_type`] gives the reason for the type of the
 /// context.
-fn behavior(model: &Model, event: &Type) -> TokenStream {
+fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
     let handlers: Vec<_> = model
@@ -252,6 +276,15 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
 
         quote!(#pattern => #answer)
     });
+    // A `match` on a reference to an enum without variants is not exhaustive.
+    // The block has no state only in a machine that the user has to correct,
+    // and its error is the one that the compiler reports for the initial
+    // target.
+    let selection = if handlers.is_empty() {
+        quote!(match *state {})
+    } else {
+        quote!(match state { #(#arms,)* })
+    };
     let state = state_path(model);
     let context = context_type(model);
     let error = error_type(model);
@@ -269,9 +302,7 @@ fn behavior(model: &Model, event: &Type) -> TokenStream {
                 #event_name: &#event,
                 #context_name: &mut #context,
             ) -> ::core::result::Result<::sotu::__private::Outcome<Self>, #error> {
-                match state {
-                    #(#arms,)*
-                }
+                #selection
             }
 
             #(#state_functions)*

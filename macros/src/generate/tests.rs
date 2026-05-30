@@ -307,15 +307,85 @@ fn impls_carry_the_generics_of_the_block_and_the_state_type_has_none() {
     );
 }
 
-#[test]
-fn machine_with_an_error_in_the_attribute_or_the_handlers_gets_no_impl() {
-    let without_initial = generate_with("", FLAT);
-    let without_event = generate_with("initial = State::Off", "impl Lamp { #[state] fn off() {} }");
+/// Returns the paths of the traits that `file` implements.
+fn implemented_traits(file: &File) -> Vec<String> {
+    trait_impls(file)
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect()
+}
 
-    assert!(trait_impls(&without_initial).is_empty());
-    assert!(trait_impls(&without_event).is_empty());
-    assert_eq!(without_initial.items.len(), 2);
-    assert_eq!(without_event.items.len(), 2);
+#[test]
+fn machine_without_initial_gets_every_impl_and_an_initial_function_that_never_returns() {
+    let complete = generate_with("initial = State::Off", FLAT);
+    let file = generate_with("", FLAT);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let initial = machine
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == "initial" => Some(item),
+            _ => None,
+        })
+        .expect("the machine impl has the function `initial`");
+
+    assert_eq!(implemented_traits(&file), implemented_traits(&complete));
+    assert!(file.items.iter().any(|item| matches!(item, Item::Enum(_))));
+    assert_eq!(initial.block.to_token_stream().to_string(), "{ loop { } }");
+}
+
+#[test]
+fn machine_without_event_type_gets_every_impl_and_the_event_type_unit() {
+    let complete = generate_with("initial = State::Off", FLAT);
+    let file = generate_with("initial = State::Off", "impl Lamp { #[state] fn off() {} }");
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let event = machine
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Type(item) if item.ident == "Event" => Some(item),
+            _ => None,
+        })
+        .expect("the machine impl has the type `Event`");
+    let state_event = behavior_function(&file, "state_event");
+
+    assert_eq!(implemented_traits(&file), implemented_traits(&complete));
+    assert_eq!(event.ty.to_token_stream().to_string(), "()");
+    assert_eq!(
+        state_event.sig.inputs.to_token_stream().to_string(),
+        "& mut self , state : & mut State , _event : & () , _context : & mut () ,"
+    );
+}
+
+#[test]
+fn state_whose_handler_breaks_a_rule_answers_unhandled_and_keeps_its_arm() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state] fn off(self, event: &Input) -> Outcome<Self> { Handled }
+            #[state] fn on(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let expected = quote::quote! {
+        {
+            match state {
+                State::Off => ::core::result::Result::Ok(::sotu::__private::Outcome::Unhandled),
+                State::On => ::core::result::Result::Ok(Self::on(event)),
+            }
+        }
+    };
+
+    assert_eq!(body(&file, "state_event"), expected.to_string());
+}
+
+#[test]
+fn machine_without_a_state_dereferences_the_empty_state_type_in_its_selection() {
+    let file = generate_with(
+        "initial = State::Off, event = Input",
+        "impl Lamp { fn helper() {} }",
+    );
+
+    assert_eq!(body(&file, "state_event"), "{ match * state { } }");
 }
 
 #[test]
