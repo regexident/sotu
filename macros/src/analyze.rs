@@ -178,10 +178,13 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         event: declared_name(arguments.event.as_ref(), "event"),
         context: declared_name(arguments.context.as_ref(), "context"),
     };
+    // A key with a value that is not valid is a mistake that the parse stage
+    // reported. The analysis does not report the key again as missing.
+    let malformed = |name: &str| arguments.malformed.iter().any(|key| key == name);
     let mut states: Vec<State> = Vec::new();
     let mut event = EventParameters {
         ty: arguments.event.map(|declared| declared.ty),
-        ..EventParameters::default()
+        declared: malformed("event"),
     };
 
     for function in &functions {
@@ -246,11 +249,13 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         // The recovery function receives the error of the machine, so that a
         // machine without an error type has nothing to recover from.
         if arguments.error.is_none() {
-            errors.push(Error::new(
-                recovery.key.span(),
-                "`recovery` needs `error`. \
-                 Add the key `error = Type`, or remove the key `recovery`.",
-            ));
+            if !malformed("error") {
+                errors.push(Error::new(
+                    recovery.key.span(),
+                    "`recovery` needs `error`. \
+                     Add the key `error = Type`, or remove the key `recovery`.",
+                ));
+            }
 
             return None;
         }
@@ -265,7 +270,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         )
     });
 
-    if arguments.initial.is_none() {
+    if arguments.initial.is_none() && !malformed("initial") {
         errors.push(Error::new(
             arguments.span,
             "Missing `initial`. Add the key, as in `#[state_machine(initial = State::Name)]`.",
@@ -450,7 +455,7 @@ struct EventParameters {
     ty: Option<Type>,
 
     /// Whether a handler has a parameter with the name `event`, also in a form
-    /// that is not valid.
+    /// that is not valid, or the key `event` has a value that is not valid.
     declared: bool,
 }
 

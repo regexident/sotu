@@ -1251,3 +1251,34 @@ fn parameter_that_is_not_a_plain_name_is_reported_at_the_pattern() {
         ]
     );
 }
+
+// MARK: Several errors
+
+#[test]
+fn key_with_a_value_that_is_not_valid_is_not_reported_again_as_missing() {
+    let initial = analyze_source(
+        "initial = +",
+        "impl Lamp { #[state] fn off(event: &Input) {} }",
+    );
+    let event = analyze_source(
+        "initial = State::Off, event = 3",
+        "impl Lamp { #[state] fn off() {} }",
+    );
+    let error = analyze_source(
+        "initial = State::Off, error = 3, recovery = recover",
+        "impl Lamp { #[state] fn off(event: &Input) {} fn recover() -> Target<Self> {} }",
+    );
+
+    for (analysis, text) in [(&initial, "+"), (&event, "3"), (&error, "3")] {
+        assert_eq!(
+            analysis
+                .errors
+                .iter()
+                .map(|error| error.span().source_text())
+                .collect::<Vec<_>>(),
+            [Some(text.to_owned())]
+        );
+    }
+
+    assert!(error.model.recovery.is_none());
+}

@@ -664,3 +664,74 @@ fn repeated_key_is_reported_at_its_second_occurrence_and_dropped() {
     );
     assert_eq!(errors[0].span().start().column, 22);
 }
+
+#[test]
+fn commas_inside_the_angle_brackets_of_an_unknown_value_do_not_end_the_entry() {
+    let syntax = syntax_of(
+        "speed = Foo<A, B>, other = Bar<fn() -> u8, C>, initial = State::Off",
+        "impl Lamp {}",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(problem).collect::<Vec<_>>(),
+        [
+            ("Unknown key `speed`.".to_owned(), Some("speed".to_owned())),
+            ("Unknown key `other`.".to_owned(), Some("other".to_owned())),
+        ]
+    );
+    assert_eq!(
+        syntax.arguments.initial.map(normalized).as_deref(),
+        Some("State :: Off")
+    );
+}
+
+#[test]
+fn value_that_is_not_valid_does_not_hide_the_keys_after_it() {
+    let syntax = syntax_of("event = 3, initial = State::Off", "impl Lamp {}");
+
+    assert_eq!(syntax.errors.len(), 1);
+    assert_eq!(syntax.errors[0].span().source_text().as_deref(), Some("3"));
+    assert_eq!(
+        syntax
+            .arguments
+            .malformed
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["event"]
+    );
+    assert!(syntax.arguments.event.is_none());
+    assert_eq!(
+        syntax.arguments.initial.map(normalized).as_deref(),
+        Some("State :: Off")
+    );
+}
+
+#[test]
+fn value_without_a_comma_before_the_next_key_is_reported_at_that_key() {
+    let syntax = syntax_of("initial = State::Off error = Fault", "impl Lamp {}");
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [("expected `,`".to_owned(), Some("error".to_owned()))]
+    );
+    assert_eq!(
+        syntax.arguments.initial.map(normalized).as_deref(),
+        Some("State :: Off")
+    );
+    assert!(syntax.arguments.error.is_none());
+}
+
+#[test]
+fn tokens_that_are_no_key_are_reported_and_the_keys_after_them_are_read() {
+    let syntax = syntax_of("= 3, initial = State::Off", "impl Lamp {}");
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [("expected identifier".to_owned(), Some("=".to_owned()))]
+    );
+    assert_eq!(
+        syntax.arguments.initial.map(normalized).as_deref(),
+        Some("State :: Off")
+    );
+}
