@@ -270,6 +270,10 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         )
     });
 
+    // The requirement covers the composite states too, which a machine cannot
+    // declare yet. The check is therefore related to it and does not implement
+    // all of it.
+    // sotu[related vp.initial-required]
     if arguments.initial.is_none() && !malformed("initial") {
         errors.push(Error::new(
             arguments.span,
