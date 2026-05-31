@@ -1255,6 +1255,73 @@ fn parameter_that_is_not_a_plain_name_is_reported_at_the_pattern() {
 // MARK: Several errors
 
 #[test]
+fn unknown_key_and_missing_function_are_both_reported_and_the_state_stays() {
+    let analysis = analyze_source(
+        "initial = State::Off, speed = 3",
+        "impl Lamp {
+            #[state(entry = warm_up)]
+            fn off(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, \
+                 `effect`, `error`, `recovery`, `visibility`, `derive`."
+                    .to_owned(),
+                Some("speed".to_owned())
+            ),
+            (
+                "No function named `warm_up` in this `impl` block. \
+                 Name a function of the block, or remove the key."
+                    .to_owned(),
+                Some("warm_up".to_owned())
+            ),
+        ]
+    );
+    assert_eq!(variants(&analysis), ["Off"]);
+    assert_eq!(
+        analysis.model.initial.map(normalized).as_deref(),
+        Some("State :: Off")
+    );
+}
+
+#[test]
+fn errors_in_independent_places_are_all_reported_and_every_valid_state_stays() {
+    let analysis = analyze_source(
+        "recovery = recover, speed = 3",
+        "impl Lamp {
+            #[state(exit = leave)]
+            fn off(self, event: &Input) {}
+            #[state]
+            fn on(event: &Input, count: &u8) {}
+            #[state]
+            fn off_(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis
+            .errors
+            .iter()
+            .map(|error| error.span().source_text())
+            .collect::<Vec<_>>(),
+        [
+            Some("speed".to_owned()),
+            Some("self".to_owned()),
+            Some("leave".to_owned()),
+            Some("off_".to_owned()),
+            Some("recover".to_owned()),
+            Some("recovery".to_owned()),
+            None,
+        ]
+    );
+    assert_eq!(variants(&analysis), ["Off", "On"]);
+}
+
+#[test]
 fn key_with_a_value_that_is_not_valid_is_not_reported_again_as_missing() {
     let initial = analyze_source(
         "initial = +",
