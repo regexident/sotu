@@ -23,3 +23,9 @@ macros = ["dep:sotu-macros"]
 [dependencies]
 # The version requirement is exact because both crates are released together.
 sotu-macros = { version = "=0.1.0", path = "macros", optional = true }
+
+[dev-dependencies]
+# Runs `cargo expand` for the snapshots of the macros. The version needs Rust
+# 1.91.0, which is the pinned toolchain. Change it together with the toolchain
+# pin, `rust-version` and the `cargo-expand` version in the CI workflow.
+tryexpand = "0.14.0"
