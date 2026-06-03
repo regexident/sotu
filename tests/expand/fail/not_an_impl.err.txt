@@ -1,0 +1,7 @@
+error: Expected an inherent `impl` block. Apply `#[state_machine]` to an `impl` block without a trait.
+ --> /tests/expand/fail/not_an_impl.rs:4:1
+  |
+4 | struct Lamp;
+  | ^^^^^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

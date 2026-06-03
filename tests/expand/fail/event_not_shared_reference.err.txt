@@ -1,0 +1,7 @@
+error: Expected a shared reference, as in `event: &Type`.
+  --> /tests/expand/fail/event_not_shared_reference.rs:12:19
+   |
+12 |     fn off(event: &mut Input) -> Outcome<Self> {
+   |                   ^^^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

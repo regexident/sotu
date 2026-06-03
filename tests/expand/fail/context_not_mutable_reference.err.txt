@@ -1,0 +1,7 @@
+error: Expected a mutable reference, as in `context: &mut Type`.
+  --> /tests/expand/fail/context_not_mutable_reference.rs:14:36
+   |
+14 |     fn off(event: &Input, context: &Log) -> Outcome<Self> {
+   |                                    ^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

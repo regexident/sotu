@@ -1,0 +1,18 @@
+error[E0277]: `?` couldn't convert the error to `Never`
+  --> /tests/expand/fail/result_without_error.rs:14:35
+   |
+14 |     fn off(event: &Input) -> Result<Outcome<Self>, Broken> {
+   |                              -----^
+   |                              |    |
+   |                              |    the trait `From<Broken>` is not implemented for `Never`
+   |                              this can't be annotated with `?` because it has type `Result<_, Broken>`
+   |
+note: `Broken` needs to implement `Into<Never>`
+  --> /tests/expand/fail/result_without_error.rs:5:1
+   |
+ 5 | struct Broken;
+   | ^^^^^^^^^^^^^
+   = note: the question mark operation (`?`) implicitly performs a conversion on the error value using the `From` trait
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

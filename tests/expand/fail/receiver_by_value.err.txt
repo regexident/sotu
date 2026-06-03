@@ -1,0 +1,7 @@
+error: Expected `&self` or `&mut self`. Take the receiver by reference.
+  --> /tests/expand/fail/receiver_by_value.rs:12:12
+   |
+12 |     fn off(self, event: &Input) -> Outcome<Self> {
+   |            ^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

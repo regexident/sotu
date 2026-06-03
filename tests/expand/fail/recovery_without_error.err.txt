@@ -1,0 +1,7 @@
+error: `recovery` needs `error`. Add the key `error = Type`, or remove the key `recovery`.
+ --> /tests/expand/fail/recovery_without_error.rs:9:39
+  |
+9 | #[state_machine(initial = State::Off, recovery = recover)]
+  |                                       ^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
