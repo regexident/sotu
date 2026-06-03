@@ -1,0 +1,7 @@
+error: The key `effect` needs a function with the attribute `#[effect]`. Add the attribute to a function of the block, or remove the key.
+  --> /tests/expand/fail/effect_without_function.rs:11:39
+   |
+11 | #[state_machine(initial = State::Off, effect = Heating)]
+   |                                       ^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

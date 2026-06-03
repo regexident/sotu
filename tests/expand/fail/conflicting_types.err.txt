@@ -1,0 +1,7 @@
+error: Conflicting types for `count`. Use the same type for `count` in each function of the state.
+  --> /tests/expand/fail/conflicting_types.rs:18:15
+   |
+18 |     fn finish(count: &u64) {}
+   |               ^^^^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

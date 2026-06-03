@@ -1,0 +1,7 @@
+error: The attribute `effect` needs the key `effect`. Add `effect = Type` to `#[state_machine]`, or remove this attribute.
+  --> /tests/expand/fail/effect_function_without_key.rs:20:5
+   |
+20 |     #[effect]
+   |     ^^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
