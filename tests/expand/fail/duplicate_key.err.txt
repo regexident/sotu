@@ -1,0 +1,7 @@
+error: Duplicate key `initial`. Give each key one value only.
+ --> /tests/expand/fail/duplicate_key.rs:9:39
+  |
+9 | #[state_machine(initial = State::Off, initial = State::On)]
+  |                                       ^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

@@ -1,0 +1,7 @@
+error: Duplicate state `WarmUp`. Give each function a name that gives a different state name.
+  --> /tests/expand/fail/duplicate_state.rs:19:8
+   |
+19 |     fn warm__up(event: &Input) -> Outcome<Self> {
+   |        ^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

@@ -1,0 +1,7 @@
+error: No function named `warm_up` in this `impl` block. Name a function of the block, or remove the key.
+  --> /tests/expand/fail/unknown_function.rs:11:21
+   |
+11 |     #[state(entry = warm_up)]
+   |                     ^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
