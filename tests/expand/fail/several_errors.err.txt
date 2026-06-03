@@ -1,0 +1,51 @@
+error: Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, `effect`, `error`, `recovery`, `visibility`, `derive`.
+ --> /tests/expand/fail/several_errors.rs:9:17
+  |
+9 | #[state_machine(speed = 3, recovery = recover)]
+  |                 ^^^^^
+
+error: Expected `&self` or `&mut self`. Take the receiver by reference.
+  --> /tests/expand/fail/several_errors.rs:12:12
+   |
+12 |     fn off(self, event: &Input) -> Outcome<Self> {
+   |            ^^^^
+
+error: No function named `leave` in this `impl` block. Name a function of the block, or remove the key.
+  --> /tests/expand/fail/several_errors.rs:11:20
+   |
+11 |     #[state(exit = leave)]
+   |                    ^^^^^
+
+error: No function named `warm_up` in this `impl` block. Name a function of the block, or remove the key.
+  --> /tests/expand/fail/several_errors.rs:18:21
+   |
+18 |     #[state(entry = warm_up)]
+   |                     ^^^^^^^
+
+error: Duplicate state `Off`. Give each function a name that gives a different state name.
+  --> /tests/expand/fail/several_errors.rs:26:8
+   |
+26 |     fn off_(event: &Input) -> Outcome<Self> {
+   |        ^^^^
+
+error: No function named `recover` in this `impl` block. Name a function of the block, or remove the key.
+ --> /tests/expand/fail/several_errors.rs:9:39
+  |
+9 | #[state_machine(speed = 3, recovery = recover)]
+  |                                       ^^^^^^^
+
+error: `recovery` needs `error`. Add the key `error = Type`, or remove the key `recovery`.
+ --> /tests/expand/fail/several_errors.rs:9:28
+  |
+9 | #[state_machine(speed = 3, recovery = recover)]
+  |                            ^^^^^^^^
+
+error: Missing `initial`. Add the key, as in `#[state_machine(initial = State::Name)]`.
+ --> /tests/expand/fail/several_errors.rs:9:1
+  |
+9 | #[state_machine(speed = 3, recovery = recover)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 8 previous errors
