@@ -97,28 +97,51 @@ enum EffectSetting {}
 /// The keys that `#[effect(...)]` accepts.
 const EFFECT_KEYS: &[Key<EffectSetting>] = &[];
 
-/// The value of a key of `#[state(...)]`: the name of a function of the block.
-enum StateSetting {
+/// The value of a key of `#[state(...)]` or `#[composite_state(...)]`. Each
+/// key but `initial` names a function of the block.
+enum NodeSetting {
+    Parent(Ident),
     Entry(Ident),
     Exit(Ident),
     Completion(Ident),
+    /// The expression is boxed because it is much larger than a name.
+    Initial(Box<Expr>),
 }
 
 /// The keys that `#[state(...)]` accepts.
-const STATE_KEYS: &[Key<StateSetting>] = &[
+const STATE_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY, ENTRY_KEY, EXIT_KEY, COMPLETION_KEY];
+
+/// The keys that `#[composite_state(...)]` accepts.
+const COMPOSITE_KEYS: &[Key<NodeSetting>] = &[
+    PARENT_KEY,
+    ENTRY_KEY,
+    EXIT_KEY,
+    COMPLETION_KEY,
     Key {
-        name: "entry",
-        parse: |input| Ok(StateSetting::Entry(equals_then(input)?)),
-    },
-    Key {
-        name: "exit",
-        parse: |input| Ok(StateSetting::Exit(equals_then(input)?)),
-    },
-    Key {
-        name: "completion",
-        parse: |input| Ok(StateSetting::Completion(equals_then(input)?)),
+        name: "initial",
+        parse: |input| Ok(NodeSetting::Initial(Box::new(equals_then(input)?))),
     },
 ];
+
+const PARENT_KEY: Key<NodeSetting> = Key {
+    name: "parent",
+    parse: |input| Ok(NodeSetting::Parent(equals_then(input)?)),
+};
+
+const ENTRY_KEY: Key<NodeSetting> = Key {
+    name: "entry",
+    parse: |input| Ok(NodeSetting::Entry(equals_then(input)?)),
+};
+
+const EXIT_KEY: Key<NodeSetting> = Key {
+    name: "exit",
+    parse: |input| Ok(NodeSetting::Exit(equals_then(input)?)),
+};
+
+const COMPLETION_KEY: Key<NodeSetting> = Key {
+    name: "completion",
+    parse: |input| Ok(NodeSetting::Completion(equals_then(input)?)),
+};
 
 /// A type that a key declares, with the name of the parameter that carries it.
 ///
@@ -284,20 +307,49 @@ impl Arguments {
 pub(crate) struct Function {
     pub(crate) signature: Signature,
 
-    /// The keys of the attribute `#[state]`, if the function carries it.
-    pub(crate) state: Option<StateAttribute>,
+    /// The vertex that the function declares, if it carries the attribute of a
+    /// vertex. A function declares one vertex at most.
+    pub(crate) vertex: Option<Vertex>,
 
     /// The attributes `#[effect]` of the function. A valid function has at most
     /// one.
     pub(crate) effect: Vec<Attribute>,
 }
 
-/// The keys of `#[state(...)]`. Each key names a function of the block.
+/// The vertex that an attribute of a function declares, with its keys.
+pub(crate) enum Vertex {
+    /// A simple state, from `#[state]`.
+    State(NodeKeys),
+
+    /// A composite state, from `#[composite_state]`. The attribute is boxed
+    /// because it is much larger than the keys of a simple state.
+    Composite(Box<CompositeAttribute>),
+}
+
+/// The keys that every kind of state accepts. Each key names a function of the
+/// block.
 #[derive(Default)]
-pub(crate) struct StateAttribute {
+pub(crate) struct NodeKeys {
+    /// The composite state that contains this state.
+    pub(crate) parent: Option<Ident>,
     pub(crate) entry: Option<Ident>,
     pub(crate) exit: Option<Ident>,
     pub(crate) completion: Option<Ident>,
+}
+
+/// The attribute `#[composite_state(...)]`.
+pub(crate) struct CompositeAttribute {
+    /// The attribute as a whole, for the errors that belong to it.
+    pub(crate) attribute: Attribute,
+    pub(crate) keys: NodeKeys,
+
+    /// The value of the key `initial`, if the attribute has it.
+    pub(crate) initial: Option<Expr>,
+
+    /// Whether the key `initial` has a value that is not valid. The stage has
+    /// reported the value, and the analysis does not report the key again as
+    /// missing.
+    pub(crate) initial_malformed: bool,
 }
 
 // MARK: Parse
@@ -335,7 +387,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
         let ImplItem::Fn(function) = member else {
             continue;
         };
-        let mut state = None;
+        let mut vertex = None;
         let mut effect = Vec::new();
 
         function.attrs.retain(|attribute| {
@@ -346,20 +398,30 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
                 return false;
             }
 
-            if !attribute.path().is_ident("state") {
+            let read = if attribute.path().is_ident("state") {
+                Vertex::State(read_node_keys(attribute, "state", STATE_KEYS, &mut errors).keys)
+            } else if attribute.path().is_ident("composite_state") {
+                let read =
+                    read_node_keys(attribute, "composite_state", COMPOSITE_KEYS, &mut errors);
+
+                Vertex::Composite(Box::new(CompositeAttribute {
+                    attribute: attribute.clone(),
+                    keys: read.keys,
+                    initial: read.initial,
+                    initial_malformed: read.initial_malformed,
+                }))
+            } else {
                 return true;
-            }
+            };
 
-            let read = read_state_attribute(attribute, &mut errors);
-
-            if state.is_some() {
+            if vertex.is_some() {
                 errors.push(Error::new_spanned(
                     attribute,
                     "A function declares one vertex. \
                      Remove this attribute, or move it to another function.",
                 ));
             } else {
-                state = Some(read);
+                vertex = Some(read);
             }
 
             false
@@ -367,7 +429,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
 
         functions.push(Function {
             signature: function.sig.clone(),
-            state,
+            vertex,
             effect,
         });
     }
@@ -380,23 +442,50 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
     }))
 }
 
-/// Reads the keys of a `#[state]` attribute.
-fn read_state_attribute(attribute: &Attribute, errors: &mut Vec<Error>) -> StateAttribute {
-    let mut state = StateAttribute::default();
+/// The keys that the attribute of a state gives.
+struct NodeRead {
+    keys: NodeKeys,
 
-    for entry in read_attribute(attribute, "state", STATE_KEYS, errors) {
+    /// The value of the key `initial`. Only the table of a composite state
+    /// accepts the key.
+    initial: Option<Expr>,
+
+    /// Whether the key `initial` has a value that is not valid. The stage has
+    /// reported the value, and the analysis does not report the key again as
+    /// missing.
+    initial_malformed: bool,
+}
+
+/// Reads the keys of the attribute of a state.
+fn read_node_keys(
+    attribute: &Attribute,
+    name: &str,
+    keys: &[Key<NodeSetting>],
+    errors: &mut Vec<Error>,
+) -> NodeRead {
+    let mut read = NodeRead {
+        keys: NodeKeys::default(),
+        initial: None,
+        initial_malformed: false,
+    };
+
+    for entry in read_attribute(attribute, name, keys, errors) {
         let Some(setting) = entry.setting else {
+            read.initial_malformed |= entry.key == "initial";
+
             continue;
         };
 
         match setting {
-            StateSetting::Entry(function) => state.entry = Some(function),
-            StateSetting::Exit(function) => state.exit = Some(function),
-            StateSetting::Completion(function) => state.completion = Some(function),
+            NodeSetting::Parent(function) => read.keys.parent = Some(function),
+            NodeSetting::Entry(function) => read.keys.entry = Some(function),
+            NodeSetting::Exit(function) => read.keys.exit = Some(function),
+            NodeSetting::Completion(function) => read.keys.completion = Some(function),
+            NodeSetting::Initial(expression) => read.initial = Some(*expression),
         }
     }
 
-    state
+    read
 }
 
 /// Reads the keys of an attribute of this crate that is written as `#[name]` or

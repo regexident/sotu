@@ -4,7 +4,7 @@ error: Unknown key `speed`. The accepted keys are `initial`, `event`, `context`,
 9 | #[state_machine(initial = State::Off, speed = 3)]
   |                                       ^^^^^
 
-error: Unknown key `leave`. The accepted keys are `entry`, `exit`, `completion`.
+error: Unknown key `leave`. The accepted keys are `parent`, `entry`, `exit`, `completion`.
   --> /tests/expand/fail/unknown_key.rs:11:13
    |
 11 |     #[state(leave = quit)]

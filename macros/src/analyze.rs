@@ -18,7 +18,7 @@ use syn::{
     ReturnType, Signature, Token, Type, Visibility,
 };
 
-use crate::parse::{Declared, Function, Keyed, Syntax};
+use crate::parse::{Declared, Function, Keyed, Syntax, Vertex};
 
 mod generics;
 
@@ -188,7 +188,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     };
 
     for function in &functions {
-        let Some(keys) = &function.state else {
+        let Some(Vertex::State(keys)) = &function.vertex else {
             continue;
         };
         let mut fields = Vec::new();

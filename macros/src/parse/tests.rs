@@ -9,7 +9,7 @@ use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::Error;
 
-use super::{MACHINE_KEYS, Parsed, Syntax, parse, parse_entries};
+use super::{MACHINE_KEYS, Parsed, Syntax, Vertex, parse, parse_entries};
 
 const NOT_AN_IMPL: &str = "Expected an inherent `impl` block. \
                            Apply `#[state_machine]` to an `impl` block without a trait.";
@@ -121,7 +121,9 @@ fn key_of_a_state_attribute_is_reported_at_the_key_and_the_attribute_is_removed(
     assert_eq!(
         syntax.errors.iter().map(located).collect::<Vec<_>>(),
         [(
-            "Unknown key `speed`. The accepted keys are `entry`, `exit`, `completion`.".to_owned(),
+            "Unknown key `speed`. \
+             The accepted keys are `parent`, `entry`, `exit`, `completion`."
+                .to_owned(),
             Some("speed".to_owned())
         )]
     );
@@ -144,13 +146,14 @@ fn state_keys(syntax: &Syntax) -> Vec<(String, Keys)> {
 
             (
                 function.signature.ident.to_string(),
-                function.state.as_ref().map(|state| {
-                    [
+                match &function.vertex {
+                    Some(Vertex::State(state)) => Some([
                         name(&state.entry),
                         name(&state.exit),
                         name(&state.completion),
-                    ]
-                }),
+                    ]),
+                    Some(Vertex::Composite(_)) | None => None,
+                },
             )
         })
         .collect()
