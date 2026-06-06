@@ -738,3 +738,198 @@ fn tokens_that_are_no_key_are_reported_and_the_keys_after_them_are_read() {
         Some("State :: Off")
     );
 }
+
+// MARK: Composite states
+
+/// Returns the vertex that the function `name` declares, or `None` if the
+/// function declares none.
+fn vertex_of<'a>(syntax: &'a Syntax, name: &str) -> Option<&'a Vertex> {
+    syntax
+        .functions
+        .iter()
+        .find(|function| function.signature.ident == name)
+        .and_then(|function| function.vertex.as_ref())
+}
+
+#[test]
+fn composite_attribute_reads_its_five_keys_and_is_removed_from_the_block() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[composite_state(
+                parent = outer,
+                initial = Target::from(State::Off).with(Effect::Start),
+                entry = warm_up,
+                exit = cool_down,
+                completion = settle,
+            )]
+            #[inline]
+            fn inner() {}
+        }",
+    );
+
+    assert!(syntax.errors.is_empty());
+
+    let Some(Vertex::Composite(composite)) = vertex_of(&syntax, "inner") else {
+        panic!("the function declares a composite state");
+    };
+    let name = |name: &Option<syn::Ident>| name.as_ref().map(ToString::to_string);
+
+    assert_eq!(
+        [
+            name(&composite.keys.parent),
+            name(&composite.keys.entry),
+            name(&composite.keys.exit),
+            name(&composite.keys.completion),
+        ],
+        [
+            Some("outer".to_owned()),
+            Some("warm_up".to_owned()),
+            Some("cool_down".to_owned()),
+            Some("settle".to_owned()),
+        ]
+    );
+    assert_eq!(
+        composite.initial.clone().map(normalized).as_deref(),
+        Some("Target :: from (State :: Off) . with (Effect :: Start)")
+    );
+    assert!(!composite.initial_malformed);
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens("impl Lamp { #[inline] fn inner() {} }"))
+    );
+}
+
+#[test]
+fn state_attribute_reads_the_key_parent() {
+    let syntax = syntax_of("", "impl Lamp { #[state(parent = outer)] fn on() {} }");
+
+    assert!(syntax.errors.is_empty());
+
+    let Some(Vertex::State(state)) = vertex_of(&syntax, "on") else {
+        panic!("the function declares a state");
+    };
+
+    assert_eq!(
+        state.parent.as_ref().map(ToString::to_string).as_deref(),
+        Some("outer")
+    );
+}
+
+#[test]
+fn state_attribute_does_not_accept_the_key_initial() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp { #[state(initial = State::Off)] fn on() {} }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Unknown key `initial`. \
+             The accepted keys are `parent`, `entry`, `exit`, `completion`."
+                .to_owned(),
+            Some("initial".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn unknown_key_of_a_composite_attribute_lists_the_accepted_keys_with_initial() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp { #[composite_state(history = deep)] fn on() {} }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Unknown key `history`. \
+             The accepted keys are `parent`, `entry`, `exit`, `completion`, `initial`."
+                .to_owned(),
+            Some("history".to_owned())
+        )]
+    );
+}
+
+// uml[verify sm.pseudo.one-initial-per-region]
+// uml[verify sm.pseudo.initial-transition-limits]
+#[test]
+fn second_initial_key_of_a_composite_state_is_reported_at_the_second_key_and_ignored() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[composite_state(initial = State::First, initial = State::Second)]
+            fn on() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate key `initial`. Give each key one value only.".to_owned(),
+            Some("initial".to_owned())
+        )]
+    );
+    assert_eq!(
+        syntax.errors[0].span().start().column,
+        "            #[composite_state(initial = State::First, ".len()
+    );
+
+    let Some(Vertex::Composite(composite)) = vertex_of(&syntax, "on") else {
+        panic!("the function declares a composite state");
+    };
+
+    assert_eq!(
+        composite.initial.clone().map(normalized).as_deref(),
+        Some("State :: First")
+    );
+}
+
+#[test]
+fn initial_value_that_is_not_valid_is_reported_and_marked_for_the_analysis() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp { #[composite_state(initial = +)] fn on() {} }",
+    );
+
+    assert_eq!(syntax.errors.len(), 1);
+
+    let Some(Vertex::Composite(composite)) = vertex_of(&syntax, "on") else {
+        panic!("the function declares a composite state");
+    };
+
+    assert!(composite.initial.is_none());
+    assert!(composite.initial_malformed);
+}
+
+#[test]
+fn second_vertex_attribute_of_another_kind_is_reported_at_the_second_attribute() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[state(entry = first)]
+            #[composite_state(initial = State::Off)]
+            fn on() {}
+
+            #[composite_state(initial = State::Off)]
+            #[state]
+            fn off() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        ["#[composite_state(initial = State::Off)]", "#[state]"].map(|attribute| (
+            "A function declares one vertex. \
+             Remove this attribute, or move it to another function."
+                .to_owned(),
+            Some(attribute.to_owned())
+        ))
+    );
+    assert!(matches!(vertex_of(&syntax, "on"), Some(Vertex::State(_))));
+    assert!(matches!(
+        vertex_of(&syntax, "off"),
+        Some(Vertex::Composite(_))
+    ));
+}
