@@ -18,7 +18,7 @@ use syn::{
     ReturnType, Signature, Token, Type, Visibility,
 };
 
-use crate::parse::{Declared, Function, Keyed, Syntax, Vertex};
+use crate::parse::{CompositeAttribute, Declared, Function, Keyed, Syntax, Vertex};
 
 mod generics;
 
@@ -65,8 +65,11 @@ pub(crate) struct Model {
     /// The traits that the generated `State` type derives.
     pub(crate) derives: Vec<Path>,
 
-    /// The states of the machine in source order.
+    /// The simple states of the machine in source order.
     pub(crate) states: Vec<State>,
+
+    /// The composite states of the machine in source order.
+    pub(crate) composites: Vec<Composite>,
 }
 
 /// The effect type of a machine and the function that interprets it.
@@ -84,9 +87,44 @@ pub(crate) struct State {
     /// The name of the variant of the state in the generated `State` type.
     pub(crate) variant: Ident,
 
+    /// The variant name of the composite state that contains this state, or
+    /// `None` for a state in the top region.
+    pub(crate) parent: Option<Ident>,
+
     /// The data of the state: one field for each distinct name of a data
     /// parameter in the functions of the state, in the order of the first use.
     pub(crate) fields: Vec<Field>,
+
+    /// The call of the function of the state, or `None` if the signature of
+    /// the function breaks a rule.
+    pub(crate) handler: Option<Call>,
+
+    /// The call of the entry behavior, if the state names a valid function.
+    pub(crate) entry: Option<Call>,
+
+    /// The call of the exit behavior, if the state names a valid function.
+    pub(crate) exit: Option<Call>,
+
+    /// The call of the completion function, if the state names a valid
+    /// function.
+    pub(crate) completion: Option<Call>,
+}
+
+/// A composite state that a function of the `impl` block defines.
+///
+/// A composite state carries no data, so that its functions take no field.
+pub(crate) struct Composite {
+    /// The name of the variant of the state in the generated `CompositeState`
+    /// type.
+    pub(crate) variant: Ident,
+
+    /// The variant name of the composite state that contains this state, or
+    /// `None` for a state in the top region.
+    pub(crate) parent: Option<Ident>,
+
+    /// The target of the initial transition of the state, or `None` if the
+    /// attribute has no valid `initial`.
+    pub(crate) initial: Option<Expr>,
 
     /// The call of the function of the state, or `None` if the signature of
     /// the function breaks a rule.
@@ -182,14 +220,19 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     // reported. The analysis does not report the key again as missing.
     let malformed = |name: &str| arguments.malformed.iter().any(|key| key == name);
     let mut states: Vec<State> = Vec::new();
+    let mut composites: Vec<Composite> = Vec::new();
     let mut event = EventParameters {
         ty: arguments.event.map(|declared| declared.ty),
         declared: malformed("event"),
     };
 
     for function in &functions {
-        let Some(Vertex::State(keys)) = &function.vertex else {
+        let Some(vertex) = &function.vertex else {
             continue;
+        };
+        let keys = match vertex {
+            Vertex::State(keys) => keys,
+            Vertex::Composite(composite) => &composite.keys,
         };
         let mut fields = Vec::new();
         let handler = analyze_call(
@@ -212,27 +255,43 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                 &mut errors,
             )
         });
+        let parent = resolve_parent(keys.parent.as_ref(), &functions, &mut errors);
+        let [entry, exit, completion] = calls;
 
-        match analyze_state(function, fields, handler, calls) {
-            // Two functions that give one name would give the enum two
-            // variants of one name. The later function is reported and left
-            // out, so that the compiler reports nothing that follows from it.
-            Ok(state)
-                if states
-                    .iter()
-                    .any(|earlier| earlier.variant == state.variant) =>
-            {
-                errors.push(Error::new(
-                    state.variant.span(),
-                    format!(
-                        "Duplicate state `{}`. \
-                         Give each function a name that gives a different state name.",
-                        state.variant
-                    ),
-                ));
+        match vertex {
+            Vertex::State(_) => {
+                let state = node_variant(function).map(|variant| State {
+                    variant,
+                    parent,
+                    fields,
+                    handler,
+                    entry,
+                    exit,
+                    completion,
+                });
+
+                push_unique(&mut states, state, |state| &state.variant, &mut errors);
             }
-            Ok(state) => states.push(state),
-            Err(error) => errors.push(error),
+            // A composite state carries no data, and the fields that its
+            // functions name go unused.
+            Vertex::Composite(attribute) => {
+                let composite = node_variant(function).map(|variant| Composite {
+                    variant,
+                    parent,
+                    initial: initial_of(attribute, &mut errors),
+                    handler,
+                    entry,
+                    exit,
+                    completion,
+                });
+
+                push_unique(
+                    &mut composites,
+                    composite,
+                    |composite| &composite.variant,
+                    &mut errors,
+                );
+            }
         }
     }
 
@@ -270,10 +329,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         )
     });
 
-    // The requirement covers the composite states too, which a machine cannot
-    // declare yet. The check is therefore related to it and does not implement
-    // all of it.
-    // sotu[related vp.initial-required]
+    // sotu[impl vp.initial-required]
     if arguments.initial.is_none() && !malformed("initial") {
         errors.push(Error::new(
             arguments.span,
@@ -311,6 +367,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                 .unwrap_or_else(|| Visibility::Public(Token![pub](Span::call_site()))),
             derives: arguments.derive.unwrap_or_default(),
             states,
+            composites,
         },
         errors,
     }
@@ -394,35 +451,114 @@ fn analyze_effect(
     }
 }
 
-/// Builds the state of a function that carries `#[state]`.
-///
-/// `fields` are the data parameters that the functions of the state take.
-/// `calls` are the calls of the entry, exit and completion functions in this
-/// order.
-fn analyze_state(
-    function: &Function,
-    fields: Vec<Field>,
-    handler: Option<Call>,
-    calls: [Option<Call>; 3],
-) -> Result<State, Error> {
+/// Returns the name of the variant that the function of a state gives, or the
+/// error for a function name that gives none.
+fn node_variant(function: &Function) -> Result<Ident, Error> {
     let function_name = &function.signature.ident;
-    let Some(variant) = variant_name(function_name) else {
-        return Err(Error::new(
+
+    variant_name(function_name).ok_or_else(|| {
+        Error::new(
             function_name.span(),
             "This function name does not give a valid state name. \
              Start the name with a letter, after any underscores.",
-        ));
-    };
-    let [entry, exit, completion] = calls;
-
-    Ok(State {
-        variant,
-        fields,
-        handler,
-        entry,
-        exit,
-        completion,
+        )
     })
+}
+
+/// Adds `node` to `nodes`, or reports the error that `node` is.
+///
+/// Two functions that give one name would give the enum two variants of one
+/// name. The later function is reported and left out, so that the compiler
+/// reports nothing that follows from it.
+fn push_unique<Node>(
+    nodes: &mut Vec<Node>,
+    node: Result<Node, Error>,
+    variant: fn(&Node) -> &Ident,
+    errors: &mut Vec<Error>,
+) {
+    match node {
+        Ok(node)
+            if nodes
+                .iter()
+                .any(|earlier| variant(earlier) == variant(&node)) =>
+        {
+            let name = variant(&node);
+
+            errors.push(Error::new(
+                name.span(),
+                format!(
+                    "Duplicate state `{name}`. \
+                     Give each function a name that gives a different state name."
+                ),
+            ));
+        }
+        Ok(node) => nodes.push(node),
+        Err(error) => errors.push(error),
+    }
+}
+
+/// Returns the variant name of the composite state that the key `parent`
+/// names, or `None` if the key is absent or names no composite state.
+///
+/// The value of the key has to be a function of the block that carries
+/// `#[composite_state]`. The check reads the attributes of the functions and
+/// does not follow the `parent` keys of the composite states, so that a cycle
+/// of parents does not stop it.
+fn resolve_parent(
+    key: Option<&Ident>,
+    functions: &[Function],
+    errors: &mut Vec<Error>,
+) -> Option<Ident> {
+    let name = key?;
+    let named = functions
+        .iter()
+        .find(|function| function.signature.ident == *name);
+
+    match named.and_then(|function| function.vertex.as_ref()) {
+        Some(Vertex::Composite(_)) => variant_name(name),
+        Some(Vertex::State(_)) => {
+            errors.push(Error::new(
+                name.span(),
+                format!(
+                    "`{name}` is not a composite state. \
+                     Name a function with the attribute `#[composite_state]`, \
+                     or remove the key `parent`."
+                ),
+            ));
+
+            None
+        }
+        None => {
+            errors.push(Error::new(
+                name.span(),
+                format!(
+                    "No composite state named `{name}`. \
+                     Name a function with the attribute `#[composite_state]`, \
+                     or remove the key `parent`."
+                ),
+            ));
+
+            None
+        }
+    }
+}
+
+// sotu[impl vp.initial-required]
+/// Returns the target of the initial transition of a composite state, and
+/// reports a composite state without one.
+///
+/// A value that is not valid is a mistake that the parse stage reported, and
+/// the check does not report the key again as missing.
+fn initial_of(attribute: &CompositeAttribute, errors: &mut Vec<Error>) -> Option<Expr> {
+    if attribute.initial.is_none() && !attribute.initial_malformed {
+        errors.push(Error::new_spanned(
+            &attribute.attribute,
+            "A composite state needs `initial`. \
+             Add the key, as in `#[composite_state(initial = State::Name)]`.",
+        ));
+    }
+
+    attribute.initial.clone()
 }
 
 /// Returns the function that a key names, or `None` if the key is absent or
