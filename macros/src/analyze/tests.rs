@@ -76,6 +76,7 @@ fn function_name_in_snake_case_gives_a_variant_name_in_pascal_case() {
     );
 }
 
+// sotu[verify state.distinct-names]
 #[test]
 fn second_function_that_gives_a_state_name_again_is_reported_at_its_name_and_left_out() {
     let analysis = analyze_source(
@@ -1699,6 +1700,7 @@ fn composite_states_that_name_each_other_as_parent_are_analyzed_without_looping(
     );
 }
 
+// sotu[verify state.distinct-names]
 #[test]
 fn second_composite_function_that_gives_a_name_again_is_reported_at_its_name_and_left_out() {
     let analysis = analyze_source(
@@ -1725,6 +1727,88 @@ fn second_composite_function_that_gives_a_name_again_is_reported_at_its_name_and
         )]
     );
     assert_eq!(analysis.model.composites.len(), 1);
+}
+
+// sotu[verify state.distinct-names]
+#[test]
+fn state_that_gives_the_name_of_a_composite_state_in_the_top_region_is_reported_and_stays() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(initial = State::Off)]
+            fn warm_up() {}
+
+            #[state]
+            fn off(event: &Input) {}
+
+            #[state]
+            fn warm__up(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate state `WarmUp`. \
+             Give each function a name that gives a different state name."
+                .to_owned(),
+            Some("warm__up".to_owned())
+        )]
+    );
+    assert_eq!(variants(&analysis), ["Off", "WarmUp"]);
+    assert_eq!(analysis.model.composites.len(), 1);
+}
+
+// sotu[verify state.distinct-names]
+#[test]
+fn composite_state_that_gives_the_name_of_a_state_in_one_region_is_reported_and_stays() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(initial = State::Off)]
+            fn outer() {}
+
+            #[state(parent = outer)]
+            fn off(event: &Input) {}
+
+            #[composite_state(parent = outer, initial = State::Off)]
+            fn _off() {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate state `Off`. \
+             Give each function a name that gives a different state name."
+                .to_owned(),
+            Some("_off".to_owned())
+        )]
+    );
+    assert_eq!(variants(&analysis), ["Off"]);
+    assert_eq!(analysis.model.composites.len(), 2);
+}
+
+// sotu[verify state.distinct-names]
+#[test]
+fn state_and_composite_state_of_one_name_in_different_regions_are_accepted() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(initial = State::Off)]
+            fn outer() {}
+
+            #[state]
+            fn off(event: &Input) {}
+
+            #[composite_state(parent = outer, initial = State::Off)]
+            fn _off() {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(variants(&analysis), ["Off"]);
+    assert_eq!(analysis.model.composites.len(), 2);
 }
 
 #[test]

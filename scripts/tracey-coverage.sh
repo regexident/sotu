@@ -116,6 +116,7 @@ sotu_table() {
         'error.recovery none' \
         'error.submachine none' \
         'state.data none' \
+        'state.distinct-names source' \
         'history.kind source' \
         'submachine.field source' \
         'submachine.events none' \

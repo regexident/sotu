@@ -151,6 +151,12 @@ A submachine's error converts into its parent's error type, and the innermost ma
 sotu[state.data]
 State-local data exists exactly while its simple state is active or recorded in a history slot.
 
+### Distinct names of the states of a region
+
+sotu[state.distinct-names]
+Two states of one region have different names. A state and a composite state that have the same parent, or that both have no parent, have different names too. A violation is a compile-time error.
+Source: OMG UML 2.5.1, 7.8.10.7, p. 51.
+
 ### History kind of a composite state
 
 sotu[history.kind]

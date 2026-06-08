@@ -270,7 +270,20 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     completion,
                 });
 
+                let known = states.len();
+
                 push_unique(&mut states, state, |state| &state.variant, &mut errors);
+
+                if let Some(state) = states.get(known) {
+                    report_region_clash(
+                        &state.variant,
+                        state.parent.as_ref(),
+                        composites
+                            .iter()
+                            .map(|other| (&other.variant, other.parent.as_ref())),
+                        &mut errors,
+                    );
+                }
             }
             // A composite state carries no data, and the fields that its
             // functions name go unused.
@@ -285,12 +298,25 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     completion,
                 });
 
+                let known = composites.len();
+
                 push_unique(
                     &mut composites,
                     composite,
                     |composite| &composite.variant,
                     &mut errors,
                 );
+
+                if let Some(composite) = composites.get(known) {
+                    report_region_clash(
+                        &composite.variant,
+                        composite.parent.as_ref(),
+                        states
+                            .iter()
+                            .map(|other| (&other.variant, other.parent.as_ref())),
+                        &mut errors,
+                    );
+                }
             }
         }
     }
@@ -482,19 +508,45 @@ fn push_unique<Node>(
                 .iter()
                 .any(|earlier| variant(earlier) == variant(&node)) =>
         {
-            let name = variant(&node);
-
-            errors.push(Error::new(
-                name.span(),
-                format!(
-                    "Duplicate state `{name}`. \
-                     Give each function a name that gives a different state name."
-                ),
-            ));
+            errors.push(duplicate_state(variant(&node)));
         }
         Ok(node) => nodes.push(node),
         Err(error) => errors.push(error),
     }
+}
+
+// sotu[impl state.distinct-names]
+/// Reports `variant` if a node of the other enum has the same name and the
+/// same parent.
+///
+/// A state and a composite state of one region are distinct nodes of the
+/// machine, but their variants live in two enums, so that the compiler accepts
+/// the clash. The node that comes later in the source is reported, and it stays
+/// in the model, because the compiler reports nothing that follows from it.
+fn report_region_clash<'node>(
+    variant: &Ident,
+    parent: Option<&Ident>,
+    others: impl IntoIterator<Item = (&'node Ident, Option<&'node Ident>)>,
+    errors: &mut Vec<Error>,
+) {
+    let clashes = others
+        .into_iter()
+        .any(|(other, other_parent)| other == variant && other_parent == parent);
+
+    if clashes {
+        errors.push(duplicate_state(variant));
+    }
+}
+
+/// Returns the error for a second node that gives a variant name twice.
+fn duplicate_state(name: &Ident) -> Error {
+    Error::new(
+        name.span(),
+        format!(
+            "Duplicate state `{name}`. \
+             Give each function a name that gives a different state name."
+        ),
+    )
 }
 
 /// Returns the variant name of the composite state that the key `parent`
