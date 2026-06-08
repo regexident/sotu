@@ -21,7 +21,9 @@ use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
 use syn::Ident;
 
-use crate::analyze::{Argument, Call, Model, State};
+use crate::analyze::{Argument, Call, Composite, Model, State};
+
+mod composite;
 
 /// Generates the `impl` block of the user and the items of the machine.
 pub(crate) fn generate(model: &Model) -> TokenStream {
@@ -33,8 +35,11 @@ pub(crate) fn generate(model: &Model) -> TokenStream {
         #state_type
     };
 
+    tokens.extend(composite::composite_type(model));
     tokens.extend(state_conversion(model));
+    tokens.extend(composite::composite_conversion(model));
     tokens.extend(state_node(model));
+    tokens.extend(composite::composite_node(model));
     tokens.extend(machine(model, &event));
     tokens.extend(behavior(model, &event));
     tokens.extend(constructor(model));
@@ -150,24 +155,63 @@ fn state_conversion(model: &Model) -> TokenStream {
     }
 }
 
+/// Returns the type of the composite states of the machine: the generated
+/// `CompositeState`, or `Never` for a machine that has no composite state.
+fn composite_path(model: &Model) -> TokenStream {
+    if model.composites.is_empty() {
+        quote!(::sotu::__private::Never)
+    } else {
+        quote!(CompositeState)
+    }
+}
+
+/// Returns the body of a function `parent`, which answers the composite state
+/// that contains the node, or `None` for a node in the top region.
+///
+/// `arms` has one arm for each node that has a parent, and `total` is the
+/// number of nodes of the kind. Every other node gets the arm `_`, which the
+/// function leaves out if there is no other node, because the compiler warns
+/// about an arm that no value reaches. A kind without any arm needs no `match`.
+fn parent_body(scrutinee: TokenStream, arms: &[TokenStream], total: usize) -> TokenStream {
+    if arms.is_empty() {
+        return quote!(::core::option::Option::None);
+    }
+
+    let fallback = (arms.len() < total).then(|| quote!(_ => ::core::option::Option::None,));
+
+    quote!(match #scrutinee { #(#arms,)* #fallback })
+}
+
 // uml[impl sm.core.simple-state]
 /// Generates the structure of the states.
 ///
-/// Each state is a leaf in the top region. It has no region of its own and
-/// therefore no internal vertex and no internal transition, which is what makes
-/// it a simple state.
+/// Each state is a leaf in the region of its parent, or in the top region if it
+/// has none. It has no region of its own and therefore no internal vertex and
+/// no internal transition, which is what makes it a simple state.
 fn state_node(model: &Model) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
     let state = state_path(model);
+    let composite = composite_path(model);
+    let arms: Vec<_> = model
+        .states
+        .iter()
+        .filter_map(|state| {
+            let parent = state.parent.as_ref()?;
+            let pattern = state_pattern(state, None);
+
+            Some(quote!(#pattern => ::core::option::Option::Some(CompositeState::#parent)))
+        })
+        .collect();
+    let parent = parent_body(quote!(self), &arms, model.states.len());
 
     quote! {
         #[automatically_derived]
         impl #impl_generics ::sotu::__private::StateNode<#self_type>
             for #state #where_clause
         {
-            fn parent(&self) -> ::core::option::Option<::sotu::__private::Never> {
-                ::core::option::Option::None
+            fn parent(&self) -> ::core::option::Option<#composite> {
+                #parent
             }
 
             fn kind(&self) -> ::sotu::__private::StateKind {
@@ -195,6 +239,7 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
         .map_or_else(|| quote!(()), |ty| quote!(#ty));
     let error = error_type(model);
     let state = state_path(model);
+    let composite = composite_path(model);
     let effect = model
         .effect
         .as_ref()
@@ -210,7 +255,7 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
         #[automatically_derived]
         impl #impl_generics ::sotu::__private::Machine for #self_type #where_clause {
             type State = #state;
-            type CompositeState = ::sotu::__private::Never;
+            type CompositeState = #composite;
             type Choice = ::sotu::__private::Never;
             type SubmachineEntry = ::sotu::__private::Never;
             type History = ();
@@ -243,12 +288,13 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
 // uml[impl sm.trans.transition-triggers]
 /// Generates the `Behavior` impl of the blocking engine.
 ///
-/// The machine has no composite state. Each call of a function is wrapped in
-/// `Ok`. A machine whose error type is `Never` has no failure path.
+/// Each call of a function is wrapped in `Ok`. A machine whose error type is
+/// `Never` has no failure path.
 ///
-/// The function `state_event` has one arm for each state, and the arm is one
-/// call of the function of the state. A state whose function breaks a rule
-/// answers `Unhandled`, so that the compiler reports no error that follows
+/// The function `state_event` has one arm for each simple state, and the arm
+/// is one call of the function of the state. The function `composite_event`
+/// does the same for the composite states. A state whose function breaks a
+/// rule answers `Unhandled`, so that the compiler reports no error that follows
 /// from the one that the analysis reports. [`state_functions`] adds the
 /// functions for the entry and exit behaviors and the completion functions.
 ///
@@ -288,7 +334,7 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
     let state = state_path(model);
     let context = context_type(model);
     let error = error_type(model);
-    let unused_context = parameter("context", false);
+    let composite_event = composite::composite_event(model, event);
     let state_functions = state_functions(model);
     let recovery = recovery_function(model);
     let effect = effect_function(model);
@@ -307,14 +353,7 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
 
             #(#state_functions)*
 
-            fn composite_event(
-                &mut self,
-                composite: ::sotu::__private::Never,
-                _event: &#event,
-                #unused_context: &mut #context,
-            ) -> ::core::result::Result<::sotu::__private::Outcome<Self>, #error> {
-                match composite {}
-            }
+            #composite_event
 
             #effect
 
@@ -390,98 +429,171 @@ fn recovery_function(model: &Model) -> Option<TokenStream> {
 
 // MARK: State functions
 
-/// The method of `Behavior` for one kind of function of a state.
+/// The methods of `Behavior` for one kind of function of a state: one for the
+/// simple states and one for the composite states.
 struct StateFunction {
-    /// The name of the method.
-    name: &'static str,
+    /// The name of the method for the simple states.
+    state_name: &'static str,
 
-    /// The type that the method returns in `Ok`.
+    /// The name of the method for the composite states.
+    composite_name: &'static str,
+
+    /// The type that the methods return in `Ok`.
     output: TokenStream,
 
     /// The answer for a state that declares no such function.
     default: TokenStream,
 
-    /// Returns the call of the function that the state declares.
-    call: fn(&State) -> Option<&Call>,
+    /// Returns the call of the function that a simple state declares.
+    state_call: fn(&State) -> Option<&Call>,
+
+    /// Returns the call of the function that a composite state declares.
+    composite_call: fn(&Composite) -> Option<&Call>,
 }
 
 // uml[impl sm.entry.state-entry-behavior]
 // uml[impl sm.entry.state-exit-behavior]
 // uml[impl sm.trans.completion-simple-state]
 /// Generates the methods for the entry behaviors, the exit behaviors and the
-/// completion functions of the states.
+/// completion functions of the simple and the composite states.
 ///
-/// A method exists only if a state declares a function of its kind, and it has
-/// an arm for each state that does. The other states get the answer of the
-/// default method, which is the arm `_`. The arm is left out if all states have
-/// the function, because the compiler warns about an arm that no value reaches.
+/// A method exists only if a state of its kind declares a function of its
+/// kind, and it has an arm for each state that does. The other states get the
+/// answer of the default method, which is the arm `_`. The arm is left out if
+/// all states have the function, because the compiler warns about an arm that
+/// no value reaches.
 fn state_functions(model: &Model) -> Vec<TokenStream> {
     let functions = [
         StateFunction {
-            name: "state_entry",
+            state_name: "state_entry",
+            composite_name: "composite_entry",
             output: quote!(()),
             default: quote!(()),
-            call: |state| state.entry.as_ref(),
+            state_call: |state| state.entry.as_ref(),
+            composite_call: |composite| composite.entry.as_ref(),
         },
         StateFunction {
-            name: "state_exit",
+            state_name: "state_exit",
+            composite_name: "composite_exit",
             output: quote!(()),
             default: quote!(()),
-            call: |state| state.exit.as_ref(),
+            state_call: |state| state.exit.as_ref(),
+            composite_call: |composite| composite.exit.as_ref(),
         },
         StateFunction {
-            name: "state_completion",
+            state_name: "state_completion",
+            composite_name: "composite_completion",
             output: quote!(::sotu::__private::Outcome<Self>),
             default: quote!(::sotu::__private::Outcome::Unhandled),
-            call: |state| state.completion.as_ref(),
+            state_call: |state| state.completion.as_ref(),
+            composite_call: |composite| composite.completion.as_ref(),
         },
     ];
 
     functions
         .iter()
-        .filter_map(|function| state_function(model, function))
+        .flat_map(|function| {
+            [
+                state_function(model, function),
+                composite_function(model, function),
+            ]
+        })
+        .flatten()
         .collect()
 }
 
-/// Generates one method of [`state_functions`], or `None` if no state declares
-/// a function of its kind.
+/// Generates the method of `function` for the simple states, or `None` if no
+/// simple state declares a function of its kind.
 fn state_function(model: &Model, function: &StateFunction) -> Option<TokenStream> {
     let declared: Vec<_> = model
         .states
         .iter()
-        .filter_map(|state| (function.call)(state).map(|call| (state, call)))
+        .filter_map(|state| {
+            let call = (function.state_call)(state)?;
+
+            Some((state_pattern(state, Some(call)), call))
+        })
+        .collect();
+    let state = state_path(model);
+
+    state_method(
+        model,
+        function,
+        function.state_name,
+        quote!(state: &mut #state),
+        quote!(state),
+        &declared,
+        model.states.len(),
+    )
+}
+
+/// Generates the method of `function` for the composite states, or `None` if
+/// no composite state declares a function of its kind.
+fn composite_function(model: &Model, function: &StateFunction) -> Option<TokenStream> {
+    let declared: Vec<_> = model
+        .composites
+        .iter()
+        .filter_map(|composite| {
+            let call = (function.composite_call)(composite)?;
+            let variant = &composite.variant;
+
+            Some((quote!(CompositeState::#variant), call))
+        })
         .collect();
 
+    state_method(
+        model,
+        function,
+        function.composite_name,
+        quote!(composite: CompositeState),
+        quote!(composite),
+        &declared,
+        model.composites.len(),
+    )
+}
+
+/// Generates one method for the states of one kind.
+///
+/// `subject` is the parameter that holds the state, `scrutinee` is its name,
+/// `declared` holds the pattern and the call of each state of the kind that
+/// declares the function, and `total` is the number of states of the kind.
+fn state_method(
+    model: &Model,
+    function: &StateFunction,
+    name: &str,
+    subject: TokenStream,
+    scrutinee: TokenStream,
+    declared: &[(TokenStream, &Call)],
+    total: usize,
+) -> Option<TokenStream> {
     if declared.is_empty() {
         return None;
     }
 
-    let name = Ident::new(function.name, Span::call_site());
+    let name = Ident::new(name, Span::call_site());
     let output = &function.output;
-    let state = state_path(model);
     let context = context_type(model);
     let takes_context = declared
         .iter()
         .any(|(_, call)| call.arguments.contains(&Argument::Context));
     let context_name = parameter("context", takes_context);
-    let arms = declared.iter().map(|(state, call)| {
-        let pattern = state_pattern(state, Some(call));
+    let arms = declared.iter().map(|(pattern, call)| {
         let answer = answer_of(call);
 
         quote!(#pattern => #answer)
     });
     let default = &function.default;
-    let fallback = (declared.len() < model.states.len())
-        .then(|| quote!(_ => ::core::result::Result::Ok(#default),));
+    let fallback =
+        (declared.len() < total).then(|| quote!(_ => ::core::result::Result::Ok(#default),));
     let error = error_type(model);
 
     Some(quote! {
         fn #name(
             &mut self,
-            state: &mut #state,
+            #subject,
             #context_name: &mut #context,
         ) -> ::core::result::Result<#output, #error> {
-            match state {
+            match #scrutinee {
                 #(#arms,)*
                 #fallback
             }
