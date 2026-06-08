@@ -8,7 +8,7 @@ use proc_macro2::{Span, TokenStream};
 use quote::ToTokens;
 use syn::{Error, Ident};
 
-use super::{Analysis, Argument, Call, State, analyze};
+use super::{Analysis, Argument, Call, Composite, State, analyze};
 use crate::parse::{Parsed, parse};
 
 fn analyze_source(attribute: &str, item: &str) -> Analysis {
@@ -1348,4 +1348,189 @@ fn key_with_a_value_that_is_not_valid_is_not_reported_again_as_missing() {
     }
 
     assert!(error.model.recovery.is_none());
+}
+
+// MARK: Composite states
+
+/// A machine with two levels of composite states, a state in the top region and
+/// a state in each composite state.
+const HIERARCHY: &str = "impl Lamp {
+    #[state]
+    fn idle(event: &Input) {}
+
+    #[composite_state(initial = Target::from(CompositeState::Inner).with(Effect::Start))]
+    fn outer(event: &Input) {}
+
+    #[composite_state(parent = outer, initial = State::Deep)]
+    fn inner(event: &Input) {}
+
+    #[state(parent = inner)]
+    fn deep(event: &Input) {}
+
+    #[state(parent = outer)]
+    fn shallow(event: &Input) {}
+}";
+
+#[test]
+fn model_lists_the_parent_of_each_node_and_the_initial_target_of_each_composite_state() {
+    let analysis = analyze_source(INITIAL, HIERARCHY);
+    let name = |parent: &Option<Ident>| parent.as_ref().map(ToString::to_string);
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        analysis
+            .model
+            .states
+            .iter()
+            .map(|state| (state.variant.to_string(), name(&state.parent)))
+            .collect::<Vec<_>>(),
+        [
+            ("Idle".to_owned(), None),
+            ("Deep".to_owned(), Some("Inner".to_owned())),
+            ("Shallow".to_owned(), Some("Outer".to_owned())),
+        ]
+    );
+    assert_eq!(
+        analysis
+            .model
+            .composites
+            .iter()
+            .map(|composite| (
+                composite.variant.to_string(),
+                name(&composite.parent),
+                composite.initial.clone().map(normalized),
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "Outer".to_owned(),
+                None,
+                Some(
+                    "Target :: from (CompositeState :: Inner) . with (Effect :: Start)".to_owned()
+                )
+            ),
+            (
+                "Inner".to_owned(),
+                Some("Outer".to_owned()),
+                Some("State :: Deep".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn parent_may_come_after_the_node_that_names_it() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(parent = outer)]
+            fn deep(event: &Input) {}
+
+            #[composite_state(initial = State::Deep)]
+            fn outer() {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        analysis.model.states[0]
+            .parent
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("Outer")
+    );
+}
+
+/// Returns the function and the arguments of the call that `select` picks for
+/// the composite state `variant`.
+fn composite_call(
+    analysis: &Analysis,
+    variant: &str,
+    select: fn(&Composite) -> &Option<Call>,
+) -> Option<(String, Vec<Argument>)> {
+    let composite = analysis
+        .model
+        .composites
+        .iter()
+        .find(|composite| composite.variant == variant)
+        .expect("the model has the composite state");
+
+    select(composite)
+        .as_ref()
+        .map(|call| (call.function.to_string(), call.arguments.clone()))
+}
+
+#[test]
+fn composite_state_has_a_handler_and_the_calls_of_its_keys() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(
+                initial = State::Off,
+                entry = warm_up,
+                exit = cool_down,
+                completion = settle,
+            )]
+            fn on(&self, event: &Input, context: &mut Log) {}
+
+            #[composite_state(initial = State::Off)]
+            fn dim() {}
+
+            #[state]
+            fn off() {}
+
+            fn warm_up(&mut self) {}
+            fn cool_down(context: &mut Log) {}
+            fn settle(&self, context: &mut Log) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        composite_call(&analysis, "On", |composite| &composite.handler),
+        Some((
+            "on".to_owned(),
+            vec![Argument::Receiver, Argument::Event, Argument::Context]
+        ))
+    );
+    assert_eq!(
+        composite_call(&analysis, "On", |composite| &composite.entry),
+        Some(("warm_up".to_owned(), vec![Argument::Receiver]))
+    );
+    assert_eq!(
+        composite_call(&analysis, "On", |composite| &composite.exit),
+        Some(("cool_down".to_owned(), vec![Argument::Context]))
+    );
+    assert_eq!(
+        composite_call(&analysis, "On", |composite| &composite.completion),
+        Some((
+            "settle".to_owned(),
+            vec![Argument::Receiver, Argument::Context]
+        ))
+    );
+    assert_eq!(
+        composite_call(&analysis, "Dim", |composite| &composite.entry),
+        None
+    );
+}
+
+#[test]
+fn handler_of_a_composite_state_gives_the_event_type_in_source_order() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(initial = State::Off)]
+            fn on(event: &First) {}
+
+            #[state]
+            fn off(event: &Second) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        analysis.model.event.map(normalized).as_deref(),
+        Some("First")
+    );
 }
