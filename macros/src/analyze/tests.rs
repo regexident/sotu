@@ -1534,3 +1534,221 @@ fn handler_of_a_composite_state_gives_the_event_type_in_source_order() {
         Some("First")
     );
 }
+
+// sotu[verify vp.initial-required]
+#[test]
+fn machine_and_composite_state_without_initial_are_reported_at_the_attribute_of_each() {
+    let analysis = analyze_source(
+        "",
+        "impl Lamp {
+            #[composite_state(entry = warm_up)]
+            fn on() {}
+
+            #[composite_state(initial = State::Off)]
+            fn dim() {}
+
+            #[state]
+            fn off(event: &Input) {}
+
+            fn warm_up() {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "A composite state needs `initial`. \
+                 Add the key, as in `#[composite_state(initial = State::Name)]`."
+                    .to_owned(),
+                Some("#[composite_state(entry = warm_up)]".to_owned())
+            ),
+            (
+                "Missing `initial`. \
+                 Add the key, as in `#[state_machine(initial = State::Name)]`."
+                    .to_owned(),
+                None
+            ),
+        ]
+    );
+    assert_eq!(
+        analysis
+            .model
+            .composites
+            .iter()
+            .map(|composite| (composite.variant.to_string(), composite.initial.is_some()))
+            .collect::<Vec<_>>(),
+        [("On".to_owned(), false), ("Dim".to_owned(), true)]
+    );
+}
+
+#[test]
+fn composite_initial_that_is_not_valid_is_not_reported_again_as_missing() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(initial = +)]
+            fn on() {}
+
+            #[state]
+            fn off(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis
+            .errors
+            .iter()
+            .map(|error| error.span().source_text())
+            .collect::<Vec<_>>(),
+        [Some("+".to_owned())]
+    );
+    assert!(analysis.model.composites[0].initial.is_none());
+}
+
+#[test]
+fn parent_that_is_no_composite_state_is_reported_at_the_value_and_the_node_stays_in_the_top_region()
+{
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(parent = off)]
+            fn on(event: &Input) {}
+
+            #[state(parent = helper)]
+            fn dim(event: &Input) {}
+
+            #[composite_state(parent = missing, initial = State::On)]
+            fn outer() {}
+
+            #[state]
+            fn off(event: &Input) {}
+
+            fn helper() {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "`off` is not a composite state. \
+                 Name a function with the attribute `#[composite_state]`, \
+                 or remove the key `parent`."
+                    .to_owned(),
+                Some("off".to_owned())
+            ),
+            (
+                "No composite state named `helper`. \
+                 Name a function with the attribute `#[composite_state]`, \
+                 or remove the key `parent`."
+                    .to_owned(),
+                Some("helper".to_owned())
+            ),
+            (
+                "No composite state named `missing`. \
+                 Name a function with the attribute `#[composite_state]`, \
+                 or remove the key `parent`."
+                    .to_owned(),
+                Some("missing".to_owned())
+            ),
+        ]
+    );
+    assert!(
+        analysis
+            .model
+            .states
+            .iter()
+            .all(|state| state.parent.is_none())
+    );
+    assert!(analysis.model.composites[0].parent.is_none());
+}
+
+#[test]
+fn composite_states_that_name_each_other_as_parent_are_analyzed_without_looping() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(parent = second, initial = State::On)]
+            fn first() {}
+
+            #[composite_state(parent = first, initial = State::On)]
+            fn second() {}
+
+            #[composite_state(parent = third, initial = State::On)]
+            fn third() {}
+
+            #[state(parent = first)]
+            fn on(event: &Input) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        analysis
+            .model
+            .composites
+            .iter()
+            .map(|composite| composite.parent.as_ref().map(ToString::to_string))
+            .collect::<Vec<_>>(),
+        [
+            Some("Second".to_owned()),
+            Some("First".to_owned()),
+            Some("Third".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn second_composite_function_that_gives_a_name_again_is_reported_at_its_name_and_left_out() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(initial = State::Off)]
+            fn warm_up() {}
+
+            #[composite_state(initial = State::Off)]
+            fn warm__up() {}
+
+            #[state]
+            fn off(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate state `WarmUp`. \
+             Give each function a name that gives a different state name."
+                .to_owned(),
+            Some("warm__up".to_owned())
+        )]
+    );
+    assert_eq!(analysis.model.composites.len(), 1);
+}
+
+#[test]
+fn key_of_a_composite_state_that_names_no_function_is_reported_and_the_state_stays() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(initial = State::Off, entry = missing)]
+            fn on() {}
+
+            #[state]
+            fn off(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "No function named `missing` in this `impl` block. \
+             Name a function of the block, or remove the key."
+                .to_owned(),
+            Some("missing".to_owned())
+        )]
+    );
+    assert_eq!(analysis.model.composites.len(), 1);
+    assert!(analysis.model.composites[0].entry.is_none());
+}
