@@ -6,7 +6,7 @@
 
 use proc_macro2::TokenStream;
 use quote::ToTokens;
-use syn::{File, FnArg, ImplItem, ImplItemFn, Item, ItemImpl};
+use syn::{Expr, File, FnArg, ImplItem, ImplItemFn, Item, ItemImpl, Pat, ReceiverKind, Stmt};
 
 use super::generate;
 use crate::analyze::analyze;
@@ -1119,5 +1119,276 @@ fn parameter_that_no_handler_reads_has_a_name_with_an_underscore() {
     assert_eq!(
         parameter_names(behavior_function(&file, "state_event")),
         ["state", "event", "_context"]
+    );
+}
+
+// MARK: Composite states
+
+const HIERARCHY: &str = "impl Lamp {
+    #[state]
+    fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+    #[composite_state(
+        initial = Target::from(CompositeState::Inner).with(Effect::Start),
+        entry = enter_outer,
+        completion = settle,
+    )]
+    fn outer(event: &Input) -> Outcome<Self> { Handled }
+
+    #[composite_state(parent = outer, initial = State::Deep, exit = leave_inner)]
+    fn inner(&mut self, context: &mut Log) -> Outcome<Self> { Handled }
+
+    #[state(parent = inner)]
+    fn deep(event: &Input) -> Outcome<Self> { Handled }
+
+    #[state(parent = outer)]
+    fn shallow(event: &Input) -> Outcome<Self> { Handled }
+
+    fn enter_outer() {}
+    fn settle() -> Outcome<Self> { Unhandled }
+    fn leave_inner(context: &mut Log) {}
+}";
+
+/// Returns the item `enum` that has the name `name`, if the output has one.
+fn enum_named<'a>(file: &'a File, name: &str) -> Option<&'a syn::ItemEnum> {
+    file.items.iter().find_map(|item| match item {
+        Item::Enum(item) if item.ident == name => Some(item),
+        _ => None,
+    })
+}
+
+/// Returns the name and the text of the body of each function of `block`.
+fn function_bodies(block: &ItemImpl) -> Vec<(String, String)> {
+    block
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ImplItem::Fn(item) => Some((
+                item.sig.ident.to_string(),
+                item.block.to_token_stream().to_string(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn machine_without_composite_states_gets_no_composite_type_and_no_composite_impls() {
+    let file = generate_with("initial = State::Off", FLAT);
+
+    assert!(enum_named(&file, "CompositeState").is_none());
+    assert_eq!(
+        trait_impls(&file)
+            .iter()
+            .filter(|(path, _)| path.contains("CompositeNode") || path.contains("CompositeState"))
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn composite_type_has_one_unit_variant_for_each_composite_state_in_source_order() {
+    let file = generate_with("initial = State::Idle", HIERARCHY);
+    let composite = enum_named(&file, "CompositeState").expect("the output has the type");
+
+    assert_eq!(
+        composite
+            .variants
+            .iter()
+            .map(|variant| variant.ident.to_string())
+            .collect::<Vec<_>>(),
+        ["Outer", "Inner"]
+    );
+    assert!(
+        composite
+            .variants
+            .iter()
+            .all(|variant| variant.fields.is_empty())
+    );
+    assert_eq!(composite.vis.to_token_stream().to_string(), "pub");
+}
+
+#[test]
+fn composite_type_derives_its_traits_by_absolute_path_in_the_canonical_order() {
+    let file = generate_with("initial = State::Idle, visibility = pub(crate)", HIERARCHY);
+    let composite = enum_named(&file, "CompositeState").expect("the output has the type");
+    let derives: Vec<String> = composite
+        .attrs
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("derive"))
+        .map(|attribute| attribute.to_token_stream().to_string())
+        .collect();
+
+    assert_eq!(
+        derives,
+        [
+            "# [derive (:: core :: marker :: Copy , :: core :: clone :: Clone , \
+             :: core :: cmp :: Eq , :: core :: cmp :: PartialEq , \
+             :: core :: hash :: Hash , :: core :: fmt :: Debug ,)]"
+        ]
+    );
+    assert_eq!(composite.vis.to_token_stream().to_string(), "pub (crate)");
+}
+
+#[test]
+fn machine_names_the_composite_type_and_converts_it_into_a_target() {
+    let file = generate_with("initial = State::Idle", HIERARCHY);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let conversion = impl_of(&file, ":: core :: convert :: From < CompositeState >");
+
+    assert!(machine.items.iter().any(|item| matches!(
+        item,
+        ImplItem::Type(item)
+            if item.ident == "CompositeState"
+                && item.ty.to_token_stream().to_string() == "CompositeState"
+    )));
+    assert_eq!(
+        conversion.self_ty.to_token_stream().to_string(),
+        ":: sotu :: __private :: Target < Lamp >"
+    );
+    assert_eq!(
+        function_bodies(conversion),
+        [(
+            "from".to_owned(),
+            "{ :: sotu :: __private :: Target :: composite (composite) }".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn state_structure_answers_the_parent_of_each_state_and_none_for_the_rest() {
+    let file = generate_with("initial = State::Idle", HIERARCHY);
+    let structure = impl_of(&file, ":: sotu :: __private :: StateNode < Lamp >");
+    let bodies = function_bodies(structure);
+
+    assert_eq!(
+        bodies[0],
+        (
+            "parent".to_owned(),
+            "{ match self { \
+             State :: Deep => :: core :: option :: Option :: Some (CompositeState :: Inner) , \
+             State :: Shallow => :: core :: option :: Option :: Some (CompositeState :: Outer) , \
+             _ => :: core :: option :: Option :: None , } }"
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn parent_function_has_no_fallback_arm_when_every_state_has_a_parent() {
+    let file = generate_with(
+        "initial = State::Deep",
+        "impl Lamp {
+            #[composite_state(initial = State::Deep)]
+            fn outer() {}
+            #[state(parent = outer)]
+            fn deep(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let structure = impl_of(&file, ":: sotu :: __private :: StateNode < Lamp >");
+
+    assert_eq!(
+        function_bodies(structure)[0],
+        (
+            "parent".to_owned(),
+            "{ match self { \
+             State :: Deep => :: core :: option :: Option :: Some (CompositeState :: Outer) , } }"
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn composite_structure_answers_parent_initial_and_no_history() {
+    let file = generate_with("initial = State::Idle", HIERARCHY);
+    let structure = impl_of(&file, ":: sotu :: __private :: CompositeNode < Lamp >");
+
+    assert_eq!(
+        structure.self_ty.to_token_stream().to_string(),
+        "CompositeState"
+    );
+    assert_eq!(
+        function_bodies(structure),
+        [
+            (
+                "parent".to_owned(),
+                "{ match self { \
+                 Self :: Inner => :: core :: option :: Option :: Some (Self :: Outer) , \
+                 _ => :: core :: option :: Option :: None , } }"
+                    .to_owned()
+            ),
+            (
+                "initial".to_owned(),
+                "{ match self { \
+                 Self :: Outer => :: core :: convert :: Into :: into \
+                 (Target :: from (CompositeState :: Inner) . with (Effect :: Start)) , \
+                 Self :: Inner => :: core :: convert :: Into :: into (State :: Deep) , } }"
+                    .to_owned()
+            ),
+            (
+                "history".to_owned(),
+                "{ :: core :: option :: Option :: None }".to_owned()
+            ),
+            (
+                "history_default".to_owned(),
+                "{ :: core :: option :: Option :: None }".to_owned()
+            ),
+        ]
+    );
+}
+
+// uml[verify sm.pseudo.initial-transition-limits]
+#[test]
+fn initial_transition_of_a_composite_state_is_one_target_without_trigger_or_guard() {
+    let file = generate_with("initial = State::Idle", HIERARCHY);
+    let structure = impl_of(&file, ":: sotu :: __private :: CompositeNode < Lamp >");
+    let initial = structure
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == "initial" => Some(item),
+            _ => None,
+        })
+        .expect("the structure has the function `initial`");
+    let [Stmt::Expr(Expr::Match(selection), None)] = initial.block.stmts.as_slice() else {
+        panic!("the body is one `match`");
+    };
+
+    // The only parameter is the composite state itself, so that no event and
+    // no condition on one reaches the transition.
+    assert_eq!(initial.sig.inputs.len(), 1);
+    assert!(matches!(
+        initial.sig.inputs.first(),
+        Some(FnArg::Receiver(receiver)) if !matches!(receiver.kind, ReceiverKind::Reference(..))
+    ));
+    // One arm for each composite state, each arm one target and no guard.
+    assert_eq!(selection.arms.len(), 2);
+    assert!(
+        selection
+            .arms
+            .iter()
+            .all(|arm| !matches!(arm.pat, Pat::Guard(_)))
+    );
+}
+
+#[test]
+fn composite_without_a_valid_initial_gets_an_arm_that_never_returns() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Lamp {
+            #[composite_state]
+            fn outer() {}
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let structure = impl_of(&file, ":: sotu :: __private :: CompositeNode < Lamp >");
+
+    assert_eq!(
+        function_bodies(structure)[1],
+        (
+            "initial".to_owned(),
+            "{ match self { Self :: Outer => loop { } , } }".to_owned()
+        )
     );
 }
