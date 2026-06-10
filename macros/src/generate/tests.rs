@@ -1392,3 +1392,70 @@ fn composite_without_a_valid_initial_gets_an_arm_that_never_returns() {
         )
     );
 }
+
+#[test]
+fn composite_event_has_one_arm_for_each_composite_state_and_reads_only_what_its_calls_take() {
+    let file = generate_with("initial = State::Idle", HIERARCHY);
+    let function = behavior_function(&file, "composite_event");
+
+    assert_eq!(parameter_names(function), ["composite", "event", "context"]);
+    assert_eq!(
+        function.block.to_token_stream().to_string(),
+        "{ match composite { \
+         CompositeState :: Outer => :: core :: result :: Result :: Ok (Self :: outer (event)) , \
+         CompositeState :: Inner => :: core :: result :: Result :: Ok (Self :: inner (self , context)) , } }"
+    );
+}
+
+#[test]
+fn composite_event_of_a_machine_without_composite_states_matches_on_never() {
+    let file = generate_with("initial = State::Off", FLAT);
+
+    assert_eq!(body(&file, "composite_event"), "{ match composite { } }");
+}
+
+#[test]
+fn composite_entry_exit_and_completion_methods_have_arms_for_the_states_that_declare_them() {
+    let file = generate_with("initial = State::Idle", HIERARCHY);
+
+    assert_eq!(
+        body(&file, "composite_entry"),
+        "{ match composite { \
+         CompositeState :: Outer => :: core :: result :: Result :: Ok (Self :: enter_outer ()) , \
+         _ => :: core :: result :: Result :: Ok (()) , } }"
+    );
+    assert_eq!(
+        body(&file, "composite_exit"),
+        "{ match composite { \
+         CompositeState :: Inner => :: core :: result :: Result :: Ok (Self :: leave_inner (context)) , \
+         _ => :: core :: result :: Result :: Ok (()) , } }"
+    );
+    assert_eq!(
+        body(&file, "composite_completion"),
+        "{ match composite { \
+         CompositeState :: Outer => :: core :: result :: Result :: Ok (Self :: settle ()) , \
+         _ => :: core :: result :: Result :: Ok (:: sotu :: __private :: Outcome :: Unhandled) , } }"
+    );
+    for name in ["state_entry", "state_exit", "state_completion"] {
+        assert!(!has_function(&file, name), "{name}");
+    }
+}
+
+#[test]
+fn composite_state_with_a_broken_handler_answers_unhandled_and_keeps_its_arm() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Lamp {
+            #[composite_state(initial = State::Idle)]
+            fn outer(self) -> Outcome<Self> { Handled }
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+
+    assert_eq!(
+        body(&file, "composite_event"),
+        "{ match composite { CompositeState :: Outer => \
+         :: core :: result :: Result :: Ok (:: sotu :: __private :: Outcome :: Unhandled) , } }"
+    );
+}
