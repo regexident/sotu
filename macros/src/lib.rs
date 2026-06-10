@@ -18,8 +18,9 @@ mod parse;
 /// Generates a state machine from an inherent `impl` block.
 ///
 /// The attribute applies to an `impl` block without a trait. The functions of
-/// the block that carry [`state`] are the states of the machine. The attribute
-/// keeps the block as it is, with the attributes of this crate removed.
+/// the block that carry [`state`] or [`composite_state`] are the states of the
+/// machine. The attribute keeps the block as it is, with the attributes of this
+/// crate removed.
 ///
 /// The attribute accepts these keys. Only `initial` is required.
 ///
@@ -43,13 +44,24 @@ mod parse;
 ///
 /// The attribute generates these items next to the block:
 ///
-/// - the enum `State`, with one variant for each state
-/// - `From<State>` for `Target`, so that `State::Idle.into()` is a target
-/// - the impls of `Machine`, `StateNode` and `blocking::Behavior`
+/// - the enum `State`, with one variant for each simple state
+/// - the enum `CompositeState`, with one variant for each composite state, if
+///   the block has one
+/// - `From<State>` and `From<CompositeState>` for `Target`, so that
+///   `State::Idle.into()` is a target
+/// - the impls of `Machine`, `StateNode`, `CompositeNode` and
+///   `blocking::Behavior`
 /// - the function `state_machine`, which makes an `Uninitialized` machine in a
 ///   `const` context
 ///
 /// The name of a variant is the name of its function in `PascalCase`.
+///
+/// A composite state is a function with [`composite_state`]. It contains the
+/// states and the composite states that name it with the key `parent`, and the
+/// key `initial` gives the target that the machine enters when it enters the
+/// composite state. The function of a composite state is a handler. The
+/// machine offers an event to it when no state inside it answers the event.
+/// A composite state carries no data.
 ///
 /// A state function is a handler. It takes an optional receiver, `&self` or
 /// `&mut self`, the optional event parameter `event: &Type` and the optional
@@ -93,6 +105,9 @@ pub fn state_machine(attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// The attribute accepts these keys. Each value is the name of a function of
 /// the same block.
 ///
+/// - `parent = function`: the composite state that contains the state. The
+///   function carries [`composite_state`]. Without the key, the state is in the
+///   top region.
 /// - `entry = function`: the entry behavior of the state.
 /// - `exit = function`: the exit behavior of the state.
 /// - `completion = function`: the completion function of the state. It answers
@@ -104,6 +119,48 @@ pub fn state_machine(attribute: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
     machine::expand_marker("state", item.into()).into()
+}
+
+/// Marks a function of an `impl` block as a composite state of the machine.
+///
+/// A composite state has one region, which holds the states and the composite
+/// states that name it with their key `parent`. The function is the handler of
+/// the composite state. It takes the same parameters as the handler of a
+/// simple state, but no data, because a composite state carries none.
+///
+/// The attribute accepts these keys. Only `initial` is required.
+///
+/// - `initial = expression`: an expression that converts into a `Target` of the
+///   machine. The machine enters this target when it enters the composite
+///   state. The target has to be a state or a composite state that the
+///   composite state contains. The expression cannot name `Self`, because it
+///   is part of an impl of `CompositeState`. Write the effect of the initial
+///   transition with `Target::from(State::Name).with(effect)`.
+/// - `parent = function`: the composite state that contains this composite
+///   state. Without the key, the state is in the top region.
+/// - `entry = function`, `exit = function` and `completion = function`: the
+///   entry behavior, the exit behavior and the completion function. They are
+///   the same as the keys of [`state`].
+///
+/// The macro cannot check the expression of `initial`, because it can have any
+/// type that converts into a `Target`. These three mistakes compile, and each
+/// one is a logic error:
+///
+/// - The `initial` of a composite state names the composite state itself.
+/// - Two composite states name each other through `initial`.
+/// - The `initial` of a composite state names a state that the composite state
+///   does not contain.
+///
+/// In the first two cases, `init` and `handle` loop without end in a release
+/// build. In the third case, a debug build asserts, and a release build gives
+/// an empty entry path.
+///
+/// The attribute has meaning only in an `impl` block that has
+/// [`state_machine`]. That attribute reads and removes it. If the block has no
+/// `state_machine`, the compiler reports an error at this attribute.
+#[proc_macro_attribute]
+pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
+    machine::expand_marker("composite_state", item.into()).into()
 }
 
 /// Marks a function of an `impl` block as the effect function of the machine.

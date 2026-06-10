@@ -114,6 +114,26 @@ fn state_attribute_outside_a_machine_keeps_the_function_and_adds_one_error() {
 }
 
 #[test]
+fn composite_state_attribute_outside_a_machine_keeps_the_function_and_adds_one_error() {
+    let output = expand_marker(
+        "composite_state",
+        quote!(
+            fn outer() {}
+        ),
+    );
+
+    let message = "The attribute `composite_state` marks a function of an `impl` block that has \
+                   `#[state_machine]`. Add `#[state_machine]` to the `impl` block, \
+                   or remove this attribute.";
+    let expected = quote! {
+        fn outer() {}
+        ::core::compile_error! { #message }
+    };
+
+    assert_eq!(output.to_string(), expected.to_string());
+}
+
+#[test]
 fn effect_attribute_outside_a_machine_keeps_the_function_and_adds_one_error() {
     let output = expand_marker(
         "effect",
