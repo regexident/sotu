@@ -116,6 +116,10 @@ enum NodeSetting {
 /// The keys that `#[state(...)]` accepts.
 const STATE_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY, ENTRY_KEY, EXIT_KEY, COMPLETION_KEY];
 
+/// The keys that `#[final_state(...)]` accepts. A final state has no behavior,
+/// so that it can only be placed in a region.
+const FINAL_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY];
+
 /// The keys that `#[composite_state(...)]` accepts.
 const COMPOSITE_KEYS: &[Key<NodeSetting>] = &[
     PARENT_KEY,
@@ -334,6 +338,12 @@ pub(crate) enum Vertex {
     /// A composite state, from `#[composite_state]`. The attribute is boxed
     /// because it is much larger than the keys of a simple state.
     Composite(Box<CompositeAttribute>),
+
+    /// A final state, from `#[final_state]`.
+    Final {
+        /// The composite state that contains the final state.
+        parent: Option<Ident>,
+    },
 }
 
 /// The keys that every kind of state accepts. Each key names a function of the
@@ -420,6 +430,12 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
                     initial: read.initial,
                     initial_malformed: read.initial_malformed,
                 }))
+            } else if attribute.path().is_ident("final_state") {
+                Vertex::Final {
+                    parent: read_node_keys(attribute, "final_state", FINAL_KEYS, &mut errors)
+                        .keys
+                        .parent,
+                }
             } else {
                 return true;
             };

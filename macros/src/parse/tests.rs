@@ -152,7 +152,7 @@ fn state_keys(syntax: &Syntax) -> Vec<(String, Keys)> {
                         name(&state.exit),
                         name(&state.completion),
                     ]),
-                    Some(Vertex::Composite(_)) | None => None,
+                    Some(Vertex::Composite(_) | Vertex::Final { .. }) | None => None,
                 },
             )
         })
@@ -952,4 +952,101 @@ fn second_vertex_attribute_of_another_kind_is_reported_at_the_second_attribute()
         vertex_of(&syntax, "off"),
         Some(Vertex::Composite(_))
     ));
+}
+
+// MARK: Final states
+
+#[test]
+fn final_attribute_reads_the_key_parent_and_is_removed_from_the_block() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[final_state(parent = outer)]
+            #[inline]
+            fn done() {}
+
+            #[final_state]
+            fn stop() {}
+        }",
+    );
+
+    assert!(syntax.errors.is_empty());
+    assert!(matches!(
+        vertex_of(&syntax, "done"),
+        Some(Vertex::Final { parent: Some(parent) }) if parent == "outer"
+    ));
+    assert!(matches!(
+        vertex_of(&syntax, "stop"),
+        Some(Vertex::Final { parent: None })
+    ));
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens("impl Lamp { #[inline] fn done() {} fn stop() {} }"))
+    );
+}
+
+#[test]
+fn final_attribute_reports_each_key_other_than_parent_and_keeps_the_function() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[final_state(entry = warm_up, initial = State::Off, parent = outer)]
+            fn done() {}
+        }",
+    );
+    let message = "The accepted keys are `parent`.";
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            ("entry", "Unknown key `entry`."),
+            ("initial", "Unknown key `initial`.")
+        ]
+        .map(|(key, text)| (format!("{text} {message}"), Some(key.to_owned())))
+    );
+    assert!(matches!(
+        vertex_of(&syntax, "done"),
+        Some(Vertex::Final { parent: Some(parent) }) if parent == "outer"
+    ));
+    assert_eq!(normalized(syntax.item), "impl Lamp { fn done () { } }");
+}
+
+#[test]
+fn final_attribute_with_a_value_is_reported_and_the_function_keeps_its_vertex() {
+    let syntax = syntax_of("", "impl Lamp { #[final_state = 3] fn done() {} }");
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "This attribute takes no value with `=`. Write `#[final_state]`.".to_owned(),
+            Some("#[final_state = 3]".to_owned())
+        )]
+    );
+    assert!(matches!(
+        vertex_of(&syntax, "done"),
+        Some(Vertex::Final { parent: None })
+    ));
+}
+
+#[test]
+fn final_attribute_after_another_vertex_attribute_is_reported_at_the_second_attribute() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[state]
+            #[final_state]
+            fn done() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "A function declares one vertex. \
+             Remove this attribute, or move it to another function."
+                .to_owned(),
+            Some("#[final_state]".to_owned())
+        )]
+    );
+    assert!(matches!(vertex_of(&syntax, "done"), Some(Vertex::State(_))));
 }

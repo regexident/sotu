@@ -68,7 +68,8 @@ pub(crate) struct Model {
     /// The traits that the generated `State` type derives.
     pub(crate) derives: Vec<Path>,
 
-    /// The simple states of the machine in source order.
+    /// The states of the machine that are not composite, in source order. The
+    /// final states are among them.
     pub(crate) states: Vec<State>,
 
     /// The composite states of the machine in source order.
@@ -85,10 +86,26 @@ pub(crate) struct Effect {
     pub(crate) call: Option<Call>,
 }
 
+/// The kind of a state of the generated `State` type.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+pub(crate) enum StateKind {
+    /// A state with a handler, from `#[state]`.
+    Simple,
+
+    /// A state without behavior and without a handler, from `#[final_state]`.
+    Final,
+}
+
 /// A state that a function of the `impl` block defines.
 pub(crate) struct State {
     /// The name of the variant of the state in the generated `State` type.
     pub(crate) variant: Ident,
+
+    /// The name of the function that defines the state.
+    pub(crate) function: Ident,
+
+    /// The kind of the state.
+    pub(crate) kind: StateKind,
 
     /// The variant name of the composite state that contains this state, or
     /// `None` for a state in the top region.
@@ -99,7 +116,7 @@ pub(crate) struct State {
     pub(crate) fields: Vec<Field>,
 
     /// The call of the function of the state, or `None` if the signature of
-    /// the function breaks a rule.
+    /// the function breaks a rule. A final state has no handler.
     pub(crate) handler: Option<Call>,
 
     /// The call of the entry behavior, if the state names a valid function.
@@ -236,6 +253,24 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         let keys = match vertex {
             Vertex::State(keys) => keys,
             Vertex::Composite(composite) => &composite.keys,
+            Vertex::Final { parent } => {
+                let parent = resolve_parent(parent.as_ref(), &functions, &mut errors);
+                let state = node_variant(function).map(|variant| State {
+                    variant,
+                    function: function.signature.ident.clone(),
+                    kind: StateKind::Final,
+                    parent,
+                    fields: Vec::new(),
+                    handler: None,
+                    entry: None,
+                    exit: None,
+                    completion: None,
+                });
+
+                push_unique(&mut states, state, |state| &state.variant, &mut errors);
+
+                continue;
+            }
         };
         let mut fields = Vec::new();
         let handler = analyze_call(
@@ -265,6 +300,8 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             Vertex::State(_) => {
                 let state = node_variant(function).map(|variant| State {
                     variant,
+                    function: function.signature.ident.clone(),
+                    kind: StateKind::Simple,
                     parent,
                     fields,
                     handler,
@@ -321,6 +358,9 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     );
                 }
             }
+            // The final state was complete above, because it has no function
+            // to analyze.
+            Vertex::Final { .. } => {}
         }
     }
 
@@ -572,7 +612,7 @@ fn resolve_parent(
 
     match named.and_then(|function| function.vertex.as_ref()) {
         Some(Vertex::Composite(_)) => variant_name(name),
-        Some(Vertex::State(_)) => {
+        Some(Vertex::State(_) | Vertex::Final { .. }) => {
             errors.push(Error::new(
                 name.span(),
                 format!(

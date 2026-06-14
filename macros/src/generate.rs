@@ -21,7 +21,7 @@ use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
 use syn::Ident;
 
-use crate::analyze::{Argument, Call, Composite, Model, State};
+use crate::analyze::{Argument, Call, Composite, Model, State, StateKind};
 
 mod composite;
 
@@ -188,6 +188,10 @@ fn parent_body(scrutinee: TokenStream, arms: &[TokenStream], total: usize) -> To
 /// Each state is a leaf in the region of its parent, or in the top region if it
 /// has none. It has no region of its own and therefore no internal vertex and
 /// no internal transition, which is what makes it a simple state.
+///
+/// The kind of a state is `Simple`, except for the states that `#[final_state]`
+/// declares. The method `kind` has an arm for each of these final states, and
+/// the arm `_` answers `Simple` for the others.
 fn state_node(model: &Model) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
@@ -204,6 +208,7 @@ fn state_node(model: &Model) -> TokenStream {
         })
         .collect();
     let parent = parent_body(quote!(self), &arms, model.states.len());
+    let kind = kind_body(model);
 
     quote! {
         #[automatically_derived]
@@ -215,8 +220,40 @@ fn state_node(model: &Model) -> TokenStream {
             }
 
             fn kind(&self) -> ::sotu::__private::StateKind {
-                ::sotu::__private::StateKind::Simple
+                #kind
             }
+        }
+    }
+}
+
+// sotu[impl am.final-state]
+// uml[impl sm.meta.final-state-no-regions]
+/// Returns the body of the method `kind`.
+///
+/// A final state is a variant of `State` like any other state. It owns no
+/// region, because only a composite state has a variant in `CompositeState`
+/// and a final state has none. A machine without a final state needs no
+/// `match`. If every state is final, the arm `_` would be unreachable, and the
+/// body leaves it out.
+fn kind_body(model: &Model) -> TokenStream {
+    let finals: Vec<_> = model
+        .states
+        .iter()
+        .filter(|state| state.kind == StateKind::Final)
+        .map(|state| state_pattern(state, None))
+        .collect();
+
+    if finals.is_empty() {
+        return quote!(::sotu::__private::StateKind::Simple);
+    }
+
+    let fallback = (finals.len() < model.states.len())
+        .then(|| quote!(_ => ::sotu::__private::StateKind::Simple,));
+
+    quote! {
+        match self {
+            #(#finals => ::sotu::__private::StateKind::Final,)*
+            #fallback
         }
     }
 }
@@ -295,9 +332,11 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
 /// Each call of a function is wrapped in `Ok`. A machine whose error type is
 /// `Never` has no failure path.
 ///
-/// The function `state_event` has one arm for each simple state, and the arm
-/// is one call of the function of the state. The function `composite_event`
-/// does the same for the composite states. A state whose function breaks a
+/// The function `state_event` has one arm for each state that is not
+/// composite. The arm of a simple state is one call of the function of the
+/// state, and the arm of a final state answers `Unhandled`. The function
+/// `composite_event` has one call for each composite state. A state whose
+/// function breaks a
 /// rule answers `Unhandled`, so that the compiler reports no error that follows
 /// from the one that the analysis reports. [`state_functions`] adds the
 /// functions for the entry and exit behaviors and the completion functions.
@@ -317,14 +356,40 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
     let context_name = parameter("context", takes(&handlers, &Argument::Context));
     let arms = handlers.iter().map(|(state, handler)| {
         let pattern = state_pattern(state, *handler);
-        let answer = match handler {
-            Some(call) => answer_of(call),
-            None => quote!(::core::result::Result::Ok(
-                ::sotu::__private::Outcome::Unhandled
-            )),
-        };
+        let unhandled = quote!(::core::result::Result::Ok(
+            ::sotu::__private::Outcome::Unhandled
+        ));
 
-        quote!(#pattern => #answer)
+        match (handler, state.kind) {
+            (Some(call), _) => {
+                let answer = answer_of(call);
+
+                quote!(#pattern => #answer)
+            }
+            // A final state has no handler, and the engine does not offer an
+            // event to it: the offer starts at the state that contains the
+            // final state. The `match` on `State` needs an arm for the variant
+            // all the same. The arm names the function of the final state,
+            // which nothing else calls, so that the compiler does not report
+            // the function as unused in the crate of the user. A debug build
+            // reports a driver that reaches the arm by mistake. A release
+            // build leaves the event to the containing state.
+            (None, StateKind::Final) => {
+                let function = &state.function;
+
+                quote!(#pattern => {
+                    let _ = Self::#function;
+
+                    ::core::debug_assert!(
+                        false,
+                        "The engine does not offer an event to a final state."
+                    );
+
+                    #unhandled
+                })
+            }
+            (None, StateKind::Simple) => quote!(#pattern => #unhandled),
+        }
     });
     // A `match` on a reference to an enum without variants is not exhaustive.
     // The block has no state only in a machine that the user has to correct,
