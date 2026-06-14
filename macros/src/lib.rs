@@ -47,7 +47,8 @@ mod parse;
 ///
 /// The attribute generates these items next to the block:
 ///
-/// - the enum `State`, with one variant for each simple state
+/// - the enum `State`, with one variant for each state that is not composite,
+///   final states included
 /// - the enum `CompositeState`, with one variant for each composite state, if
 ///   the block has one
 /// - `From<State>` and `From<CompositeState>` for `Target`, so that
@@ -164,6 +165,33 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
     machine::expand_marker("composite_state", item.into()).into()
+}
+
+/// Marks a function of an `impl` block as a final state of the machine.
+///
+/// A final state has no behavior and no outgoing transition. The function has
+/// no parameter, no return type and an empty body, as in `fn done() {}`. It
+/// only gives the state its name. The machine never calls it.
+///
+/// The attribute accepts one key.
+///
+/// - `parent = function`: the composite state that contains the final state.
+///   The function carries [`composite_state`]. Without the key, the final state
+///   is in the top region.
+///
+/// A final state is a unit variant of the type `State`. When a transition makes
+/// a final state the active state in the region of a composite state, the
+/// machine takes the completion transition of this composite state in the same
+/// call. When a transition makes a final state the active state in the top
+/// region, the machine ends with `Termination::Completed` and runs no exit
+/// behavior. A final state offers each event to the state that contains it.
+///
+/// The attribute has meaning only in an `impl` block that has
+/// [`state_machine`]. That attribute reads and removes it. If the block has no
+/// `state_machine`, the compiler reports an error at this attribute.
+#[proc_macro_attribute]
+pub fn final_state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
+    machine::expand_marker("final_state", item.into()).into()
 }
 
 /// Marks a function of an `impl` block as the effect function of the machine.

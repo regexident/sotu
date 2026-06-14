@@ -36,8 +36,8 @@ pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> TokenStream {
     }
 }
 
-/// Expands the attribute `name`, which is `state`, `composite_state` or
-/// `effect`, on `item` outside of a `#[state_machine]` block.
+/// Expands the attribute `name`, which is `state`, `composite_state`,
+/// `final_state` or `effect`, on `item` outside of a `#[state_machine]` block.
 ///
 /// These attributes have no effect of their own. The `#[state_machine]` on the
 /// enclosing `impl` block reads them and removes them, so the compiler reaches
