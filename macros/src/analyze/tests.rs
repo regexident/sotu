@@ -8,7 +8,7 @@ use proc_macro2::{Span, TokenStream};
 use quote::ToTokens;
 use syn::{Error, Ident};
 
-use super::{Analysis, Argument, Call, Composite, State, analyze};
+use super::{Analysis, Argument, Call, Composite, State, StateKind, analyze};
 use crate::parse::{Parsed, parse};
 
 fn analyze_source(attribute: &str, item: &str) -> Analysis {
@@ -1851,4 +1851,148 @@ fn key_of_a_composite_state_that_names_no_function_is_reported_and_the_state_sta
     );
     assert_eq!(analysis.model.composites.len(), 1);
     assert!(analysis.model.composites[0].entry.is_none());
+}
+
+// MARK: Final states
+
+#[test]
+fn final_state_is_a_state_of_the_final_kind_with_a_parent_and_no_function_calls() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[composite_state(initial = State::Idle)]
+            fn outer() {}
+
+            #[final_state(parent = outer)]
+            fn done() {}
+
+            #[final_state]
+            fn stop() {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        analysis
+            .model
+            .states
+            .iter()
+            .map(|state| (
+                state.variant.to_string(),
+                state.function.to_string(),
+                state.kind,
+                state.parent.as_ref().map(ToString::to_string),
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("Idle", "idle", StateKind::Simple, None),
+            ("Done", "done", StateKind::Final, Some("Outer")),
+            ("Stop", "stop", StateKind::Final, None),
+        ]
+        .map(|(variant, function, kind, parent)| (
+            variant.to_owned(),
+            function.to_owned(),
+            kind,
+            parent.map(ToOwned::to_owned)
+        ))
+    );
+    assert_eq!(analysis.model.composites.len(), 1);
+
+    for state in &analysis.model.states[1..] {
+        assert!(state.handler.is_none());
+        assert!(state.entry.is_none());
+        assert!(state.exit.is_none());
+        assert!(state.completion.is_none());
+        assert!(state.fields.is_empty());
+    }
+}
+
+#[test]
+fn function_of_a_final_state_adds_no_field_and_no_call_whatever_its_signature() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[final_state]
+            fn done(&mut self, count: &mut u32, event: &Other) -> u8 { 1 }
+        }",
+    );
+    let done = &analysis.model.states[1];
+
+    assert_eq!(done.variant, "Done");
+    assert_eq!(done.kind, StateKind::Final);
+    assert!(done.fields.is_empty());
+    assert!(done.handler.is_none());
+    assert_eq!(
+        analysis.model.event.map(normalized).as_deref(),
+        Some("Input")
+    );
+}
+
+// uml[verify sm.meta.final-state-no-regions]
+#[test]
+fn parent_that_names_a_final_state_is_reported_at_the_value_and_gives_no_region() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(parent = done)]
+            fn idle(event: &Input) {}
+
+            #[final_state(parent = done)]
+            fn stop() {}
+
+            #[final_state]
+            fn done() {}
+        }",
+    );
+    let message = "`done` is not a composite state. \
+                   Name a function with the attribute `#[composite_state]`, \
+                   or remove the key `parent`.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("done".to_owned())),
+            (message.to_owned(), Some("done".to_owned())),
+        ]
+    );
+    assert!(analysis.model.composites.is_empty());
+    assert!(
+        analysis
+            .model
+            .states
+            .iter()
+            .all(|state| state.parent.is_none())
+    );
+}
+
+#[test]
+fn final_state_that_gives_a_state_name_again_is_reported_at_its_name_and_left_out() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state]
+            fn done(event: &Input) {}
+
+            #[final_state]
+            fn done_() {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate state `Done`. \
+             Give each function a name that gives a different state name."
+                .to_owned(),
+            Some("done_".to_owned())
+        )]
+    );
+    assert_eq!(variants(&analysis), ["Done"]);
+    assert_eq!(analysis.model.states[0].kind, StateKind::Simple);
 }
