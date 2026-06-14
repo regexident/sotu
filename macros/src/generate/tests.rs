@@ -1474,3 +1474,161 @@ fn composite_state_with_a_broken_handler_answers_unhandled_and_keeps_its_arm() {
          :: core :: result :: Result :: Ok (:: sotu :: __private :: Outcome :: Unhandled) , } }"
     );
 }
+
+// MARK: Final states
+
+const FINAL: &str = "impl Lamp {
+    #[state]
+    fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+    #[composite_state(initial = State::Idle)]
+    fn outer() {}
+
+    #[final_state(parent = outer)]
+    fn done() {}
+}";
+
+#[test]
+fn final_state_is_a_unit_variant_of_the_state_type_in_source_order() {
+    let file = generate_with("initial = State::Idle", FINAL);
+    let state = enum_named(&file, "State").expect("the output has the `State` type");
+
+    assert_eq!(
+        state
+            .variants
+            .iter()
+            .map(|variant| (variant.ident.to_string(), variant.fields.is_empty()))
+            .collect::<Vec<_>>(),
+        [("Idle".to_owned(), true), ("Done".to_owned(), true)]
+    );
+}
+
+#[test]
+fn state_structure_answers_the_kind_final_for_each_final_state_and_simple_for_the_rest() {
+    let file = generate_with("initial = State::Idle", FINAL);
+    let structure = impl_of(&file, ":: sotu :: __private :: StateNode < Lamp >");
+
+    assert_eq!(
+        function_bodies(structure),
+        [
+            (
+                "parent".to_owned(),
+                "{ match self { State :: Done => \
+                 :: core :: option :: Option :: Some (CompositeState :: Outer) , \
+                 _ => :: core :: option :: Option :: None , } }"
+                    .to_owned()
+            ),
+            (
+                "kind".to_owned(),
+                "{ match self { State :: Done => :: sotu :: __private :: StateKind :: Final , \
+                 _ => :: sotu :: __private :: StateKind :: Simple , } }"
+                    .to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn kind_function_has_no_fallback_arm_when_every_state_is_final() {
+    let file = generate_with(
+        "initial = State::Done",
+        "impl Lamp {
+            #[final_state]
+            fn done() {}
+            #[final_state]
+            fn stop() {}
+        }",
+    );
+    let structure = impl_of(&file, ":: sotu :: __private :: StateNode < Lamp >");
+
+    assert_eq!(
+        function_bodies(structure)[1],
+        (
+            "kind".to_owned(),
+            "{ match self { State :: Done => :: sotu :: __private :: StateKind :: Final , \
+             State :: Stop => :: sotu :: __private :: StateKind :: Final , } }"
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn state_event_leaves_the_event_of_a_final_state_unhandled_names_its_function_and_asserts() {
+    let file = generate_with("initial = State::Idle", FINAL);
+
+    assert_eq!(
+        body(&file, "state_event"),
+        "{ match state { \
+         State :: Idle => :: core :: result :: Result :: Ok (Self :: idle (event)) , \
+         State :: Done => { let _ = Self :: done ; \
+         :: core :: debug_assert ! (false , \
+         \"The engine does not offer an event to a final state.\") ; \
+         :: core :: result :: Result :: Ok (:: sotu :: __private :: Outcome :: Unhandled) } , } }"
+    );
+}
+
+#[test]
+fn final_state_has_no_entry_exit_or_completion_arm_even_if_its_function_takes_parameters() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Lamp {
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[final_state]
+            fn done(context: &mut Log, count: &mut u32) -> u8 { 1 }
+        }",
+    );
+
+    for name in [
+        "state_entry",
+        "state_exit",
+        "state_completion",
+        "composite_entry",
+    ] {
+        assert!(!has_function(&file, name), "{name}");
+    }
+
+    assert_eq!(
+        enum_named(&file, "State")
+            .expect("the output has the `State` type")
+            .variants
+            .iter()
+            .map(|variant| (variant.ident.to_string(), variant.fields.is_empty()))
+            .collect::<Vec<_>>(),
+        [("Idle".to_owned(), true), ("Done".to_owned(), true)]
+    );
+}
+
+// uml[verify sm.meta.final-state-no-regions]
+#[test]
+fn final_state_adds_no_composite_state_and_no_structure_of_a_region() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Lamp {
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[final_state]
+            fn done() {}
+        }",
+    );
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let composite = machine.items.iter().find_map(|item| match item {
+        ImplItem::Type(item) if item.ident == "CompositeState" => Some(item.ty.to_token_stream()),
+        _ => None,
+    });
+
+    assert!(enum_named(&file, "CompositeState").is_none());
+    assert_eq!(
+        composite.map(|ty| ty.to_string()).as_deref(),
+        Some(":: sotu :: __private :: Never")
+    );
+    assert_eq!(
+        trait_impls(&file)
+            .iter()
+            .filter(|(path, _)| path.contains("CompositeNode"))
+            .count(),
+        0
+    );
+}
