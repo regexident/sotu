@@ -506,6 +506,26 @@ fn key_recovery_names_a_function_and_keeps_the_place_of_the_key() {
 }
 
 #[test]
+fn key_exit_point_takes_a_type() {
+    let syntax = syntax_of("exit_point = Exit<'a, u8>", "impl Lamp {}");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        syntax.arguments.exit_point.map(normalized).as_deref(),
+        Some("Exit < 'a , u8 >")
+    );
+}
+
+#[test]
+fn key_exit_point_with_a_value_that_is_no_type_is_reported_once_and_keeps_the_block() {
+    let syntax = syntax_of("exit_point = 3", "impl Lamp {}");
+
+    assert_eq!(syntax.errors.len(), 1);
+    assert!(syntax.arguments.exit_point.is_none());
+    assert_eq!(normalized(syntax.item), "impl Lamp { }");
+}
+
+#[test]
 fn key_visibility_accepts_each_form_of_a_visibility() {
     for visibility in ["pub", "pub(crate)", "pub(super)", "pub(in crate::door)"] {
         let syntax = syntax_of(&format!("visibility = {visibility}"), "impl Lamp {}");
@@ -634,7 +654,7 @@ fn unknown_key_lists_the_accepted_keys() {
         errors.iter().map(located).collect::<Vec<_>>(),
         [(
             "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, \
-             `effect`, `error`, `recovery`, `visibility`, `derive`."
+             `effect`, `error`, `recovery`, `exit_point`, `visibility`, `derive`."
                 .to_owned(),
             Some("speed".to_owned())
         )]

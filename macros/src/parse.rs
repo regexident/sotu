@@ -41,6 +41,7 @@ enum MachineSetting {
     Effect(Type),
     Error(Type),
     Recovery(Ident),
+    ExitPoint(Type),
     Visibility(Visibility),
     Derive(Vec<Path>),
 }
@@ -70,6 +71,10 @@ const MACHINE_KEYS: &[Key<MachineSetting>] = &[
     Key {
         name: "recovery",
         parse: |input| Ok(MachineSetting::Recovery(equals_then(input)?)),
+    },
+    Key {
+        name: "exit_point",
+        parse: |input| Ok(MachineSetting::ExitPoint(equals_then(input)?)),
     },
     Key {
         name: "visibility",
@@ -240,6 +245,9 @@ pub(crate) struct Arguments {
     /// The function that the key `recovery` names, if the attribute has it.
     pub(crate) recovery: Option<Keyed<Ident>>,
 
+    /// The value of the key `exit_point`, if the attribute has it.
+    pub(crate) exit_point: Option<Type>,
+
     /// The value of the key `visibility`, if the attribute has it.
     pub(crate) visibility: Option<Visibility>,
 
@@ -272,6 +280,7 @@ impl Arguments {
             effect: None,
             error: None,
             recovery: None,
+            exit_point: None,
             malformed: Vec::new(),
         };
 
@@ -294,6 +303,7 @@ impl Arguments {
                         value: function,
                     });
                 }
+                MachineSetting::ExitPoint(ty) => arguments.exit_point = Some(ty),
                 MachineSetting::Visibility(visibility) => arguments.visibility = Some(visibility),
                 MachineSetting::Derive(derive) => arguments.derive = Some(derive),
             }

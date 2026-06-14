@@ -1200,6 +1200,22 @@ fn model_takes_the_visibility_and_the_derives_from_the_keys() {
 }
 
 #[test]
+fn model_has_the_exit_point_type_of_the_key_and_none_without_it() {
+    let with = analyze_source(
+        "initial = State::Off, exit_point = Exit",
+        "impl Lamp { #[state] fn first(event: &Input) {} }",
+    );
+    let without = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");
+
+    assert!(with.errors.is_empty());
+    assert_eq!(
+        with.model.exit_point.map(|ty| normalized(&ty)).as_deref(),
+        Some("Exit")
+    );
+    assert!(without.model.exit_point.is_none());
+}
+
+#[test]
 fn model_has_no_context_type_without_the_key() {
     let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");
 
@@ -1270,7 +1286,7 @@ fn unknown_key_and_missing_function_are_both_reported_and_the_state_stays() {
         [
             (
                 "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, \
-                 `effect`, `error`, `recovery`, `visibility`, `derive`."
+                 `effect`, `error`, `recovery`, `exit_point`, `visibility`, `derive`."
                     .to_owned(),
                 Some("speed".to_owned())
             ),

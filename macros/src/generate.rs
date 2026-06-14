@@ -244,6 +244,10 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
         .effect
         .as_ref()
         .map_or_else(|| quote!(()), |effect| effect.ty.to_token_stream());
+    let exit_point = model
+        .exit_point
+        .as_ref()
+        .map_or_else(|| quote!(::sotu::__private::Never), |ty| quote!(#ty));
     // `loop {}` has every type and calls no macro, so that the body adds no
     // diagnostic and no panic to a machine that has an error.
     let initial = model.initial.as_ref().map_or_else(
@@ -264,7 +268,7 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
             type Effect = #effect;
             type Error = #error;
             type EntryPoint = ::sotu::__private::Never;
-            type ExitPoint = ::sotu::__private::Never;
+            type ExitPoint = #exit_point;
 
             fn initial() -> ::sotu::__private::Target<Self> {
                 #initial

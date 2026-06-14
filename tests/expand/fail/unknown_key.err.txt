@@ -1,4 +1,4 @@
-error: Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, `effect`, `error`, `recovery`, `visibility`, `derive`.
+error: Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, `effect`, `error`, `recovery`, `exit_point`, `visibility`, `derive`.
  --> /tests/expand/fail/unknown_key.rs:9:39
   |
 9 | #[state_machine(initial = State::Off, speed = 3)]

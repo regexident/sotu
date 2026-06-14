@@ -38,6 +38,9 @@ mod parse;
 ///   and a machine of this kind has no failure.
 /// - `recovery = function`: the function that names the target to enter after
 ///   a function failed during a transition. The key needs `error`.
+/// - `exit_point = Type`: the type of the exit points of the machine. A
+///   function returns `Target::exit(value)` to end the machine with a value of
+///   this type. The default is `Never`, and the machine has no exit point.
 /// - `visibility = visibility`: the visibility of the generated types. The
 ///   default is `pub`.
 /// - `derive(Trait, ...)`: the traits that the type `State` derives.

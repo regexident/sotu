@@ -59,6 +59,9 @@ pub(crate) struct Model {
     /// and the machine has an error type.
     pub(crate) recovery: Option<Call>,
 
+    /// The type of the exit points of the machine, or `None` for `Never`.
+    pub(crate) exit_point: Option<Type>,
+
     /// The visibility of the generated types.
     pub(crate) visibility: Visibility,
 
@@ -388,6 +391,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             effect,
             error: arguments.error,
             recovery,
+            exit_point: arguments.exit_point,
             visibility: arguments
                 .visibility
                 .unwrap_or_else(|| Visibility::Public(Token![pub](Span::call_site()))),

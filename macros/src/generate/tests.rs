@@ -223,6 +223,21 @@ fn machine_impl_uses_never_and_unit_for_the_features_a_flat_machine_lacks() {
 }
 
 #[test]
+fn machine_impl_has_the_exit_point_type_of_the_key() {
+    let file = generate_with("initial = State::Off, exit_point = Exit<'a>", FLAT);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let exit_point = machine.items.iter().find_map(|item| match item {
+        ImplItem::Type(item) if item.ident == "ExitPoint" => Some(item.ty.to_token_stream()),
+        _ => None,
+    });
+
+    assert_eq!(
+        exit_point.map(|ty| ty.to_string()).as_deref(),
+        Some("Exit < 'a >")
+    );
+}
+
+#[test]
 fn initial_function_converts_the_initial_expression_into_a_target() {
     let file = generate_with("initial = State::Warm { degrees: 20 }", FLAT);
     let machine = impl_of(&file, ":: sotu :: __private :: Machine");
