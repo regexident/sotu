@@ -347,3 +347,155 @@ fn hand_written_machine_that_borrows_a_buffer_has_the_trace_of_the_generated_mac
     );
     assert_eq!(by_hand.released, ["hel"]);
 }
+
+// MARK: Type parameter
+
+/// The device that a machine drives.
+pub trait Driver {
+    /// The values that the device reads.
+    type Sample: Copy + Debug;
+
+    /// Turns the device on.
+    fn power_on(&mut self);
+
+    /// Reads one value from the device.
+    fn read(&mut self) -> Self::Sample;
+}
+
+/// A device that counts its power-ups and reads the numbers 10, 11 and so on.
+#[derive(Debug)]
+pub struct Counting {
+    power_ons: u32,
+    next: u8,
+}
+
+impl Counting {
+    /// Returns a device that has not been turned on.
+    const fn new() -> Self {
+        Self {
+            power_ons: 0,
+            next: 10,
+        }
+    }
+}
+
+impl Driver for Counting {
+    type Sample = u8;
+
+    fn power_on(&mut self) {
+        self.power_ons += 1;
+    }
+
+    fn read(&mut self) -> u8 {
+        let sample = self.next;
+
+        self.next += 1;
+
+        sample
+    }
+}
+
+/// The events of the machines that drive a device.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Command {
+    /// Moves from `Off` to `Ready`.
+    PowerOn,
+    /// Reads a value in `Ready` or in `Reading`.
+    Sample,
+    /// Moves one step back.
+    Back,
+}
+
+/// The events that the tests send to each sensor.
+const SENSOR_COMMANDS: [Command; 7] = [
+    Command::Sample,
+    Command::PowerOn,
+    Command::Sample,
+    Command::Sample,
+    Command::Back,
+    Command::Back,
+    Command::PowerOn,
+];
+
+/// A sensor over a type parameter with a bound. Its entry behavior calls a
+/// method of the device, and its state `reading` has data whose type is an
+/// associated type of the parameter.
+mod sensor {
+    use super::*;
+
+    pub struct Sensor<D> {
+        pub driver: D,
+    }
+
+    #[state_machine(initial = State::Off, event = command: Command, derive(Debug))]
+    impl<D: Driver> Sensor<D> {
+        #[state]
+        fn off(command: &Command) -> Outcome<Self> {
+            match command {
+                Command::PowerOn => Transition(State::Ready.into()),
+                Command::Sample | Command::Back => Unhandled,
+            }
+        }
+
+        #[state(entry = power_up)]
+        fn ready(&mut self, command: &Command) -> Outcome<Self> {
+            match command {
+                Command::Sample => Transition(
+                    State::Reading {
+                        sample: self.driver.read(),
+                    }
+                    .into(),
+                ),
+                Command::Back => Transition(State::Off.into()),
+                Command::PowerOn => Unhandled,
+            }
+        }
+
+        #[state]
+        fn reading(&mut self, command: &Command, sample: &mut D::Sample) -> Outcome<Self> {
+            match command {
+                Command::Sample => {
+                    *sample = self.driver.read();
+
+                    Handled
+                }
+                Command::Back => Transition(State::Ready.into()),
+                Command::PowerOn => Unhandled,
+            }
+        }
+
+        fn power_up(&mut self) {
+            self.driver.power_on();
+        }
+    }
+}
+
+/// The trace that both sensors have.
+fn expected_sensor_trace() -> Trace {
+    vec![
+        step("Discarded", "Off"),
+        step("Transitioned", "Ready"),
+        step("Transitioned", "Reading { sample: 10 }"),
+        step("Consumed", "Reading { sample: 11 }"),
+        step("Transitioned", "Ready"),
+        step("Transitioned", "Off"),
+        step("Transitioned", "Ready"),
+    ]
+}
+
+#[test]
+fn machine_over_a_type_parameter_calls_a_method_of_the_parameter_in_its_entry_behavior() {
+    let mut machine = sensor::Sensor {
+        driver: Counting::new(),
+    }
+    .state_machine()
+    .init(&mut ());
+
+    let trace = drive(&mut machine, &mut (), &SENSOR_COMMANDS);
+
+    assert_eq!(trace, expected_sensor_trace());
+    // The entry behavior of `Ready` ran at the first, the second and the third
+    // entry into the state.
+    assert_eq!(machine.driver.power_ons, 3);
+    assert_eq!(machine.driver.next, 12);
+}
