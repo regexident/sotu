@@ -12,8 +12,9 @@
 
 use core::fmt::Debug;
 
-use sotu::blocking::{Behavior, StateMachine};
+use sotu::blocking::{Behavior, StateMachine, Uninitialized};
 use sotu::prelude::*;
+use sotu::{StateKind, StateNode};
 
 /// The response and the active state after each event, as the tests compare
 /// them.
@@ -181,4 +182,168 @@ fn machine_that_borrows_a_buffer_stores_slices_of_it_in_its_state_and_in_itself(
         ]
     );
     assert_eq!(machine.released, ["hel"]);
+}
+
+/// The scanner that the macro is expected to generate, written by hand.
+mod scanner_by_hand {
+    use super::*;
+
+    pub struct Scanner<'a> {
+        pub buffer: &'a str,
+        pub released: Vec<&'a str>,
+    }
+
+    #[derive(Debug)]
+    pub enum State<'a> {
+        Idle,
+        Holding { word: &'a str },
+        Counting { count: usize },
+    }
+
+    impl<'a> Scanner<'a> {
+        fn idle(&mut self, event: &Input) -> Outcome<Self> {
+            match event {
+                Input::Take(length) => {
+                    let buffer: &'a str = self.buffer;
+
+                    Transition(Target::state(State::Holding {
+                        word: &buffer[..*length],
+                    }))
+                }
+                Input::Measure => Transition(Target::state(State::Counting {
+                    count: self.buffer.len(),
+                })),
+                Input::Reset => Unhandled,
+            }
+        }
+
+        fn holding(event: &Input, word: &mut &'a str) -> Outcome<Self> {
+            match event {
+                Input::Take(length) => {
+                    let current: &'a str = word;
+
+                    *word = &current[..*length];
+
+                    Handled
+                }
+                Input::Reset => Transition(Target::state(State::Idle)),
+                Input::Measure => Unhandled,
+            }
+        }
+
+        fn counting(&self, event: &Input, count: &mut usize) -> Outcome<Self> {
+            match event {
+                Input::Measure => {
+                    *count += self.buffer.len();
+
+                    Handled
+                }
+                Input::Reset => Transition(Target::state(State::Idle)),
+                Input::Take(_) => Unhandled,
+            }
+        }
+
+        fn release(&mut self, word: &&'a str) {
+            self.released.push(word);
+        }
+    }
+
+    impl<'a> Machine for Scanner<'a> {
+        type State = State<'a>;
+        type CompositeState = Never;
+        type Choice = Never;
+        type SubmachineEntry = Never;
+        type History = ();
+        type Event = Input;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Effect = ();
+        type Error = Never;
+        type EntryPoint = Never;
+        type ExitPoint = Never;
+
+        fn initial() -> Target<Self> {
+            Target::state(State::Idle)
+        }
+
+        fn entry_point(entry_point: Never) -> Target<Self> {
+            match entry_point {}
+        }
+
+        fn choice_parent(choice: &Never) -> Option<Never> {
+            match *choice {}
+        }
+    }
+
+    impl<'a> StateNode<Scanner<'a>> for State<'a> {
+        fn parent(&self) -> Option<Never> {
+            None
+        }
+
+        fn kind(&self) -> StateKind {
+            StateKind::Simple
+        }
+    }
+
+    impl<'a> Behavior for Scanner<'a> {
+        fn state_event(
+            &mut self,
+            state: &mut State<'a>,
+            event: &Input,
+            _context: &mut (),
+        ) -> Result<Outcome<Self>, Never> {
+            match state {
+                State::Idle => Ok(self.idle(event)),
+                State::Holding { word } => Ok(Self::holding(event, word)),
+                State::Counting { count } => Ok(self.counting(event, count)),
+            }
+        }
+
+        fn composite_event(
+            &mut self,
+            composite: Never,
+            _event: &Input,
+            _context: &mut (),
+        ) -> Result<Outcome<Self>, Never> {
+            match composite {}
+        }
+
+        fn state_exit(&mut self, state: &mut State<'a>, _context: &mut ()) -> Result<(), Never> {
+            if let State::Holding { word } = state {
+                self.release(word);
+            }
+
+            Ok(())
+        }
+
+        fn effect(&mut self, _effect: (), _context: &mut ()) -> Result<(), Never> {
+            Ok(())
+        }
+    }
+}
+
+#[test]
+fn hand_written_machine_that_borrows_a_buffer_has_the_trace_of_the_generated_machine() {
+    let text = String::from("hello world");
+    let mut by_hand = Uninitialized::new(scanner_by_hand::Scanner {
+        buffer: &text,
+        released: Vec::new(),
+    })
+    .init(&mut ());
+
+    let trace = drive(&mut by_hand, &mut (), &SCANNER_EVENTS);
+
+    assert_eq!(
+        trace,
+        vec![
+            step("Transitioned", "Holding { word: \"hello\" }"),
+            step("Consumed", "Holding { word: \"hel\" }"),
+            step("Discarded", "Holding { word: \"hel\" }"),
+            step("Transitioned", "Idle"),
+            step("Transitioned", "Counting { count: 11 }"),
+            step("Consumed", "Counting { count: 22 }"),
+            step("Discarded", "Counting { count: 22 }"),
+            step("Transitioned", "Idle"),
+        ]
+    );
+    assert_eq!(by_hand.released, ["hel"]);
 }
