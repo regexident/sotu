@@ -636,3 +636,76 @@ fn hand_written_machine_over_a_type_parameter_has_the_trace_of_the_generated_mac
     assert_eq!(by_hand.driver.power_ons, 3);
     assert_eq!(by_hand.driver.next, 12);
 }
+
+// MARK: State without parameters
+
+/// A machine over a lifetime and a type parameter whose states have no data.
+/// Its `State` type declares no parameter, so the functions below name it
+/// without arguments. The crate denies elided lifetimes in paths, which makes
+/// the compiler reject the name if `State` had a lifetime parameter.
+mod gate {
+    use super::*;
+
+    pub struct Gate<'a, D> {
+        pub name: &'a str,
+        pub driver: D,
+        pub entered: Vec<&'a str>,
+    }
+
+    #[state_machine(initial = State::Closed, event = command: Command)]
+    impl<'a, D: Driver> Gate<'a, D> {
+        #[state]
+        fn closed(command: &Command) -> Outcome<Self> {
+            match command {
+                Command::PowerOn => Transition(State::Open.into()),
+                Command::Sample | Command::Back => Unhandled,
+            }
+        }
+
+        #[state(entry = enter)]
+        fn open(command: &Command) -> Outcome<Self> {
+            match command {
+                Command::Back => Transition(State::Closed.into()),
+                Command::PowerOn | Command::Sample => Unhandled,
+            }
+        }
+
+        fn enter(&mut self) {
+            self.driver.power_on();
+            self.entered.push(self.name);
+        }
+    }
+
+    pub fn name_of(state: &State) -> &'static str {
+        match state {
+            State::Closed => "Closed",
+            State::Open => "Open",
+        }
+    }
+}
+
+#[test]
+fn state_of_a_generic_machine_whose_fields_name_no_parameter_has_no_parameters() {
+    let mut machine = gate::Gate {
+        name: "front door",
+        driver: Counting::new(),
+        entered: Vec::new(),
+    }
+    .state_machine()
+    .init(&mut ());
+
+    assert_eq!(
+        gate::name_of(machine.state().expect("the gate is active")),
+        "Closed"
+    );
+
+    let response = machine.handle(Command::PowerOn, &mut ());
+
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(
+        gate::name_of(machine.state().expect("the gate is active")),
+        "Open"
+    );
+    assert_eq!(machine.entered, ["front door"]);
+    assert_eq!(machine.driver.power_ons, 1);
+}
