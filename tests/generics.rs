@@ -709,3 +709,205 @@ fn state_of_a_generic_machine_whose_fields_name_no_parameter_has_no_parameters()
     assert_eq!(machine.entered, ["front door"]);
     assert_eq!(machine.driver.power_ons, 1);
 }
+
+// MARK: Hierarchy, final state and exit point
+
+/// The events of the rig.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Step {
+    /// Reads a value in `Working`.
+    Read,
+    /// Moves from `Working` to the final state `Done`.
+    Finish,
+    /// Leaves `Session` through the exit point `Aborted`.
+    Abort,
+}
+
+/// The effect of the transitions out of `Session`: a note with a borrowed text.
+pub enum Note<'a> {
+    /// The label of the rig that ended.
+    Label(&'a str),
+}
+
+/// The ways in which the rig ends. `Finished` holds a value that the device
+/// reads.
+pub enum Exit<S> {
+    /// The completion function of `Session` took the transition.
+    Finished(S),
+    /// The handler of `Session` took the transition.
+    Aborted,
+}
+
+/// A rig over a lifetime and a bounded type parameter, with a composite state
+/// that has a final state, an effect that mentions the lifetime and an exit
+/// point that mentions the type parameter.
+///
+/// ```plain
+/// Session
+///   Working
+///   Done (final)
+/// ```
+mod rig {
+    use super::*;
+
+    pub struct Rig<'a, D> {
+        pub label: &'a str,
+        pub driver: D,
+        pub log: Vec<&'a str>,
+    }
+
+    #[state_machine(
+        initial = CompositeState::Session,
+        event = step: Step,
+        effect = Note<'a>,
+        exit_point = Exit<D::Sample>,
+        derive(Debug),
+    )]
+    impl<'a, D> Rig<'a, D>
+    where
+        D: Driver,
+    {
+        #[composite_state(
+            initial = State::Working { readings: Vec::new() },
+            entry = open,
+            exit = close,
+            completion = settle,
+        )]
+        fn session(&self, step: &Step) -> Outcome<Self> {
+            match step {
+                Step::Abort => {
+                    Transition(Target::exit(Exit::Aborted).with(Note::Label(self.label)))
+                }
+                Step::Read | Step::Finish => Unhandled,
+            }
+        }
+
+        #[state(parent = session)]
+        fn working(&mut self, step: &Step, readings: &mut Vec<D::Sample>) -> Outcome<Self> {
+            match step {
+                Step::Read => {
+                    readings.push(self.driver.read());
+
+                    Handled
+                }
+                Step::Finish => Transition(State::Done.into()),
+                Step::Abort => Unhandled,
+            }
+        }
+
+        #[final_state(parent = session)]
+        fn done() {}
+
+        fn open(&mut self) {
+            self.log.push("open session");
+        }
+
+        fn close(&mut self) {
+            self.log.push("close session");
+        }
+
+        fn settle(&mut self) -> Outcome<Self> {
+            let sample = self.driver.read();
+
+            self.log.push("settle session");
+
+            Transition(Target::exit(Exit::Finished(sample)).with(Note::Label(self.label)))
+        }
+
+        #[effect]
+        fn apply(&mut self, note: Note<'a>) {
+            let Note::Label(label) = note;
+
+            self.log.push(label);
+        }
+    }
+
+    pub fn name_of(composite: &CompositeState) -> &'static str {
+        match composite {
+            CompositeState::Session => "Session",
+        }
+    }
+}
+
+#[test]
+fn generic_machine_that_completes_through_a_final_state_ends_through_its_exit_point() {
+    let label = String::from("rig one");
+    let mut machine = rig::Rig {
+        label: &label,
+        driver: Counting::new(),
+        log: Vec::new(),
+    }
+    .state_machine()
+    .init(&mut ());
+
+    let trace = drive(
+        &mut machine,
+        &mut (),
+        &[Step::Read, Step::Read, Step::Finish],
+    );
+
+    assert_eq!(
+        trace,
+        vec![
+            step("Consumed", "Working { readings: [10] }"),
+            step("Consumed", "Working { readings: [10, 11] }"),
+            step("Terminated", "None"),
+        ]
+    );
+    assert_eq!(
+        machine.log,
+        ["open session", "settle session", "close session", "rig one"]
+    );
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Exited(Exit::Finished(12)))
+    ));
+}
+
+#[test]
+fn generic_machine_whose_composite_state_handles_an_event_ends_through_the_other_exit_point() {
+    let label = String::from("rig two");
+    let mut machine = rig::Rig {
+        label: &label,
+        driver: Counting::new(),
+        log: Vec::new(),
+    }
+    .state_machine()
+    .init(&mut ());
+
+    let trace = drive(&mut machine, &mut (), &[Step::Read, Step::Abort]);
+
+    assert_eq!(
+        trace,
+        vec![
+            step("Consumed", "Working { readings: [10] }"),
+            step("Terminated", "None"),
+        ]
+    );
+    assert_eq!(machine.log, ["open session", "close session", "rig two"]);
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Exited(Exit::Aborted))
+    ));
+}
+
+// The composite state carries no data, so the functions that name its type
+// without arguments compile in a machine that has a lifetime and a type
+// parameter, and the final state reports its kind and its parent through the
+// generic `State`.
+#[test]
+fn composite_state_and_final_state_of_a_generic_machine_report_their_structure() {
+    use rig::{CompositeState, State};
+
+    assert_eq!(rig::name_of(&CompositeState::Session), "Session");
+
+    let working = State::<Counting>::Working {
+        readings: Vec::new(),
+    };
+    let done = State::<Counting>::Done;
+
+    assert_eq!(working.kind(), StateKind::Simple);
+    assert_eq!(done.kind(), StateKind::Final);
+    assert_eq!(working.parent(), Some(CompositeState::Session));
+    assert_eq!(done.parent(), Some(CompositeState::Session));
+}
