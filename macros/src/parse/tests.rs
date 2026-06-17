@@ -986,11 +986,11 @@ fn final_attribute_reads_the_key_parent_and_is_removed_from_the_block() {
 }
 
 #[test]
-fn final_attribute_reports_each_key_other_than_parent_and_keeps_the_function() {
+fn final_attribute_reports_each_unknown_key_with_the_key_parent_and_keeps_the_function() {
     let syntax = syntax_of(
         "",
         "impl Lamp {
-            #[final_state(entry = warm_up, initial = State::Off, parent = outer)]
+            #[final_state(speed = 3, leave = quit, parent = outer)]
             fn done() {}
         }",
     );
@@ -999,8 +999,8 @@ fn final_attribute_reports_each_key_other_than_parent_and_keeps_the_function() {
     assert_eq!(
         syntax.errors.iter().map(located).collect::<Vec<_>>(),
         [
-            ("entry", "Unknown key `entry`."),
-            ("initial", "Unknown key `initial`.")
+            ("speed", "Unknown key `speed`."),
+            ("leave", "Unknown key `leave`.")
         ]
         .map(|(key, text)| (format!("{text} {message}"), Some(key.to_owned())))
     );

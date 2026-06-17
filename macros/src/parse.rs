@@ -120,6 +120,48 @@ const STATE_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY, ENTRY_KEY, EXIT_KEY, COMPL
 /// so that it can only be placed in a region.
 const FINAL_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY];
 
+/// The keys that a table refuses with a message of their own, instead of the
+/// message for an unknown key.
+///
+/// A refused key is no accepted key, so that the message for an unknown key does
+/// not list it.
+struct Refusal {
+    /// The kind of vertex that has no such key, as the message names it.
+    subject: &'static str,
+
+    /// The names of the refused keys.
+    keys: &'static [&'static str],
+}
+
+impl Refusal {
+    /// Returns the error for `key`, or `None` if the table does not refuse it.
+    fn error(&self, key: &Ident) -> Option<Error> {
+        self.keys.iter().any(|name| key == name).then(|| {
+            Error::new(
+                key.span(),
+                format!("A {} has no `{key}`. Remove the key `{key}`.", self.subject),
+            )
+        })
+    }
+}
+
+// uml[impl sm.meta.final-state-no-exit-behavior]
+// uml[impl sm.meta.final-state-no-submachine]
+// uml[impl sm.meta.final-state-no-entry-behavior]
+/// The keys that a final state refuses. A final state has no behavior, no
+/// region and no submachine, so that these keys have no meaning for it.
+const FINAL_REFUSAL: Refusal = Refusal {
+    subject: "final state",
+    keys: &[
+        "entry",
+        "exit",
+        "completion",
+        "initial",
+        "history",
+        "machine",
+    ],
+};
+
 /// The keys that `#[composite_state(...)]` accepts.
 const COMPOSITE_KEYS: &[Key<NodeSetting>] = &[
     PARENT_KEY,
@@ -412,17 +454,24 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
 
         function.attrs.retain(|attribute| {
             if attribute.path().is_ident("effect") {
-                read_attribute(attribute, "effect", EFFECT_KEYS, &mut errors);
+                read_attribute(attribute, "effect", EFFECT_KEYS, None, &mut errors);
                 effect.push(attribute.clone());
 
                 return false;
             }
 
             let read = if attribute.path().is_ident("state") {
-                Vertex::State(read_node_keys(attribute, "state", STATE_KEYS, &mut errors).keys)
+                Vertex::State(
+                    read_node_keys(attribute, "state", STATE_KEYS, None, &mut errors).keys,
+                )
             } else if attribute.path().is_ident("composite_state") {
-                let read =
-                    read_node_keys(attribute, "composite_state", COMPOSITE_KEYS, &mut errors);
+                let read = read_node_keys(
+                    attribute,
+                    "composite_state",
+                    COMPOSITE_KEYS,
+                    None,
+                    &mut errors,
+                );
 
                 Vertex::Composite(Box::new(CompositeAttribute {
                     attribute: attribute.clone(),
@@ -432,9 +481,15 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
                 }))
             } else if attribute.path().is_ident("final_state") {
                 Vertex::Final {
-                    parent: read_node_keys(attribute, "final_state", FINAL_KEYS, &mut errors)
-                        .keys
-                        .parent,
+                    parent: read_node_keys(
+                        attribute,
+                        "final_state",
+                        FINAL_KEYS,
+                        Some(&FINAL_REFUSAL),
+                        &mut errors,
+                    )
+                    .keys
+                    .parent,
                 }
             } else {
                 return true;
@@ -487,6 +542,7 @@ fn read_node_keys(
     attribute: &Attribute,
     name: &str,
     keys: &[Key<NodeSetting>],
+    refusal: Option<&Refusal>,
     errors: &mut Vec<Error>,
 ) -> NodeRead {
     let mut read = NodeRead {
@@ -495,7 +551,7 @@ fn read_node_keys(
         initial_malformed: false,
     };
 
-    for entry in read_attribute(attribute, name, keys, errors) {
+    for entry in read_attribute(attribute, name, keys, refusal, errors) {
         let Some(setting) = entry.setting else {
             read.initial_malformed |= entry.key == "initial";
 
@@ -520,11 +576,12 @@ fn read_attribute<Setting>(
     attribute: &Attribute,
     name: &str,
     keys: &[Key<Setting>],
+    refusal: Option<&Refusal>,
     errors: &mut Vec<Error>,
 ) -> Vec<Entry<Setting>> {
     match &attribute.meta {
         Meta::Path(_) => Vec::new(),
-        Meta::List(list) => parse_entries(list.tokens.clone(), keys, errors),
+        Meta::List(list) => parse_refusing(list.tokens.clone(), keys, refusal, errors),
         Meta::NameValue(_) => {
             errors.push(Error::new_spanned(
                 attribute,
@@ -558,6 +615,18 @@ fn parse_entries<Setting>(
     keys: &[Key<Setting>],
     errors: &mut Vec<Error>,
 ) -> Vec<Entry<Setting>> {
+    parse_refusing(tokens, keys, None, errors)
+}
+
+/// Parses a list of keys as `parse_entries` does, and reports each key that
+/// `refusal` names with the message of the refusal instead of the message for
+/// an unknown key.
+fn parse_refusing<Setting>(
+    tokens: TokenStream,
+    keys: &[Key<Setting>],
+    refusal: Option<&Refusal>,
+    errors: &mut Vec<Error>,
+) -> Vec<Entry<Setting>> {
     let found = match (|input: ParseStream| Ok(read_entries(input, keys))).parse2(tokens) {
         Ok(found) => found,
         Err(error) => {
@@ -577,7 +646,11 @@ fn parse_entries<Setting>(
                 (key, None)
             }
             Read::Unknown(key) => {
-                errors.push(unknown_key(&key, keys));
+                errors.push(
+                    refusal
+                        .and_then(|refusal| refusal.error(&key))
+                        .unwrap_or_else(|| unknown_key(&key, keys)),
+                );
 
                 continue;
             }

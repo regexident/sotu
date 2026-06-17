@@ -1971,6 +1971,112 @@ fn parent_that_names_a_final_state_is_reported_at_the_value_and_gives_no_region(
     );
 }
 
+// uml[verify sm.meta.final-state-no-exit-behavior]
+// uml[verify sm.meta.final-state-no-submachine]
+// uml[verify sm.meta.final-state-no-entry-behavior]
+#[test]
+fn key_that_a_final_state_refuses_is_reported_at_the_key_and_the_state_keeps_its_parent() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[composite_state(initial = State::Idle)]
+            fn outer() {}
+
+            #[final_state(entry = warm_up, parent = outer)]
+            fn first() {}
+
+            #[final_state(exit = cool_down)]
+            fn second() {}
+
+            #[final_state(completion = settle)]
+            fn third() {}
+
+            #[final_state(initial = State::Idle)]
+            fn fourth() {}
+
+            #[final_state(history = deep)]
+            fn fifth() {}
+
+            #[final_state(machine = Inner)]
+            fn sixth() {}
+
+            fn warm_up() {}
+            fn cool_down() {}
+            fn settle() {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            "entry",
+            "exit",
+            "completion",
+            "initial",
+            "history",
+            "machine"
+        ]
+        .map(|key| (
+            format!("A final state has no `{key}`. Remove the key `{key}`."),
+            Some(key.to_owned())
+        ))
+    );
+    assert_eq!(
+        analysis
+            .model
+            .states
+            .iter()
+            .filter(|state| state.kind == StateKind::Final)
+            .map(|state| (
+                state.variant.to_string(),
+                state.parent.as_ref().map(ToString::to_string)
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("First", Some("Outer")),
+            ("Second", None),
+            ("Third", None),
+            ("Fourth", None),
+            ("Fifth", None),
+            ("Sixth", None),
+        ]
+        .map(|(variant, parent)| (variant.to_owned(), parent.map(ToOwned::to_owned)))
+    );
+}
+
+#[test]
+fn key_that_no_attribute_accepts_is_reported_as_unknown_also_on_a_final_state() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[final_state(speed = 3, entry = warm_up)]
+            fn done() {}
+
+            fn warm_up() {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unknown key `speed`. The accepted keys are `parent`.".to_owned(),
+                Some("speed".to_owned())
+            ),
+            (
+                "A final state has no `entry`. Remove the key `entry`.".to_owned(),
+                Some("entry".to_owned())
+            ),
+        ]
+    );
+}
+
 #[test]
 fn final_state_that_gives_a_state_name_again_is_reported_at_its_name_and_left_out() {
     let analysis = analyze_source(
