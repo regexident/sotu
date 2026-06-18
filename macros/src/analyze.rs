@@ -20,6 +20,7 @@ use syn::{
 
 use crate::parse::{CompositeAttribute, Declared, Function, Keyed, Syntax, Vertex};
 
+mod final_state;
 mod generics;
 
 // MARK: Model
@@ -255,6 +256,9 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             Vertex::Composite(composite) => &composite.keys,
             Vertex::Final { parent } => {
                 let parent = resolve_parent(parent.as_ref(), &functions, &mut errors);
+
+                final_state::check(function, &mut errors);
+
                 let state = node_variant(function).map(|variant| State {
                     variant,
                     function: function.signature.ident.clone(),

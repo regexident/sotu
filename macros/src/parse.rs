@@ -15,8 +15,8 @@ use proc_macro2::{Spacing, Span, TokenStream, TokenTree};
 use syn::parse::{ParseStream, Parser};
 use syn::punctuated::Punctuated;
 use syn::{
-    Attribute, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Path, Signature, Token, Type,
-    Visibility, parenthesized,
+    Attribute, Block, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Path, Signature, Token,
+    Type, Visibility, parenthesized,
 };
 
 // MARK: Keys
@@ -363,6 +363,10 @@ impl Arguments {
 pub(crate) struct Function {
     pub(crate) signature: Signature,
 
+    /// The body of the function. The analysis checks that the body of a final
+    /// state is empty.
+    pub(crate) body: Block,
+
     /// The vertex that the function declares, if it carries the attribute of a
     /// vertex. A function declares one vertex at most.
     pub(crate) vertex: Option<Vertex>,
@@ -510,6 +514,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
 
         functions.push(Function {
             signature: function.sig.clone(),
+            body: function.block.clone(),
             vertex,
             effect,
         });

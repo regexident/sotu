@@ -1971,6 +1971,51 @@ fn parent_that_names_a_final_state_is_reported_at_the_value_and_gives_no_region(
     );
 }
 
+#[test]
+fn parameters_return_type_and_body_of_a_final_state_function_are_each_reported_at_their_place() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[final_state]
+            fn first(&self, context: &mut Log) {}
+
+            #[final_state]
+            fn second() -> Outcome<Self> {}
+
+            #[final_state]
+            fn third() { log(); }
+
+            #[final_state]
+            fn fourth(count: u32) -> u8 { 1 }
+
+            #[final_state]
+            fn fifth() {}
+        }",
+    );
+    let message = "A final state has no outgoing transitions and no behavior.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            ("Remove this parameter.", "&self"),
+            ("Remove this parameter.", "context: &mut Log"),
+            ("Remove the return type.", "Outcome<Self>"),
+            ("Remove the statements of the body.", "{ log(); }"),
+            ("Remove this parameter.", "count: u32"),
+            ("Remove the return type.", "u8"),
+            ("Remove the statements of the body.", "{ 1 }"),
+        ]
+        .map(|(action, place)| (format!("{message} {action}"), Some(place.to_owned())))
+    );
+    assert_eq!(
+        variants(&analysis),
+        ["Idle", "First", "Second", "Third", "Fourth", "Fifth"]
+    );
+}
+
 // uml[verify sm.meta.final-state-no-exit-behavior]
 // uml[verify sm.meta.final-state-no-submachine]
 // uml[verify sm.meta.final-state-no-entry-behavior]
