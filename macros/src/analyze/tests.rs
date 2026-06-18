@@ -169,6 +169,61 @@ fn errors_of_the_parse_stage_come_first_and_the_states_stay() {
     assert_eq!(variants(&analysis), ["Off"]);
 }
 
+#[test]
+fn second_vertex_attribute_of_a_function_is_reported_at_it_and_the_first_attribute_decides() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state]
+            #[composite_state(initial = State::Off)]
+            fn off(event: &Input) {}
+
+            #[composite_state(initial = State::Off)]
+            #[final_state]
+            fn on() {}
+
+            #[final_state]
+            #[state(entry = warm_up)]
+            fn done() {}
+
+            fn warm_up() {}
+        }",
+    );
+    let message = "A function declares one vertex. \
+                   Remove this attribute, or move it to another function.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            "#[composite_state(initial = State::Off)]",
+            "#[final_state]",
+            "#[state(entry = warm_up)]"
+        ]
+        .map(|attribute| (message.to_owned(), Some(attribute.to_owned())))
+    );
+    assert_eq!(
+        analysis
+            .model
+            .states
+            .iter()
+            .map(|state| (state.variant.to_string(), state.kind))
+            .collect::<Vec<_>>(),
+        [
+            ("Off".to_owned(), StateKind::Simple),
+            ("Done".to_owned(), StateKind::Final)
+        ]
+    );
+    assert_eq!(
+        analysis
+            .model
+            .composites
+            .iter()
+            .map(|composite| composite.variant.to_string())
+            .collect::<Vec<_>>(),
+        ["On"]
+    );
+}
+
 // MARK: Model of a machine
 
 fn normalized(tokens: impl ToTokens) -> String {
@@ -712,6 +767,67 @@ fn behavior_function_that_takes_the_event_is_reported_at_the_parameter() {
     );
     assert!(call_of(&analysis, "On", |state| &state.entry).is_none());
     assert!(call_of(&analysis, "On", |state| &state.exit).is_none());
+}
+
+#[test]
+fn completion_function_and_behaviors_of_a_composite_state_that_take_the_event_are_reported() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(completion = settle)]
+            fn off(event: &Input) {}
+
+            #[composite_state(
+                initial = State::Off,
+                entry = warm_up,
+                exit = cool_down,
+                completion = finish,
+            )]
+            fn on(event: &Input) {}
+
+            fn settle(event: &First) {}
+            fn warm_up(&self, event: &Second) {}
+            fn cool_down(event: &Third) {}
+            fn finish(context: &mut Log, event: &Fourth) {}
+        }",
+    );
+    let message = "This function does not receive the event. Remove the parameter.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            "event: &First",
+            "event: &Second",
+            "event: &Third",
+            "event: &Fourth"
+        ]
+        .map(|parameter| (message.to_owned(), Some(parameter.to_owned())))
+    );
+    assert!(composite_call(&analysis, "On", |composite| &composite.entry).is_none());
+    assert!(composite_call(&analysis, "On", |composite| &composite.exit).is_none());
+    assert!(composite_call(&analysis, "On", |composite| &composite.completion).is_none());
+    assert!(composite_call(&analysis, "On", |composite| &composite.handler).is_some());
+}
+
+#[test]
+fn behavior_function_with_the_event_name_from_the_key_is_reported_at_the_parameter() {
+    let analysis = analyze_source(
+        "initial = State::Off, event = signal: Input",
+        "impl Lamp {
+            #[state(entry = warm_up)]
+            fn off(signal: &Input) {}
+
+            fn warm_up(event: &Level, signal: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "This function does not receive the event. Remove the parameter.".to_owned(),
+            Some("signal: &Input".to_owned())
+        )]
+    );
 }
 
 #[test]
