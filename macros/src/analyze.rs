@@ -277,12 +277,14 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             }
         };
         let mut fields = Vec::new();
+        // Only a simple state carries data.
+        let carries_data = !matches!(vertex, Vertex::Composite(_));
         let handler = analyze_call(
             &function.signature,
             Role::Handler,
             &names,
             &mut event,
-            &mut fields,
+            carries_data.then_some(&mut fields),
             &mut errors,
         );
         let calls = [&keys.entry, &keys.exit, &keys.completion].map(|key| {
@@ -293,7 +295,11 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                 Role::Behavior,
                 &names,
                 &mut event,
-                &mut fields,
+                if carries_data {
+                    Some(&mut fields)
+                } else {
+                    None
+                },
                 &mut errors,
             )
         });
@@ -329,8 +335,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     );
                 }
             }
-            // A composite state carries no data, and the fields that its
-            // functions name go unused.
+            // The functions of a composite state take no data parameter.
             Vertex::Composite(attribute) => {
                 let composite = node_variant(function).map(|variant| Composite {
                     variant,
@@ -397,7 +402,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             Role::Recovery,
             &names,
             &mut event,
-            &mut Vec::new(),
+            None,
             &mut errors,
         )
     });
@@ -495,7 +500,7 @@ fn analyze_effect(
                 Role::Effect,
                 names,
                 event,
-                &mut Vec::new(),
+                None,
                 errors,
             ),
             ty: key.value,
@@ -750,12 +755,16 @@ impl Role {
 /// arguments in the order of the parameters. The result is `None` if the
 /// signature breaks a rule, so that the generator does not write a call that
 /// the compiler would reject.
+///
+/// `fields` collects the data of the state that the function belongs to. It is
+/// `None` for a function that takes no data, which is a function of a composite
+/// state and the effect and recovery functions of the machine.
 fn analyze_call(
     signature: &Signature,
     role: Role,
     names: &Names,
     event: &mut EventParameters,
-    fields: &mut Vec<Field>,
+    mut fields: Option<&mut Vec<Field>>,
     errors: &mut Vec<Error>,
 ) -> Option<Call> {
     let errors_before = errors.len();
@@ -774,7 +783,8 @@ fn analyze_call(
                 }
             }
             FnArg::Typed(parameter) => {
-                let argument = check_parameter(parameter, role, names, event, fields, errors);
+                let argument =
+                    check_parameter(parameter, role, names, event, fields.as_deref_mut(), errors);
 
                 // The further parameter exists once. A second one has no
                 // value that the call could give it.
@@ -846,7 +856,7 @@ fn check_parameter(
     role: Role,
     names: &Names,
     event: &mut EventParameters,
-    fields: &mut Vec<Field>,
+    fields: Option<&mut Vec<Field>>,
     errors: &mut Vec<Error>,
 ) -> Option<Argument> {
     let name = match &*parameter.pat {
@@ -909,6 +919,15 @@ fn check_parameter(
     if let Some(further) = role.further() {
         return Some(further);
     }
+
+    let Some(fields) = fields else {
+        errors.push(Error::new_spanned(
+            parameter,
+            "Only simple states carry data. Remove this parameter.",
+        ));
+
+        return None;
+    };
 
     check_field(parameter, name, fields, errors)
 }

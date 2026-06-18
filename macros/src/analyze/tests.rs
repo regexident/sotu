@@ -1533,6 +1533,47 @@ fn composite_state_has_a_handler_and_the_calls_of_its_keys() {
 }
 
 #[test]
+fn data_parameter_of_a_composite_state_function_is_reported_at_the_parameter() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(
+                initial = State::Off,
+                entry = warm_up,
+                exit = cool_down,
+                completion = settle,
+            )]
+            fn on(&self, count: &mut u32, event: &Input) {}
+
+            #[state]
+            fn off(brightness: &u8) {}
+
+            fn warm_up(level: &u8, context: &mut Log) {}
+            fn cool_down(&mut self) {}
+            fn settle(done: bool) {}
+        }",
+    );
+    let message = "Only simple states carry data. Remove this parameter.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        ["count: &mut u32", "level: &u8", "done: bool"]
+            .map(|parameter| (message.to_owned(), Some(parameter.to_owned())))
+    );
+    assert!(composite_call(&analysis, "On", |composite| &composite.handler).is_none());
+    assert!(composite_call(&analysis, "On", |composite| &composite.entry).is_none());
+    assert_eq!(
+        composite_call(&analysis, "On", |composite| &composite.exit),
+        Some(("cool_down".to_owned(), vec![Argument::Receiver]))
+    );
+    assert!(composite_call(&analysis, "On", |composite| &composite.completion).is_none());
+    assert_eq!(
+        fields_of(&analysis, "Off"),
+        [("brightness".to_owned(), "u8".to_owned())]
+    );
+}
+
+#[test]
 fn handler_of_a_composite_state_gives_the_event_type_in_source_order() {
     let analysis = analyze_source(
         INITIAL,
