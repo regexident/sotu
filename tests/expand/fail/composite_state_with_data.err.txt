@@ -1,0 +1,7 @@
+error: Only simple states carry data. Remove this parameter.
+  --> /tests/expand/fail/composite_state_with_data.rs:12:26
+   |
+12 |     fn on(event: &Input, brightness: &mut u8) -> Outcome<Self> {
+   |                          ^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

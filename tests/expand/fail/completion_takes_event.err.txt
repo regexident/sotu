@@ -1,0 +1,7 @@
+error: This function does not receive the event. Remove the parameter.
+  --> /tests/expand/fail/completion_takes_event.rs:18:15
+   |
+18 |     fn settle(event: &Input) -> Outcome<Self> {
+   |               ^^^^^^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
