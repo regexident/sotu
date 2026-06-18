@@ -1,0 +1,10 @@
+error: A final state has no outgoing transitions and no behavior. Remove the statements of the body.
+  --> /tests/expand/fail/final_state_with_body.rs:19:17
+   |
+19 |       fn broken() {
+   |  _________________^
+20 | |         let _ = 1;
+21 | |     }
+   | |_____^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

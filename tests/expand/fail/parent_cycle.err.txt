@@ -1,0 +1,7 @@
+error: Composite states contain each other. Name another composite state here, or remove the key `parent`.
+  --> /tests/expand/fail/parent_cycle.rs:11:32
+   |
+11 |     #[composite_state(parent = inner, initial = State::Off)]
+   |                                ^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
