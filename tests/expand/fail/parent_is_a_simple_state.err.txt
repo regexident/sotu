@@ -1,0 +1,7 @@
+error: `off` is not a composite state. Name a function with the attribute `#[composite_state]`, or remove the key `parent`.
+  --> /tests/expand/fail/parent_is_a_simple_state.rs:18:22
+   |
+18 |     #[state(parent = off)]
+   |                      ^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

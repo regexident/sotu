@@ -1,0 +1,7 @@
+error: No composite state named `housing`. Name a function with the attribute `#[composite_state]`, or remove the key `parent`.
+  --> /tests/expand/fail/parent_names_nothing.rs:11:22
+   |
+11 |     #[state(parent = housing)]
+   |                      ^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
