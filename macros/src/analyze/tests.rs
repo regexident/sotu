@@ -1723,7 +1723,7 @@ fn parent_that_is_no_composite_state_is_reported_at_the_value_and_the_node_stays
 }
 
 #[test]
-fn composite_states_that_name_each_other_as_parent_are_analyzed_without_looping() {
+fn each_cycle_of_the_parent_relation_is_reported_once_at_a_value_of_the_cycle() {
     let analysis = analyze_source(
         INITIAL,
         "impl Lamp {
@@ -1734,6 +1734,69 @@ fn composite_states_that_name_each_other_as_parent_are_analyzed_without_looping(
             fn second() {}
 
             #[composite_state(parent = third, initial = State::On)]
+            fn third() {}
+
+            #[composite_state(parent = fifth, initial = State::On)]
+            fn fourth() {}
+
+            #[composite_state(parent = sixth, initial = State::On)]
+            fn fifth() {}
+
+            #[composite_state(parent = fourth, initial = State::On)]
+            fn sixth() {}
+
+            #[composite_state(parent = fourth, initial = State::On)]
+            fn seventh() {}
+
+            #[state(parent = first)]
+            fn on(event: &Input) {}
+        }",
+    );
+    let message = "Composite states contain each other. \
+                   Name another composite state here, or remove the key `parent`.";
+
+    // The error of a cycle stands at the value of the first state of the cycle
+    // in source order. The other value of a cycle of two would be `first`, and
+    // `seventh` only leads into a cycle.
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        ["second", "third", "fifth"].map(|value| (message.to_owned(), Some(value.to_owned())))
+    );
+    assert_eq!(
+        analysis
+            .model
+            .composites
+            .iter()
+            .map(|composite| (
+                composite.variant.to_string(),
+                composite.parent.as_ref().map(ToString::to_string)
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("First", None),
+            ("Second", Some("First")),
+            ("Third", None),
+            ("Fourth", None),
+            ("Fifth", Some("Sixth")),
+            ("Sixth", Some("Fourth")),
+            ("Seventh", Some("Fourth")),
+        ]
+        .map(|(variant, parent)| (variant.to_owned(), parent.map(ToOwned::to_owned)))
+    );
+}
+
+#[test]
+fn parent_chain_without_a_cycle_is_not_reported() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state(parent = second, initial = State::On)]
+            fn first() {}
+
+            #[composite_state(parent = third, initial = State::On)]
+            fn second() {}
+
+            #[composite_state(initial = State::On)]
             fn third() {}
 
             #[state(parent = first)]
@@ -1749,11 +1812,7 @@ fn composite_states_that_name_each_other_as_parent_are_analyzed_without_looping(
             .iter()
             .map(|composite| composite.parent.as_ref().map(ToString::to_string))
             .collect::<Vec<_>>(),
-        [
-            Some("Second".to_owned()),
-            Some("First".to_owned()),
-            Some("Third".to_owned()),
-        ]
+        [Some("Second".to_owned()), Some("Third".to_owned()), None]
     );
 }
 

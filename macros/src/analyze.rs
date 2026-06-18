@@ -22,6 +22,7 @@ use crate::parse::{CompositeAttribute, Declared, Function, Keyed, Syntax, Vertex
 
 mod final_state;
 mod generics;
+mod hierarchy;
 
 // MARK: Model
 
@@ -372,6 +373,8 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             Vertex::Final { .. } => {}
         }
     }
+
+    hierarchy::report_cycles(&mut composites, &mut errors);
 
     let effect = analyze_effect(
         arguments.effect,
