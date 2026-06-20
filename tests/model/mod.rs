@@ -11,5 +11,9 @@
 //! crates would build as a test crate of its own.
 
 mod description;
+mod observation;
 
 pub use description::{Answer, Condition, Data, Destination, Event, Name, Rule, Target};
+pub use observation::{
+    Active, Call, CallKind, Configuration, Failed, Failure, Rejection, Response, Step, Termination,
+};
