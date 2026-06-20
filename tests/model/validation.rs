@@ -1,0 +1,214 @@
+//! The check that the model can execute a description.
+//!
+//! The model never has to decide what an inconsistent description means. It
+//! rejects it before the first run, so a failure shows up as a clear message
+//! at the time the test builds its model.
+
+use super::description::{Answer, Destination, Name, Rule, Target};
+use super::inconsistency::Inconsistency;
+use super::vertex::{Description, Vertex, VertexKind};
+
+impl Description {
+    /// Checks that the model can execute this description.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first [`Inconsistency`] that the check finds.
+    pub fn validate(&self) -> Result<(), Inconsistency> {
+        self.check_names()?;
+        self.check_hierarchy()?;
+
+        for vertex in &self.vertices {
+            self.check_vertex(vertex)?;
+        }
+
+        self.check_target("the machine", &self.initial)?;
+
+        if let Some(target) = &self.recovery {
+            self.check_target("the recovery function", target)?;
+        }
+
+        Ok(())
+    }
+
+    fn check_names(&self) -> Result<(), Inconsistency> {
+        for (index, vertex) in self.vertices.iter().enumerate() {
+            let repeated = self.vertices[..index]
+                .iter()
+                .any(|earlier| earlier.name == vertex.name);
+
+            if repeated {
+                return Err(Inconsistency::DuplicateName(vertex.name));
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Checks that every parent exists and is a composite state, and that the
+    /// parents do not form a cycle.
+    fn check_hierarchy(&self) -> Result<(), Inconsistency> {
+        for vertex in &self.vertices {
+            let Some(parent) = vertex.parent else {
+                continue;
+            };
+            let Some(found) = self.find(parent) else {
+                return Err(Inconsistency::UnknownVertex {
+                    user: vertex.name,
+                    name: parent,
+                });
+            };
+
+            if found.kind != VertexKind::Composite {
+                return Err(Inconsistency::ParentNotComposite {
+                    vertex: vertex.name,
+                    parent,
+                });
+            }
+        }
+
+        for vertex in &self.vertices {
+            let mut current = vertex;
+
+            // A chain of parents without a cycle is shorter than the number of
+            // vertices.
+            for _ in 0..=self.vertices.len() {
+                let Some(parent) = current.parent else {
+                    break;
+                };
+
+                current = self.vertex(parent);
+            }
+
+            if current.parent.is_some() {
+                return Err(Inconsistency::ParentCycle(vertex.name));
+            }
+        }
+
+        Ok(())
+    }
+
+    fn check_vertex(&self, vertex: &Vertex) -> Result<(), Inconsistency> {
+        let name = vertex.name;
+
+        match vertex.kind {
+            VertexKind::Simple => {
+                if vertex.initial.is_some() {
+                    return Err(Inconsistency::InitialOutsideComposite(name));
+                }
+            }
+            VertexKind::Composite => {
+                if vertex.data {
+                    return Err(Inconsistency::DataOutsideSimpleState(name));
+                }
+
+                let Some(initial) = &vertex.initial else {
+                    return Err(Inconsistency::MissingInitial(name));
+                };
+
+                self.check_target(name, initial)?;
+
+                if let Destination::Vertex(target) = initial.destination
+                    && !self.properly_contains(name, target)
+                {
+                    return Err(Inconsistency::InitialTargetOutside {
+                        composite: name,
+                        target,
+                    });
+                }
+            }
+            VertexKind::Final => {
+                let has_behavior = vertex.entry
+                    || vertex.exit
+                    || vertex.data
+                    || vertex.initial.is_some()
+                    || vertex.completion.is_some()
+                    || !vertex.handler.is_empty();
+
+                if has_behavior {
+                    return Err(Inconsistency::FinalStateWithBehavior(name));
+                }
+            }
+        }
+
+        for rule in &vertex.handler {
+            self.check_rule(vertex, rule, true)?;
+        }
+
+        for rule in vertex.completion.iter().flatten() {
+            self.check_rule(vertex, rule, false)?;
+        }
+
+        Ok(())
+    }
+
+    /// Checks one rule of the handler or of the completion function of
+    /// `vertex`. A completion function answers only `Unhandled` and
+    /// `Transition`.
+    fn check_rule(
+        &self,
+        vertex: &Vertex,
+        rule: &Rule,
+        is_handler: bool,
+    ) -> Result<(), Inconsistency> {
+        let name = vertex.name;
+
+        if rule.bump != 0 && (!vertex.data || rule.answer == Answer::Unhandled) {
+            return Err(Inconsistency::BumpWithoutEffect(name));
+        }
+
+        match rule.answer {
+            Answer::Unhandled => {}
+            Answer::Handled | Answer::Defer | Answer::LocalTransition(_) if !is_handler => {
+                return Err(Inconsistency::IllFormedCompletion(name));
+            }
+            Answer::Handled | Answer::Defer => {}
+            Answer::Transition(target) => self.check_target(name, &target)?,
+            Answer::LocalTransition(target) => {
+                self.check_target(name, &target)?;
+
+                let properly_inside = match target.destination {
+                    Destination::Vertex(inside) => self.properly_contains(name, inside),
+                    Destination::Exit(_) | Destination::Terminate => false,
+                };
+
+                if vertex.kind != VertexKind::Composite || !properly_inside {
+                    return Err(Inconsistency::IllFormedLocalTransition(name));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Checks that the target names a vertex that exists and that it carries
+    /// data exactly if the vertex holds data.
+    fn check_target(&self, user: Name, target: &Target) -> Result<(), Inconsistency> {
+        match target.destination {
+            Destination::Vertex(name) => {
+                let Some(found) = self.find(name) else {
+                    return Err(Inconsistency::UnknownVertex { user, name });
+                };
+
+                if found.data != target.data.is_some() {
+                    return Err(Inconsistency::TargetData {
+                        user,
+                        vertex: name,
+                        expected: found.data,
+                    });
+                }
+            }
+            Destination::Exit(_) | Destination::Terminate => {
+                if target.data.is_some() {
+                    return Err(Inconsistency::TargetData {
+                        user,
+                        vertex: "a pseudostate",
+                        expected: false,
+                    });
+                }
+            }
+        }
+
+        Ok(())
+    }
+}

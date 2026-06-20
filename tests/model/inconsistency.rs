@@ -1,0 +1,93 @@
+//! The reasons why the model cannot execute a description.
+
+use core::fmt;
+
+use super::description::Name;
+
+/// A reason why the model cannot execute a description.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Inconsistency {
+    DuplicateName(Name),
+    UnknownVertex {
+        user: Name,
+        name: Name,
+    },
+    ParentNotComposite {
+        vertex: Name,
+        parent: Name,
+    },
+    ParentCycle(Name),
+    MissingInitial(Name),
+    InitialOutsideComposite(Name),
+    InitialTargetOutside {
+        composite: Name,
+        target: Name,
+    },
+    DataOutsideSimpleState(Name),
+    FinalStateWithBehavior(Name),
+    BumpWithoutEffect(Name),
+    IllFormedCompletion(Name),
+    IllFormedLocalTransition(Name),
+    TargetData {
+        user: Name,
+        vertex: Name,
+        expected: bool,
+    },
+}
+
+impl fmt::Display for Inconsistency {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DuplicateName(name) => write!(formatter, "two vertices have the name `{name}`"),
+            Self::UnknownVertex { user, name } => write!(
+                formatter,
+                "{user} names the vertex `{name}`, which does not exist"
+            ),
+            Self::ParentNotComposite { vertex, parent } => write!(
+                formatter,
+                "the parent `{parent}` of `{vertex}` is not a composite state"
+            ),
+            Self::ParentCycle(name) => write!(formatter, "the parents of `{name}` form a cycle"),
+            Self::MissingInitial(name) => write!(
+                formatter,
+                "the composite state `{name}` has no initial transition"
+            ),
+            Self::InitialOutsideComposite(name) => write!(
+                formatter,
+                "`{name}` has an initial transition and is not a composite state"
+            ),
+            Self::InitialTargetOutside { composite, target } => write!(
+                formatter,
+                "the initial transition of `{composite}` goes to `{target}`, which is not inside it"
+            ),
+            Self::DataOutsideSimpleState(name) => {
+                write!(formatter, "`{name}` holds data and is not a simple state")
+            }
+            Self::FinalStateWithBehavior(name) => write!(
+                formatter,
+                "the final state `{name}` has a behavior, a handler or data"
+            ),
+            Self::BumpWithoutEffect(name) => write!(
+                formatter,
+                "a rule of `{name}` bumps data that does not exist or answers `Unhandled`"
+            ),
+            Self::IllFormedCompletion(name) => write!(
+                formatter,
+                "the completion function of `{name}` gives an answer other than `Unhandled` or `Transition`"
+            ),
+            Self::IllFormedLocalTransition(name) => write!(
+                formatter,
+                "`{name}` answers a local transition, and it is not a composite state with a target that it properly contains"
+            ),
+            Self::TargetData {
+                user,
+                vertex,
+                expected,
+            } => write!(
+                formatter,
+                "a target of {user} {} data for `{vertex}`",
+                if *expected { "gives no" } else { "gives" }
+            ),
+        }
+    }
+}

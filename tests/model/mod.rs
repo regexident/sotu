@@ -11,10 +11,13 @@
 //! crates would build as a test crate of its own.
 
 mod description;
+mod inconsistency;
 mod observation;
+mod validation;
 mod vertex;
 
 pub use description::{Answer, Condition, Data, Destination, Event, Name, Rule, Target};
+pub use inconsistency::Inconsistency;
 pub use observation::{
     Active, Call, CallKind, Configuration, Failed, Failure, Rejection, Response, Step, Termination,
 };
