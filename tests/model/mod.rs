@@ -12,6 +12,7 @@
 
 mod description;
 mod inconsistency;
+mod interpreter;
 mod observation;
 mod validation;
 mod vertex;
