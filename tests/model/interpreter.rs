@@ -11,3 +11,196 @@
 mod run;
 mod segment;
 mod settle;
+
+use std::mem;
+
+use run::{Finish, Run, Status};
+
+use super::description::Event;
+use super::observation::{
+    Active, Call, Configuration, Failed, Failure, Rejection, Response, Step, Termination,
+};
+use super::vertex::{Description, VertexKind};
+
+/// A machine that the model runs.
+///
+/// The model holds the description, the status and the calls that fail. It
+/// keeps no trace. Each operation returns the calls that it made.
+#[derive(Clone, Debug)]
+pub struct Model {
+    description: Description,
+    status: Status,
+    armed: Vec<Call>,
+}
+
+impl Model {
+    /// Returns an uninitialized model of `description`.
+    ///
+    /// # Panics
+    ///
+    /// Panics with the reason if the model cannot execute the description.
+    pub fn new(description: Description) -> Self {
+        if let Err(inconsistency) = description.validate() {
+            panic!("the model cannot execute the description: {inconsistency}");
+        }
+
+        Self {
+            description,
+            status: Status::Uninitialized,
+            armed: Vec::new(),
+        }
+    }
+
+    /// Makes each call of the same function as `call` fail until `disarm`.
+    pub fn arm(&mut self, call: Call) {
+        self.armed.push(call);
+    }
+
+    /// Makes no call fail.
+    pub fn disarm(&mut self) {
+        self.armed.clear();
+    }
+
+    /// Returns the configuration, or `None` if the machine ended or is
+    /// poisoned.
+    pub fn configuration(&self) -> Option<&Configuration> {
+        match &self.status {
+            Status::Active(configuration) => Some(configuration),
+            Status::Uninitialized | Status::Terminated(_) | Status::Poisoned => None,
+        }
+    }
+
+    /// Returns how the machine ended, or `None` if it did not end.
+    pub fn termination(&self) -> Option<Termination> {
+        match self.status {
+            Status::Terminated(termination) => Some(termination),
+            Status::Uninitialized | Status::Active(_) | Status::Poisoned => None,
+        }
+    }
+
+    /// Returns `true` if a failure left the machine without a configuration
+    /// and without a termination.
+    pub fn is_poisoned(&self) -> bool {
+        self.status == Status::Poisoned
+    }
+
+    /// Runs the initial transition of a machine that is not initialized.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the machine was initialized before.
+    pub fn init(&mut self) -> Step<(), Failed> {
+        assert_eq!(
+            self.status,
+            Status::Uninitialized,
+            "the model is initialized, so `reset` is the call that starts it again"
+        );
+
+        self.restart(Vec::new())
+    }
+
+    /// Drops the configuration without exit behaviors and runs the initial
+    /// transition. It works in every status.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the machine is not initialized.
+    pub fn reset(&mut self) -> Step<(), Failed> {
+        let active = match &self.status {
+            Status::Uninitialized => panic!("the model is not initialized, so `init` starts it"),
+            Status::Active(configuration) => configuration.active.clone(),
+            Status::Terminated(_) | Status::Poisoned => Vec::new(),
+        };
+
+        self.restart(active)
+    }
+
+    /// Puts the machine in `configuration` and runs no behavior.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `configuration` is not a path from the top region to a state
+    /// that is no composite state, or if its data does not fit the states.
+    pub fn start_at(&mut self, configuration: &Configuration) {
+        let Some(leaf) = configuration.leaf() else {
+            panic!("the configuration has no state");
+        };
+        let path = self.description.path(leaf);
+
+        assert_eq!(
+            configuration.names(),
+            path,
+            "the configuration is no path from the top region to its leaf"
+        );
+
+        for active in &configuration.active {
+            let vertex = self.description.vertex(active.name);
+
+            assert_eq!(
+                vertex.data,
+                active.data.is_some(),
+                "the data of `{}` does not fit the vertex",
+                active.name
+            );
+        }
+
+        assert_ne!(
+            self.description.vertex(leaf).kind,
+            VertexKind::Composite,
+            "the leaf `{leaf}` is a composite state"
+        );
+
+        self.status = Status::Active(configuration.clone());
+    }
+
+    /// Handles `event`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the machine is not initialized.
+    pub fn handle(&mut self, event: Event) -> Step<Response, Failure> {
+        let active = match &self.status {
+            Status::Uninitialized => panic!("the model is not initialized"),
+            Status::Terminated(_) => return Self::reject(event, Rejection::Terminated),
+            Status::Poisoned => return Self::reject(event, Rejection::Poisoned),
+            Status::Active(configuration) => configuration.active.clone(),
+        };
+        let mut run = Run::new(&self.description, &self.armed, event, active);
+        let result = run.dispatch(event);
+        let trace = mem::take(&mut run.trace);
+
+        self.status = run.into_status();
+
+        Step { result, trace }
+    }
+
+    fn reject(event: Event, reason: Rejection) -> Step<Response, Failure> {
+        Step {
+            result: Err(Failure::Rejected { event, reason }),
+            trace: Vec::new(),
+        }
+    }
+
+    fn restart(&mut self, active: Vec<Active>) -> Step<(), Failed> {
+        let mut run = Run::new(&self.description, &self.armed, Event::default(), active);
+
+        run.abandon();
+
+        let finish = run.start();
+        let trace = mem::take(&mut run.trace);
+        let result = match finish {
+            Finish::Stable | Finish::Ended => Ok(()),
+            // A failing completion function leaves the machine active, which
+            // `recovered` reports for these two calls.
+            Finish::Completion(error) => Err(Failed {
+                error,
+                recovered: true,
+            }),
+            Finish::Execution { error, recovered } => Err(Failed { error, recovered }),
+        };
+
+        self.status = run.into_status();
+
+        Step { result, trace }
+    }
+}

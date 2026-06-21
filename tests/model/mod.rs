@@ -19,6 +19,7 @@ mod vertex;
 
 pub use description::{Answer, Condition, Data, Destination, Event, Name, Rule, Target};
 pub use inconsistency::Inconsistency;
+pub use interpreter::Model;
 pub use observation::{
     Active, Call, CallKind, Configuration, Failed, Failure, Rejection, Response, Step, Termination,
 };
