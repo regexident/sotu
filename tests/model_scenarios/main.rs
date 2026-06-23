@@ -16,5 +16,6 @@ mod model;
 
 mod rig;
 
+mod selection;
 mod transitions;
 mod validation;
