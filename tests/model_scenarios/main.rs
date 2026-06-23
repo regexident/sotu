@@ -14,4 +14,6 @@
 )]
 mod model;
 
+mod rig;
+
 mod validation;
