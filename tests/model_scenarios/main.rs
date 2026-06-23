@@ -1,0 +1,17 @@
+//! Scenarios that run the reference model on the machines of the scenario tests
+//! of the library.
+//!
+//! Each scenario builds the description of a machine that another test of the
+//! repository drives through the engine. Its expected trace is copied as a
+//! literal from that test, so the model and the engine meet the same hand
+//! derived expectation and neither one produces it.
+
+#[path = "../model/mod.rs"]
+#[allow(
+    dead_code,
+    unused_imports,
+    reason = "each test crate uses a part of the model"
+)]
+mod model;
+
+mod validation;
