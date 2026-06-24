@@ -1,15 +1,81 @@
-//! The end of a transition: failures of behaviors.
+//! The end of a transition: completion events and the failure of behaviors.
 
-use super::super::observation::Call;
+use super::super::description::{Answer, Name, Target};
+use super::super::observation::{Call, CallKind, Termination};
+use super::super::vertex::VertexKind;
 use super::run::{Finish, Reached, Run};
 
+/// What the completion event of the active leaf does.
+enum CompletionEvent {
+    Stable,
+    Ended,
+    Failed(Call),
+    Transition { source: Name, target: Target },
+}
+
 impl Run<'_> {
-    /// Ends the processing of a segment.
-    pub(super) fn settle(&mut self, reached: Result<Reached, Call>) -> Finish {
-        match reached {
-            Err(error) => self.fail(error),
-            Ok(Reached::Ended) => Finish::Ended,
-            Ok(Reached::Settled) => Finish::Stable,
+    /// Processes the completion events after a segment until the configuration
+    /// is stable, the machine ends or a function fails.
+    pub(super) fn settle(&mut self, mut reached: Result<Reached, Call>) -> Finish {
+        loop {
+            match reached {
+                Err(error) => return self.fail(error),
+                Ok(Reached::Ended) => return Finish::Ended,
+                Ok(Reached::Settled) => {}
+            }
+
+            match self.completion_event() {
+                CompletionEvent::Stable => return Finish::Stable,
+                CompletionEvent::Ended => return Finish::Ended,
+                CompletionEvent::Failed(error) => return Finish::Completion(error),
+                CompletionEvent::Transition { source, target } => {
+                    let depth = self.boundary_depth(source, false, &target);
+
+                    reached = self.segment(depth, &target);
+                }
+            }
+        }
+    }
+
+    /// Raises the completion event of the active leaf.
+    ///
+    /// A simple state raises its own. A final state raises the event of the
+    /// composite state that contains it, or ends a root machine if it lies in
+    /// the top region. The completion function of the receiver runs once and
+    /// the event is then consumed, whatever the function answers.
+    fn completion_event(&mut self) -> CompletionEvent {
+        let description = self.description;
+        let leaf_index = self.active.len() - 1;
+        let leaf = description.vertex(self.active[leaf_index].name);
+        let (receiver_index, receiver) = match (leaf.kind, leaf.parent) {
+            (VertexKind::Simple, _) => (leaf_index, leaf),
+            (VertexKind::Final, None) => {
+                self.end(Termination::Completed);
+
+                return CompletionEvent::Ended;
+            }
+            (VertexKind::Final, Some(parent)) => (leaf_index - 1, description.vertex(parent)),
+            (VertexKind::Composite, _) => {
+                panic!("the active leaf `{}` is a composite state", leaf.name)
+            }
+        };
+        let Some(rules) = &receiver.completion else {
+            return CompletionEvent::Stable;
+        };
+        let call = self.call_at(CallKind::Completion, receiver_index);
+
+        if let Err(error) = self.record(call) {
+            return CompletionEvent::Failed(error);
+        }
+
+        match self.answer(rules, receiver_index) {
+            Answer::Transition(target) => CompletionEvent::Transition {
+                source: receiver.name,
+                target,
+            },
+            // The validation of the description lets a completion function
+            // answer only `Unhandled` and `Transition`.
+            _ => CompletionEvent::Stable,
         }
     }
 
