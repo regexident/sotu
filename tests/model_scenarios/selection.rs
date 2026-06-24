@@ -136,3 +136,155 @@ fn event_with_an_unknown_kind_is_answered_by_no_rule() {
     assert_eq!(step.result, Ok(Response::Discarded));
     assert_eq!(step.trace, [event("Deep"), event("Inner"), event("Outer")]);
 }
+
+// MARK: Local transitions
+
+/// The answer of a composite state that takes a local transition to `name`
+/// with the effect `Taken`.
+fn local_to(name: &'static str) -> Answer {
+    Answer::LocalTransition(Target::vertex(name).with_effect("Taken"))
+}
+
+#[test]
+fn local_transition_to_a_sibling_leaf_exits_and_enters_only_the_leaves() {
+    let (model, step) = run_one(to_deep(), "Inner", local_to("Beside"));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [
+            event("Deep"),
+            event("Inner"),
+            exit("Deep"),
+            effect("Taken"),
+            entry("Beside"),
+        ]
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Beside"])
+    );
+}
+
+#[test]
+fn external_transition_with_the_same_source_and_target_also_runs_the_behaviors_of_the_composite() {
+    let (model, step) = run_one(to_deep(), "Inner", to("Beside"));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [
+            event("Deep"),
+            event("Inner"),
+            exit("Deep"),
+            exit("Inner"),
+            effect("Taken"),
+            entry("Inner"),
+            entry("Beside"),
+        ]
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Beside"])
+    );
+}
+
+#[test]
+fn local_transition_exits_the_composites_below_the_answering_composite() {
+    let (model, step) = run_one(to_deep(), "Outer", local_to("Shallow"));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [
+            event("Deep"),
+            event("Inner"),
+            event("Outer"),
+            exit("Deep"),
+            exit("Inner"),
+            effect("Taken"),
+            entry("Shallow"),
+        ]
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Shallow"])
+    );
+}
+
+#[test]
+fn local_transition_to_a_nested_leaf_enters_the_composite_between() {
+    let (model, step) = run_one(Target::vertex("Shallow"), "Outer", local_to("Deep"));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [
+            event("Shallow"),
+            event("Outer"),
+            exit("Shallow"),
+            effect("Taken"),
+            entry("Inner"),
+            entry("Deep"),
+        ]
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Deep"])
+    );
+}
+
+#[test]
+fn local_transition_to_a_nested_composite_enters_it_by_default() {
+    let (model, step) = run_one(Target::vertex("Shallow"), "Outer", local_to("Inner"));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [
+            event("Shallow"),
+            event("Outer"),
+            exit("Shallow"),
+            effect("Taken"),
+            entry("Inner"),
+            effect("InnerInitial"),
+            entry("Deep"),
+        ]
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Deep"])
+    );
+}
+
+#[test]
+fn local_transition_without_an_effect_calls_no_effect_function() {
+    let plain = Answer::LocalTransition(Target::vertex("Beside"));
+    let (_, step) = run_one(to_deep(), "Inner", plain);
+
+    assert_eq!(
+        step.trace,
+        [event("Deep"), event("Inner"), exit("Deep"), entry("Beside")]
+    );
+}
+
+#[test]
+fn local_transition_to_the_active_leaf_exits_and_enters_it_again() {
+    let (model, step) = run_one(Target::vertex("Beside"), "Inner", local_to("Beside"));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [
+            event("Beside"),
+            event("Inner"),
+            exit("Beside"),
+            effect("Taken"),
+            entry("Beside"),
+        ]
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Beside"])
+    );
+}
