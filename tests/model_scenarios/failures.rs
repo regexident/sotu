@@ -235,3 +235,126 @@ fn failure_of_the_second_entry_removes_the_leaf_that_was_being_entered() {
         ]
     );
 }
+
+// MARK: Machine without a configuration
+
+#[test]
+fn machine_without_a_configuration_rejects_the_event_and_calls_no_function() {
+    let mut rig = Rig::new(to_deep());
+    let answers = rig.event(&[("Deep", to("Idle"))]);
+    let handled_by_outer = rig.event(&[("Outer", Answer::Handled)]);
+    let mut model = rig.started_failing_on(exit("Deep"));
+
+    assert!(model.handle(answers).result.is_err());
+
+    let step = model.handle(handled_by_outer);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Rejected {
+            event: handled_by_outer,
+            reason: Rejection::Poisoned
+        })
+    );
+    assert_eq!(step.trace, []);
+}
+
+#[test]
+fn machine_whose_initial_transition_failed_rejects_the_event() {
+    let mut rig = Rig::new(to_outer());
+    let handled_by_outer = rig.event(&[("Outer", Answer::Handled)]);
+    let mut model = rig.model();
+
+    model.arm(entry("Deep"));
+
+    let init = model.init();
+
+    assert_eq!(
+        init.result,
+        Err(Failed {
+            error: entry("Deep"),
+            recovered: false
+        })
+    );
+
+    let step = model.handle(handled_by_outer);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Rejected {
+            event: handled_by_outer,
+            reason: Rejection::Poisoned
+        })
+    );
+    assert_eq!(step.trace, []);
+}
+
+// MARK: Failure in the initial transition
+
+/// Runs the initial transition `to_outer` in a model that fails on `call`.
+fn failing_init(call: Call) -> (Model, Step<(), Failed>) {
+    let mut model = Rig::new(to_outer()).model();
+
+    model.arm(call);
+
+    let step = model.init();
+
+    (model, step)
+}
+
+#[test]
+fn failing_effect_stops_init_before_any_entry_behavior() {
+    let (model, step) = failing_init(effect("Start"));
+
+    assert_eq!(
+        step.result,
+        Err(Failed {
+            error: effect("Start"),
+            recovered: false
+        })
+    );
+    assert_eq!(step.trace, [effect("Start")]);
+    assert_eq!(model.configuration(), None);
+    assert!(model.is_poisoned());
+}
+
+#[test]
+fn failing_composite_entry_stops_init_before_its_initial_effect() {
+    let (model, step) = failing_init(entry("Outer"));
+
+    assert_eq!(
+        step.result,
+        Err(Failed {
+            error: entry("Outer"),
+            recovered: false
+        })
+    );
+    assert_eq!(step.trace, [effect("Start"), entry("Outer")]);
+    assert!(model.is_poisoned());
+}
+
+#[test]
+fn failing_entry_of_the_initial_leaf_returns_the_error_and_a_poisoned_machine() {
+    let (model, step) = failing_init(entry("Deep"));
+
+    assert_eq!(
+        step.result,
+        Err(Failed {
+            error: entry("Deep"),
+            recovered: false
+        })
+    );
+    assert_eq!(
+        step.trace,
+        [
+            effect("Start"),
+            entry("Outer"),
+            effect("OuterInitial"),
+            entry("Inner"),
+            effect("InnerInitial"),
+            entry("Deep"),
+        ]
+    );
+    assert_eq!(model.configuration(), None);
+    assert!(model.is_poisoned());
+}
