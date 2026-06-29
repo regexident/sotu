@@ -19,5 +19,6 @@ mod rig;
 mod completion;
 mod failures;
 mod selection;
+mod termination;
 mod transitions;
 mod validation;
