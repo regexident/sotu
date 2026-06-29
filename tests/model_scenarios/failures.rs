@@ -358,3 +358,150 @@ fn failing_entry_of_the_initial_leaf_returns_the_error_and_a_poisoned_machine() 
     assert_eq!(model.configuration(), None);
     assert!(model.is_poisoned());
 }
+
+// MARK: Failure of a completion function
+
+/// Returns the answers that move `Beside` to `Idle`, and the rig whose
+/// initial leaf is `Beside` and whose `Idle` has a completion function that
+/// answers `Unhandled`.
+fn entering_idle() -> (Rig, Event) {
+    let mut rig = Rig::new(Target::vertex("Beside")).completing("Idle", Answer::Unhandled);
+    let answers = rig.event(&[("Beside", to_plain("Idle"))]);
+
+    (rig, answers)
+}
+
+#[test]
+fn failing_completion_after_a_transition_keeps_the_entered_state_and_consumes_the_event() {
+    let (mut rig, answers) = entering_idle();
+    let handled_by_idle = rig.event(&[("Idle", Answer::Handled)]);
+    let mut model = rig.started_failing_on(completion("Idle"));
+
+    let step = model.handle(answers);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Completion {
+            error: completion("Idle")
+        })
+    );
+    assert_eq!(
+        step.trace,
+        [
+            event("Beside"),
+            exit("Beside"),
+            exit("Inner"),
+            exit("Outer"),
+            entry("Idle"),
+            completion("Idle"),
+        ]
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Idle"]));
+    assert!(!model.is_poisoned());
+
+    // The next event is handled by the entered state, and the completion
+    // function is not called again.
+    model.disarm();
+
+    let step = model.handle(handled_by_idle);
+
+    assert_eq!(step.result, Ok(Response::Consumed));
+    assert_eq!(step.trace, [event("Idle")]);
+}
+
+#[test]
+fn failing_completion_in_a_chain_keeps_the_state_that_the_chain_entered_last() {
+    let mut rig = Rig::new(Target::vertex("Beside"))
+        .completing("Idle", to("Shallow"))
+        .completing("Shallow", to_plain("Aux"));
+    let answers = rig.event(&[("Beside", to_plain("Idle"))]);
+    let mut model = rig.started_failing_on(completion("Shallow"));
+
+    let step = model.handle(answers);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Completion {
+            error: completion("Shallow")
+        })
+    );
+    assert_eq!(
+        step.trace,
+        [
+            event("Beside"),
+            exit("Beside"),
+            exit("Inner"),
+            exit("Outer"),
+            entry("Idle"),
+            completion("Idle"),
+            exit("Idle"),
+            effect("Taken"),
+            entry("Outer"),
+            entry("Shallow"),
+            completion("Shallow"),
+        ]
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Shallow"])
+    );
+    assert!(!model.is_poisoned());
+}
+
+#[test]
+fn failing_completion_during_init_returns_the_active_machine() {
+    let mut model = Rig::new(Target::vertex("Idle"))
+        .completing("Idle", Answer::Unhandled)
+        .model();
+
+    model.arm(completion("Idle"));
+
+    let step = model.init();
+
+    assert_eq!(
+        step.result,
+        Err(Failed {
+            error: completion("Idle"),
+            recovered: true
+        })
+    );
+    assert_eq!(step.trace, [entry("Idle"), completion("Idle")]);
+    assert_eq!(model.configuration().cloned(), active(&["Idle"]));
+    assert!(!model.is_poisoned());
+}
+
+#[test]
+fn failing_entry_in_a_completion_transition_poisons_the_machine() {
+    let mut rig = Rig::new(Target::vertex("Beside"))
+        .completing("Idle", to("Shallow"))
+        .completing("Shallow", to_plain("Aux"));
+    let answers = rig.event(&[("Beside", to_plain("Idle"))]);
+    let mut model = rig.started_failing_on(entry("Shallow"));
+
+    let step = model.handle(answers);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: entry("Shallow"),
+            recovered: false
+        })
+    );
+    assert_eq!(
+        step.trace,
+        [
+            event("Beside"),
+            exit("Beside"),
+            exit("Inner"),
+            exit("Outer"),
+            entry("Idle"),
+            completion("Idle"),
+            exit("Idle"),
+            effect("Taken"),
+            entry("Outer"),
+            entry("Shallow"),
+        ]
+    );
+    assert_eq!(model.configuration(), None);
+    assert!(model.is_poisoned());
+}
