@@ -221,3 +221,203 @@ fn reset_of_a_poisoned_machine_with_a_recovery_function_runs_only_the_initial_tr
     );
     assert!(!model.is_poisoned());
 }
+
+// MARK: Completion events of the recovery target
+
+/// Returns the rig of [`recovering`] with the completion function of `Beside`
+/// that gives `answer`, and the event of the transition to `Aux`.
+fn completing(answer: Answer) -> (Rig, Event) {
+    let (rig, answers) = recovering();
+
+    (rig.completing("Beside", answer), answers)
+}
+
+#[test]
+fn recovery_target_raises_its_completion_event_after_its_entry_behavior() {
+    let call = effect("Taken");
+    let (rig, answers) = completing(Answer::Unhandled);
+    let mut model = rig.started_failing_on(call);
+
+    let step = model.handle(answers);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: call,
+            recovered: true
+        })
+    );
+    assert_eq!(
+        step.trace,
+        calls_until(
+            call,
+            [beside_entry_trace(), vec![completion("Beside")]].concat()
+        )
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Beside"])
+    );
+}
+
+#[test]
+fn completion_transition_of_the_recovery_target_runs_before_the_call_returns() {
+    let call = effect("Taken");
+    let (rig, answers) = completing(to_plain("Idle"));
+    let mut model = rig.started_failing_on(call);
+
+    let step = model.handle(answers);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: call,
+            recovered: true
+        })
+    );
+    let rest = [
+        beside_entry_trace(),
+        vec![
+            completion("Beside"),
+            exit("Beside"),
+            exit("Inner"),
+            exit("Outer"),
+            entry("Idle"),
+        ],
+    ]
+    .concat();
+    assert_eq!(step.trace, calls_until(call, rest));
+    assert_eq!(model.configuration().cloned(), active(&["Idle"]));
+}
+
+#[test]
+fn failing_completion_function_of_the_recovery_target_is_reported_in_place_of_the_error() {
+    let (rig, answers) = completing(Answer::Unhandled);
+    let mut model = rig.started_failing_on(effect("Taken"));
+
+    model.arm(completion("Beside"));
+
+    let step = model.handle(answers);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Completion {
+            error: completion("Beside")
+        })
+    );
+    assert_eq!(
+        step.trace,
+        calls_until(
+            effect("Taken"),
+            [beside_entry_trace(), vec![completion("Beside")]].concat()
+        )
+    );
+    // The recovery target is entered, and the completion event is consumed.
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Beside"])
+    );
+    assert!(!model.is_poisoned());
+}
+
+#[test]
+fn init_with_failing_completion_function_of_the_recovery_target_returns_an_active_machine() {
+    let (rig, _) = completing(Answer::Unhandled);
+    let mut model = rig.model();
+
+    model.arm(entry("Shallow"));
+    model.arm(completion("Beside"));
+
+    let step = model.init();
+
+    assert_eq!(
+        step.result,
+        Err(Failed {
+            error: completion("Beside"),
+            recovered: true
+        })
+    );
+    assert_eq!(
+        step.trace,
+        [
+            vec![entry("Outer"), entry("Shallow")],
+            beside_entry_trace(),
+            vec![completion("Beside")],
+        ]
+        .concat()
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Beside"])
+    );
+}
+
+// MARK: Recovery targets that end the machine
+
+#[test]
+fn recovery_target_terminate_ends_the_machine_without_a_further_call() {
+    let call = effect("Taken");
+    let mut rig = Rig::new(Target::vertex("Shallow")).recovering(Target::terminate());
+    let answers = rig.event(&[("Shallow", to("Aux"))]);
+    let mut model = rig.started_failing_on(call);
+
+    let step = model.handle(answers);
+
+    // The machine is not active, so the failure does not report a recovery.
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: call,
+            recovered: false
+        })
+    );
+    assert_eq!(
+        step.trace,
+        [
+            event("Shallow"),
+            exit("Shallow"),
+            exit("Outer"),
+            call,
+            Call::recovery(),
+        ]
+    );
+    assert_eq!(model.termination(), Some(Termination::Terminated));
+    assert_eq!(model.configuration(), None);
+    assert!(!model.is_poisoned());
+}
+
+#[test]
+fn recovery_target_exit_point_ends_the_machine_without_an_exit_behavior() {
+    let call = entry("Aux");
+    let mut rig =
+        Rig::new(Target::vertex("Shallow")).recovering(Target::exit("Leave").with_effect("Start"));
+    let answers = rig.event(&[("Shallow", to("Aux"))]);
+    let mut model = rig.started_failing_on(call);
+
+    let step = model.handle(answers);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: call,
+            recovered: false
+        })
+    );
+    // `Side` and `Aux` were entered, and neither one is exited.
+    assert_eq!(
+        step.trace,
+        [
+            event("Shallow"),
+            exit("Shallow"),
+            exit("Outer"),
+            effect("Taken"),
+            entry("Side"),
+            call,
+            Call::recovery(),
+            effect("Start"),
+        ]
+    );
+    assert_eq!(model.termination(), Some(Termination::Exited("Leave")));
+    assert_eq!(model.configuration(), None);
+    assert!(!model.is_poisoned());
+}
