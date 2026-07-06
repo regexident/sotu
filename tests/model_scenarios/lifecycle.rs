@@ -288,3 +288,64 @@ fn failing_completion_function_in_reset_leaves_the_machine_active_in_the_entered
     assert_eq!(model.configuration().cloned(), active(&["Idle"]));
     assert!(!model.is_poisoned());
 }
+
+// MARK: Start at a configuration
+
+#[test]
+fn start_at_a_nested_leaf_runs_the_exit_behaviors_of_the_containing_composite_states() {
+    let mut rig = Rig::new(to_deep());
+    let leaving = rig.event(&[("Deep", to("Idle"))]);
+    let mut resumed = rig.model();
+    let mut reached = Rig::new(to_deep());
+    let same = reached.event(&[("Deep", to("Idle"))]);
+    let mut reached = reached.started();
+
+    resumed.start_at(&Configuration::of(&["Outer", "Inner", "Deep"]));
+
+    let expected = [
+        event("Deep"),
+        exit("Deep"),
+        exit("Inner"),
+        exit("Outer"),
+        effect("Taken"),
+        entry("Idle"),
+    ];
+    let step = resumed.handle(leaving);
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(step.trace, expected);
+    assert_eq!(resumed.configuration().cloned(), active(&["Idle"]));
+
+    // A machine that reached `Deep` through its initial transition does the
+    // same.
+    let step = reached.handle(same);
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(step.trace, expected);
+}
+
+#[test]
+fn start_at_a_nested_leaf_offers_the_event_to_each_containing_composite_state() {
+    let mut rig = Rig::new(to_deep());
+    let answers = rig.event(&[("Outer", Answer::Handled)]);
+    let mut model = rig.model();
+
+    model.start_at(&Configuration::of(&["Outer", "Inner", "Deep"]));
+
+    let step = model.handle(answers);
+
+    assert_eq!(step.result, Ok(Response::Consumed));
+    assert_eq!(step.trace, [event("Deep"), event("Inner"), event("Outer")]);
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Deep"])
+    );
+}
+
+#[test]
+#[should_panic(expected = "the configuration is no path from the top region to its leaf")]
+fn start_at_a_configuration_that_skips_a_containing_state_is_refused() {
+    let mut model = Rig::new(to_deep()).model();
+
+    model.start_at(&Configuration::of(&["Outer", "Deep"]));
+}
