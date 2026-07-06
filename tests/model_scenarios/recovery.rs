@@ -421,3 +421,117 @@ fn recovery_target_exit_point_ends_the_machine_without_an_exit_behavior() {
     assert_eq!(model.configuration(), None);
     assert!(!model.is_poisoned());
 }
+
+// MARK: Initial transition and reset
+
+/// The rig whose initial target is `Outer` and whose recovery function names
+/// `Idle`.
+fn starting_in_outer() -> Rig {
+    Rig::new(to_outer()).recovering(Target::vertex("Idle"))
+}
+
+/// The calls of the initial transition up to the failing entry of `Deep`, the
+/// recovery function and the entry of the recovery target.
+fn initial_transition_with_recovery() -> Vec<Call> {
+    vec![
+        effect("Start"),
+        entry("Outer"),
+        effect("OuterInitial"),
+        entry("Inner"),
+        effect("InnerInitial"),
+        entry("Deep"),
+        Call::recovery(),
+        entry("Idle"),
+    ]
+}
+
+#[test]
+fn init_with_failing_entry_returns_the_error_and_the_machine_in_the_recovery_target() {
+    let mut model = starting_in_outer().model();
+
+    model.arm(entry("Deep"));
+
+    let step = model.init();
+
+    assert_eq!(
+        step.result,
+        Err(Failed {
+            error: entry("Deep"),
+            recovered: true
+        })
+    );
+    assert_eq!(step.trace, initial_transition_with_recovery());
+    assert_eq!(model.configuration().cloned(), active(&["Idle"]));
+    assert!(!model.is_poisoned());
+}
+
+#[test]
+fn init_with_failing_recovery_target_returns_the_poisoned_machine() {
+    let mut model = starting_in_outer().model();
+
+    model.arm(entry("Deep"));
+    model.arm(entry("Idle"));
+
+    let step = model.init();
+
+    assert_eq!(
+        step.result,
+        Err(Failed {
+            error: entry("Idle"),
+            recovered: false
+        })
+    );
+    assert_eq!(step.trace, initial_transition_with_recovery());
+    assert_eq!(model.configuration(), None);
+    assert!(model.is_poisoned());
+}
+
+#[test]
+fn reset_with_failing_entry_applies_the_recovery_function_in_the_same_way() {
+    let mut model = starting_in_outer().started();
+
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Deep"])
+    );
+
+    model.arm(entry("Deep"));
+
+    let step = model.reset();
+
+    assert_eq!(
+        step.result,
+        Err(Failed {
+            error: entry("Deep"),
+            recovered: true
+        })
+    );
+    // `Deep`, `Inner` and `Outer` were active, and none of them is exited.
+    assert_eq!(step.trace, initial_transition_with_recovery());
+    assert_eq!(model.configuration().cloned(), active(&["Idle"]));
+    assert!(!model.is_poisoned());
+}
+
+// MARK: Failures that do not recover
+
+#[test]
+fn failing_handler_does_not_call_the_recovery_function() {
+    let call = event("Shallow");
+    let (rig, answers) = recovering();
+    let mut model = rig.started_failing_on(call);
+
+    let step = model.handle(answers);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Selection {
+            error: call,
+            event: answers
+        })
+    );
+    assert_eq!(step.trace, [call]);
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Shallow"])
+    );
+}
