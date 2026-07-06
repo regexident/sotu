@@ -1,0 +1,223 @@
+//! The recovery function of a machine: the failure of a behavior during a
+//! transition, and the transition from the top region to the recovery target.
+//!
+//! Unless a test says otherwise, the machine starts in `Shallow` and its
+//! recovery function names `Beside` with the effect `Start`. The transition
+//! from `Shallow` to `Aux` exits two states, runs one effect and enters two
+//! states. None of the calls of the recovery target occurs in this transition,
+//! so a call that fails in one of them never fails again in the target.
+
+use crate::model::{
+    Answer, Call, Event, Failed, Failure, Model, Response, Step, Target, Termination,
+};
+use crate::rig::{Rig, active, completion, effect, entry, event, exit, to, to_outer, to_plain};
+
+/// The rig whose initial leaf is `Shallow` and whose recovery function names
+/// `Beside` with the effect `Start`, and the event that moves `Shallow` to
+/// `Aux` with the effect `Taken`.
+fn recovering() -> (Rig, Event) {
+    let mut rig = Rig::new(Target::vertex("Shallow"))
+        .recovering(Target::vertex("Beside").with_effect("Start"));
+    let answers = rig.event(&[("Shallow", to("Aux"))]);
+
+    (rig, answers)
+}
+
+/// The calls of the transition into the recovery target `Beside`.
+fn beside_entry_trace() -> Vec<Call> {
+    vec![
+        Call::recovery(),
+        effect("Start"),
+        entry("Outer"),
+        entry("Inner"),
+        entry("Beside"),
+    ]
+}
+
+/// Returns the calls up to the failing call `call` of the transition from
+/// `Shallow` to `Aux`, followed by `rest`.
+fn calls_until(call: Call, rest: Vec<Call>) -> Vec<Call> {
+    let transition = [
+        event("Shallow"),
+        exit("Shallow"),
+        exit("Outer"),
+        effect("Taken"),
+        entry("Side"),
+        entry("Aux"),
+    ];
+    let end = transition
+        .iter()
+        .position(|candidate| *candidate == call)
+        .map_or(transition.len(), |position| position + 1);
+    let mut calls = transition[..end].to_vec();
+
+    calls.extend(rest);
+
+    calls
+}
+
+/// Runs the transition from `Shallow` to `Aux` in a model that fails on
+/// `call`.
+fn failing_transition(call: Call) -> (Model, Step<Response, Failure>) {
+    let (rig, answers) = recovering();
+    let mut model = rig.started_failing_on(call);
+    let step = model.handle(answers);
+
+    (model, step)
+}
+
+/// Asserts that the transition that failed on `call` ended in the recovery
+/// target, after the calls up to `call`.
+fn assert_recovered_in_beside(call: Call) {
+    let (model, step) = failing_transition(call);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: call,
+            recovered: true
+        })
+    );
+    assert_eq!(step.trace, calls_until(call, beside_entry_trace()));
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Inner", "Beside"])
+    );
+    assert!(!model.is_poisoned());
+    assert_eq!(model.termination(), None);
+}
+
+// MARK: Failure at each behavior of a transition
+
+#[test]
+fn failing_first_exit_leads_to_the_recovery_target_without_the_second_exit() {
+    assert_recovered_in_beside(exit("Shallow"));
+}
+
+#[test]
+fn failing_second_exit_leads_to_the_recovery_target_without_the_effect() {
+    assert_recovered_in_beside(exit("Outer"));
+}
+
+#[test]
+fn failing_effect_leads_to_the_recovery_target_without_an_entry_of_the_old_target() {
+    assert_recovered_in_beside(effect("Taken"));
+}
+
+#[test]
+fn failing_composite_entry_leads_to_the_recovery_target_without_an_exit_of_the_entered_state() {
+    assert_recovered_in_beside(entry("Side"));
+}
+
+#[test]
+fn failing_leaf_entry_leads_to_the_recovery_target_without_an_exit_of_the_composite_state() {
+    assert_recovered_in_beside(entry("Aux"));
+}
+
+#[test]
+fn recovered_machine_handles_the_next_event_from_the_recovery_target() {
+    let (mut rig, moving) = recovering();
+    let leaving = rig.event(&[("Beside", to_plain("Idle"))]);
+    let mut model = rig.started_failing_on(entry("Aux"));
+
+    assert!(model.handle(moving).result.is_err());
+
+    let step = model.handle(leaving);
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    // The exits of `Inner` and `Outer` show that the machine entered the
+    // composite states of the recovery target. No exit of `Side` shows that
+    // the failed transition left no active state behind.
+    assert_eq!(
+        step.trace,
+        [
+            event("Beside"),
+            exit("Beside"),
+            exit("Inner"),
+            exit("Outer"),
+            entry("Idle"),
+        ]
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Idle"]));
+}
+
+// MARK: Failure while entering the recovery target
+
+/// Runs the transition from `Shallow` to `Aux` in a model that fails on
+/// `Taken`, and then on `second` in the transition to the recovery target.
+fn failing_recovery_target(second: Call) -> (Model, Step<Response, Failure>) {
+    let (rig, answers) = recovering();
+    let mut model = rig.started_failing_on(effect("Taken"));
+
+    model.arm(second);
+
+    let step = model.handle(answers);
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: second,
+            recovered: false
+        })
+    );
+    assert_eq!(model.configuration(), None);
+    assert!(model.is_poisoned());
+    assert_eq!(model.termination(), None);
+
+    (model, step)
+}
+
+#[test]
+fn failing_entry_of_the_recovery_target_poisons_the_machine_and_reports_its_error() {
+    let (_, step) = failing_recovery_target(entry("Beside"));
+
+    assert_eq!(
+        step.trace,
+        [
+            event("Shallow"),
+            exit("Shallow"),
+            exit("Outer"),
+            effect("Taken"),
+            Call::recovery(),
+            effect("Start"),
+            entry("Outer"),
+            entry("Inner"),
+            entry("Beside"),
+        ]
+    );
+}
+
+#[test]
+fn failing_effect_of_the_recovery_target_poisons_the_machine_before_any_entry() {
+    let (_, step) = failing_recovery_target(effect("Start"));
+
+    assert_eq!(
+        step.trace,
+        [
+            event("Shallow"),
+            exit("Shallow"),
+            exit("Outer"),
+            effect("Taken"),
+            Call::recovery(),
+            effect("Start"),
+        ]
+    );
+}
+
+#[test]
+fn reset_of_a_poisoned_machine_with_a_recovery_function_runs_only_the_initial_transition() {
+    let (mut model, _) = failing_recovery_target(entry("Beside"));
+
+    model.disarm();
+
+    let step = model.reset();
+
+    // The recovery function does not run, because the reset does not fail.
+    assert_eq!(step.result, Ok(()));
+    assert_eq!(step.trace, [entry("Outer"), entry("Shallow")]);
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Shallow"])
+    );
+    assert!(!model.is_poisoned());
+}

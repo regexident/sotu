@@ -79,15 +79,45 @@ impl Run<'_> {
         }
     }
 
-    /// Handles the failure of a behavior during a transition: the machine
-    /// drops its configuration and is poisoned.
+    /// Handles the failure of a behavior during a transition.
+    ///
+    /// With a recovery function, the machine calls it, drops the whole
+    /// configuration and runs a segment from the top region to its target. A
+    /// failure in that segment, or a machine without the function, poisons the
+    /// machine.
     fn fail(&mut self, error: Call) -> Finish {
-        self.abandon();
-        self.poisoned = true;
+        let recovery = match self.recovering {
+            true => None,
+            false => self.description.recovery,
+        };
+        let Some(target) = recovery else {
+            self.abandon();
+            self.poisoned = true;
 
-        Finish::Execution {
-            error,
-            recovered: false,
+            return Finish::Execution {
+                error,
+                recovered: false,
+            };
+        };
+
+        self.trace.push(Call::recovery());
+        self.abandon();
+        self.recovering = true;
+
+        let reached = self.segment(0, &target);
+
+        match self.settle(reached) {
+            Finish::Stable => Finish::Execution {
+                error,
+                recovered: true,
+            },
+            // The machine is not active, so the failure does not report a
+            // recovery.
+            Finish::Ended => Finish::Execution {
+                error,
+                recovered: false,
+            },
+            other => other,
         }
     }
 }
