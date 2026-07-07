@@ -17,6 +17,7 @@ mod model;
 mod rig;
 
 mod completion;
+mod data;
 mod failures;
 mod lifecycle;
 mod recovery;
