@@ -404,3 +404,203 @@ fn effect_function_error_comes_back_as_an_execution_failure() {
     );
     assert!(model.is_poisoned());
 }
+
+// MARK: Washer
+
+const START: u32 = 0;
+const WORK: u32 = 1;
+const SKIP: u32 = 2;
+const WASH_STOP: u32 = 3;
+
+/// The washer: a state for each combination of an entry behavior, an exit
+/// behavior and a completion function. The completion function of `Skim` of
+/// the engine test reads a counter of the machine. This one answers the
+/// `Unhandled` that the engine test gets for its first entry.
+fn washer() -> Model {
+    let description = Description::new(Target::vertex("Idle"))
+        .with(
+            Vertex::simple("Idle")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(START, go("Rinse")))
+                .on(Rule::on_kind(WORK, go("Busy")))
+                .on(Rule::on_kind(SKIP, go("Skim"))),
+        )
+        .with(
+            Vertex::simple("Rinse")
+                .with_entry()
+                .with_completion([Rule::always(go("Idle"))]),
+        )
+        .with(Vertex::simple("Skim").with_completion([Rule::always(Answer::Unhandled)]))
+        .with(
+            Vertex::simple("Busy")
+                .with_exit()
+                .on(Rule::on_kind(WASH_STOP, go("Idle")))
+                .on(Rule::always(Answer::Handled)),
+        );
+
+    Model::new(description)
+}
+
+/// Runs the washer through `events` and returns the calls of its behaviors,
+/// the initial transition included, and the leaf at the end.
+fn wash(events: &[u32]) -> (Vec<Call>, Option<&'static str>) {
+    let mut model = washer();
+    let mut calls = behaviors(&model.init().trace);
+
+    for &event_kind in events {
+        calls.extend(behaviors(&model.handle(kind(event_kind)).trace));
+    }
+
+    (
+        calls,
+        model
+            .configuration()
+            .and_then(|configuration| configuration.leaf()),
+    )
+}
+
+#[test]
+fn entry_behavior_runs_when_a_transition_enters_the_state_and_exit_behavior_when_it_leaves() {
+    let (calls, leaf) = wash(&[WORK, WORK, WASH_STOP]);
+
+    assert_eq!(
+        calls,
+        [entry("Idle"), exit("Idle"), exit("Busy"), entry("Idle")]
+    );
+    assert_eq!(leaf, Some("Idle"));
+}
+
+#[test]
+fn entry_behavior_of_the_initial_state_runs_in_init() {
+    let (calls, leaf) = wash(&[]);
+
+    assert_eq!(calls, [entry("Idle")]);
+    assert_eq!(leaf, Some("Idle"));
+}
+
+#[test]
+fn state_without_an_entry_function_runs_none_on_entry() {
+    let (calls, leaf) = wash(&[WORK]);
+
+    assert_eq!(calls, [entry("Idle"), exit("Idle")]);
+    assert_eq!(leaf, Some("Busy"));
+}
+
+#[test]
+fn completion_function_runs_right_after_the_entry_behavior_and_its_transition_is_taken() {
+    let (calls, leaf) = wash(&[START]);
+
+    assert_eq!(
+        calls,
+        [
+            entry("Idle"),
+            exit("Idle"),
+            entry("Rinse"),
+            completion("Rinse"),
+            entry("Idle"),
+        ]
+    );
+    assert_eq!(leaf, Some("Idle"));
+}
+
+#[test]
+fn completion_function_of_a_state_without_entry_behavior_runs_on_entry() {
+    let (calls, leaf) = wash(&[SKIP]);
+
+    assert_eq!(calls, [entry("Idle"), exit("Idle"), completion("Skim")]);
+    assert_eq!(leaf, Some("Skim"));
+}
+
+// MARK: Counter
+
+const ADD: u32 = 0;
+const COUNTER_STOP: u32 = 1;
+const COUNTER_RESTART: u32 = 2;
+
+/// The counter: `Counting` holds a count that starts at 5. The behaviors that
+/// the engine test names `begin` and `finish` are its entry and exit behavior.
+fn counter() -> (Model, Vec<Call>) {
+    let description = Description::new(Target::vertex("Counting").with_data(Data::Fixed(5)))
+        .with(
+            Vertex::simple("Counting")
+                .with_data()
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(ADD, Answer::Handled).bumping(1))
+                .on(Rule::on_kind(COUNTER_STOP, go("Done"))),
+        )
+        .with(Vertex::simple("Done").on(Rule::on_kind(
+            COUNTER_RESTART,
+            Answer::Transition(Target::vertex("Counting").with_data(Data::Payload)),
+        )));
+    let mut model = Model::new(description);
+    let step = model.init();
+
+    assert_eq!(step.result, Ok(()));
+
+    (model, step.trace)
+}
+
+/// Returns the entry and exit behaviors in `trace`.
+fn begin_and_finish(trace: &[Call]) -> Vec<Call> {
+    trace
+        .iter()
+        .copied()
+        .filter(|call| matches!(call.kind, CallKind::Entry | CallKind::Exit))
+        .collect()
+}
+
+#[test]
+fn counter_state_is_entered_with_its_data_and_the_exit_behavior_sees_the_final_value() {
+    let (mut model, init) = counter();
+
+    model.handle(kind(ADD));
+    model.handle(kind(ADD));
+
+    let step = model.handle(kind(COUNTER_STOP));
+    let mut calls = begin_and_finish(&init);
+
+    calls.extend(begin_and_finish(&step.trace));
+
+    assert_eq!(
+        calls,
+        [
+            entry("Counting").with_data(5),
+            exit("Counting").with_data(7)
+        ]
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Done"]));
+}
+
+#[test]
+fn counter_target_that_names_the_state_gives_the_data_that_the_entry_behavior_sees() {
+    let (mut model, init) = counter();
+    let mut calls = begin_and_finish(&init);
+
+    calls.extend(begin_and_finish(&model.handle(kind(COUNTER_STOP)).trace));
+    calls.extend(begin_and_finish(
+        &model
+            .handle(Event {
+                kind: COUNTER_RESTART,
+                bits: 40,
+            })
+            .trace,
+    ));
+    model.handle(kind(ADD));
+
+    assert_eq!(
+        calls,
+        [
+            entry("Counting").with_data(5),
+            exit("Counting").with_data(5),
+            entry("Counting").with_data(40),
+        ]
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        Some(Configuration {
+            active: vec![Active::new("Counting").with_data(41)]
+        })
+    );
+}
