@@ -142,3 +142,265 @@ fn lamp_reset_returns_to_the_initial_state_without_a_call() {
     assert_eq!(step.trace, []);
     assert_eq!(model.configuration().cloned(), active(&["Off"]));
 }
+
+// MARK: Kiln
+
+const HEAT_WARM: u32 = 1;
+const HEAT_FRAGILE: u32 = 2;
+const HEAT_SETTLE: u32 = 3;
+const HEAT_EFFECT: u32 = 4;
+const HEAT_IDLE: u32 = 5;
+const COOL: u32 = 6;
+
+/// The kiln: functions that can fail in each kind of behavior.
+fn kiln() -> Model {
+    let description = Description::new(Target::vertex("Cold"))
+        .with(
+            Vertex::simple("Cold")
+                .on(Rule::on_kind(HEAT_WARM, go("Warm")))
+                .on(Rule::on_kind(HEAT_FRAGILE, go("Fragile")))
+                .on(Rule::on_kind(HEAT_SETTLE, go("Settle")))
+                .on(Rule::on_kind(HEAT_EFFECT, go_with("Warm", "Blow")))
+                .on(Rule::on_kind(HEAT_IDLE, Answer::Handled)),
+        )
+        .with(
+            Vertex::simple("Warm")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(COOL, go("Cold")))
+                .on(Rule::on_kind(HEAT_IDLE, Answer::Handled)),
+        )
+        .with(
+            Vertex::simple("Fragile")
+                .with_entry()
+                .on(Rule::always(Answer::Handled)),
+        )
+        .with(
+            Vertex::simple("Settle")
+                .with_completion([Rule::always(Answer::Unhandled)])
+                .on(Rule::always(Answer::Handled)),
+        );
+    let mut model = Model::new(description);
+
+    assert_eq!(model.init().result, Ok(()));
+
+    model
+}
+
+#[test]
+fn kiln_handler_error_comes_back_with_the_event_and_an_unchanged_state() {
+    let mut model = kiln();
+
+    model.arm(event("Cold"));
+
+    let step = model.handle(kind(HEAT_IDLE));
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Selection {
+            error: event("Cold"),
+            event: kind(HEAT_IDLE)
+        })
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Cold"]));
+    assert!(!model.is_poisoned());
+
+    model.disarm();
+
+    assert_eq!(
+        model.handle(kind(HEAT_WARM)).result,
+        Ok(Response::Transitioned)
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Warm"]));
+}
+
+#[test]
+fn kiln_entry_error_poisons_the_machine_without_recovery() {
+    let mut model = kiln();
+
+    model.arm(entry("Fragile"));
+
+    let step = model.handle(kind(HEAT_FRAGILE));
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: entry("Fragile"),
+            recovered: false
+        })
+    );
+    assert!(model.is_poisoned());
+    assert_eq!(model.configuration(), None);
+}
+
+#[test]
+fn kiln_exit_error_poisons_the_machine_without_recovery() {
+    let mut model = kiln();
+
+    model.arm(exit("Warm"));
+
+    assert_eq!(
+        model.handle(kind(HEAT_WARM)).result,
+        Ok(Response::Transitioned)
+    );
+
+    let step = model.handle(kind(COOL));
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: exit("Warm"),
+            recovered: false
+        })
+    );
+    assert!(model.is_poisoned());
+}
+
+#[test]
+fn kiln_effect_error_poisons_the_machine_before_the_entry_behavior_runs() {
+    let mut model = kiln();
+
+    model.arm(effect("Blow"));
+
+    let step = model.handle(kind(HEAT_EFFECT));
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: effect("Blow"),
+            recovered: false
+        })
+    );
+    // The effect runs before the entry behavior, so the entry behavior of the
+    // target did not run.
+    assert_eq!(step.trace, [event("Cold"), effect("Blow")]);
+    assert!(model.is_poisoned());
+}
+
+#[test]
+fn kiln_completion_error_keeps_the_machine_in_the_entered_state() {
+    let mut model = kiln();
+
+    model.arm(completion("Settle"));
+
+    let step = model.handle(kind(HEAT_SETTLE));
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Completion {
+            error: completion("Settle")
+        })
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Settle"]));
+    assert!(!model.is_poisoned());
+}
+
+// MARK: Toaster
+
+const TOAST: u32 = 0;
+const POP: u32 = 1;
+const STOP: u32 = 2;
+
+/// The toaster: the effects `Preheat` and `Cool` and the behaviors of two
+/// states.
+fn toaster() -> Model {
+    let description = Description::new(Target::vertex("Idle"))
+        .with(
+            Vertex::simple("Idle")
+                .with_exit()
+                .on(Rule::on_kind(TOAST, go_with("Toasting", "Preheat")))
+                .on(Rule::on_kind(POP, go("Toasting"))),
+        )
+        .with(
+            Vertex::simple("Toasting")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(STOP, go_with("Idle", "Cool")))
+                .on(Rule::always(Answer::Handled)),
+        );
+    let mut model = Model::new(description);
+
+    assert_eq!(model.init().result, Ok(()));
+
+    model
+}
+
+#[test]
+fn effect_runs_between_the_exit_and_the_entry_behavior() {
+    let mut model = toaster();
+
+    let step = model.handle(kind(TOAST));
+
+    assert_eq!(
+        behaviors(&step.trace),
+        [exit("Idle"), effect("Preheat"), entry("Toasting")]
+    );
+}
+
+#[test]
+fn each_transition_passes_its_own_effect_to_the_function() {
+    let mut model = toaster();
+    let mut calls = Vec::new();
+
+    for event_kind in [TOAST, STOP, TOAST] {
+        calls.extend(behaviors(&model.handle(kind(event_kind)).trace));
+    }
+
+    assert_eq!(
+        calls,
+        [
+            exit("Idle"),
+            effect("Preheat"),
+            entry("Toasting"),
+            exit("Toasting"),
+            effect("Cool"),
+            exit("Idle"),
+            effect("Preheat"),
+            entry("Toasting"),
+        ]
+    );
+}
+
+#[test]
+fn transition_without_an_effect_calls_no_effect_function() {
+    let mut model = toaster();
+
+    let step = model.handle(kind(POP));
+
+    assert_eq!(behaviors(&step.trace), [exit("Idle"), entry("Toasting")]);
+}
+
+// MARK: Oven
+
+const HOT: u32 = 0;
+const BURN: u32 = 1;
+
+#[test]
+fn effect_function_error_comes_back_as_an_execution_failure() {
+    let description = Description::new(Target::vertex("Off"))
+        .with(
+            Vertex::simple("Off")
+                .on(Rule::on_kind(HOT, go_with("On", "Hot")))
+                .on(Rule::on_kind(BURN, go_with("On", "Burn"))),
+        )
+        .with(Vertex::simple("On").on(Rule::always(Answer::Handled)));
+    let mut model = Model::new(description);
+
+    assert_eq!(model.init().result, Ok(()));
+    assert_eq!(model.handle(kind(HOT)).result, Ok(Response::Transitioned));
+    assert_eq!(model.configuration().cloned(), active(&["On"]));
+    assert_eq!(model.reset().result, Ok(()));
+
+    model.arm(effect("Burn"));
+
+    let step = model.handle(kind(BURN));
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: effect("Burn"),
+            recovered: false
+        })
+    );
+    assert!(model.is_poisoned());
+}
