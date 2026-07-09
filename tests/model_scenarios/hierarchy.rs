@@ -286,3 +286,192 @@ fn transition_through_the_top_region_exits_and_enters_every_composite_state_on_t
         active(&["Outer", "Inner", "Deep"])
     );
 }
+
+// MARK: Final states
+
+const BEGIN: u32 = 0;
+const FINISH: u32 = 1;
+const PIPELINE_LEAVE: u32 = 2;
+
+/// `Idle` and `Job` with `Working` and the final state `Done`. The completion
+/// function of `Job` goes to `Idle` if `completes` is `true`.
+fn pipeline(completes: bool) -> Description {
+    let completion_answer = match completes {
+        true => go_with("Idle", "Completed"),
+        false => Answer::Unhandled,
+    };
+
+    Description::new(Target::vertex("Idle"))
+        .with(
+            Vertex::simple("Idle")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(BEGIN, go("Job"))),
+        )
+        .with(
+            Vertex::composite("Job", Target::vertex("Working"))
+                .with_entry()
+                .with_exit()
+                .with_completion([Rule::always(completion_answer)])
+                .on(Rule::on_kind(PIPELINE_LEAVE, go_with("Idle", "Left"))),
+        )
+        .with(
+            Vertex::simple("Working")
+                .inside("Job")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(FINISH, go("Done"))),
+        )
+        .with(Vertex::final_state("Done").inside("Job"))
+}
+
+/// Returns the pipeline after `Begin`: it is in `Working`.
+fn working(completes: bool) -> Model {
+    let (mut model, init) = initialized(pipeline(completes));
+
+    assert_eq!(init, [entry("Idle")]);
+
+    let step = model.handle(kind(BEGIN));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [event("Idle"), exit("Idle"), entry("Job"), entry("Working")]
+    );
+
+    model
+}
+
+#[test]
+fn reaching_the_final_state_takes_the_completion_transition_of_the_composite_state_at_once() {
+    let mut model = working(true);
+
+    let step = model.handle(kind(FINISH));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [
+            event("Working"),
+            exit("Working"),
+            completion("Job"),
+            exit("Job"),
+            effect("Completed"),
+            entry("Idle"),
+        ]
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Idle"]));
+}
+
+#[test]
+fn composite_state_that_declines_to_complete_stays_in_its_final_state() {
+    let mut model = working(false);
+
+    let step = model.handle(kind(FINISH));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [event("Working"), exit("Working"), completion("Job")]
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Job", "Done"]));
+}
+
+#[test]
+fn final_state_leaves_each_event_to_its_composite_state_and_runs_no_exit_for_itself() {
+    let mut model = working(false);
+
+    assert_eq!(
+        model.handle(kind(FINISH)).result,
+        Ok(Response::Transitioned)
+    );
+
+    let step = model.handle(kind(PIPELINE_LEAVE));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [event("Job"), exit("Job"), effect("Left"), entry("Idle")]
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Idle"]));
+}
+
+#[test]
+fn reaching_a_final_state_in_the_top_region_completes_the_machine_without_its_exit_behavior() {
+    let description = Description::new(Target::vertex("Idle"))
+        .with(
+            Vertex::simple("Idle")
+                .with_exit()
+                .on(Rule::on_kind(BEGIN, go("Over"))),
+        )
+        .with(Vertex::final_state("Over"));
+    let (mut model, _) = initialized(description);
+
+    let step = model.handle(kind(BEGIN));
+
+    assert_eq!(step.result, Ok(Response::Terminated));
+    assert_eq!(step.trace, [event("Idle"), exit("Idle")]);
+    assert_eq!(model.termination(), Some(Termination::Completed));
+    assert_eq!(model.configuration(), None);
+    assert!(!model.is_poisoned());
+}
+
+// MARK: Exit points
+
+const FINISHED: u32 = 0;
+const ABORTED: u32 = 1;
+
+fn worker() -> Description {
+    let leave = |exit_point: &'static str| {
+        Answer::Transition(Target::exit(exit_point).with_effect("Taken"))
+    };
+
+    Description::new(Target::vertex("Job"))
+        .with(
+            Vertex::composite("Job", Target::vertex("Working"))
+                .with_entry()
+                .with_exit(),
+        )
+        .with(
+            Vertex::simple("Working")
+                .inside("Job")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(FINISHED, leave("Finished")))
+                .on(Rule::on_kind(ABORTED, leave("Aborted"))),
+        )
+}
+
+#[test]
+fn transition_to_an_exit_point_runs_every_exit_behavior_then_the_effect_and_stores_the_exit_point()
+{
+    let (mut model, init) = initialized(worker());
+
+    assert_eq!(init, [entry("Job"), entry("Working")]);
+
+    let step = model.handle(kind(FINISHED));
+
+    assert_eq!(step.result, Ok(Response::Terminated));
+    assert_eq!(
+        step.trace,
+        [
+            event("Working"),
+            exit("Working"),
+            exit("Job"),
+            effect("Taken")
+        ]
+    );
+    assert_eq!(model.termination(), Some(Termination::Exited("Finished")));
+    assert_eq!(model.configuration(), None);
+    assert!(!model.is_poisoned());
+}
+
+#[test]
+fn each_exit_point_value_is_stored_as_given() {
+    let (mut model, _) = initialized(worker());
+
+    let step = model.handle(kind(ABORTED));
+
+    assert_eq!(step.result, Ok(Response::Terminated));
+    assert_eq!(model.termination(), Some(Termination::Exited("Aborted")));
+}
