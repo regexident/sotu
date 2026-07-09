@@ -1,0 +1,21 @@
+//! Property tests that compare the fixture machines with the reference model.
+//!
+//! Each test runs a fixture machine and the model through the same random
+//! sequence of steps. After every step it compares the response, the trace of
+//! the behavior calls and the configuration. A step is an event, a call of
+//! `reset`, or the re-creation of the machine at a configuration.
+//!
+//! The crate denies warnings, missing documentation and the default lints of
+//! clippy, because a user crate can deny the same lints.
+
+#![deny(warnings, missing_docs, clippy::all)]
+
+#[path = "../model/mod.rs"]
+#[allow(
+    dead_code,
+    unused_imports,
+    reason = "each test crate uses a part of the model"
+)]
+mod model;
+
+mod harness;
