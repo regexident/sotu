@@ -475,3 +475,109 @@ fn each_exit_point_value_is_stored_as_given() {
     assert_eq!(step.result, Ok(Response::Terminated));
     assert_eq!(model.termination(), Some(Termination::Exited("Aborted")));
 }
+
+// MARK: Recovery
+
+const PRIME: u32 = 0;
+const IDLE: u32 = 1;
+
+/// The pump: the entry behavior of `Flaky` fails, and the recovery function
+/// names `Safe`.
+fn pump() -> Model {
+    let description = Description::new(Target::vertex("Idle"))
+        .with(
+            Vertex::simple("Idle")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(PRIME, go("Flaky")))
+                .on(Rule::on_kind(IDLE, Answer::Handled)),
+        )
+        .with(
+            Vertex::simple("Flaky")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(IDLE, go("Safe")))
+                .on(Rule::on_kind(PRIME, Answer::Handled)),
+        )
+        .with(
+            Vertex::simple("Safe")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(IDLE, go("Idle")))
+                .on(Rule::on_kind(PRIME, Answer::Handled)),
+        )
+        .with_recovery(Target::vertex("Safe"));
+    let mut model = Model::new(description);
+
+    model.arm(entry("Flaky"));
+
+    assert_eq!(model.init().result, Ok(()));
+
+    model
+}
+
+#[test]
+fn failing_entry_behavior_sends_the_machine_to_the_recovery_target_and_reports_the_error() {
+    let mut model = pump();
+
+    let step = model.handle(kind(PRIME));
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Execution {
+            error: entry("Flaky"),
+            recovered: true
+        })
+    );
+    // The flaky state was never fully entered, so no exit behavior of it runs.
+    assert_eq!(
+        step.trace,
+        [
+            event("Idle"),
+            exit("Idle"),
+            entry("Flaky"),
+            Call::recovery(),
+            entry("Safe"),
+        ]
+    );
+    assert_eq!(model.configuration().cloned(), active(&["Safe"]));
+    assert!(!model.is_poisoned());
+}
+
+#[test]
+fn recovered_machine_handles_the_next_event_in_the_recovery_target() {
+    let mut model = pump();
+
+    assert!(model.handle(kind(PRIME)).result.is_err());
+
+    let step = model.handle(kind(IDLE));
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(step.trace, [event("Safe"), exit("Safe"), entry("Idle")]);
+    assert_eq!(model.configuration().cloned(), active(&["Idle"]));
+}
+
+#[test]
+fn machine_that_poisoned_rejects_the_event_with_the_reason_poisoned() {
+    let description = Description::new(Target::vertex("Idle")).with(
+        Vertex::simple("Idle")
+            .with_exit()
+            .on(Rule::on_kind(PRIME, go("Idle"))),
+    );
+    let mut model = Model::new(description);
+
+    model.arm(exit("Idle"));
+
+    assert_eq!(model.init().result, Ok(()));
+    assert!(model.handle(kind(PRIME)).result.is_err());
+
+    let step = model.handle(kind(IDLE));
+
+    assert_eq!(
+        step.result,
+        Err(Failure::Rejected {
+            event: kind(IDLE),
+            reason: Rejection::Poisoned
+        })
+    );
+}
