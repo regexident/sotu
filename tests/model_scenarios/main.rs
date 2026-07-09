@@ -20,6 +20,7 @@ mod completion;
 mod data;
 mod failures;
 mod flat;
+mod hierarchy;
 mod lifecycle;
 mod recovery;
 mod selection;
