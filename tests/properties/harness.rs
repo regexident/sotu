@@ -1,13 +1,18 @@
-//! The parts that every fixture machine shares.
+//! The parts that every fixture machine shares: the event, the context that
+//! carries the trace, the state-local data and the error.
 //!
-//! The payload bits of an event decide which functions of a fixture fail and
-//! which guards hold. The model reads the same bits, so both sides see one
-//! event.
+//! A fixture function appends one [`Call`] to the trace of the context before
+//! it answers or fails. The payload bits of an event decide which functions
+//! fail and which guards hold. The model reads the same bits, so both sides see
+//! one event.
+
+use std::cell::RefCell;
+use std::mem;
 
 use proptest::prelude::*;
 use test_strategy::Arbitrary;
 
-use crate::model::{CallKind, Event};
+use crate::model::{Call, CallKind, Event, Name};
 
 // MARK: Payload bits
 
@@ -127,6 +132,138 @@ fn payload() -> impl Strategy<Value = u32> {
     (failures(), proptest::bits::u32::masked(GUARDS)).prop_map(|(failure, guards)| failure | guards)
 }
 
+// MARK: Errors
+
+/// The error of every fixture: the call that failed.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct Fault(pub Call);
+
+// MARK: State-local data
+
+thread_local! {
+    /// The drops that happened since the context last took them. A drop has no
+    /// access to the context, so it leaves its entry here and the next call of
+    /// the context moves it into the trace.
+    static DROPPED: RefCell<Vec<Call>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Forgets the drops that no trace has taken yet.
+pub fn discard_drops() {
+    DROPPED.with(|dropped| dropped.borrow_mut().clear());
+}
+
+/// The state-local data of a fixture state.
+///
+/// A slot records its drop in the trace only after its state was entered. A
+/// target that the engine does not enter, for example after a failing exit
+/// behavior, drops its slot without an entry in the trace. The model creates the
+/// data when it enters the state, so it has no entry for such a slot.
+#[derive(Debug)]
+pub struct Slot {
+    name: Name,
+    pub value: u32,
+    entered: bool,
+}
+
+impl Slot {
+    /// Returns the data that a target gives to the state `name`.
+    pub fn new(name: Name, value: u32) -> Self {
+        Self {
+            name,
+            value,
+            entered: false,
+        }
+    }
+
+    /// Returns the data of the state `name`, which is active already.
+    pub fn entered(name: Name, value: u32) -> Self {
+        Self {
+            entered: true,
+            ..Self::new(name, value)
+        }
+    }
+
+    /// Marks the state as entered. The entry behavior calls this first.
+    pub fn enter(&mut self) {
+        self.entered = true;
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        if self.entered {
+            let call = Call::dropped(self.name, self.value);
+
+            DROPPED.with(|dropped| dropped.borrow_mut().push(call));
+        }
+    }
+}
+
+// MARK: Context
+
+/// The context of every fixture: the trace, the event of the current step and
+/// the failure flags.
+///
+/// The completion functions and the recovery function receive no event, so
+/// they read it here.
+#[derive(Default)]
+pub struct Log {
+    calls: Vec<Call>,
+    pub event: Input,
+    fail: u32,
+}
+
+impl Log {
+    /// Starts a step that handles `event` and fails the calls that the flags
+    /// `fail` select.
+    pub fn begin(&mut self, event: Input, fail: u32) {
+        self.event = event;
+        self.fail = fail;
+    }
+
+    /// Ends the step and returns its trace.
+    pub fn finish(&mut self) -> Vec<Call> {
+        self.flush();
+        self.event = Input::default();
+        self.fail = 0;
+
+        mem::take(&mut self.calls)
+    }
+
+    /// Appends `call` for a function of a simple state, or for the effect
+    /// function, and fails if the flags select it.
+    pub fn simple(&mut self, call: Call) -> Result<(), Fault> {
+        self.record(call, false)
+    }
+
+    /// Appends `call` for a function of a composite state and fails if the flags
+    /// select it.
+    pub fn composite(&mut self, call: Call) -> Result<(), Fault> {
+        self.record(call, true)
+    }
+
+    /// Appends `call` for a function that cannot fail.
+    pub fn note(&mut self, call: Call) {
+        self.flush();
+        self.calls.push(call);
+    }
+
+    fn record(&mut self, call: Call, composite: bool) -> Result<(), Fault> {
+        self.note(call);
+
+        match fails(self.fail, call.kind, composite) {
+            true => Err(Fault(call)),
+            false => Ok(()),
+        }
+    }
+
+    /// Moves the drops that happened since the last call in front of the next
+    /// entry, so that the trace shows them at their place.
+    fn flush(&mut self) {
+        DROPPED.with(|dropped| self.calls.append(&mut dropped.borrow_mut()));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use test_strategy::proptest;
@@ -177,6 +314,65 @@ mod tests {
             assert!(!fails(u32::MAX, kind, false));
             assert!(!fails(u32::MAX, kind, true));
         }
+    }
+
+    #[test]
+    fn log_returns_the_calls_in_order_and_fails_the_selected_one() {
+        let mut log = Log::default();
+
+        log.begin(Input { kind: 3, bits: 0 }, FAIL_EXIT | ONLY_SIMPLE);
+
+        assert_eq!(log.simple(Call::entry("A")), Ok(()));
+        assert_eq!(log.composite(Call::exit("Outer")), Ok(()));
+        assert_eq!(log.simple(Call::exit("A")), Err(Fault(Call::exit("A"))));
+        assert_eq!(log.simple(Call::effect("E")), Ok(()));
+        assert_eq!(
+            log.finish(),
+            [
+                Call::entry("A"),
+                Call::exit("Outer"),
+                Call::exit("A"),
+                Call::effect("E"),
+            ]
+        );
+        assert_eq!(log.event, Input::default());
+        assert_eq!(log.simple(Call::exit("A")), Ok(()));
+    }
+
+    #[test]
+    fn slot_puts_its_drop_between_the_calls_around_it_once_entered() {
+        discard_drops();
+
+        let mut log = Log::default();
+        let mut entered = Slot::new("Counted", 7);
+        let never_entered = Slot::new("Skipped", 9);
+
+        entered.enter();
+        entered.value += 1;
+        log.note(Call::exit("Counted").with_data(entered.value));
+        drop(entered);
+        drop(never_entered);
+        log.note(Call::effect("Taken"));
+
+        assert_eq!(
+            log.finish(),
+            [
+                Call::exit("Counted").with_data(8),
+                Call::dropped("Counted", 8),
+                Call::effect("Taken"),
+            ]
+        );
+    }
+
+    #[test]
+    fn slot_of_an_active_state_records_its_drop_without_an_entry_call() {
+        discard_drops();
+
+        let mut log = Log::default();
+
+        drop(Slot::entered("Counted", 4));
+
+        assert_eq!(log.finish(), [Call::dropped("Counted", 4)]);
     }
 
     #[proptest]
