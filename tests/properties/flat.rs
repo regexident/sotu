@@ -13,6 +13,46 @@
 //! `Over`. The guard bits of an event choose between the rules of a state.
 
 mod description;
+mod hand_written;
+
+use crate::model::Name;
+
+// MARK: Vocabulary
+
+/// The effects of the transitions.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Effect {
+    Boot,
+    Start,
+    Restart,
+    Stop,
+    Halt,
+    Leave,
+    Completed,
+    Wake,
+}
+
+impl Effect {
+    /// Returns the name that the description and the trace give the effect.
+    pub fn name(self) -> Name {
+        match self {
+            Self::Boot => "Boot",
+            Self::Start => "Start",
+            Self::Restart => "Restart",
+            Self::Stop => "Stop",
+            Self::Halt => "Halt",
+            Self::Leave => "Leave",
+            Self::Completed => "Completed",
+            Self::Wake => "Wake",
+        }
+    }
+}
+
+/// The ways in which the machine can end through an exit point.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Exit {
+    Left,
+}
 
 // MARK: Event kinds
 
