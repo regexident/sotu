@@ -18,4 +18,5 @@
 )]
 mod model;
 
+mod flat;
 mod harness;
