@@ -13,8 +13,12 @@
 //! `Over`. The guard bits of an event choose between the rules of a state.
 
 mod description;
+#[cfg(feature = "macros")]
+mod generated;
 mod hand_written;
 
+#[cfg(feature = "macros")]
+pub use generated::Cycle as Generated;
 pub use hand_written::Cycle as HandWritten;
 
 use crate::model::Name;

@@ -29,8 +29,14 @@ use proptest_state_machine::prop_state_machine;
 use drive::Drive;
 
 type FlatHandWritten = Drive<flat::HandWritten>;
+#[cfg(feature = "macros")]
+type FlatGenerated = Drive<flat::Generated>;
 
 prop_state_machine! {
     #[test]
     fn flat_hand_written(sequential 1..40 => FlatHandWritten);
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn flat_generated(sequential 1..40 => FlatGenerated);
 }
