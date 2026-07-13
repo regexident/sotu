@@ -1,0 +1,54 @@
+//! The `hierarchy` fixture: three levels of states, a final state in each
+//! region and state-local data.
+//!
+//! ```plain
+//! Idle
+//! Done (final)
+//! Run
+//!   Work
+//!     Step (data)
+//!     Pause
+//!     Sealed (final)
+//!   Rest
+//!   Closed (final)
+//! ```
+//!
+//! Every state except the final states has an entry and an exit behavior. `Run`,
+//! `Work` and `Rest` have a completion function. The initial transition of `Run`
+//! goes to `Work`, and the initial transition of `Work` goes to `Step`. The
+//! machine leaves through the exit points `Finished` and `Aborted` and through
+//! terminate. The fixture exists with and without a recovery function. The
+//! recovery function names `Step`.
+//!
+//! The handlers and the completion functions choose their answer from the kind
+//! and the guard bits of the event. The cases of the guard bits are in
+//! "description.rs".
+
+mod description;
+
+// MARK: Event kinds
+
+/// `Idle` goes to `Step`, with the payload as data.
+pub const ENTER: u32 = 0;
+/// A state handles the event and stays.
+pub const PING: u32 = 1;
+/// `Step` goes to `Pause`, `Pause` goes to `Step` or `Rest`, and `Rest` goes to
+/// `Work`.
+pub const SWAP: u32 = 2;
+/// A transition to the composite state that contains the source.
+pub const UP: u32 = 3;
+/// An external transition of a composite state to itself.
+pub const AGAIN: u32 = 4;
+/// A local transition of a composite state to a state that it contains.
+pub const LOCAL: u32 = 5;
+/// `Run` goes to `Idle`.
+pub const LEAVE: u32 = 6;
+/// `Work` goes to its final state.
+pub const SEAL: u32 = 7;
+/// `Run` goes to its final state.
+pub const CLOSE: u32 = 8;
+/// The end of the machine: `Idle` goes to its final state, `Step` to terminate
+/// and `Pause` and `Run` to an exit point.
+pub const END: u32 = 9;
+/// `Idle` and `Pause` defer the event.
+pub const HOLD: u32 = 10;

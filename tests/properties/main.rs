@@ -21,6 +21,7 @@ mod model;
 mod drive;
 mod flat;
 mod harness;
+mod hierarchy;
 mod reference;
 mod subject;
 
