@@ -32,10 +32,18 @@ use drive::Drive;
 type FlatHandWritten = Drive<flat::HandWritten>;
 #[cfg(feature = "macros")]
 type FlatGenerated = Drive<flat::Generated>;
+type HierarchyHandWritten = Drive<hierarchy::HandWritten<false>>;
+type HierarchyHandWrittenRecovering = Drive<hierarchy::HandWritten<true>>;
 
 prop_state_machine! {
     #[test]
     fn flat_hand_written(sequential 1..40 => FlatHandWritten);
+
+    #[test]
+    fn hierarchy_hand_written(sequential 1..40 => HierarchyHandWritten);
+
+    #[test]
+    fn hierarchy_hand_written_recovering(sequential 1..40 => HierarchyHandWrittenRecovering);
 
     #[cfg(feature = "macros")]
     #[test]

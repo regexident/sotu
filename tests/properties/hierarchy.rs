@@ -25,6 +25,58 @@
 //! "description.rs".
 
 mod description;
+mod hand_written;
+
+pub use hand_written::Hierarchy as HandWritten;
+
+use crate::model::Name;
+
+// MARK: Vocabulary
+
+/// The effects of the transitions.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Effect {
+    Start,
+    RunInitial,
+    WorkInitial,
+    Taken,
+    Left,
+    Completed,
+    Recovered,
+}
+
+impl Effect {
+    /// Returns the name that the description and the trace give the effect.
+    pub fn name(self) -> Name {
+        match self {
+            Self::Start => "Start",
+            Self::RunInitial => "RunInitial",
+            Self::WorkInitial => "WorkInitial",
+            Self::Taken => "Taken",
+            Self::Left => "Left",
+            Self::Completed => "Completed",
+            Self::Recovered => "Recovered",
+        }
+    }
+}
+
+/// The ways in which the machine can end through an exit point.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Exit {
+    Finished,
+    Aborted,
+}
+
+impl Exit {
+    /// Returns the name that the description and the trace give the exit
+    /// point.
+    pub fn name(self) -> Name {
+        match self {
+            Self::Finished => "Finished",
+            Self::Aborted => "Aborted",
+        }
+    }
+}
 
 // MARK: Event kinds
 
