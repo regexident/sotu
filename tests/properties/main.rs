@@ -18,6 +18,19 @@
 )]
 mod model;
 
+mod drive;
 mod flat;
 mod harness;
+mod reference;
 mod subject;
+
+use proptest_state_machine::prop_state_machine;
+
+use drive::Drive;
+
+type FlatHandWritten = Drive<flat::HandWritten>;
+
+prop_state_machine! {
+    #[test]
+    fn flat_hand_written(sequential 1..40 => FlatHandWritten);
+}

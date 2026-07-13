@@ -6,13 +6,16 @@
 use sotu::Machine;
 use sotu::blocking::{Behavior, StateMachine, Uninitialized};
 
-use crate::harness::{Fault, Input, Log, discard_drops};
+use crate::harness::{Failing, Fault, Input, Log, discard_drops};
 use crate::model::{
     self, Active, Configuration, Description, Failed, Failure, Name, Response, Step, Termination,
 };
 
 /// A machine that a property test drives, with its description for the model.
 pub trait Fixture: Behavior<Event = Input, Error = Fault> + 'static {
+    /// The number of event kinds that the machine answers.
+    const KINDS: u32;
+
     /// Returns a machine value without data.
     fn new() -> Self;
 
@@ -21,6 +24,10 @@ pub trait Fixture: Behavior<Event = Input, Error = Fault> + 'static {
 
     /// Returns the name and the data of the active leaf `state`.
     fn leaf(state: &Self::State) -> (Name, Option<u32>);
+
+    /// Returns the state that the leaf `leaf` has with the data `data`. The data
+    /// is the value of an active state.
+    fn state(leaf: Name, data: Option<u32>) -> Self::State;
 
     /// Returns the name of the exit point `exit_point`.
     fn exit_point(exit_point: &Self::ExitPoint) -> Name;
@@ -92,6 +99,54 @@ where
             result: result.map(Self::response).map_err(Self::failure),
             trace,
         }
+    }
+
+    /// Calls `reset`. The failure flags `failing` select the functions that
+    /// fail.
+    pub fn reset(&mut self, failing: Failing) -> Step<(), Failed> {
+        self.log.begin(Input::default(), failing.0);
+
+        let result = self.machine.try_reset(&mut self.log);
+        let trace = self.log.finish();
+
+        Step {
+            result: result.map_err(|failed| Failed {
+                error: failed.error.0,
+                recovered: failed.recovered,
+            }),
+            trace,
+        }
+    }
+
+    /// Re-creates the machine at `configuration`. The data of the machine
+    /// stays, and the machine has no history and runs no behavior.
+    pub fn resume(self, configuration: &Configuration) -> Self {
+        let Self {
+            machine,
+            log,
+            description,
+        } = self;
+        let machine = machine.into_inner();
+
+        // The old leaf dropped its data, which the model does not report for a
+        // re-creation.
+        discard_drops();
+
+        let Some(leaf) = configuration.active.last() else {
+            panic!("the configuration has no state");
+        };
+        let state = F::state(leaf.name, leaf.data);
+
+        Self {
+            machine: Uninitialized::new(machine).resume(state),
+            log,
+            description,
+        }
+    }
+
+    /// Returns `true` if the machine has no configuration and did not end.
+    pub fn is_poisoned(&self) -> bool {
+        self.machine.is_poisoned()
     }
 
     /// Returns the configuration, or `None` if the machine ended or is

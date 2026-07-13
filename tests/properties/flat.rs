@@ -15,6 +15,8 @@
 mod description;
 mod hand_written;
 
+pub use hand_written::Cycle as HandWritten;
+
 use crate::model::Name;
 
 // MARK: Vocabulary

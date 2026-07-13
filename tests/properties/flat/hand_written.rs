@@ -186,6 +186,8 @@ impl Behavior for Cycle {
 }
 
 impl Fixture for Cycle {
+    const KINDS: u32 = 6;
+
     fn new() -> Self {
         Self
     }
@@ -200,6 +202,16 @@ impl Fixture for Cycle {
             State::Run(slot) => ("Run", Some(slot.value)),
             State::Wait => ("Wait", None),
             State::Over => ("Over", None),
+        }
+    }
+
+    fn state(leaf: Name, data: Option<u32>) -> State {
+        match (leaf, data) {
+            ("Idle", None) => State::Idle,
+            ("Run", Some(value)) => State::Run(Slot::entered("Run", value)),
+            ("Wait", None) => State::Wait,
+            ("Over", None) => State::Over,
+            _ => panic!("the fixture has no state `{leaf}` with the data {data:?}"),
         }
     }
 
