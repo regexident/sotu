@@ -241,5 +241,120 @@ mod hierarchy {
     }
 }
 
-criterion_group!(scenarios, flat::benchmark, hierarchy::benchmark);
+// MARK: Completion
+
+mod completion {
+    use std::hint::black_box;
+
+    use criterion::Criterion;
+    use sotu::blocking::StateMachine;
+    use sotu::prelude::*;
+
+    use super::response_code;
+
+    /// The events of the machine.
+    #[derive(Copy, Clone)]
+    enum Signal {
+        /// Answered by `Idle`: a transition to `First`, which starts a chain
+        /// of four completion transitions that ends in `Rest`.
+        Start,
+        /// Answered by `Rest`: a transition to `Idle`.
+        Reset,
+    }
+
+    /// A machine in which each of the states `First`, `Second`, `Third` and
+    /// `Fourth` completes into the next state as soon as it is entered.
+    struct Chain;
+
+    #[state_machine(initial = State::Idle)]
+    impl Chain {
+        #[state]
+        fn idle(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Start => Transition(Target::from(State::First)),
+                Signal::Reset => Unhandled,
+            }
+        }
+
+        #[state(completion = first_done)]
+        fn first() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(completion = second_done)]
+        fn second() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(completion = third_done)]
+        fn third() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(completion = fourth_done)]
+        fn fourth() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state]
+        fn rest(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Reset => Transition(Target::from(State::Idle)),
+                Signal::Start => Unhandled,
+            }
+        }
+
+        fn first_done() -> Outcome<Self> {
+            Transition(Target::from(State::Second))
+        }
+
+        fn second_done() -> Outcome<Self> {
+            Transition(Target::from(State::Third))
+        }
+
+        fn third_done() -> Outcome<Self> {
+            Transition(Target::from(State::Fourth))
+        }
+
+        fn fourth_done() -> Outcome<Self> {
+            Transition(Target::from(State::Rest))
+        }
+    }
+
+    const EVENTS: [Signal; 4] = [Signal::Start, Signal::Reset, Signal::Start, Signal::Reset];
+
+    /// The response codes that the engine returns for `EVENTS` in the state
+    /// `State::Idle`.
+    const RESPONSES: [u8; 4] = [2, 2, 2, 2];
+
+    /// Sends `events` to `machine` and returns the response code of each event.
+    #[inline(never)]
+    fn run(machine: &mut StateMachine<Chain>, events: &[Signal; 4]) -> [u8; 4] {
+        let mut codes = [0; 4];
+
+        for (code, event) in codes.iter_mut().zip(events) {
+            *code = response_code(machine.handle(*event, &mut ()));
+        }
+
+        codes
+    }
+
+    pub(super) fn benchmark(criterion: &mut Criterion) {
+        let mut machine = Chain.state_machine().init(&mut ());
+
+        assert_eq!(run(&mut machine, &EVENTS), RESPONSES);
+        assert!(matches!(machine.state(), Some(State::Idle)));
+
+        criterion.bench_function("completion/4_events", |bencher| {
+            bencher.iter(|| black_box(run(black_box(&mut machine), black_box(&EVENTS))));
+        });
+    }
+}
+
+criterion_group!(
+    scenarios,
+    flat::benchmark,
+    hierarchy::benchmark,
+    completion::benchmark
+);
 criterion_main!(scenarios);
