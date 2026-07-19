@@ -2,7 +2,10 @@
 # depend on the compiler version, so the toolchain is pinned. Change this pin
 # together with `rust-version` in "Cargo.toml", the `tryexpand` dependency and
 # the `cargo-expand` version in ".github/workflows/rust.yml".
+#
+# The component `llvm-tools` provides `llvm-size` and `llvm-nm` for
+# "scripts/size-report.sh".
 [toolchain]
 channel = "1.91.0"
-components = ["rust-src", "rustfmt", "clippy"]
+components = ["rust-src", "rustfmt", "clippy", "llvm-tools"]
 targets = ["thumbv7em-none-eabihf"]
