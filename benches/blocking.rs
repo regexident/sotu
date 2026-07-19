@@ -1,0 +1,123 @@
+//! Run-time benchmarks of the blocking engine.
+//!
+//! Each scenario sends a fixed sequence of events to a generated machine. The
+//! behaviors of the machines do nothing, so that the cost of the engine is
+//! almost all of the measured time. The sequence of each scenario ends in the
+//! state in which it starts. The time that criterion reports is for the whole
+//! sequence, and the name of the scenario has the number of events in it.
+//!
+//! The machines are small, and the compiler can fold the work for a sequence
+//! that it knows at compile time. For this reason a function that the compiler
+//! does not inline sends the events, and the caller hides the table of events
+//! from the compiler. The function returns a number for the response to each
+//! event, so that the compiler keeps the work that tells the responses apart.
+//!
+//! Before a scenario is measured, it runs the sequence once and checks the
+//! response to each event and the state at the end. A change of the engine
+//! that alters the behavior fails the benchmark and does not only change a
+//! time.
+//!
+//! The macro generates the `State` type of a machine in the module of the
+//! machine, so each scenario has a module of its own.
+
+use criterion::{criterion_group, criterion_main};
+use sotu::prelude::{Failure, Machine, Response};
+
+/// Maps the response to an event to a number that is different for each kind of
+/// response.
+fn response_code<M: Machine>(result: Result<Response<M>, Failure<M>>) -> u8 {
+    match result {
+        Ok(Response::Consumed) => 1,
+        Ok(Response::Transitioned) => 2,
+        Ok(Response::Discarded) => 3,
+        Ok(Response::Deferred(_)) => 4,
+        Ok(Response::Terminated) => 5,
+        Err(_) => 0,
+    }
+}
+
+// MARK: Flat
+
+mod flat {
+    use std::hint::black_box;
+
+    use criterion::Criterion;
+    use sotu::blocking::StateMachine;
+    use sotu::prelude::*;
+
+    use super::response_code;
+
+    /// The events of the machine.
+    #[derive(Copy, Clone)]
+    enum Press {
+        Toggle,
+        Dim,
+        Other,
+    }
+
+    /// A machine of two states without hierarchy. `Dim` is consumed without a
+    /// transition, and `Other` finds no handler.
+    struct Lamp;
+
+    #[state_machine(initial = State::Off)]
+    impl Lamp {
+        #[state]
+        fn off(event: &Press) -> Outcome<Self> {
+            match event {
+                Press::Toggle => Transition(State::On.into()),
+                Press::Dim => Handled,
+                Press::Other => Unhandled,
+            }
+        }
+
+        #[state]
+        fn on(event: &Press) -> Outcome<Self> {
+            match event {
+                Press::Toggle => Transition(State::Off.into()),
+                Press::Dim => Handled,
+                Press::Other => Unhandled,
+            }
+        }
+    }
+
+    const EVENTS: [Press; 8] = [
+        Press::Toggle,
+        Press::Dim,
+        Press::Other,
+        Press::Toggle,
+        Press::Toggle,
+        Press::Other,
+        Press::Dim,
+        Press::Toggle,
+    ];
+
+    /// The response codes that the engine returns for `EVENTS` in the state
+    /// `State::Off`.
+    const RESPONSES: [u8; 8] = [2, 1, 3, 2, 2, 3, 1, 2];
+
+    /// Sends `events` to `machine` and returns the response code of each event.
+    #[inline(never)]
+    fn run(machine: &mut StateMachine<Lamp>, events: &[Press; 8]) -> [u8; 8] {
+        let mut codes = [0; 8];
+
+        for (code, event) in codes.iter_mut().zip(events) {
+            *code = response_code(machine.handle(*event, &mut ()));
+        }
+
+        codes
+    }
+
+    pub(super) fn benchmark(criterion: &mut Criterion) {
+        let mut machine = Lamp.state_machine().init(&mut ());
+
+        assert_eq!(run(&mut machine, &EVENTS), RESPONSES);
+        assert!(matches!(machine.state(), Some(State::Off)));
+
+        criterion.bench_function("flat/8_events", |bencher| {
+            bencher.iter(|| black_box(run(black_box(&mut machine), black_box(&EVENTS))));
+        });
+    }
+}
+
+criterion_group!(scenarios, flat::benchmark);
+criterion_main!(scenarios);

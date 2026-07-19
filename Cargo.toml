@@ -36,3 +36,12 @@ test-strategy = "0.4.5"
 # 1.91.0, which is the pinned toolchain. Change it together with the toolchain
 # pin, `rust-version` and the `cargo-expand` version in the CI workflow.
 tryexpand = "0.14.0"
+
+# Measures the run time of the engine. The default features add a plotting
+# backend and a thread pool that the text reports do not need.
+# `cargo_bench_support` lets `cargo bench` pass its arguments to the harness.
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "blocking"
+harness = false
