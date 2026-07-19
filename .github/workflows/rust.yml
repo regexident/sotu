@@ -100,6 +100,20 @@ jobs:
       - run: cargo build -p sotu --target thumbv7em-none-eabihf
       - run: cargo build -p sotu --target thumbv7em-none-eabihf --no-default-features
 
+  bench:
+    name: Benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: 1.91.0
+      # The job builds the benchmarks and does not run them. The times of a
+      # shared runner are too unstable to report.
+      - run: cargo bench --no-run
+
   minimal_versions:
     name: Minimal versions
     runs-on: ubuntu-latest
