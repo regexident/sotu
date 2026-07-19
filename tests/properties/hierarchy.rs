@@ -25,8 +25,14 @@
 //! "description.rs".
 
 mod description;
+#[cfg(feature = "macros")]
+mod generated;
 mod hand_written;
 
+#[cfg(feature = "macros")]
+pub use generated::plain::Hierarchy as Generated;
+#[cfg(feature = "macros")]
+pub use generated::recovering::Hierarchy as GeneratedRecovering;
 pub use hand_written::Hierarchy as HandWritten;
 
 use crate::model::Name;

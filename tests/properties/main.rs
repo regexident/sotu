@@ -34,6 +34,10 @@ type FlatHandWritten = Drive<flat::HandWritten>;
 type FlatGenerated = Drive<flat::Generated>;
 type HierarchyHandWritten = Drive<hierarchy::HandWritten<false>>;
 type HierarchyHandWrittenRecovering = Drive<hierarchy::HandWritten<true>>;
+#[cfg(feature = "macros")]
+type HierarchyGenerated = Drive<hierarchy::Generated>;
+#[cfg(feature = "macros")]
+type HierarchyGeneratedRecovering = Drive<hierarchy::GeneratedRecovering>;
 
 prop_state_machine! {
     #[test]
@@ -44,6 +48,14 @@ prop_state_machine! {
 
     #[test]
     fn hierarchy_hand_written_recovering(sequential 1..40 => HierarchyHandWrittenRecovering);
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn hierarchy_generated(sequential 1..40 => HierarchyGenerated);
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn hierarchy_generated_recovering(sequential 1..40 => HierarchyGeneratedRecovering);
 
     #[cfg(feature = "macros")]
     #[test]
