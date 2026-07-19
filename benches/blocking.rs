@@ -119,5 +119,127 @@ mod flat {
     }
 }
 
-criterion_group!(scenarios, flat::benchmark);
+// MARK: Hierarchy
+
+mod hierarchy {
+    use std::hint::black_box;
+
+    use criterion::Criterion;
+    use sotu::blocking::StateMachine;
+    use sotu::prelude::*;
+
+    use super::response_code;
+
+    /// The events of the machine.
+    #[derive(Copy, Clone)]
+    enum Step {
+        /// Answered by `Idle`: a transition to `Deepest`, which crosses the
+        /// boundaries of `Top`, `Middle` and `Lower`.
+        Descend,
+        /// Answered by `Deepest` and `Beside`: a transition to the sibling.
+        Sideways,
+        /// Answered by `Top`: consumed without a transition. Both leaves leave
+        /// the event unhandled, so the selection walks up three levels.
+        Ping,
+        /// Answered by `Top`: a transition to `Idle`, which crosses the same
+        /// boundaries in the other direction.
+        Ascend,
+    }
+
+    /// A machine with four levels:
+    ///
+    /// ```plain
+    /// Idle
+    /// Top
+    ///   Middle
+    ///     Lower
+    ///       Deepest
+    ///       Beside
+    /// ```
+    struct Tower;
+
+    #[state_machine(initial = State::Idle)]
+    impl Tower {
+        #[state]
+        fn idle(event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Descend => Transition(Target::from(State::Deepest)),
+                _ => Unhandled,
+            }
+        }
+
+        #[composite_state(initial = Target::from(CompositeState::Middle))]
+        fn top(event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Ping => Handled,
+                Step::Ascend => Transition(Target::from(State::Idle)),
+                _ => Unhandled,
+            }
+        }
+
+        #[composite_state(parent = top, initial = Target::from(CompositeState::Lower))]
+        fn middle() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[composite_state(parent = middle, initial = Target::from(State::Deepest))]
+        fn lower() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(parent = lower)]
+        fn deepest(event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Sideways => Transition(Target::from(State::Beside)),
+                _ => Unhandled,
+            }
+        }
+
+        #[state(parent = lower)]
+        fn beside(event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Sideways => Transition(Target::from(State::Deepest)),
+                _ => Unhandled,
+            }
+        }
+    }
+
+    const EVENTS: [Step; 6] = [
+        Step::Descend,
+        Step::Sideways,
+        Step::Ping,
+        Step::Sideways,
+        Step::Ascend,
+        Step::Ping,
+    ];
+
+    /// The response codes that the engine returns for `EVENTS` in the state
+    /// `State::Idle`.
+    const RESPONSES: [u8; 6] = [2, 2, 1, 2, 2, 3];
+
+    /// Sends `events` to `machine` and returns the response code of each event.
+    #[inline(never)]
+    fn run(machine: &mut StateMachine<Tower>, events: &[Step; 6]) -> [u8; 6] {
+        let mut codes = [0; 6];
+
+        for (code, event) in codes.iter_mut().zip(events) {
+            *code = response_code(machine.handle(*event, &mut ()));
+        }
+
+        codes
+    }
+
+    pub(super) fn benchmark(criterion: &mut Criterion) {
+        let mut machine = Tower.state_machine().init(&mut ());
+
+        assert_eq!(run(&mut machine, &EVENTS), RESPONSES);
+        assert!(matches!(machine.state(), Some(State::Idle)));
+
+        criterion.bench_function("hierarchy/6_events", |bencher| {
+            bencher.iter(|| black_box(run(black_box(&mut machine), black_box(&EVENTS))));
+        });
+    }
+}
+
+criterion_group!(scenarios, flat::benchmark, hierarchy::benchmark);
 criterion_main!(scenarios);
