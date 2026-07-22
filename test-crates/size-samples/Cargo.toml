@@ -1,0 +1,32 @@
+[package]
+name = "size-samples"
+description = "Machines for the size report of sotu"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+publish = false
+
+# The crate is a workspace root of its own. It builds only for an embedded
+# target, where the profile below applies, and a `cargo test --workspace` on the
+# host must not build it.
+[workspace]
+
+[lib]
+crate-type = ["staticlib"]
+
+# Each feature adds one sample. "scripts/size-report.sh" builds the crate once
+# for each feature, so that no sample shares code with another one.
+[features]
+flat = []
+hierarchy = []
+
+[dependencies]
+sotu = { path = "../.." }
+
+# Cargo reads the profile settings only from the root of a workspace, so they
+# are here and not in the profile of "sotu".
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
