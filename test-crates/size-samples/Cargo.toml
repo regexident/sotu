@@ -18,6 +18,7 @@ crate-type = ["staticlib"]
 # for each feature, so that no sample shares code with another one.
 [features]
 flat = []
+flat_fallible = []
 hierarchy = []
 
 [dependencies]

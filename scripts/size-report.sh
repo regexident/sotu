@@ -16,6 +16,10 @@
 # panic "abort". Cargo reads these settings only from the root of a workspace,
 # and the crate is the root of a workspace of its own.
 #
+# The sample flat_fallible is the sample flat with an error type of its own.
+# The difference of the two rows is the cost of the failure path, and the row
+# of flat shows that a machine with the error type `Never` does not pay it.
+#
 # For each sample, the script prints these values in bytes:
 #
 # - text: the code, which is the sum of the sections ".text*".
@@ -48,7 +52,7 @@ set -euo pipefail
 target="thumbv7em-none-eabihf"
 
 # The features of the crate "test-crates/size-samples", one for each sample.
-samples=(flat hierarchy)
+samples=(flat flat_fallible hierarchy)
 
 usage() {
     echo "Usage: bash scripts/size-report.sh"
@@ -164,10 +168,10 @@ echo "Sizes in bytes for $target"
 echo "(opt-level s, fat LTO, one codegen unit, panic abort)"
 echo
 
-printf '%-12s %8s %8s %8s %8s %8s\n' sample text rodata ram wrapper state
+printf '%-14s %8s %8s %8s %8s %8s\n' sample text rodata ram wrapper state
 
 for row in "${rows[@]}"; do
     # The word splitting is intended: the row has six fields.
     # shellcheck disable=SC2086
-    printf '%-12s %8s %8s %8s %8s %8s\n' $row
+    printf '%-14s %8s %8s %8s %8s %8s\n' $row
 done

@@ -22,7 +22,7 @@ use core::panic::PanicInfo;
 /// reads the value of the static.
 // The attributes keep the symbol name and the section. They are `unsafe`
 // attributes in edition 2024, and neither one makes the code unsafe.
-#[cfg(any(feature = "flat", feature = "hierarchy"))]
+#[cfg(any(feature = "flat", feature = "flat_fallible", feature = "hierarchy"))]
 macro_rules! export_size {
     ($name:ident, $type:ty) => {
         #[unsafe(no_mangle)]
@@ -36,7 +36,7 @@ macro_rules! export_size {
 ///
 /// The entry functions return this number, so that the compiler keeps the code
 /// that tells the answers apart.
-#[cfg(any(feature = "flat", feature = "hierarchy"))]
+#[cfg(any(feature = "flat", feature = "flat_fallible", feature = "hierarchy"))]
 fn response_code<M: sotu::Machine>(result: Result<sotu::Response<M>, sotu::Failure<M>>) -> u8 {
     use sotu::Response;
 
@@ -52,6 +52,9 @@ fn response_code<M: sotu::Machine>(result: Result<sotu::Response<M>, sotu::Failu
 
 #[cfg(feature = "flat")]
 pub mod flat;
+
+#[cfg(feature = "flat_fallible")]
+pub mod flat_fallible;
 
 #[cfg(feature = "hierarchy")]
 pub mod hierarchy;
