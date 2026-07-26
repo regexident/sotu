@@ -1,7 +1,7 @@
 use core::ops::{Deref, DerefMut};
 
 use crate::blocking::{Behavior, driver};
-use crate::planner::{Interruption, Selection};
+use crate::planner::{Interruption, Reported, Selection};
 use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
 use crate::{Machine, Outcome};
@@ -60,18 +60,6 @@ pub struct StateMachine<M: Behavior> {
     /// The way in which the machine ended. The machine has no leaf if this is
     /// `Some`.
     termination: Option<Termination<M>>,
-}
-
-/// The failure that a step reports after the machine tried to recover from a
-/// failed transition.
-enum Reported<E> {
-    /// A behavior failed, and the machine recovered or is without a
-    /// configuration.
-    Execution(Failed<E>),
-
-    /// A completion function failed while the machine entered the recovery
-    /// target. The machine is active.
-    Completion(E),
 }
 
 impl<M: Behavior> Uninitialized<M> {

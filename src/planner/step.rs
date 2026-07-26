@@ -6,7 +6,7 @@
 //! this module, so that it exists once.
 
 use super::{Region, common_region, local_boundary};
-use crate::{CompositeNode, Machine, Outcome, Target, Termination};
+use crate::{CompositeNode, Failed, Machine, Outcome, Target, Termination};
 
 /// The result of a selection that did not fail.
 pub(crate) enum Selection<M: Machine> {
@@ -78,6 +78,18 @@ pub(crate) enum Interruption<E> {
 
     /// The execution of a transition returned the error.
     Execution(E),
+}
+
+/// The failure that a step reports after the machine tried to recover from a
+/// failed transition.
+pub(crate) enum Reported<E> {
+    /// A behavior failed, and the machine recovered or is without a
+    /// configuration.
+    Execution(Failed<E>),
+
+    /// A completion function failed while the machine entered the recovery
+    /// target. The machine is active.
+    Completion(E),
 }
 
 /// How a transition or a chain of completion transitions ended.

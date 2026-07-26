@@ -34,7 +34,7 @@ use crate::target::Vertex;
 use crate::{CompositeNode, Machine, StateNode};
 
 pub(crate) use step::{
-    Answerer, Conclusion, Interruption, Kind, Selection, SelectionFailure, boundary,
+    Answerer, Conclusion, Interruption, Kind, Reported, Selection, SelectionFailure, boundary,
     completion_target,
 };
 
