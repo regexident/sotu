@@ -10,8 +10,8 @@
 
 use crate::blocking::Behavior;
 use crate::planner::{
-    Answerer, Conclusion, Interruption, Kind, Region, Selection, SelectionFailure, common_region,
-    entry_path, exit_path, local_boundary, vertex_region,
+    Answerer, Conclusion, Interruption, Kind, Region, Selection, SelectionFailure, boundary,
+    completion_target, entry_path, exit_path, vertex_region,
 };
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
@@ -148,40 +148,6 @@ pub(crate) fn execute<M: Behavior>(
     }
 
     enter_segment(machine, leaf, boundary, target, context)
-}
-
-// uml[impl sm.trans.local-kind]
-// uml[impl sm.trans.local-group-transition]
-// uml[impl sm.meta.local-kind-literal]
-// sotu[impl am.entry-behavior]
-// sotu[impl illformed.local]
-/// Returns the boundary of a transition from `answerer` to a vertex in the
-/// region `target`.
-///
-/// The boundary of an external transition is the innermost region that
-/// contains the region of `answerer` and `target`. The boundary of a local
-/// transition is the answering composite state itself, so the transition
-/// does not exit and enter this state. The composite states below it that
-/// contain the active leaf are exited, and the entry runs from below it.
-///
-/// A local transition is well-formed if a composite state answered it and
-/// properly contains the target vertex. A debug build asserts this. A release
-/// build takes any other local transition as an external transition.
-fn boundary<M: Machine>(answerer: &Answerer<M>, kind: Kind, target: Region<M>) -> Region<M> {
-    if kind == Kind::Local {
-        if let Answerer::Composite(source) = answerer
-            && let Ok(boundary) = local_boundary::<M>(*source, target)
-        {
-            return boundary;
-        }
-
-        debug_assert!(
-            false,
-            "ill-formed local transition: the answering state must be a composite state that properly contains the target"
-        );
-    }
-
-    common_region::<M>(answerer.region(), target)
 }
 
 // uml[impl sm.trans.external-group-transition]
@@ -330,29 +296,6 @@ pub(crate) fn complete<M: Behavior>(
         // machine has no leaf that could complete.
         if !matches!(conclusion, Conclusion::Settled) {
             return Ok(conclusion);
-        }
-    }
-}
-
-// sotu[impl illformed.outcome]
-/// Returns the target of the transition that a completion function selected,
-/// or `None` if it selected none.
-///
-/// A completion event has no trigger, so a completion function can select a
-/// transition or none. The answers [`Outcome::Handled`], [`Outcome::Defer`]
-/// and [`Outcome::LocalTransition`] are logic errors. A debug build asserts
-/// this. A release build takes each of them as [`Outcome::Unhandled`].
-fn completion_target<M: Machine>(outcome: Outcome<M>) -> Option<Target<M>> {
-    match outcome {
-        Outcome::Transition(target) => Some(target),
-        Outcome::Unhandled => None,
-        Outcome::Handled | Outcome::Defer | Outcome::LocalTransition(_) => {
-            debug_assert!(
-                false,
-                "ill-formed completion outcome: a completion function answers a transition or `Unhandled`"
-            );
-
-            None
         }
     }
 }

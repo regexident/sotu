@@ -25,14 +25,18 @@
 //! The planner does not depend on the way that a machine runs.
 //!
 //! The module [`step`] holds the values that the selection and the execution
-//! of a transition pass to each other. The drivers of both modes share it.
+//! of a transition pass to each other, and the decisions on them that need no
+//! behavior call. The drivers of both modes share it.
 
 mod step;
 
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, StateNode};
 
-pub(crate) use step::{Answerer, Conclusion, Interruption, Kind, Selection, SelectionFailure};
+pub(crate) use step::{
+    Answerer, Conclusion, Interruption, Kind, Selection, SelectionFailure, boundary,
+    completion_target,
+};
 
 /// A region of a machine: the region of a composite state, or `None` for the
 /// top region.
