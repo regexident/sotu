@@ -23,9 +23,16 @@
 //! finds each composite state of an entry path again by a walk from the target
 //! upward. The cost of a path is quadratic in the depth of the hierarchy.
 //! The planner does not depend on the way that a machine runs.
+//!
+//! The module [`step`] holds the values that the selection and the execution
+//! of a transition pass to each other. The drivers of both modes share it.
+
+mod step;
 
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, StateNode};
+
+pub(crate) use step::{Answerer, Conclusion, Interruption, Kind, Selection, SelectionFailure};
 
 /// A region of a machine: the region of a composite state, or `None` for the
 /// top region.

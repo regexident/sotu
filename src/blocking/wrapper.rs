@@ -1,7 +1,7 @@
 use core::ops::{Deref, DerefMut};
 
-use crate::blocking::driver::{Interruption, Selection};
 use crate::blocking::{Behavior, driver};
+use crate::planner::{Interruption, Selection};
 use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
 use crate::{Machine, Outcome};
