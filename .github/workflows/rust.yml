@@ -124,13 +124,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: 1.91.0
-          components: llvm-tools, rustfmt, clippy
+          components: llvm-tools, rust-src, rustfmt, clippy
           targets: thumbv7em-none-eabihf
+      - uses: cargo-bins/cargo-binstall@61bf47cba4e290bf1ba43faad383b29f44f7e5c6 # v1.30.0
+      - run: cargo binstall cargo-expand@1.0.121 --no-confirm
       # The crate of the size samples is a workspace of its own, so the jobs
       # "fmt" and "clippy" do not check it.
       - run: cargo fmt --manifest-path test-crates/size-samples/Cargo.toml -- --check
       - run: cargo clippy --manifest-path test-crates/size-samples/Cargo.toml --target thumbv7em-none-eabihf --all-features -- -D warnings
-      # The report is not a gate. The step fails only when the script or the
+      # The reports are not gates. A step fails only when the script or the
       # build fails, never because of a size. The summary of the job keeps the
       # output next to the log.
       - name: Size report
@@ -142,6 +144,17 @@ jobs:
             echo
             echo '```plain'
             cat "$RUNNER_TEMP/size-report.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Expansion report
+        shell: bash
+        run: |
+          bash scripts/expansion-report.sh | tee "$RUNNER_TEMP/expansion-report.txt"
+          {
+            echo '## Expansion report'
+            echo
+            echo '```plain'
+            cat "$RUNNER_TEMP/expansion-report.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
