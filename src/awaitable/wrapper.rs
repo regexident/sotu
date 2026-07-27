@@ -1,9 +1,10 @@
 use core::ops::{Deref, DerefMut};
 
-#[cfg(doc)]
-use crate::Machine;
 use crate::awaitable::{Behavior, driver};
+use crate::planner::{Interruption, Reported};
 use crate::{Failed, Never, Termination};
+#[cfg(doc)]
+use crate::{Machine, Outcome};
 
 /// A machine that has no configuration yet.
 ///
@@ -43,10 +44,12 @@ pub struct InitFailure<M: Behavior> {
 ///
 /// A machine that has no configuration is poisoned or terminated. Its
 /// [`state`] returns `None` in both cases. A terminated machine has a
-/// [`termination`] that tells how it ended. It rejects each event.
+/// [`termination`] that tells how it ended. It rejects each event. The method
+/// [`try_reset`] puts a machine in each status back to work.
 ///
 /// [`state`]: StateMachine::state
 /// [`termination`]: StateMachine::termination
+/// [`try_reset`]: StateMachine::try_reset
 // uml[impl sm.hier.active-configuration]
 // uml[impl sm.hier.active-state]
 // uml[impl sm.hier.always-in-configuration]
@@ -94,9 +97,27 @@ impl<M: Behavior> Uninitialized<M> {
     /// # Errors
     ///
     /// Returns [`InitFailure`] if the effect function or an entry behavior returns
-    /// an error. The engine calls no further function. The failure holds the
-    /// error and a machine that is poisoned: its
-    /// [`state`](StateMachine::state) is `None`, and `recovered` is `false`.
+    /// an error. This includes a transition that a completion function
+    /// selected. The engine calls no further function, except
+    /// [`Behavior::recovery`] and the functions that run after it.
+    ///
+    /// - If [`Behavior::recovery`] returns no target, which is the default,
+    ///   the failure holds the error and a machine that is poisoned: its
+    ///   [`state`](StateMachine::state) is `None`, and `recovered` is `false`.
+    /// - If [`Behavior::recovery`] returns a target, the engine enters it from
+    ///   the top region. The failure holds the error that the failing
+    ///   behavior returned. The machine is active, and `recovered` is `true`.
+    /// - If a behavior fails while the engine enters the recovery target, the
+    ///   machine is poisoned and `recovered` is `false`. The error is the
+    ///   error of this behavior.
+    /// - If the recovery target ends the machine, `recovered` is `false`, and
+    ///   the [`termination`](StateMachine::termination) of the machine tells
+    ///   how it ended.
+    ///
+    /// Returns [`InitFailure`] with `recovered` set to `true` if a completion
+    /// function returns an error, also while the engine enters the recovery
+    /// target. The machine is active in the leaf that the engine entered last,
+    /// and the engine consumed the completion event.
     ///
     /// # Panics
     ///
@@ -105,6 +126,10 @@ impl<M: Behavior> Uninitialized<M> {
     /// cannot enter. The [module documentation](crate::blocking) of the
     /// blocking engine lists these vertices and the behavior of a release
     /// build.
+    ///
+    /// Panics in a debug build if a completion function answers
+    /// [`Outcome::Handled`], [`Outcome::Defer`] or [`Outcome::LocalTransition`].
+    /// A release build takes each of them as [`Outcome::Unhandled`].
     pub async fn try_init(
         self,
         context: &mut M::Context<'_, '_>,
@@ -242,7 +267,46 @@ impl<M: Behavior> StateMachine<M> {
         self.leaf.is_none() && self.termination.is_none()
     }
 
-    /// Runs the initial transition.
+    // sotu[impl lifecycle.reset]
+    /// Puts the machine back to work and runs its initial transition again.
+    ///
+    /// This function works in each status of the machine: active, terminated
+    /// and poisoned. It drops the configuration and the termination, and it
+    /// runs no exit behavior. Then it runs the initial transition in the same
+    /// way as [`Uninitialized::try_init`], including the completion events
+    /// that the transition causes. The machine has no history afterwards. The
+    /// data of the machine stays as the earlier behaviors left it.
+    ///
+    /// If the initial transition ends at a final state in the top region, at
+    /// an exit point or at the terminate pseudostate, the machine is
+    /// terminated again.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Failed`] if the effect function or an entry behavior returns
+    /// an error. This includes a transition that a completion function
+    /// selected. The engine applies [`Behavior::recovery`] in the same way as
+    /// [`Uninitialized::try_init`]. Without a recovery target, `recovered` is
+    /// `false` and the machine is poisoned. With a recovery target that the
+    /// engine entered, `recovered` is `true` and the machine is active. A
+    /// recovery that fails or ends the machine has `recovered` set to `false`.
+    ///
+    /// Returns [`Failed`] with `recovered` set to `true` if a completion
+    /// function returns an error. The machine is active in the leaf that the
+    /// engine entered last, and the engine consumed the completion event.
+    ///
+    /// # Panics
+    ///
+    /// Panics in a debug build in the same cases as
+    /// [`Uninitialized::try_init`].
+    pub async fn try_reset(
+        &mut self,
+        context: &mut M::Context<'_, '_>,
+    ) -> Result<(), Failed<M::Error>> {
+        self.start(context).await
+    }
+
+    /// Runs the initial transition and the completion events that it causes.
     ///
     /// The function first drops the configuration and the termination of the
     /// machine. It runs no exit behavior for them.
@@ -250,7 +314,14 @@ impl<M: Behavior> StateMachine<M> {
         self.leaf = None;
         self.termination = None;
 
-        match driver::initialize(&mut self.machine, &mut self.leaf, context).await {
+        let result = match driver::initialize(&mut self.machine, &mut self.leaf, context).await {
+            Ok(conclusion) => {
+                driver::settle(&mut self.machine, &mut self.leaf, conclusion, context).await
+            }
+            Err(error) => Err(Interruption::Execution(error)),
+        };
+
+        match result {
             Ok(conclusion) => {
                 if let Some(termination) = conclusion.into_termination() {
                     self.terminate(termination);
@@ -258,10 +329,86 @@ impl<M: Behavior> StateMachine<M> {
 
                 Ok(())
             }
-            Err(error) => {
+            Err(Interruption::Completion(error)) => Err(Failed {
+                error,
+                // The machine is active in the leaf that it entered.
+                recovered: true,
+            }),
+            Err(Interruption::Execution(error)) => Err(match self.recover(error, context).await {
+                Reported::Execution(failed) => failed,
+                // The machine is active in the leaf that it entered.
+                Reported::Completion(error) => Failed {
+                    error,
+                    recovered: true,
+                },
+            }),
+        }
+    }
+
+    // sotu[impl error.recovery]
+    /// Deals with the failure `error` of a behavior during a transition.
+    ///
+    /// The function asks [`Behavior::recovery`] for a target. Without one, the
+    /// machine has no configuration and is poisoned. With one, the function
+    /// drops what is left of the configuration, which drops its data and runs
+    /// no exit behavior, and then enters the target from the top region.
+    /// Entry behaviors and the effect of the target run as in an initial
+    /// transition, and the completion events follow.
+    ///
+    /// The machine stays without a configuration while the target is entered.
+    /// A failure of a behavior in this transition therefore leaves the machine
+    /// poisoned, and the failure that it reports is the error of that behavior.
+    /// A failing completion function leaves the machine active in the leaf
+    /// that the engine entered.
+    ///
+    /// A recovery target that ends the machine leaves it terminated. The
+    /// machine is not active then, so the report says `recovered` is `false`.
+    async fn recover(
+        &mut self,
+        error: M::Error,
+        context: &mut M::Context<'_, '_>,
+    ) -> Reported<M::Error> {
+        let target = self.machine.recovery(&error, context).await;
+
+        // sotu[impl error.execution]
+        // A failed step leaves no configuration, also if the failing function
+        // was the entry behavior of the new leaf. This drops the data of the
+        // leaf.
+        self.leaf = None;
+
+        let Some(target) = target else {
+            return Reported::Execution(Failed {
+                error,
+                recovered: false,
+            });
+        };
+
+        let result =
+            match driver::enter_segment(&mut self.machine, &mut self.leaf, None, target, context)
+                .await
+            {
+                Ok(conclusion) => {
+                    driver::settle(&mut self.machine, &mut self.leaf, conclusion, context).await
+                }
+                Err(error) => Err(Interruption::Execution(error)),
+            };
+
+        match result {
+            Ok(conclusion) => {
+                if let Some(termination) = conclusion.into_termination() {
+                    self.terminate(termination);
+                }
+
+                Reported::Execution(Failed {
+                    error,
+                    recovered: self.leaf.is_some(),
+                })
+            }
+            Err(Interruption::Completion(error)) => Reported::Completion(error),
+            Err(Interruption::Execution(error)) => {
                 self.leaf = None;
 
-                Err(Failed {
+                Reported::Execution(Failed {
                     error,
                     recovered: false,
                 })
@@ -283,6 +430,26 @@ impl<M: Behavior> StateMachine<M> {
     /// reset.
     pub fn into_inner(self) -> M {
         self.machine
+    }
+}
+
+impl<M: Behavior<Error = Never>> StateMachine<M> {
+    /// Puts the machine back to work and runs its initial transition again.
+    ///
+    /// This function is [`try_reset`] for a machine that cannot fail. Its
+    /// documentation describes the transition. It exists only for a machine
+    /// with the error type [`Never`]. For a machine with any other error type,
+    /// call [`try_reset`] and handle the error.
+    ///
+    /// [`try_reset`]: StateMachine::try_reset
+    ///
+    /// # Panics
+    ///
+    /// Panics in a debug build in the same cases as [`try_reset`].
+    pub async fn reset(&mut self, context: &mut M::Context<'_, '_>) {
+        if let Err(failed) = self.try_reset(context).await {
+            match failed.error {}
+        }
     }
 }
 

@@ -15,9 +15,208 @@
 //! handlers of the states, and it changes no configuration.
 
 use crate::awaitable::Behavior;
-use crate::planner::{Conclusion, Region, entry_path, exit_path};
+use crate::planner::{
+    Answerer, Conclusion, Interruption, Kind, Region, boundary, completion_target, entry_path,
+    exit_path, vertex_region,
+};
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, StateKind, StateNode, Target};
+
+// uml[impl sm.trans.transition-directed-arc]
+// uml[impl sm.trans.inside-compound-transition]
+// uml[impl sm.trans.compound-transition-trace]
+// uml[impl sm.trans.behavior-partial-order]
+// uml[impl sm.trans.external-kind]
+// uml[impl sm.trans.external-target-set]
+// uml[impl sm.evt.execution-step-order]
+/// Runs the transition of the kind `kind` to `target` from the state
+/// `answerer`.
+///
+/// The transition exits the active leaf and the composite states below its
+/// boundary, then runs its effect, and then enters `target`. The source is an
+/// active state or a composite state that contains the active leaf, so the
+/// boundary contains the active leaf. [`boundary`] gives the boundary.
+///
+/// An exit point belongs to no region of the machine, so its boundary is the
+/// top region. The transition then exits every active state before it runs its
+/// effect, and it returns [`Conclusion::Exited`].
+///
+/// A transition to the terminate pseudostate exits no state. It runs its effect
+/// and returns [`Conclusion::Terminated`], and `leaf` stays as it was.
+///
+/// If a function returns an error, the engine calls no further function. The
+/// leaf is then `None`, or it is the leaf that the engine wrote last. The
+/// caller removes it.
+pub(crate) async fn execute<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    answerer: Answerer<M>,
+    kind: Kind,
+    target: Target<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Conclusion<M>, M::Error> {
+    let boundary = boundary::<M>(&answerer, kind, vertex_region::<M>(target.vertex()));
+
+    // uml[impl sm.pseudo.terminate-ends-machine]
+    if !matches!(target.vertex(), Vertex::Terminate) {
+        exit_below(machine, leaf, boundary, context).await?;
+    }
+
+    enter_segment(machine, leaf, boundary, target, context).await
+}
+
+// uml[impl sm.trans.external-group-transition]
+// uml[impl sm.entry.state-exit-behavior]
+// uml[impl sm.entry.exit-behavior-last]
+// uml[impl sm.entry.composite-exit-order]
+// uml[impl sm.meta.final-state-no-exit-behavior]
+// uml[impl sm.entry.left-after-exit-behavior]
+// sotu[impl state.data]
+/// Exits the active leaf and then the composite states below `boundary`,
+/// innermost first.
+///
+/// A final state has no exit behavior. The function removes the leaf after
+/// its exit behavior returned, so the data of the leaf is alive during the
+/// exit behavior. The removal drops the data of the leaf before the exit of
+/// the composite states and before the effect of the transition. A machine
+/// without a leaf has nothing to exit.
+async fn exit_below<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    boundary: Region<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<(), M::Error> {
+    let Some(state) = leaf.as_mut() else {
+        return Ok(());
+    };
+    let active = state.parent();
+
+    if state.kind() != StateKind::Final {
+        machine.state_exit(state, context).await?;
+    }
+
+    *leaf = None;
+
+    for composite in exit_path::<M>(active, boundary) {
+        machine.composite_exit(composite, context).await?;
+    }
+
+    Ok(())
+}
+
+/// Raises the completion events that a transition causes, unless the
+/// transition ended the machine.
+///
+/// `conclusion` is the result of the transition. If it is
+/// [`Conclusion::Settled`], the function runs [`complete`]. Any other
+/// conclusion returns as it is, because a machine that left through an exit
+/// point has no leaf that could complete.
+pub(crate) async fn settle<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    conclusion: Conclusion<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
+    match conclusion {
+        Conclusion::Settled => complete(machine, leaf, context).await,
+        Conclusion::Completed | Conclusion::Exited(_) | Conclusion::Terminated => Ok(conclusion),
+    }
+}
+
+// uml[impl sm.trans.completion-transition]
+// uml[impl sm.trans.completion-simple-state]
+// uml[impl sm.trans.completion-composite-state]
+// uml[impl sm.trans.completion-dispatch-priority]
+// uml[impl sm.trans.completion-transition-guard]
+// uml[impl sm.trans.compound-transition-roots]
+// uml[impl sm.evt.completion-event-priority]
+// uml[impl sm.hier.stable-configuration]
+// uml[impl sm.hier.final-state]
+// uml[impl sm.hier.composite-state-exit]
+// uml[impl sm.meta.final-state-no-outgoing]
+/// Raises the completion event of the active leaf, and of each leaf that a
+/// completion transition enters, until the configuration is stable.
+///
+/// A completion event has priority over every other event, so the function
+/// runs before the engine returns from the step that made the leaf active.
+///
+/// - A simple state has a completion event right after its entry behavior. The
+///   function asks [`Behavior::state_completion`]. A returned transition has
+///   the state as its source.
+/// - A final state in the region of a composite state completes this region.
+///   The function asks [`Behavior::composite_completion`]. A returned
+///   transition has the composite state as its source, so it exits the final
+///   state and the composite state. A final state has no completion
+///   transition of its own.
+/// - A final state in the top region completes the machine. The function
+///   returns [`Conclusion::Completed`] and calls no function. The leaf stays
+///   as it is, and the caller removes it.
+/// - The configuration is stable in every other case, and after the answer
+///   [`Outcome::Unhandled`]. The completion event is consumed in both cases,
+///   so it is not raised again while the leaf stays active.
+///
+/// Each completion transition runs as a step of a loop, so the stack does not
+/// grow with the length of a chain of completion transitions.
+///
+/// If a completion function returns an error, the function returns it as
+/// [`Interruption::Completion`]. The leaf is the state that the engine entered
+/// last. If a function of a completion transition returns an error, the
+/// function returns it as [`Interruption::Execution`], and the caller removes
+/// the leaf.
+pub(crate) async fn complete<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
+    loop {
+        // A machine without a leaf has no state that can complete.
+        let Some(state) = leaf.as_mut() else {
+            return Ok(Conclusion::Settled);
+        };
+
+        let (answerer, outcome) = match state.kind() {
+            StateKind::Simple => {
+                let region = state.parent();
+                let outcome = machine
+                    .state_completion(state, context)
+                    .await
+                    .map_err(Interruption::Completion)?;
+
+                (Answerer::Leaf(region), outcome)
+            }
+            StateKind::Final => {
+                // A final state in the top region completes the machine
+                // itself, which is no completion event of a state.
+                let Some(composite) = state.parent() else {
+                    // uml[impl sm.trans.termination-on-completion]
+                    // uml[impl sm.core.stable-vertices]
+                    return Ok(Conclusion::Completed);
+                };
+                let outcome = machine
+                    .composite_completion(composite, context)
+                    .await
+                    .map_err(Interruption::Completion)?;
+
+                (Answerer::Composite(composite), outcome)
+            }
+            StateKind::Submachine => return Ok(Conclusion::Settled),
+        };
+
+        let Some(target) = completion_target(outcome) else {
+            return Ok(Conclusion::Settled);
+        };
+
+        let conclusion = execute(machine, leaf, answerer, Kind::External, target, context)
+            .await
+            .map_err(Interruption::Execution)?;
+
+        // A transition that leaves the machine ends the chain, because the
+        // machine has no leaf that could complete.
+        if !matches!(conclusion, Conclusion::Settled) {
+            return Ok(conclusion);
+        }
+    }
+}
 
 // uml[impl sm.trans.initial-transition-root]
 /// Runs the initial compound transition of the machine.
