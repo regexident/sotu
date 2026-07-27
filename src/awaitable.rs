@@ -7,5 +7,8 @@
 //! [`blocking`](crate::blocking) for any other machine.
 
 mod behavior;
+mod driver;
+mod wrapper;
 
 pub use behavior::Behavior;
+pub use wrapper::{InitFailure, StateMachine, Uninitialized};
