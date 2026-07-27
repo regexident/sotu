@@ -16,7 +16,8 @@
 //! [`StateNode`], [`CompositeNode`] and [`HistoryStore`] for its types. Import
 //! [`prelude`] for the items that most code needs.
 //!
-//! The module [`blocking`] runs a machine that has no `async` function.
+//! The module [`blocking`] runs a machine that has no `async` function. The
+//! module [`awaitable`] runs a machine that has at least one `async` function.
 
 // sotu[impl platform.no-std]
 #![no_std]
@@ -26,6 +27,7 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod awaitable;
 pub mod blocking;
 mod carries;
 mod failure;
