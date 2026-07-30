@@ -16,11 +16,102 @@
 
 use crate::awaitable::Behavior;
 use crate::planner::{
-    Answerer, Conclusion, Interruption, Kind, Region, boundary, completion_target, entry_path,
-    exit_path, vertex_region,
+    Answerer, Conclusion, Interruption, Kind, Region, Selection, SelectionFailure, boundary,
+    completion_target, entry_path, exit_path, vertex_region,
 };
 use crate::target::Vertex;
-use crate::{CompositeNode, Machine, StateKind, StateNode, Target};
+use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
+
+// sotu[impl vp.selection]
+// sotu[impl error.selection]
+// uml[impl sm.evt.greedy-traversal]
+// uml[impl sm.evt.selection-set]
+// uml[impl sm.evt.selection-conditions]
+// uml[impl sm.evt.one-enabled-transition-fires]
+// uml[impl sm.evt.conflict-definition]
+// uml[impl sm.evt.internal-transition-conflicts]
+// uml[impl sm.evt.priority-partial-order]
+// uml[impl sm.evt.priority-by-source-state]
+// uml[impl sm.evt.priority-comparison]
+// uml[impl sm.trans.transition-triggers]
+// uml[impl sm.trans.transition-guard]
+/// Offers `event` to the states of the configuration and returns what the
+/// first answering state decided.
+///
+/// The offer starts at `leaf` and continues outward through the containing
+/// composite states. The first answer other than [`Outcome::Unhandled`] ends
+/// the selection, so a state has a higher priority than each state that
+/// contains it. The function calls no behavior other than the handlers, and it
+/// does not change the configuration.
+///
+/// A final state has no outgoing transition, so the function does not call
+/// [`Behavior::state_event`] if `leaf` is a final state. The offer then starts
+/// at the composite state that contains the final state.
+///
+/// If a handler returns an error, the selection calls no further handler and
+/// returns the error together with the event. The leaf state is the same as
+/// before the call.
+///
+/// The selection reports the kind of the transition and the state that
+/// answered. It does not check whether a local transition is well-formed,
+/// because that check is a part of the execution.
+pub(crate) async fn select<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut M::State,
+    event: M::Event,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Selection<M>, SelectionFailure<M>> {
+    // The state that answered last. The composite state of its region is the
+    // next state that the event goes to.
+    let mut answerer = Answerer::Leaf(leaf.parent());
+
+    // uml[impl sm.meta.final-state-no-outgoing]
+    let mut outcome = match leaf.kind() {
+        StateKind::Final => Outcome::Unhandled,
+        StateKind::Simple | StateKind::Submachine => {
+            match machine.state_event(leaf, &event, context).await {
+                Ok(outcome) => outcome,
+                Err(error) => return Err(SelectionFailure { error, event }),
+            }
+        }
+    };
+
+    loop {
+        match outcome {
+            Outcome::Unhandled => {}
+            // uml[impl sm.trans.internal-kind]
+            // uml[impl sm.meta.internal-self-loop]
+            // sotu[impl am.entry-behavior]
+            Outcome::Handled => return Ok(Selection::Consumed),
+            Outcome::Defer => return Ok(Selection::Deferred(event)),
+            Outcome::Transition(target) => {
+                return Ok(Selection::Transition {
+                    answerer,
+                    kind: Kind::External,
+                    target,
+                });
+            }
+            Outcome::LocalTransition(target) => {
+                return Ok(Selection::Transition {
+                    answerer,
+                    kind: Kind::Local,
+                    target,
+                });
+            }
+        }
+
+        let Some(composite) = answerer.region() else {
+            // uml[impl sm.evt.discard-unmatched-event]
+            return Ok(Selection::Discarded);
+        };
+
+        answerer = Answerer::Composite(composite);
+        outcome = match machine.composite_event(composite, &event, context).await {
+            Ok(outcome) => outcome,
+            Err(error) => return Err(SelectionFailure { error, event }),
+        };
+    }
+}
 
 // uml[impl sm.trans.transition-directed-arc]
 // uml[impl sm.trans.inside-compound-transition]

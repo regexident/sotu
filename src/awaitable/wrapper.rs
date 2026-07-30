@@ -1,8 +1,8 @@
 use core::ops::{Deref, DerefMut};
 
 use crate::awaitable::{Behavior, driver};
-use crate::planner::{Interruption, Reported};
-use crate::{Failed, Never, Termination};
+use crate::planner::{Interruption, Reported, Selection};
+use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
 use crate::{Machine, Outcome};
 
@@ -241,6 +241,231 @@ impl<M: Behavior<Error = Never>> Uninitialized<M> {
 }
 
 impl<M: Behavior> StateMachine<M> {
+    // sotu[impl vp.dispatch-order]
+    // sotu[impl vp.run-to-completion]
+    // uml[impl sm.evt.wait-point-persists]
+    // uml[impl sm.evt.one-occurrence-at-a-time]
+    // uml[impl sm.evt.interruption-permitted]
+    // The future of this function holds the exclusive borrow of the machine
+    // until the step ends. A second call cannot start before that, so no event
+    // is dispatched while a step is busy.
+    // sotu[impl vp.traversal-duration]
+    // uml[impl sm.evt.no-dispatch-while-busy]
+    /// Handles one event and returns when the machine is in a stable
+    /// configuration again.
+    ///
+    /// The engine offers the event to the active leaf state and then to each
+    /// containing composite state, innermost first. The first answer other
+    /// than [`Outcome::Unhandled`] decides what happens. The engine runs no
+    /// exit, effect or entry behavior before this selection has finished.
+    ///
+    /// - [`Outcome::Handled`] returns [`Response::Consumed`]. The
+    ///   configuration does not change and no exit or entry behavior runs.
+    /// - [`Outcome::Unhandled`] from the outermost state returns
+    ///   [`Response::Discarded`].
+    /// - [`Outcome::Defer`] returns [`Response::Deferred`] with the event.
+    /// - [`Outcome::Transition`] exits the active states below the boundary
+    ///   of the transition, innermost first, runs the effect, and enters the
+    ///   states down to the target, outermost first. It returns
+    ///   [`Response::Transitioned`]. A composite state that is the target
+    ///   runs its initial transition.
+    /// - [`Outcome::LocalTransition`] from a composite state that properly
+    ///   contains the target exits the active states below that composite
+    ///   state, innermost first, runs the effect, and enters the states down
+    ///   to the target, outermost first. The exit and entry behaviors of the
+    ///   composite state do not run. The response is
+    ///   [`Response::Transitioned`]. Any other local transition is ill-formed.
+    ///   This is the case if a simple state answers it, or if the target is
+    ///   the composite state itself, a state that contains the composite
+    ///   state, or a state outside it. A debug build asserts this, and a
+    ///   release build takes the transition as an external transition.
+    ///
+    /// After a transition entered a leaf, the engine raises the completion
+    /// event of that leaf before it returns. A completion function can select
+    /// a transition, and the engine runs it at once with the same rules. A
+    /// chain of completion transitions is one step, and the response is
+    /// [`Response::Transitioned`]. The engine does not raise a completion
+    /// event after [`Outcome::Handled`]. The [module documentation](crate::blocking)
+    /// of the blocking engine describes the completion events.
+    ///
+    /// If the top region reaches a final state, the machine ends with
+    /// [`Termination::Completed`] and the call returns [`Response::Terminated`].
+    /// The engine runs no exit behavior for the final state. The machine has no
+    /// configuration afterwards, and [`termination`](StateMachine::termination)
+    /// returns how it ended.
+    ///
+    /// A transition to an exit point exits every active state, innermost first,
+    /// and then runs the effect. The machine ends with
+    /// [`Termination::Exited`] and the call returns [`Response::Terminated`].
+    /// This also holds for a transition that a completion function selected.
+    ///
+    /// A transition to the terminate pseudostate runs its effect and no exit
+    /// behavior. The machine ends with [`Termination::Terminated`] and the
+    /// call returns [`Response::Terminated`].
+    ///
+    /// A behavior can suspend during the step, and the step then waits. The
+    /// future of this function borrows the machine mutably until the step is
+    /// complete, so the caller cannot offer another event to the machine
+    /// before the step ends. The caller owns the event pool and chooses the
+    /// order of the events, because each call handles one event.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Failure::Rejected`] with the event if the machine has no
+    /// configuration. The reason is [`Rejection::Terminated`] if the machine
+    /// ended, and [`Rejection::Poisoned`] if it did not end. No function of the
+    /// machine runs in this case, and the event returns to the caller.
+    ///
+    /// Returns [`Failure::Selection`] with the error and the event if a
+    /// handler returns an error. The engine calls no further function. The
+    /// configuration does not change, and the machine stays active, so the
+    /// next event runs from the same leaf state.
+    ///
+    /// Returns [`Failure::Completion`] with the error if a completion function
+    /// returns an error. The transition that entered the state ran, so the
+    /// machine stays active in the state that it entered last. The engine
+    /// consumed the completion event and does not raise it again while this
+    /// state stays active.
+    ///
+    /// Returns [`Failure::Execution`] if an exit behavior, the effect function
+    /// or an entry behavior returns an error. This includes a transition that
+    /// a completion function selected. The engine calls no further function,
+    /// except [`Behavior::recovery`] and the functions of the transition that
+    /// it starts.
+    ///
+    /// - If [`Behavior::recovery`] returns no target, which is the default,
+    ///   `recovered` is `false` and the machine is poisoned: it has no
+    ///   configuration, [`state`](StateMachine::state) returns `None`, and
+    ///   [`is_poisoned`](StateMachine::is_poisoned) returns `true`. A poisoned
+    ///   machine returns each later event in [`Failure::Rejected`]. To put it
+    ///   back to work, call [`try_reset`](StateMachine::try_reset). To leave
+    ///   it, drop it or call [`into_inner`](StateMachine::into_inner).
+    /// - If [`Behavior::recovery`] returns a target, the engine drops the
+    ///   configuration without an exit behavior, and enters the target from
+    ///   the top region with its effect, its entry behaviors and the
+    ///   completion events. The error is the error that the failing behavior
+    ///   returned, and `recovered` is `true`. The machine is active in the
+    ///   leaf that the engine entered.
+    /// - If a behavior fails while the engine enters the recovery target, the
+    ///   machine is poisoned. The error is the error of this behavior, and
+    ///   `recovered` is `false`.
+    /// - If a recovery target ends the machine, `recovered` is `false`, and
+    ///   [`termination`](StateMachine::termination) tells how the machine
+    ///   ended.
+    ///
+    /// Returns [`Failure::Completion`], and not [`Failure::Execution`], if a
+    /// completion function fails while the engine enters the recovery target.
+    /// The error is the error of the completion function, and the machine is
+    /// active in the leaf that the engine entered.
+    ///
+    /// # Panics
+    ///
+    /// Panics in a debug build if the target of a transition is a vertex that
+    /// the engine cannot enter. The [module documentation](crate::blocking)
+    /// of the blocking engine lists these vertices and the behavior of a
+    /// release build.
+    ///
+    /// Panics in a debug build if a local transition is ill-formed.
+    ///
+    /// Panics in a debug build if a completion function answers
+    /// [`Outcome::Handled`], [`Outcome::Defer`] or [`Outcome::LocalTransition`].
+    /// A release build takes each of them as [`Outcome::Unhandled`].
+    ///
+    /// # Examples
+    ///
+    /// The machine cannot start a second step while the first step is not
+    /// complete, because the future of the first step borrows it. Each step
+    /// has its own context here, so that the error comes from the borrow of
+    /// the machine and not from the borrow of a context:
+    ///
+    /// ```compile_fail,E0499
+    /// use sotu::awaitable::{Behavior, StateMachine};
+    ///
+    /// async fn two_steps<M: Behavior>(
+    ///     machine: &mut StateMachine<M>,
+    ///     context: &mut M::Context<'_, '_>,
+    ///     other_context: &mut M::Context<'_, '_>,
+    ///     first: M::Event,
+    ///     second: M::Event,
+    /// ) {
+    ///     let step = machine.handle(first, context);
+    ///     let other_step = machine.handle(second, other_context);
+    ///
+    ///     let _ = (step.await, other_step.await);
+    /// }
+    /// ```
+    pub async fn handle(
+        &mut self,
+        event: impl Into<M::Event>,
+        context: &mut M::Context<'_, '_>,
+    ) -> Result<Response<M>, Failure<M>> {
+        let event = event.into();
+
+        let Some(leaf) = self.leaf.as_mut() else {
+            // sotu[impl lifecycle.rejection]
+            // The termination tells the two kinds of machine without a leaf
+            // apart.
+            let reason = match self.termination {
+                Some(_) => Rejection::Terminated,
+                None => Rejection::Poisoned,
+            };
+
+            return Err(Failure::Rejected { event, reason });
+        };
+
+        match driver::select(&mut self.machine, leaf, event, context).await {
+            Ok(Selection::Discarded) => Ok(Response::Discarded),
+            Ok(Selection::Consumed) => Ok(Response::Consumed),
+            Ok(Selection::Deferred(event)) => Ok(Response::Deferred(event)),
+            Ok(Selection::Transition {
+                answerer,
+                kind,
+                target,
+            }) => {
+                let result = match driver::execute(
+                    &mut self.machine,
+                    &mut self.leaf,
+                    answerer,
+                    kind,
+                    target,
+                    context,
+                )
+                .await
+                {
+                    Ok(conclusion) => {
+                        driver::settle(&mut self.machine, &mut self.leaf, conclusion, context).await
+                    }
+                    Err(error) => Err(Interruption::Execution(error)),
+                };
+
+                match result {
+                    Ok(conclusion) => match conclusion.into_termination() {
+                        None => Ok(Response::Transitioned),
+                        Some(termination) => {
+                            self.terminate(termination);
+
+                            Ok(Response::Terminated)
+                        }
+                    },
+                    // sotu[impl error.completion]
+                    // The completion event is consumed and the leaf is the
+                    // state that the engine entered last.
+                    Err(Interruption::Completion(error)) => Err(Failure::Completion { error }),
+                    Err(Interruption::Execution(error)) => {
+                        Err(match self.recover(error, context).await {
+                            Reported::Execution(failed) => Failure::Execution(failed),
+                            Reported::Completion(error) => Failure::Completion { error },
+                        })
+                    }
+                }
+            }
+            Err(failure) => Err(Failure::Selection {
+                error: failure.error,
+                event: failure.event,
+            }),
+        }
+    }
+
     /// Returns the active leaf state, or `None` if the machine has no
     /// configuration.
     pub fn state(&self) -> Option<&M::State> {
