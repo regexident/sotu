@@ -7,12 +7,16 @@
 //! once for each number of suspensions of a behavior call: one module where
 //! behaviors never suspend, and one module where each behavior call suspends
 //! once. A scenario has the same expected trace in both modules.
+//!
+//! The file `suspension` tests the properties that only a suspending engine
+//! has.
 // This attribute covers the first test files only. The rig offers items that
 // the scenario files use, and the scenario files follow in later commits.
 #![allow(dead_code, unused_imports)]
 
 mod pending;
 mod rig;
+mod suspension;
 
 /// Defines a module with the scenario tests, run with behaviors that suspend
 /// `$suspensions` times in each call.
