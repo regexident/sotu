@@ -1,7 +1,45 @@
 //! Tests of the awaitable engine.
+//!
+//! The scenario files in the directory of this module are the scenarios of the
+//! blocking engine with the same steps and the same expected values. A scenario
+//! calls the wrappers through the functions of `driven`, which poll each
+//! future until it completes. The macro `paced` includes all scenario files
+//! once for each number of suspensions of a behavior call: one module where
+//! behaviors never suspend, and one module where each behavior call suspends
+//! once. A scenario has the same expected trace in both modules.
 // This attribute covers the first test files only. The rig offers items that
 // the scenario files use, and the scenario files follow in later commits.
 #![allow(dead_code, unused_imports)]
 
 mod pending;
 mod rig;
+
+/// Defines a module with the scenario tests, run with behaviors that suspend
+/// `$suspensions` times in each call.
+macro_rules! paced {
+    ($name:ident, $suspensions:expr) => {
+        // The path makes the files of the scenarios, which are next to this
+        // file, the children of the module. The macro loads each file once for
+        // each number of suspensions on purpose, because the scenarios must
+        // run with the same expected values in each of them.
+        #[allow(clippy::duplicate_mod)]
+        #[path = "tests"]
+        mod $name {
+            use super::rig;
+
+            /// The number of suspensions of each behavior call.
+            const SUSPENSIONS: usize = $suspensions;
+
+            #[path = "driven.rs"]
+            mod driven;
+
+            use driven::{InitFailure, StateMachine, Uninitialized, init, started};
+
+            #[path = "initial.rs"]
+            mod initial;
+        }
+    };
+}
+
+paced!(without_suspension, 0);
+paced!(with_one_suspension, 1);
