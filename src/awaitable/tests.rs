@@ -39,6 +39,10 @@ macro_rules! paced {
 
             use driven::{InitFailure, StateMachine, Uninitialized, init, started};
 
+            #[path = "ill_formed.rs"]
+            mod ill_formed;
+            #[path = "infallible.rs"]
+            mod infallible;
             #[path = "initial.rs"]
             mod initial;
             #[path = "local.rs"]
@@ -47,6 +51,8 @@ macro_rules! paced {
             mod selection;
             #[path = "transitions.rs"]
             mod transitions;
+            #[path = "unsupported.rs"]
+            mod unsupported;
         }
     };
 }
