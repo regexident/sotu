@@ -41,6 +41,10 @@ macro_rules! paced {
 
             #[path = "initial.rs"]
             mod initial;
+            #[path = "local.rs"]
+            mod local;
+            #[path = "selection.rs"]
+            mod selection;
             #[path = "transitions.rs"]
             mod transitions;
         }
