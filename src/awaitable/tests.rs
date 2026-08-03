@@ -45,6 +45,8 @@ macro_rules! paced {
             mod infallible;
             #[path = "initial.rs"]
             mod initial;
+            #[path = "lifecycle.rs"]
+            mod lifecycle;
             #[path = "local.rs"]
             mod local;
             #[path = "selection.rs"]
