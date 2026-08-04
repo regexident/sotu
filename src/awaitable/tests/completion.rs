@@ -197,3 +197,145 @@ fn completion_event_is_raised_again_after_the_state_is_entered_again() {
         ]
     );
 }
+
+// MARK: Final state in a composite state
+
+/// The initial leaf is `Idle`. The completion function of `Side` goes to
+/// `Idle` with an effect.
+struct SideCompletes;
+
+impl Scenario for SideCompletes {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn completion(node: Node) -> Option<Answer> {
+        (node == SIDE).then_some(to(State::Idle, Some(Effect::Taken)))
+    }
+}
+
+// uml[verify sm.trans.completion-composite-state]
+// uml[verify sm.hier.final-state]
+// uml[verify sm.hier.composite-state-exit]
+// uml[verify sm.meta.final-state-no-exit-behavior]
+// uml[verify sm.meta.final-state-no-entry-behavior]
+// uml[verify sm.meta.final-state-no-outgoing]
+#[test]
+fn final_state_completes_its_composite_state_which_exits_after_no_exit_of_the_final_state() {
+    let (mut machine, mut trace) = started::<SideCompletes>();
+
+    let response = machine.handle([(IDLE, to(State::Finished, None))], &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::CompositeEntry(Composite::Side),
+            Call::CompositeCompletion(Composite::Side),
+            Call::CompositeExit(Composite::Side),
+            Call::Effect(Effect::Taken),
+            Call::StateEntry(State::Idle),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+}
+
+/// The initial leaf is `Idle`. The completion function of `Side` goes to `Aux`,
+/// which `Side` contains.
+struct SideRestarts;
+
+impl Scenario for SideRestarts {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn completion(node: Node) -> Option<Answer> {
+        (node == SIDE).then_some(to(State::Aux, None))
+    }
+}
+
+// uml[verify sm.trans.completion-composite-state]
+#[test]
+fn completion_transition_of_a_composite_state_to_a_substate_exits_and_enters_the_composite_state() {
+    let (mut machine, mut trace) = started::<SideRestarts>();
+
+    let response = machine.handle([(IDLE, to(State::Finished, None))], &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::CompositeEntry(Composite::Side),
+            Call::CompositeCompletion(Composite::Side),
+            Call::CompositeExit(Composite::Side),
+            Call::CompositeEntry(Composite::Side),
+            Call::StateEntry(State::Aux),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Aux));
+}
+
+/// The initial leaf is `Idle`. The completion function of `Side` answers
+/// `Unhandled`.
+struct SideStays;
+
+impl Scenario for SideStays {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn completion(node: Node) -> Option<Answer> {
+        (node == SIDE).then_some(Answer::Unhandled)
+    }
+}
+
+// uml[verify sm.trans.completion-transition-guard]
+// uml[verify sm.hier.stable-configuration]
+#[test]
+fn unhandled_completion_of_a_composite_state_keeps_the_final_state_for_later_events() {
+    let (mut machine, mut trace) = started::<SideStays>();
+
+    let response = machine.handle([(IDLE, to(State::Finished, None))], &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::CompositeEntry(Composite::Side),
+            Call::CompositeCompletion(Composite::Side),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Finished));
+
+    trace.clear();
+    let response = machine.handle([(SIDE, to(State::Idle, None))], &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::CompositeEvent(Composite::Side),
+            Call::CompositeExit(Composite::Side),
+            Call::StateEntry(State::Idle),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+}
