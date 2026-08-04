@@ -55,6 +55,8 @@ macro_rules! paced {
             mod local;
             #[path = "selection.rs"]
             mod selection;
+            #[path = "termination.rs"]
+            mod termination;
             #[path = "transitions.rs"]
             mod transitions;
             #[path = "unsupported.rs"]
