@@ -39,6 +39,8 @@ macro_rules! paced {
 
             use driven::{InitFailure, StateMachine, Uninitialized, init, started};
 
+            #[path = "completion.rs"]
+            mod completion;
             #[path = "data.rs"]
             mod data;
             #[path = "failures.rs"]
