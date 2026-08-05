@@ -228,3 +228,251 @@ fn recovered_machine_handles_the_next_event_from_the_recovery_target() {
     );
     assert_eq!(machine.state(), Some(&State::Idle));
 }
+
+// MARK: Failure while entering the recovery target
+
+/// Runs the transition `SHALLOW_TO_AUX` of a machine that fails on `Taken`, and
+/// then on `second` in the transition to the recovery target. Asserts the
+/// failure and returns the trace and the poisoned machine.
+fn failing_recovery_target(second: Call) -> (Vec<Call>, StateMachine<Fallible>) {
+    let first = Call::Effect(Effect::Taken);
+    let rig = Fallible::failing_on(first).and_on(second);
+
+    let (failure, trace, machine) = run_failing_transition(rig);
+
+    let Failure::Execution(failed) = failure else {
+        panic!("expected an execution failure, got {failure:?}");
+    };
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(second),
+            recovered: false
+        }
+    );
+    assert_eq!(machine.recovered_from(), Some(first));
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
+    assert!(machine.termination().is_none());
+
+    (trace, machine)
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn failing_entry_of_the_recovery_target_poisons_the_machine_and_reports_its_error() {
+    let second = Call::StateEntry(State::Beside);
+
+    let (trace, _) = failing_recovery_target(second);
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::StateExit(State::Shallow),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::Taken),
+            Call::Recovery,
+            Call::Effect(Effect::Start),
+            Call::CompositeEntry(Composite::Outer),
+            Call::CompositeEntry(Composite::Inner),
+            second,
+        ]
+    );
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn failing_effect_of_the_recovery_target_poisons_the_machine_before_any_entry() {
+    let second = Call::Effect(Effect::Start);
+
+    let (trace, _) = failing_recovery_target(second);
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::StateExit(State::Shallow),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::Taken),
+            Call::Recovery,
+            second,
+        ]
+    );
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn try_reset_of_a_poisoned_machine_with_a_recovery_function_runs_only_the_initial_transition() {
+    let (_, mut machine) = failing_recovery_target(Call::StateEntry(State::Beside));
+    machine.disarm();
+    let mut trace = Vec::new();
+
+    let result = machine.try_reset(&mut trace);
+
+    assert_eq!(result, Ok(()));
+    // The recovery function does not run, because the reset does not fail.
+    assert_eq!(
+        trace,
+        vec![
+            Call::CompositeEntry(Composite::Outer),
+            Call::StateEntry(State::Shallow),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Shallow));
+    assert!(!machine.is_poisoned());
+}
+
+// MARK: Completion events of the recovery target
+
+/// Like [`Recovering`], and the completion function of `Beside` answers
+/// `Unhandled`.
+struct Completing;
+
+impl Scenario for Completing {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Shallow)
+    }
+
+    fn recovery<E: RigError>() -> Option<Target<Rig<Self, E>>> {
+        Some(Target::state(State::Beside).with(Effect::Start))
+    }
+
+    fn completion(node: Node) -> Option<Answer> {
+        (node == BESIDE).then_some(Answer::Unhandled)
+    }
+}
+
+/// Like [`Recovering`], and the completion function of `Beside` selects a
+/// transition to `Idle`.
+struct Chaining;
+
+impl Scenario for Chaining {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Shallow)
+    }
+
+    fn recovery<E: RigError>() -> Option<Target<Rig<Self, E>>> {
+        Some(Target::state(State::Beside).with(Effect::Start))
+    }
+
+    fn completion(node: Node) -> Option<Answer> {
+        (node == BESIDE).then_some(Answer::Transition(Destination::State(State::Idle), None))
+    }
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn recovery_target_raises_its_completion_event_after_its_entry_behavior() {
+    let call = Call::Effect(Effect::Taken);
+
+    let (failure, trace, machine) =
+        run_failing_transition(Fallible::<Completing>::failing_on(call));
+
+    let Failure::Execution(failed) = failure else {
+        panic!("expected an execution failure, got {failure:?}");
+    };
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(call),
+            recovered: true
+        }
+    );
+    let mut expected = vec![
+        Call::StateEvent(State::Shallow),
+        Call::StateExit(State::Shallow),
+        Call::CompositeExit(Composite::Outer),
+        call,
+    ];
+    expected.extend(beside_entry_trace());
+    expected.push(Call::StateCompletion(State::Beside));
+    assert_eq!(trace, expected);
+    assert_eq!(machine.state(), Some(&State::Beside));
+}
+
+// sotu[verify error.recovery]
+#[test]
+fn completion_transition_of_the_recovery_target_runs_before_the_call_returns() {
+    let call = Call::Effect(Effect::Taken);
+
+    let (failure, trace, machine) = run_failing_transition(Fallible::<Chaining>::failing_on(call));
+
+    let Failure::Execution(failed) = failure else {
+        panic!("expected an execution failure, got {failure:?}");
+    };
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(call),
+            recovered: true
+        }
+    );
+    let mut expected = vec![
+        Call::StateEvent(State::Shallow),
+        Call::StateExit(State::Shallow),
+        Call::CompositeExit(Composite::Outer),
+        call,
+    ];
+    expected.extend(beside_entry_trace());
+    expected.extend([
+        Call::StateCompletion(State::Beside),
+        Call::StateExit(State::Beside),
+        Call::CompositeExit(Composite::Inner),
+        Call::CompositeExit(Composite::Outer),
+        Call::StateEntry(State::Idle),
+    ]);
+    assert_eq!(trace, expected);
+    assert_eq!(machine.state(), Some(&State::Idle));
+}
+
+// sotu[verify error.completion]
+// sotu[verify error.recovery]
+#[test]
+fn failing_completion_function_of_the_recovery_target_is_reported_in_place_of_the_error() {
+    let first = Call::Effect(Effect::Taken);
+    let second = Call::StateCompletion(State::Beside);
+    let rig = Fallible::<Completing>::failing_on(first).and_on(second);
+
+    let (failure, trace, machine) = run_failing_transition(rig);
+
+    let Failure::Completion { error } = failure else {
+        panic!("expected a completion failure, got {failure:?}");
+    };
+    assert_eq!(error, Fault(second));
+    let mut expected = vec![
+        Call::StateEvent(State::Shallow),
+        Call::StateExit(State::Shallow),
+        Call::CompositeExit(Composite::Outer),
+        first,
+    ];
+    expected.extend(beside_entry_trace());
+    expected.push(second);
+    assert_eq!(trace, expected);
+    // The recovery target is entered, and the completion event is consumed.
+    assert_eq!(machine.state(), Some(&State::Beside));
+    assert!(!machine.is_poisoned());
+}
+
+// sotu[verify error.completion]
+// sotu[verify error.recovery]
+#[test]
+fn try_init_with_failing_completion_function_of_the_recovery_target_returns_an_active_machine() {
+    let first = Call::StateEntry(State::Shallow);
+    let second = Call::StateCompletion(State::Beside);
+    let rig = Fallible::<Completing>::failing_on(first).and_on(second);
+    let mut trace = Vec::new();
+
+    let result = Uninitialized::new(rig).try_init(&mut trace);
+
+    let Err(failure) = result else {
+        panic!("the machine was set to fail on {first:?}");
+    };
+    assert_eq!(failure.error, Fault(second));
+    assert!(failure.recovered);
+    let mut expected = vec![Call::CompositeEntry(Composite::Outer), first];
+    expected.extend(beside_entry_trace());
+    expected.push(second);
+    assert_eq!(trace, expected);
+    assert_eq!(failure.machine.state(), Some(&State::Beside));
+}
