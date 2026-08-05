@@ -9,8 +9,9 @@
 //! once. A scenario has the same expected trace in both modules.
 //!
 //! The file `suspension` tests the properties that only a suspending engine
-//! has.
+//! has, and the file `dropped` tests the steps whose future is dropped.
 
+mod dropped;
 mod pending;
 mod rig;
 mod suspension;

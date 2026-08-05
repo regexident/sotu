@@ -309,6 +309,13 @@ impl<M: Behavior> StateMachine<M> {
     /// before the step ends. The caller owns the event pool and chooses the
     /// order of the events, because each call handles one event.
     ///
+    /// If the caller drops the future before the step is complete, the step
+    /// stops and the machine is poisoned. This holds for each suspension point
+    /// of the step, also during selection. The engine runs no further function,
+    /// and the data of the machine stays as the completed functions left it.
+    /// The engine cannot resume the step. A future that the caller drops
+    /// before its first poll changes nothing, and the event is not handled.
+    ///
     /// # Errors
     ///
     /// Returns [`Failure::Rejected`] with the event if the machine has no
@@ -401,7 +408,33 @@ impl<M: Behavior> StateMachine<M> {
     ) -> Result<Response<M>, Failure<M>> {
         let event = event.into();
 
-        let Some(leaf) = self.leaf.as_mut() else {
+        // sotu[impl lifecycle.poison]
+        // The future owns the leaf while the step runs. If the caller drops the
+        // future before the step ends, the leaf drops with it, and the machine
+        // has no leaf and no termination, which is the poisoned status. A step
+        // that ends gives the leaf back, so this status exists only for a step
+        // that did not finish. The leaf moves out inside the future, so a
+        // future that nobody polled leaves the machine as it was.
+        let mut leaf = self.leaf.take();
+        let result = self.step(&mut leaf, event, context).await;
+
+        self.leaf = leaf;
+
+        result
+    }
+
+    /// Runs the step of `handle` on the leaf that the step owns.
+    ///
+    /// The function leaves `leaf` as the configuration that the machine has
+    /// after the step: the active leaf, or `None` if the machine has no
+    /// configuration.
+    async fn step(
+        &mut self,
+        leaf: &mut Option<M::State>,
+        event: M::Event,
+        context: &mut M::Context<'_, '_>,
+    ) -> Result<Response<M>, Failure<M>> {
+        let Some(active) = leaf.as_mut() else {
             // sotu[impl lifecycle.rejection]
             // The termination tells the two kinds of machine without a leaf
             // apart.
@@ -413,7 +446,7 @@ impl<M: Behavior> StateMachine<M> {
             return Err(Failure::Rejected { event, reason });
         };
 
-        match driver::select(&mut self.machine, leaf, event, context).await {
+        match driver::select(&mut self.machine, active, event, context).await {
             Ok(Selection::Discarded) => Ok(Response::Discarded),
             Ok(Selection::Consumed) => Ok(Response::Consumed),
             Ok(Selection::Deferred(event)) => Ok(Response::Deferred(event)),
@@ -422,27 +455,21 @@ impl<M: Behavior> StateMachine<M> {
                 kind,
                 target,
             }) => {
-                let result = match driver::execute(
-                    &mut self.machine,
-                    &mut self.leaf,
-                    answerer,
-                    kind,
-                    target,
-                    context,
-                )
-                .await
-                {
-                    Ok(conclusion) => {
-                        driver::settle(&mut self.machine, &mut self.leaf, conclusion, context).await
-                    }
-                    Err(error) => Err(Interruption::Execution(error)),
-                };
+                let result =
+                    match driver::execute(&mut self.machine, leaf, answerer, kind, target, context)
+                        .await
+                    {
+                        Ok(conclusion) => {
+                            driver::settle(&mut self.machine, leaf, conclusion, context).await
+                        }
+                        Err(error) => Err(Interruption::Execution(error)),
+                    };
 
                 match result {
                     Ok(conclusion) => match conclusion.into_termination() {
                         None => Ok(Response::Transitioned),
                         Some(termination) => {
-                            self.terminate(termination);
+                            self.terminate(leaf, termination);
 
                             Ok(Response::Terminated)
                         }
@@ -452,7 +479,7 @@ impl<M: Behavior> StateMachine<M> {
                     // state that the engine entered last.
                     Err(Interruption::Completion(error)) => Err(Failure::Completion { error }),
                     Err(Interruption::Execution(error)) => {
-                        Err(match self.recover(error, context).await {
+                        Err(match self.recover(error, leaf, context).await {
                             Reported::Execution(failed) => Failure::Execution(failed),
                             Reported::Completion(error) => Failure::Completion { error },
                         })
@@ -486,8 +513,10 @@ impl<M: Behavior> StateMachine<M> {
     /// Returns `true` if the machine has no configuration and did not end.
     ///
     /// A machine has no configuration after a failed step that the machine
-    /// did not recover from, and after a transition that ends at a vertex that
-    /// the engine cannot enter. A terminated machine is not poisoned.
+    /// did not recover from, after a step whose future the caller dropped
+    /// before the step was complete, and after a transition that ends at a
+    /// vertex that the engine cannot enter. A terminated machine is not
+    /// poisoned.
     pub fn is_poisoned(&self) -> bool {
         self.leaf.is_none() && self.termination.is_none()
     }
@@ -520,6 +549,10 @@ impl<M: Behavior> StateMachine<M> {
     /// function returns an error. The machine is active in the leaf that the
     /// engine entered last, and the engine consumed the completion event.
     ///
+    /// If the caller drops the future before the transition is complete, the
+    /// machine is poisoned. This holds for each suspension point. A second
+    /// call of this function puts the machine back to work.
+    ///
     /// # Panics
     ///
     /// Panics in a debug build in the same cases as
@@ -539,17 +572,22 @@ impl<M: Behavior> StateMachine<M> {
         self.leaf = None;
         self.termination = None;
 
-        let result = match driver::initialize(&mut self.machine, &mut self.leaf, context).await {
+        // sotu[impl lifecycle.poison]
+        // The machine has no leaf and no termination until the transition ends.
+        // The leaf that the transition builds is a local value of the future, so
+        // a dropped future leaves the machine poisoned.
+        let mut leaf = None;
+        let result = match driver::initialize(&mut self.machine, &mut leaf, context).await {
             Ok(conclusion) => {
-                driver::settle(&mut self.machine, &mut self.leaf, conclusion, context).await
+                driver::settle(&mut self.machine, &mut leaf, conclusion, context).await
             }
             Err(error) => Err(Interruption::Execution(error)),
         };
 
-        match result {
+        let outcome = match result {
             Ok(conclusion) => {
                 if let Some(termination) = conclusion.into_termination() {
-                    self.terminate(termination);
+                    self.terminate(&mut leaf, termination);
                 }
 
                 Ok(())
@@ -559,15 +597,21 @@ impl<M: Behavior> StateMachine<M> {
                 // The machine is active in the leaf that it entered.
                 recovered: true,
             }),
-            Err(Interruption::Execution(error)) => Err(match self.recover(error, context).await {
-                Reported::Execution(failed) => failed,
-                // The machine is active in the leaf that it entered.
-                Reported::Completion(error) => Failed {
-                    error,
-                    recovered: true,
-                },
-            }),
-        }
+            Err(Interruption::Execution(error)) => {
+                Err(match self.recover(error, &mut leaf, context).await {
+                    Reported::Execution(failed) => failed,
+                    // The machine is active in the leaf that it entered.
+                    Reported::Completion(error) => Failed {
+                        error,
+                        recovered: true,
+                    },
+                })
+            }
+        };
+
+        self.leaf = leaf;
+
+        outcome
     }
 
     // sotu[impl error.recovery]
@@ -591,6 +635,7 @@ impl<M: Behavior> StateMachine<M> {
     async fn recover(
         &mut self,
         error: M::Error,
+        leaf: &mut Option<M::State>,
         context: &mut M::Context<'_, '_>,
     ) -> Reported<M::Error> {
         let target = self.machine.recovery(&error, context).await;
@@ -599,7 +644,7 @@ impl<M: Behavior> StateMachine<M> {
         // A failed step leaves no configuration, also if the failing function
         // was the entry behavior of the new leaf. This drops the data of the
         // leaf.
-        self.leaf = None;
+        *leaf = None;
 
         let Some(target) = target else {
             return Reported::Execution(Failed {
@@ -608,30 +653,27 @@ impl<M: Behavior> StateMachine<M> {
             });
         };
 
-        let result =
-            match driver::enter_segment(&mut self.machine, &mut self.leaf, None, target, context)
-                .await
-            {
-                Ok(conclusion) => {
-                    driver::settle(&mut self.machine, &mut self.leaf, conclusion, context).await
-                }
-                Err(error) => Err(Interruption::Execution(error)),
-            };
+        let result = match driver::enter_segment(&mut self.machine, leaf, None, target, context)
+            .await
+        {
+            Ok(conclusion) => driver::settle(&mut self.machine, leaf, conclusion, context).await,
+            Err(error) => Err(Interruption::Execution(error)),
+        };
 
         match result {
             Ok(conclusion) => {
                 if let Some(termination) = conclusion.into_termination() {
-                    self.terminate(termination);
+                    self.terminate(leaf, termination);
                 }
 
                 Reported::Execution(Failed {
                     error,
-                    recovered: self.leaf.is_some(),
+                    recovered: leaf.is_some(),
                 })
             }
             Err(Interruption::Completion(error)) => Reported::Completion(error),
             Err(Interruption::Execution(error)) => {
-                self.leaf = None;
+                *leaf = None;
 
                 Reported::Execution(Failed {
                     error,
@@ -641,10 +683,10 @@ impl<M: Behavior> StateMachine<M> {
         }
     }
 
-    /// Ends the machine with `termination`. The machine has no configuration
-    /// afterwards.
-    fn terminate(&mut self, termination: Termination<M>) {
-        self.leaf = None;
+    /// Ends the machine with `termination`. The step that owns `leaf` has no
+    /// configuration afterwards.
+    fn terminate(&mut self, leaf: &mut Option<M::State>, termination: Termination<M>) {
+        *leaf = None;
         self.termination = Some(termination);
     }
 
