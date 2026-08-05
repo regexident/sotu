@@ -55,6 +55,8 @@ macro_rules! paced {
             mod lifecycle;
             #[path = "local.rs"]
             mod local;
+            #[path = "recovery.rs"]
+            mod recovery;
             #[path = "selection.rs"]
             mod selection;
             #[path = "termination.rs"]
