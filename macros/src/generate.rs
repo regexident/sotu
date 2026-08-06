@@ -8,6 +8,10 @@
 //! The generated code reaches the library only through the hidden module
 //! `::sotu::__private`.
 //!
+//! The mode of the machine decides which engine the code is for. The module
+//! `mode` holds the tokens in which the two engines differ, and every other
+//! function is the same for both.
+//!
 //! A machine that has an error in its attribute or in its functions gets all
 //! of its items. The functions of the user return `Outcome<Self>` and use
 //! `Target<Self>`, so that a missing impl of `Machine` would make the compiler
@@ -21,9 +25,10 @@ use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
 use syn::Ident;
 
-use crate::analyze::{Argument, Call, Composite, Model, State, StateKind};
+use crate::analyze::{Argument, Call, Composite, Mode, Model, State, StateKind};
 
 mod composite;
+mod mode;
 
 /// Generates the `impl` block of the user and the items of the machine.
 pub(crate) fn generate(model: &Model) -> TokenStream {
@@ -327,23 +332,26 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
 }
 
 // uml[impl sm.trans.transition-triggers]
-/// Generates the `Behavior` impl of the blocking engine.
+/// Generates the `Behavior` impl of the engine of the mode of the machine.
 ///
 /// Each call of a function is wrapped in `Ok`. A machine whose error type is
-/// `Never` has no failure path.
+/// `Never` has no failure path. In an awaitable machine, each method is an
+/// `async fn`, and each call of an `async fn` of the user is awaited. A call of
+/// a plain function stays a plain call, so that both kinds of function mix in
+/// one machine.
 ///
 /// The function `state_event` has one arm for each state that is not
 /// composite. The arm of a simple state is one call of the function of the
 /// state, and the arm of a final state answers `Unhandled`. The function
 /// `composite_event` has one call for each composite state. A state whose
-/// function breaks a
-/// rule answers `Unhandled`, so that the compiler reports no error that follows
-/// from the one that the analysis reports. [`state_functions`] adds the
-/// functions for the entry and exit behaviors and the completion functions.
+/// function breaks a rule answers `Unhandled`, so that the compiler reports
+/// no error that follows from the one that the analysis reports.
+/// [`state_functions`] adds the functions for the entry and exit behaviors and
+/// the completion functions.
 ///
 /// The signatures name the types of the machine and not the associated types
-/// of its traits. [`context_type`] gives the reason for the type of the
-/// context.
+/// of its traits, except for the context in an awaitable machine.
+/// [`context_type`] gives the reason for the type of the context.
 fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
@@ -407,11 +415,16 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
     let state_functions = state_functions(model);
     let recovery = recovery_function(model);
     let effect = effect_function(model);
+    let behavior = mode::behavior_path(model);
+    let mode::Prefix {
+        asyncness,
+        generics,
+    } = mode::prefix(model);
 
     quote! {
         #[automatically_derived]
-        impl #impl_generics ::sotu::__private::blocking::Behavior for #self_type #where_clause {
-            fn state_event(
+        impl #impl_generics #behavior for #self_type #where_clause {
+            #asyncness fn state_event #generics (
                 &mut self,
                 state: &mut #state,
                 #event_name: &#event,
@@ -458,9 +471,13 @@ fn effect_function(model: &Model) -> TokenStream {
         call.is_some_and(|call| call.arguments.contains(&Argument::Context)),
     );
     let answer = call.map_or_else(|| quote!(::core::result::Result::Ok(())), answer_of);
+    let mode::Prefix {
+        asyncness,
+        generics,
+    } = mode::prefix(model);
 
     quote! {
-        fn effect(
+        #asyncness fn effect #generics (
             &mut self,
             #effect_name: #effect,
             #context_name: &mut #context,
@@ -484,9 +501,13 @@ fn recovery_function(model: &Model) -> Option<TokenStream> {
     let error_name = parameter("error", call.arguments.contains(&Argument::Error));
     let context_name = parameter("context", call.arguments.contains(&Argument::Context));
     let value = call_of(call);
+    let mode::Prefix {
+        asyncness,
+        generics,
+    } = mode::prefix(model);
 
     Some(quote! {
-        fn recovery(
+        #asyncness fn recovery #generics (
             &mut self,
             #error_name: &#error,
             #context_name: &mut #context,
@@ -655,9 +676,13 @@ fn state_method(
     let fallback =
         (declared.len() < total).then(|| quote!(_ => ::core::result::Result::Ok(#default),));
     let error = error_type(model);
+    let mode::Prefix {
+        asyncness,
+        generics,
+    } = mode::prefix(model);
 
     Some(quote! {
-        fn #name(
+        #asyncness fn #name #generics (
             &mut self,
             #subject,
             #context_name: &mut #context,
@@ -703,15 +728,26 @@ fn takes(handlers: &[(&State, Option<&Call>)], argument: &Argument) -> bool {
 
 /// Returns the type of the context parameter of a function of `Behavior`.
 ///
-/// The type is the context type of the machine with the lifetimes `'ctx` and
-/// `'data` replaced by `'_`. The trait takes the context with these two
-/// lifetimes as anonymous lifetimes, and a method of an impl that has named
-/// lifetime parameters with the bound `'data: 'ctx` does not match it. The
-/// associated type `<Self as Machine>::Context<'_, '_>` is not an option
-/// either. The compiler does not know the bound for a context type that has no
-/// lifetime, such as `()`, because it replaces the associated type by the
-/// context type before it checks the bound.
+/// In a blocking machine, the type is the context type of the machine with the
+/// lifetimes `'ctx` and `'data` replaced by `'_`. The trait takes the context
+/// with these two lifetimes as anonymous lifetimes, and a method of an impl that
+/// has named lifetime parameters with the bound `'data: 'ctx` does not match
+/// it. The associated type `<Self as Machine>::Context<'_, '_>` is not an
+/// option either. The compiler does not know the bound for a context type that
+/// has no lifetime, such as `()`, because it replaces the associated type by
+/// the context type before it checks the bound.
+///
+/// The `async fn` of an awaitable machine needs the opposite. The compiler
+/// rejects the anonymous form and the concrete type of the context in its
+/// signature, and it accepts `Self::Context<'ctx, 'data>` with the named
+/// lifetime parameters of the method, which [`mode::prefix`] declares. A
+/// function of the user takes the context under any lifetimes, so that the call
+/// of the function accepts the type.
 fn context_type(model: &Model) -> TokenStream {
+    if model.mode == Mode::Awaitable {
+        return quote!(Self::Context<'ctx, 'data>);
+    }
+
     model
         .context
         .as_ref()
@@ -831,23 +867,24 @@ fn call_of(call: &Call) -> TokenStream {
         }
     });
 
-    quote::quote_spanned!(span=> Self::#function(#(#arguments),*))
+    let awaiting = mode::awaiting(call, span);
+
+    quote::quote_spanned!(span=> Self::#function(#(#arguments),*) #awaiting)
 }
 
 /// Generates the function that starts the machine in a `const` context.
 fn constructor(model: &Model) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
+    let uninitialized = mode::uninitialized_path(model);
 
     quote! {
         impl #impl_generics #self_type #where_clause {
             /// Returns the machine without a configuration.
             ///
             /// Call `init` on the result to run the initial transition.
-            pub const fn state_machine(
-                self,
-            ) -> ::sotu::__private::blocking::Uninitialized<Self> {
-                ::sotu::__private::blocking::Uninitialized::new(self)
+            pub const fn state_machine(self) -> #uninitialized<Self> {
+                #uninitialized::new(self)
             }
         }
     }

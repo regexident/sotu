@@ -8,7 +8,7 @@
 use proc_macro2::TokenStream;
 use quote::quote;
 
-use super::{Argument, Call, answer_of, context_type, error_type, parameter, parent_body};
+use super::{Argument, Call, answer_of, context_type, error_type, mode, parameter, parent_body};
 use crate::analyze::Model;
 
 /// Generates the type `CompositeState`, or `None` if the machine has no
@@ -150,12 +150,16 @@ pub(super) fn composite_node(model: &Model) -> Option<TokenStream> {
 pub(super) fn composite_event(model: &Model, event: &TokenStream) -> TokenStream {
     let context = context_type(model);
     let error = error_type(model);
+    let mode::Prefix {
+        asyncness,
+        generics,
+    } = mode::prefix(model);
 
     if model.composites.is_empty() {
         let unused_context = parameter("context", false);
 
         return quote! {
-            fn composite_event(
+            #asyncness fn composite_event #generics (
                 &mut self,
                 composite: ::sotu::__private::Never,
                 _event: &#event,
@@ -190,7 +194,7 @@ pub(super) fn composite_event(model: &Model, event: &TokenStream) -> TokenStream
     });
 
     quote! {
-        fn composite_event(
+        #asyncness fn composite_event #generics (
             &mut self,
             composite: CompositeState,
             #event_name: &#event,

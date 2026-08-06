@@ -61,6 +61,11 @@ pub mod __private {
         Carries, CompositeNode, HistoryKind, Machine, Never, Outcome, StateKind, StateNode, Target,
     };
 
+    /// The items of the awaitable engine.
+    pub mod awaitable {
+        pub use crate::awaitable::{Behavior, Uninitialized};
+    }
+
     /// The items of the blocking engine.
     pub mod blocking {
         pub use crate::blocking::{Behavior, Uninitialized};

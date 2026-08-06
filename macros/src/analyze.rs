@@ -23,6 +23,7 @@ use crate::parse::{CompositeAttribute, Declared, Function, Keyed, Syntax, Vertex
 mod final_state;
 mod generics;
 mod hierarchy;
+mod mode;
 
 // MARK: Model
 
@@ -37,6 +38,9 @@ pub(crate) struct Analysis {
 pub(crate) struct Model {
     /// The `impl` block of the user, which the generator writes out again.
     pub(crate) item: ItemImpl,
+
+    /// The engine that runs the machine.
+    pub(crate) mode: Mode,
 
     /// The generic parameters of the `State` type: the parameters of the block
     /// that the types of the fields mention.
@@ -76,6 +80,19 @@ pub(crate) struct Model {
 
     /// The composite states of the machine in source order.
     pub(crate) composites: Vec<Composite>,
+}
+
+/// The engine that runs a machine.
+///
+/// The functions that the machine uses decide the mode. The machine is
+/// awaitable if at least one of them is an `async fn`.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+pub(crate) enum Mode {
+    /// Every function that the machine uses is a plain `fn`.
+    Blocking,
+
+    /// At least one function that the machine uses is an `async fn`.
+    Awaitable,
 }
 
 /// The effect type of a machine and the function that interprets it.
@@ -171,6 +188,9 @@ pub(crate) struct Call {
     /// What the function takes, in the order of its parameters.
     pub(crate) arguments: Vec<Argument>,
 
+    /// Whether the function is an `async fn`. The call awaits such a function.
+    pub(crate) asynchronous: bool,
+
     /// The place of the return type, if its last path segment is `Result`.
     ///
     /// The call of such a function converts its error with `?`. The generator
@@ -241,6 +261,10 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     // A key with a value that is not valid is a mistake that the parse stage
     // reported. The analysis does not report the key again as missing.
     let malformed = |name: &str| arguments.malformed.iter().any(|key| key == name);
+    let mode = mode::of(
+        &functions,
+        arguments.recovery.as_ref().map(|recovery| &recovery.value),
+    );
     let mut states: Vec<State> = Vec::new();
     let mut composites: Vec<Composite> = Vec::new();
     let mut event = EventParameters {
@@ -436,6 +460,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     Analysis {
         model: Model {
             item,
+            mode,
             generics,
             initial: arguments.initial,
             event: event.ty,
@@ -821,6 +846,7 @@ fn analyze_call(
     (errors.len() == errors_before).then(|| Call {
         function: signature.ident.clone(),
         arguments,
+        asynchronous: signature.asyncness.is_some(),
         fallible,
     })
 }
