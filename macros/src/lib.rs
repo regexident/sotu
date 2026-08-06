@@ -53,12 +53,34 @@ mod parse;
 ///   the block has one
 /// - `From<State>` and `From<CompositeState>` for `Target`, so that
 ///   `State::Idle.into()` is a target
-/// - the impls of `Machine`, `StateNode`, `CompositeNode` and
-///   `blocking::Behavior`
+/// - the impls of `Machine`, `StateNode`, `CompositeNode` and `Behavior`
 /// - the function `state_machine`, which makes an `Uninitialized` machine in a
 ///   `const` context
 ///
 /// The name of a variant is the name of its function in `PascalCase`.
+///
+/// # Blocking and awaitable machines
+///
+/// The functions that the machine uses decide how it runs. These are the
+/// functions of the states, the functions that the keys `entry`, `exit` and
+/// `completion` name, the function with [`effect`], and the function that the
+/// key `recovery` names. If none of them is an `async fn`, the impl is
+/// `blocking::Behavior`, and `state_machine` returns a `blocking::Uninitialized`.
+/// If at least one of them is an `async fn`, the impl is `awaitable::Behavior`,
+/// and `state_machine` returns an `awaitable::Uninitialized`.
+///
+/// In an awaitable machine, each of these functions can be a plain `fn` or an
+/// `async fn`. The generated code awaits a call of an `async fn` only. An
+/// `async fn` that no key names and that has no attribute is an ordinary
+/// function. It does not make the machine awaitable.
+///
+/// The engine never calls the function of a final state. An `async fn` with
+/// [`final_state`] therefore does not make the machine awaitable either.
+///
+/// A function of an awaitable machine that takes the context and names its
+/// lifetimes declares them itself, as in
+/// `async fn enter<'ctx, 'data: 'ctx>(context: &mut Sink<'ctx, 'data>)`. The
+/// anonymous form `Sink<'_, '_>` is also valid.
 ///
 /// A composite state is a function with [`composite_state`]. It contains the
 /// states and the composite states that name it with the key `parent`, and the
