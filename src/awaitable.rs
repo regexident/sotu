@@ -37,6 +37,27 @@
 //! calls. The engine calls the function once, and it polls the future of the
 //! function until the future finishes.
 //!
+//! # Dropped steps
+//!
+//! The caller can drop the future of `handle` or `reset` before it is
+//! complete. The step then stops at the suspension point, and the engine cannot
+//! resume it, because a step that stops half way has no stable configuration.
+//! The machine is poisoned: it has no configuration and did not end. The
+//! status is the one of a failed step without recovery, and `reset` is the way
+//! out of it. The data of the machine stays as the completed functions left
+//! it, because no function undoes the work of an earlier function.
+//!
+//! A step owns the active leaf from its first poll until it ends. The future
+//! takes the leaf out of the wrapper and gives it back when the step has a
+//! stable configuration. This includes a step with a failed selection or a
+//! failed completion function. If the caller drops the future before that, the
+//! leaf drops with it, and the machine has no leaf and no termination. This is
+//! the poisoned status, so the engine needs no flag for it. A machine between
+//! two calls is therefore in one stable configuration, or it is terminated, or
+//! it is poisoned. A future that nobody polled has not taken the leaf, so it
+//! changes nothing. The data of a leaf that the future drops is dropped at the
+//! same time.
+//!
 //! # Futures
 //!
 //! The engine allocates nothing and boxes no future. The future of a step holds
