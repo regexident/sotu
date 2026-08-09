@@ -62,6 +62,231 @@ pub enum Signal {
     Release,
 }
 
+/// The context of the machines: a buffer that the caller owns. Each function
+/// appends a line to it, so that the buffer shows the order of the calls.
+pub struct Log<'ctx, 'data: 'ctx> {
+    lines: &'ctx mut Vec<&'data str>,
+}
+
+/// The effect of a transition.
+pub struct Surge;
+
+/// What a test sees of one signal: the response, the active state afterwards,
+/// the lines that the functions wrote and the number of suspensions.
+type Observed = (&'static str, String, Vec<&'static str>, usize);
+
+/// Returns the name of the response, or of the failure.
+fn describe<M: Machine>(result: &Result<Response<M>, Failure<M>>) -> &'static str {
+    match result {
+        Ok(Response::Consumed) => "Consumed",
+        Ok(Response::Transitioned) => "Transitioned",
+        Ok(Response::Discarded) => "Discarded",
+        Ok(Response::Deferred(_)) => "Deferred",
+        Ok(Response::Terminated) => "Terminated",
+        Err(Failure::Execution(failed)) if failed.recovered => "Recovered",
+        Err(_) => "Failed",
+    }
+}
+
+// MARK: Lamp
+
+/// Defines the lamp in the module `$module`. The tokens after the name are the
+/// function `flash`, which is the entry behavior of `bright`. The other
+/// functions of the lamp are the same in each mode.
+macro_rules! lamp {
+    ($module:ident, $($flash:tt)*) => {
+        mod $module {
+            use super::*;
+
+            pub struct Lamp;
+
+            #[state_machine(
+                initial = State::Off,
+                event = signal: Signal,
+                context = log: Log<'ctx, 'data>,
+                effect = Surge,
+                derive(Debug),
+            )]
+            impl Lamp {
+                #[state]
+                fn off(log: &mut Log<'_, '_>, signal: &Signal) -> Outcome<Self> {
+                    log.lines.push("off handler");
+
+                    match signal {
+                        Signal::Press => Transition(State::Dim.into()),
+                        Signal::Hold | Signal::Release => Unhandled,
+                    }
+                }
+
+                #[composite_state(initial = State::Dim, entry = power_up, exit = power_down)]
+                fn powered(log: &mut Log<'_, '_>, signal: &Signal) -> Outcome<Self> {
+                    log.lines.push("powered handler");
+
+                    match signal {
+                        Signal::Hold => Transition(State::Off.into()),
+                        Signal::Press | Signal::Release => Unhandled,
+                    }
+                }
+
+                #[state(parent = powered)]
+                fn dim(log: &mut Log<'_, '_>, signal: &Signal) -> Outcome<Self> {
+                    log.lines.push("dim handler");
+
+                    match signal {
+                        Signal::Press => Transition(State::Bright.into()).with(Surge),
+                        Signal::Hold | Signal::Release => Unhandled,
+                    }
+                }
+
+                #[state(parent = powered, entry = flash, exit = fade, completion = settle)]
+                fn bright(log: &mut Log<'_, '_>, signal: &Signal) -> Outcome<Self> {
+                    log.lines.push("bright handler");
+
+                    match signal {
+                        Signal::Release => Transition(State::Dim.into()),
+                        Signal::Press | Signal::Hold => Unhandled,
+                    }
+                }
+
+                fn power_up(log: &mut Log<'_, '_>) {
+                    log.lines.push("powered entry");
+                }
+
+                fn power_down(log: &mut Log<'_, '_>) {
+                    log.lines.push("powered exit");
+                }
+
+                $($flash)*
+
+                fn fade(log: &mut Log<'_, '_>) {
+                    log.lines.push("bright exit");
+                }
+
+                fn settle(log: &mut Log<'_, '_>) -> Outcome<Self> {
+                    log.lines.push("bright completion");
+
+                    Unhandled
+                }
+
+                #[effect]
+                fn pulse(log: &mut Log<'_, '_>, surge: Surge) {
+                    let Surge = surge;
+
+                    log.lines.push("effect surge");
+                }
+            }
+        }
+    };
+}
+
+// The lamp with plain functions only.
+lamp!(
+    blocking_lamp,
+    fn flash(log: &mut Log<'_, '_>) {
+        log.lines.push("bright entry");
+    }
+);
+
+/// The signals that the tests send to each lamp.
+const LAMP_SIGNALS: [Signal; 6] = [
+    Signal::Press,
+    Signal::Press,
+    Signal::Release,
+    Signal::Press,
+    Signal::Hold,
+    Signal::Release,
+];
+
+/// What a lamp does for `LAMP_SIGNALS`: the response, the state afterwards and
+/// the lines of each signal. The numbers of suspensions are the ones of the
+/// lamp whose `flash` suspends twice. The blocking lamp has none.
+fn expected_lamp_run() -> Vec<Observed> {
+    vec![
+        (
+            "Transitioned",
+            "Some(Dim)".to_owned(),
+            vec!["off handler", "powered entry"],
+            0,
+        ),
+        (
+            "Transitioned",
+            "Some(Bright)".to_owned(),
+            vec![
+                "dim handler",
+                "effect surge",
+                "bright entry",
+                "bright completion",
+            ],
+            2,
+        ),
+        (
+            "Transitioned",
+            "Some(Dim)".to_owned(),
+            vec!["bright handler", "bright exit"],
+            0,
+        ),
+        (
+            "Transitioned",
+            "Some(Bright)".to_owned(),
+            vec![
+                "dim handler",
+                "effect surge",
+                "bright entry",
+                "bright completion",
+            ],
+            2,
+        ),
+        (
+            "Transitioned",
+            "Some(Off)".to_owned(),
+            vec![
+                "bright handler",
+                "powered handler",
+                "bright exit",
+                "powered exit",
+            ],
+            0,
+        ),
+        ("Discarded", "Some(Off)".to_owned(), vec!["off handler"], 0),
+    ]
+}
+
+/// Sends `LAMP_SIGNALS` to a blocking lamp.
+fn run_blocking_lamp() -> Vec<Observed> {
+    use blocking_lamp::Lamp;
+
+    let mut lines = Vec::new();
+    let mut log = Log { lines: &mut lines };
+    let mut machine = Lamp.state_machine().init(&mut log);
+    let mut observed = Vec::new();
+
+    assert!(log.lines.is_empty());
+
+    for signal in LAMP_SIGNALS {
+        let before = log.lines.len();
+        let result = machine.handle(signal, &mut log);
+
+        observed.push((
+            describe(&result),
+            format!("{:?}", machine.state()),
+            log.lines[before..].to_vec(),
+            0,
+        ));
+    }
+
+    observed
+}
+
+#[test]
+fn blocking_lamp_runs_on_the_blocking_engine_and_writes_the_expected_lines() {
+    let expected: Vec<Observed> = expected_lamp_run()
+        .into_iter()
+        .map(|(response, state, lines, _)| (response, state, lines, 0))
+        .collect();
+
+    assert_eq!(run_blocking_lamp(), expected);
+}
+
 // MARK: Ordinary methods
 
 /// A machine whose only `async fn` is an ordinary method.
