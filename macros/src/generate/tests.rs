@@ -1632,3 +1632,300 @@ fn final_state_adds_no_composite_state_and_no_structure_of_a_region() {
         0
     );
 }
+
+// MARK: Awaitable machines
+
+const AWAITABLE_PATH: &str = ":: sotu :: __private :: awaitable :: Behavior";
+const BLOCKING_PATH: &str = ":: sotu :: __private :: blocking :: Behavior";
+
+/// A machine in which `async fn` and plain functions mix: an `async fn` handler,
+/// entry behavior, effect function and recovery function, and plain functions
+/// of the other kinds.
+const AWAITABLE_ATTRIBUTE: &str =
+    "initial = State::Off, error = Fault, effect = Heating, recovery = recover";
+const AWAITABLE: &str = "impl Lamp {
+    #[state(entry = warm_up, exit = cool_down, completion = settle)]
+    async fn off(event: &Input) -> Result<Outcome<Self>, Local> { Ok(Handled) }
+    #[state(entry = warm_up)]
+    fn on(event: &Input) -> Outcome<Self> { Handled }
+    #[composite_state(initial = State::Off, completion = settle_composite)]
+    fn zone(event: &Input) -> Outcome<Self> { Handled }
+    async fn warm_up() -> Result<(), Local> { Ok(()) }
+    fn cool_down() {}
+    fn settle() -> Result<Outcome<Self>, Local> { Ok(Unhandled) }
+    async fn settle_composite() -> Outcome<Self> { Unhandled }
+    #[effect]
+    async fn apply(&mut self, heating: Heating) {}
+    async fn recover(&mut self, error: &Fault) -> Target<Self> {}
+}";
+
+/// Returns the method `name` of the impl of the trait at `trait_path`.
+fn method_of<'a>(file: &'a File, trait_path: &str, name: &str) -> &'a ImplItemFn {
+    impl_of(file, trait_path)
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == name => Some(item),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("the impl has no method `{name}`"))
+}
+
+/// Returns the methods of the impl of the trait at `trait_path`.
+fn methods_of<'a>(file: &'a File, trait_path: &str) -> Vec<&'a ImplItemFn> {
+    impl_of(file, trait_path)
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ImplItem::Fn(item) => Some(item),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn machine_with_an_async_function_implements_the_awaitable_trait_and_not_the_blocking_trait() {
+    let file = generate_with(AWAITABLE_ATTRIBUTE, AWAITABLE);
+    let traits = implemented_traits(&file);
+
+    assert!(traits.iter().any(|path| path == AWAITABLE_PATH));
+    assert!(!traits.iter().any(|path| path == BLOCKING_PATH));
+}
+
+#[test]
+fn machine_without_an_async_function_implements_the_blocking_trait_and_not_the_awaitable_trait() {
+    let file = generate_with("initial = State::Off", FLAT);
+    let traits = implemented_traits(&file);
+
+    assert!(traits.iter().any(|path| path == BLOCKING_PATH));
+    assert!(!traits.iter().any(|path| path == AWAITABLE_PATH));
+}
+
+#[test]
+fn awaitable_methods_are_async_and_name_the_lifetimes_of_the_context() {
+    let file = generate_with(AWAITABLE_ATTRIBUTE, AWAITABLE);
+    let methods = methods_of(&file, AWAITABLE_PATH);
+    let names: Vec<_> = methods
+        .iter()
+        .map(|method| method.sig.ident.to_string())
+        .collect();
+
+    // Each method that the blocking impl has is also in this impl.
+    assert_eq!(
+        names,
+        [
+            "state_event",
+            "state_entry",
+            "state_exit",
+            "state_completion",
+            "composite_completion",
+            "composite_event",
+            "effect",
+            "recovery",
+        ]
+    );
+
+    for method in methods {
+        let name = &method.sig.ident;
+
+        assert!(method.sig.asyncness.is_some(), "{name}");
+        assert_eq!(
+            method.sig.generics.to_token_stream().to_string(),
+            "< 'ctx , 'data : 'ctx >",
+            "{name}"
+        );
+        assert_eq!(
+            parameter_types(method).last().map(String::as_str),
+            Some("& mut Self :: Context < 'ctx , 'data >"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn awaitable_methods_allow_unused_async_and_blocking_methods_have_no_attribute() {
+    let awaitable = generate_with(AWAITABLE_ATTRIBUTE, AWAITABLE);
+    let blocking = generate_with("initial = State::Off", FLAT);
+    let attributes = |method: &ImplItemFn| -> Vec<String> {
+        method
+            .attrs
+            .iter()
+            .map(|attribute| attribute.to_token_stream().to_string())
+            .collect()
+    };
+
+    // The methods without an `.await` and the methods with one carry the same
+    // attribute, so that the output does not depend on which functions are
+    // `async fn`.
+    let methods = methods_of(&awaitable, AWAITABLE_PATH);
+
+    assert!(!methods.is_empty());
+
+    for method in methods {
+        assert_eq!(
+            attributes(method),
+            ["# [allow (clippy :: unused_async)]"],
+            "{}",
+            method.sig.ident
+        );
+    }
+
+    let methods = methods_of(&blocking, BLOCKING_PATH);
+
+    assert!(!methods.is_empty());
+
+    for method in methods {
+        assert!(method.attrs.is_empty(), "{}", method.sig.ident);
+    }
+}
+
+#[test]
+fn awaitable_methods_name_the_context_lifetimes_also_without_a_context_key_and_without_states() {
+    let unit = generate_with(
+        "initial = State::Off",
+        "impl Lamp { #[state] async fn off(event: &Input) -> Outcome<Self> { Handled } }",
+    );
+    let composite_only = generate_with(
+        "initial = CompositeState::Zone",
+        "impl Lamp { #[composite_state(initial = CompositeState::Zone)] async fn zone(event: &Input) -> Outcome<Self> { Handled } }",
+    );
+
+    for file in [&unit, &composite_only] {
+        for method in methods_of(file, AWAITABLE_PATH) {
+            assert_eq!(
+                parameter_types(method).last().map(String::as_str),
+                Some("& mut Self :: Context < 'ctx , 'data >"),
+                "{}",
+                method.sig.ident
+            );
+        }
+    }
+}
+
+#[test]
+fn blocking_methods_are_plain_and_have_no_lifetime_parameters() {
+    let file = generate_with("initial = State::Off", FLAT);
+    let methods = methods_of(&file, BLOCKING_PATH);
+
+    assert!(!methods.is_empty());
+
+    for method in methods {
+        assert!(method.sig.asyncness.is_none(), "{}", method.sig.ident);
+        assert!(
+            method.sig.generics.params.is_empty(),
+            "{}",
+            method.sig.ident
+        );
+    }
+}
+
+#[test]
+fn awaitable_impl_awaits_the_calls_of_async_functions_and_no_other_call() {
+    let file = generate_with(AWAITABLE_ATTRIBUTE, AWAITABLE);
+    let body = |name: &str| {
+        method_of(&file, AWAITABLE_PATH, name)
+            .block
+            .to_token_stream()
+            .to_string()
+    };
+    let wrapped = |call: &str| format!(":: core :: result :: Result :: Ok ({call})");
+
+    // The handler of `off` is async and fallible, so the `?` follows the await.
+    assert_eq!(
+        body("state_event"),
+        format!(
+            "{{ match state {{ State :: Off => {} , State :: On => {} , }} }}",
+            wrapped("Self :: off (event) . await ?"),
+            wrapped("Self :: on (event)")
+        )
+    );
+    assert_eq!(
+        body("state_entry"),
+        format!(
+            "{{ match state {{ State :: Off => {} , State :: On => {} , }} }}",
+            wrapped("Self :: warm_up () . await ?"),
+            wrapped("Self :: warm_up () . await ?")
+        )
+    );
+    assert_eq!(
+        body("state_exit"),
+        format!(
+            "{{ match state {{ State :: Off => {} , _ => {} , }} }}",
+            wrapped("Self :: cool_down ()"),
+            wrapped("()")
+        )
+    );
+    assert_eq!(
+        body("state_completion"),
+        format!(
+            "{{ match state {{ State :: Off => {} , _ => {} , }} }}",
+            wrapped("Self :: settle () ?"),
+            wrapped(":: sotu :: __private :: Outcome :: Unhandled")
+        )
+    );
+    assert_eq!(
+        body("composite_completion"),
+        format!(
+            "{{ match composite {{ CompositeState :: Zone => {} , }} }}",
+            wrapped("Self :: settle_composite () . await")
+        )
+    );
+    assert_eq!(
+        body("effect"),
+        format!("{{ {} }}", wrapped("Self :: apply (self , effect) . await"))
+    );
+    assert_eq!(
+        body("recovery"),
+        "{ :: core :: option :: Option :: Some (Self :: recover (self , error) . await) }"
+    );
+}
+
+#[test]
+fn constructor_of_an_awaitable_machine_returns_the_awaitable_uninitialized_machine() {
+    let blocking = generate_with("initial = State::Off", FLAT);
+    let awaitable = generate_with(AWAITABLE_ATTRIBUTE, AWAITABLE);
+    let constructor = |file: &File| {
+        file.items
+            .iter()
+            .find_map(|item| match item {
+                Item::Impl(item) if item.trait_.is_none() && item.items.len() == 1 => {
+                    match item.items.first() {
+                        Some(ImplItem::Fn(function)) if function.sig.ident == "state_machine" => {
+                            Some(function.to_token_stream().to_string())
+                        }
+                        _ => None,
+                    }
+                }
+                _ => None,
+            })
+            .expect("the output has the function `state_machine`")
+    };
+
+    assert!(constructor(&awaitable).contains(
+        "pub const fn state_machine (self) -> :: sotu :: __private :: awaitable :: Uninitialized < Self > \
+         { :: sotu :: __private :: awaitable :: Uninitialized :: new (self) }"
+    ));
+    assert!(constructor(&blocking).contains(
+        "pub const fn state_machine (self) -> :: sotu :: __private :: blocking :: Uninitialized < Self > \
+         { :: sotu :: __private :: blocking :: Uninitialized :: new (self) }"
+    ));
+}
+
+#[test]
+fn awaitable_machine_with_errors_keeps_its_mode_and_every_impl() {
+    // The machine has no `initial` and no event type, and its handler breaks a
+    // rule. The mode comes from the signatures, so that the impls that the
+    // user's functions need are the awaitable ones.
+    let file = generate_source("impl Lamp { #[state] async fn off(event: Input) {} }");
+    let traits = implemented_traits(&file);
+
+    assert!(traits.iter().any(|path| path == AWAITABLE_PATH));
+    assert!(!traits.iter().any(|path| path == BLOCKING_PATH));
+    assert_eq!(
+        method_of(&file, AWAITABLE_PATH, "state_event")
+            .block
+            .to_token_stream()
+            .to_string(),
+        "{ match state { State :: Off => :: core :: result :: Result :: Ok (:: sotu :: __private :: Outcome :: Unhandled) , } }"
+    );
+}
