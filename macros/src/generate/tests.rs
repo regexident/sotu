@@ -1880,6 +1880,51 @@ fn awaitable_impl_awaits_the_calls_of_async_functions_and_no_other_call() {
     );
 }
 
+/// An awaitable machine with a final state and with an `async fn` handler for
+/// a state and for a composite state.
+const AWAITABLE_FINAL: &str = "impl Lamp {
+    #[state]
+    async fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+    #[composite_state(initial = State::Idle)]
+    async fn outer(&mut self, context: &mut Log) -> Outcome<Self> { Handled }
+
+    #[final_state(parent = outer)]
+    fn done() {}
+}";
+
+#[test]
+fn awaitable_state_event_leaves_the_event_of_a_final_state_unhandled_and_awaits_no_call_for_it() {
+    let file = generate_with("initial = State::Idle", AWAITABLE_FINAL);
+
+    assert_eq!(
+        method_of(&file, AWAITABLE_PATH, "state_event")
+            .block
+            .to_token_stream()
+            .to_string(),
+        "{ match state { \
+         State :: Idle => :: core :: result :: Result :: Ok (Self :: idle (event) . await) , \
+         State :: Done => { let _ = Self :: done ; \
+         :: core :: debug_assert ! (false , \
+         \"The engine does not offer an event to a final state.\") ; \
+         :: core :: result :: Result :: Ok (:: sotu :: __private :: Outcome :: Unhandled) } , } }"
+    );
+}
+
+#[test]
+fn awaitable_composite_event_awaits_the_handler_of_each_composite_state() {
+    let file = generate_with("initial = State::Idle", AWAITABLE_FINAL);
+
+    assert_eq!(
+        method_of(&file, AWAITABLE_PATH, "composite_event")
+            .block
+            .to_token_stream()
+            .to_string(),
+        "{ match composite { \
+         CompositeState :: Outer => :: core :: result :: Result :: Ok (Self :: outer (self , context) . await) , } }"
+    );
+}
+
 #[test]
 fn constructor_of_an_awaitable_machine_returns_the_awaitable_uninitialized_machine() {
     let blocking = generate_with("initial = State::Off", FLAT);
