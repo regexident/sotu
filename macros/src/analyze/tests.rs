@@ -8,7 +8,7 @@ use proc_macro2::{Span, TokenStream};
 use quote::ToTokens;
 use syn::{Error, Ident};
 
-use super::{Analysis, Argument, Call, Composite, State, StateKind, analyze};
+use super::{Analysis, Argument, Call, Composite, Mode, State, StateKind, analyze};
 use crate::parse::{Parsed, parse};
 
 fn analyze_source(attribute: &str, item: &str) -> Analysis {
@@ -2362,4 +2362,169 @@ fn final_state_that_gives_a_state_name_again_is_reported_at_its_name_and_left_ou
     );
     assert_eq!(variants(&analysis), ["Done"]);
     assert_eq!(analysis.model.states[0].kind, StateKind::Simple);
+}
+
+// MARK: Mode
+
+const AWAITING: &str = "initial = State::Off, error = Fault, effect = Heating, recovery = recover";
+
+/// The functions that a machine uses, each with the marker `@role@` at the place
+/// of the keyword `async`. `lamp_with_async` fills in the markers.
+const LAMP: &str = "impl Lamp {
+    #[composite_state(
+        initial = State::On,
+        entry = enter,
+        exit = leave,
+        completion = settle,
+    )]
+    @composite_state@fn ready(&mut self, event: &Input) -> Outcome<Self> {}
+
+    #[state(parent = ready)]
+    @state@fn on(&mut self, event: &Input) -> Outcome<Self> {}
+
+    #[state(entry = warm_up, exit = cool_down, completion = finish)]
+    fn off(event: &Input) -> Outcome<Self> {}
+
+    @composite_entry@fn enter(&mut self) {}
+    @composite_exit@fn leave(&mut self) {}
+    @composite_completion@fn settle(&mut self) -> Outcome<Self> {}
+    @state_entry@fn warm_up(&mut self) {}
+    @state_exit@fn cool_down(&mut self) {}
+    @state_completion@fn finish(&mut self) -> Outcome<Self> {}
+
+    #[effect]
+    @effect@fn apply(&mut self, heating: Heating) {}
+
+    @recovery@fn recover(&mut self, error: &Fault) -> Target<Self> {}
+}";
+
+const ROLES: [&str; 10] = [
+    "composite_state",
+    "state",
+    "composite_entry",
+    "composite_exit",
+    "composite_completion",
+    "state_entry",
+    "state_exit",
+    "state_completion",
+    "effect",
+    "recovery",
+];
+
+/// Returns `LAMP` in which only the function of `role` is an `async fn`.
+fn lamp_with_async(role: &str) -> String {
+    ROLES.iter().fold(LAMP.to_owned(), |source, name| {
+        source.replace(
+            &format!("@{name}@"),
+            if *name == role { "async " } else { "" },
+        )
+    })
+}
+
+#[test]
+fn machine_whose_functions_are_all_plain_is_blocking() {
+    let analysis = analyze_source(AWAITING, &lamp_with_async("none"));
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(analysis.model.mode, Mode::Blocking);
+}
+
+#[test]
+fn each_kind_of_function_that_the_machine_uses_makes_it_awaitable_if_it_is_async() {
+    for role in ROLES {
+        let analysis = analyze_source(AWAITING, &lamp_with_async(role));
+
+        assert!(analysis.errors.is_empty(), "{role}");
+        assert_eq!(analysis.model.mode, Mode::Awaitable, "{role}");
+    }
+}
+
+#[test]
+fn async_function_that_no_key_names_and_that_has_no_attribute_leaves_the_machine_blocking() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            async fn helper() {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(analysis.model.mode, Mode::Blocking);
+}
+
+#[test]
+fn async_function_of_a_final_state_leaves_the_machine_blocking_because_nothing_calls_it() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[final_state] async fn done() {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(analysis.model.mode, Mode::Blocking);
+}
+
+#[test]
+fn async_function_that_breaks_a_rule_still_decides_the_mode() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp { #[state] async fn off(event: Input) {} }",
+    );
+
+    assert_eq!(analysis.errors.len(), 1);
+    assert_eq!(analysis.model.mode, Mode::Awaitable);
+}
+
+#[test]
+fn call_of_an_async_function_awaits_it_and_the_call_of_a_plain_function_does_not() {
+    let analysis = analyze_source(
+        AWAITING,
+        "impl Lamp {
+            #[state(entry = warm_up, exit = cool_down)]
+            async fn off(event: &Input) -> Outcome<Self> {}
+
+            #[state]
+            fn on(event: &Input) -> Outcome<Self> {}
+
+            async fn warm_up(&mut self) {}
+            fn cool_down(&mut self) {}
+
+            #[effect]
+            async fn apply(&mut self, heating: Heating) {}
+
+            fn recover(&mut self, error: &Fault) -> Target<Self> {}
+        }",
+    );
+    let asynchronous = |select: fn(&State) -> &Option<Call>, variant: &str| {
+        let state = analysis
+            .model
+            .states
+            .iter()
+            .find(|state| state.variant == variant)
+            .expect("the model has the state");
+
+        select(state)
+            .as_ref()
+            .map(|call| call.asynchronous)
+            .expect("the model has the call")
+    };
+    let effect = analysis
+        .model
+        .effect
+        .as_ref()
+        .and_then(|effect| effect.call.as_ref());
+
+    assert!(analysis.errors.is_empty());
+    assert!(asynchronous(|state| &state.handler, "Off"));
+    assert!(!asynchronous(|state| &state.handler, "On"));
+    assert!(asynchronous(|state| &state.entry, "Off"));
+    assert!(!asynchronous(|state| &state.exit, "Off"));
+    assert_eq!(effect.map(|call| call.asynchronous), Some(true));
+    assert_eq!(
+        analysis.model.recovery.map(|call| call.asynchronous),
+        Some(false)
+    );
 }
