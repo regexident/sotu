@@ -1256,3 +1256,75 @@ fn hand_written_awaitable_machine_that_borrows_a_buffer_has_the_trace_of_the_gen
     assert_eq!(trace, expected_scanner_trace());
     assert_eq!(by_hand.released, ["hel"]);
 }
+
+// MARK: Awaitable type parameter
+
+/// The awaitable sensor over a type parameter with a bound. Its entry behavior
+/// is an `async fn` that calls a method of the device and suspends.
+mod sensor_awaitable {
+    use super::*;
+
+    pub struct Sensor<D> {
+        pub driver: D,
+    }
+
+    #[state_machine(initial = State::Off, event = command: Command, derive(Debug))]
+    impl<D: Driver> Sensor<D> {
+        #[state]
+        fn off(command: &Command) -> Outcome<Self> {
+            match command {
+                Command::PowerOn => Transition(State::Ready.into()),
+                Command::Sample | Command::Back => Unhandled,
+            }
+        }
+
+        #[state(entry = power_up)]
+        fn ready(&mut self, command: &Command) -> Outcome<Self> {
+            match command {
+                Command::Sample => Transition(
+                    State::Reading {
+                        sample: self.driver.read(),
+                    }
+                    .into(),
+                ),
+                Command::Back => Transition(State::Off.into()),
+                Command::PowerOn => Unhandled,
+            }
+        }
+
+        #[state]
+        fn reading(&mut self, command: &Command, sample: &mut D::Sample) -> Outcome<Self> {
+            match command {
+                Command::Sample => {
+                    *sample = self.driver.read();
+
+                    Handled
+                }
+                Command::Back => Transition(State::Ready.into()),
+                Command::PowerOn => Unhandled,
+            }
+        }
+
+        async fn power_up(&mut self) {
+            self.driver.power_on();
+            pause().await;
+        }
+    }
+}
+
+#[test]
+fn awaitable_machine_over_a_type_parameter_calls_a_method_of_the_parameter_in_its_entry_behavior() {
+    let mut machine = block_on(
+        sensor_awaitable::Sensor {
+            driver: Counting::new(),
+        }
+        .state_machine()
+        .init(&mut ()),
+    );
+
+    let trace = block_on(drive_awaitable(&mut machine, &mut (), &SENSOR_COMMANDS));
+
+    assert_eq!(trace, expected_sensor_trace());
+    assert_eq!(machine.driver.power_ons, 3);
+    assert_eq!(machine.driver.next, 12);
+}
