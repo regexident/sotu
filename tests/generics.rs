@@ -1,5 +1,5 @@
 //! Tests of machines with lifetime and type parameters, generated and written
-//! by hand with the blocking engine.
+//! by hand, with the blocking engine and with the awaitable engine.
 //!
 //! The crate denies warnings, missing documentation, the default lints of
 //! clippy and elided lifetimes in paths. The last one makes a type that is
@@ -11,10 +11,13 @@
 #![deny(warnings, missing_docs, clippy::all, elided_lifetimes_in_paths)]
 
 use core::fmt::Debug;
+use core::future::Future;
+use core::pin::{Pin, pin};
+use core::task::{Context as TaskContext, Poll, Waker};
 
 use sotu::blocking::{Behavior, StateMachine, Uninitialized};
 use sotu::prelude::*;
-use sotu::{StateKind, StateNode};
+use sotu::{StateKind, StateNode, awaitable};
 
 /// The response and the active state after each event, as the tests compare
 /// them.
@@ -910,4 +913,181 @@ fn composite_state_and_final_state_of_a_generic_machine_report_their_structure()
     assert_eq!(done.kind(), StateKind::Final);
     assert_eq!(working.parent(), Some(CompositeState::Session));
     assert_eq!(done.parent(), Some(CompositeState::Session));
+}
+
+// MARK: Awaitable support
+
+/// A future that returns `Pending` once and then completes.
+struct Pause(bool);
+
+impl Future for Pause {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<()> {
+        if self.0 {
+            return Poll::Ready(());
+        }
+
+        self.0 = true;
+        context.waker().wake_by_ref();
+
+        Poll::Pending
+    }
+}
+
+/// Returns a future that suspends the function that awaits it once.
+fn pause() -> Pause {
+    Pause(false)
+}
+
+/// Polls `future` until it completes and returns its output.
+fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = pin!(future);
+    let mut context = TaskContext::from_waker(Waker::noop());
+
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+    }
+}
+
+/// Sends `events` to an awaitable `machine` and returns the response and the
+/// `Debug` text of the state after each one, as `drive` does for a blocking
+/// machine.
+async fn drive_awaitable<M>(
+    machine: &mut awaitable::StateMachine<M>,
+    context: &mut M::Context<'_, '_>,
+    events: &[M::Event],
+) -> Trace
+where
+    M: awaitable::Behavior<Error = Never>,
+    M::Event: Copy,
+    M::State: Debug,
+{
+    let mut trace = Vec::new();
+
+    for event in events {
+        let response = match machine.handle(*event, context).await {
+            Ok(Response::Consumed) => "Consumed",
+            Ok(Response::Transitioned) => "Transitioned",
+            Ok(Response::Discarded) => "Discarded",
+            Ok(Response::Deferred(_)) => "Deferred",
+            Ok(Response::Terminated) => "Terminated",
+            Err(_) => "Failed",
+        };
+
+        trace.push((
+            response,
+            machine
+                .state()
+                .map_or_else(|| "None".to_owned(), |state| format!("{state:?}")),
+        ));
+    }
+
+    trace
+}
+
+// MARK: Awaitable borrowed buffer
+
+/// The trace that both awaitable scanners have. It is the trace of the
+/// blocking scanners.
+fn expected_scanner_trace() -> Trace {
+    vec![
+        step("Transitioned", "Holding { word: \"hello\" }"),
+        step("Consumed", "Holding { word: \"hel\" }"),
+        step("Discarded", "Holding { word: \"hel\" }"),
+        step("Transitioned", "Idle"),
+        step("Transitioned", "Counting { count: 11 }"),
+        step("Consumed", "Counting { count: 22 }"),
+        step("Discarded", "Counting { count: 22 }"),
+        step("Transitioned", "Idle"),
+    ]
+}
+
+/// The scanner of `scanner`, whose exit behavior is an `async fn` that suspends.
+mod scanner_awaitable {
+    use super::*;
+
+    pub struct Scanner<'a> {
+        pub buffer: &'a str,
+        pub released: Vec<&'a str>,
+    }
+
+    #[state_machine(initial = State::Idle, event = Input, derive(Debug))]
+    impl<'a> Scanner<'a> {
+        #[state]
+        fn idle(&mut self, event: &Input) -> Outcome<Self> {
+            match event {
+                Input::Take(length) => {
+                    let buffer: &'a str = self.buffer;
+
+                    Transition(
+                        State::Holding {
+                            word: &buffer[..*length],
+                        }
+                        .into(),
+                    )
+                }
+                Input::Measure => Transition(
+                    State::Counting {
+                        count: self.buffer.len(),
+                    }
+                    .into(),
+                ),
+                Input::Reset => Unhandled,
+            }
+        }
+
+        #[state(exit = release)]
+        fn holding(event: &Input, word: &mut &'a str) -> Outcome<Self> {
+            match event {
+                Input::Take(length) => {
+                    let current: &'a str = word;
+
+                    *word = &current[..*length];
+
+                    Handled
+                }
+                Input::Reset => Transition(State::Idle.into()),
+                Input::Measure => Unhandled,
+            }
+        }
+
+        #[state]
+        fn counting(&self, event: &Input, count: &mut usize) -> Outcome<Self> {
+            match event {
+                Input::Measure => {
+                    *count += self.buffer.len();
+
+                    Handled
+                }
+                Input::Reset => Transition(State::Idle.into()),
+                Input::Take(_) => Unhandled,
+            }
+        }
+
+        async fn release(&mut self, word: &&'a str) {
+            self.released.push(word);
+            pause().await;
+        }
+    }
+}
+
+#[test]
+fn awaitable_machine_that_borrows_a_buffer_stores_slices_of_it_in_its_state_and_in_itself() {
+    let text = String::from("hello world");
+    let mut machine = block_on(
+        scanner_awaitable::Scanner {
+            buffer: &text,
+            released: Vec::new(),
+        }
+        .state_machine()
+        .init(&mut ()),
+    );
+
+    let trace = block_on(drive_awaitable(&mut machine, &mut (), &SCANNER_EVENTS));
+
+    assert_eq!(trace, expected_scanner_trace());
+    assert_eq!(machine.released, ["hel"]);
 }
