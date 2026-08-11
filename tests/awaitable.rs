@@ -339,6 +339,160 @@ fn lamp_with_one_async_entry_behavior_has_the_trace_of_the_blocking_lamp() {
     assert_eq!(lines(&suspending), lines(&run_blocking_lamp()));
 }
 
+// MARK: Mixed machine
+
+/// The error of the mixed machine.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Fault {
+    /// The entry behavior of the failing state returns this error.
+    Jammed,
+}
+
+/// A machine with an `async fn` for each kind of function that the engine
+/// calls, next to plain functions of the same kinds. Each `async fn` suspends
+/// once. The functions that take the context name its lifetimes in one case
+/// and leave them anonymous in the others.
+mod mixed {
+    use super::*;
+
+    pub struct Mixed;
+
+    #[state_machine(
+        initial = State::Idle,
+        event = signal: Signal,
+        context = log: Log<'ctx, 'data>,
+        effect = Surge,
+        error = Fault,
+        recovery = recover,
+        derive(Debug),
+    )]
+    impl Mixed {
+        #[state(entry = idle_entry)]
+        async fn idle(log: &mut Log<'_, '_>, signal: &Signal) -> Outcome<Self> {
+            log.lines.push("idle handler");
+            Pause(1).await;
+
+            match signal {
+                Signal::Press => Transition(State::Busy.into()).with(Surge),
+                Signal::Hold => Transition(State::Faulty.into()),
+                Signal::Release => Unhandled,
+            }
+        }
+
+        #[state(exit = busy_exit, completion = busy_done)]
+        fn busy(log: &mut Log<'_, '_>, signal: &Signal) -> Outcome<Self> {
+            log.lines.push("busy handler");
+
+            match signal {
+                Signal::Release => Transition(State::Idle.into()),
+                Signal::Press | Signal::Hold => Unhandled,
+            }
+        }
+
+        #[state(entry = faulty_entry)]
+        fn faulty() -> Outcome<Self> {
+            Unhandled
+        }
+
+        fn idle_entry(log: &mut Log<'_, '_>) {
+            log.lines.push("idle entry");
+        }
+
+        async fn busy_exit<'ctx, 'data: 'ctx>(log: &mut Log<'ctx, 'data>) -> Result<(), Fault> {
+            log.lines.push("busy exit");
+            Pause(1).await;
+
+            Ok(())
+        }
+
+        async fn busy_done(log: &mut Log<'_, '_>) -> Outcome<Self> {
+            log.lines.push("busy completion");
+            Pause(1).await;
+
+            Unhandled
+        }
+
+        fn faulty_entry(log: &mut Log<'_, '_>) -> Result<(), Fault> {
+            log.lines.push("faulty entry");
+
+            Err(Fault::Jammed)
+        }
+
+        #[effect]
+        async fn apply(log: &mut Log<'_, '_>, surge: Surge) {
+            let Surge = surge;
+
+            log.lines.push("effect surge");
+            Pause(1).await;
+        }
+
+        async fn recover(log: &mut Log<'_, '_>, fault: &Fault) -> Target<Self> {
+            let Fault::Jammed = fault;
+
+            log.lines.push("recover");
+            Pause(1).await;
+
+            State::Idle.into()
+        }
+    }
+}
+
+// Each call of an `async fn` is awaited, so that its suspension reaches the
+// caller of the step. A call of a plain function adds none. The machine has an
+// `async fn` for the handler, the exit behavior, the completion function, the
+// effect function and the recovery function.
+#[test]
+fn mixed_machine_awaits_each_async_function_and_calls_each_plain_function() {
+    use mixed::Mixed;
+
+    let mut lines = Vec::new();
+    let mut log = Log { lines: &mut lines };
+    let (started, suspensions) = block_on(Mixed.state_machine().try_init(&mut log));
+    let Ok(mut machine) = started else {
+        panic!("the initial transition of the mixed machine has no function that fails");
+    };
+    let mut observed: Vec<Observed> = Vec::new();
+
+    assert_eq!(log.lines.as_slice(), ["idle entry"]);
+    assert_eq!(suspensions, 0);
+
+    for signal in [Signal::Press, Signal::Release, Signal::Hold] {
+        let before = log.lines.len();
+        let (result, suspensions) = block_on(machine.handle(signal, &mut log));
+
+        observed.push((
+            describe(&result),
+            format!("{:?}", machine.state()),
+            log.lines[before..].to_vec(),
+            suspensions,
+        ));
+    }
+
+    assert_eq!(
+        observed,
+        vec![
+            (
+                "Transitioned",
+                "Some(Busy)".to_owned(),
+                vec!["idle handler", "effect surge", "busy completion"],
+                3
+            ),
+            (
+                "Transitioned",
+                "Some(Idle)".to_owned(),
+                vec!["busy handler", "busy exit", "idle entry"],
+                1
+            ),
+            (
+                "Recovered",
+                "Some(Idle)".to_owned(),
+                vec!["idle handler", "faulty entry", "recover", "idle entry"],
+                2
+            ),
+        ]
+    );
+}
+
 // MARK: Ordinary methods
 
 /// A machine whose only `async fn` is an ordinary method.
