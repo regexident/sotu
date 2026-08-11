@@ -1091,3 +1091,168 @@ fn awaitable_machine_that_borrows_a_buffer_stores_slices_of_it_in_its_state_and_
     assert_eq!(trace, expected_scanner_trace());
     assert_eq!(machine.released, ["hel"]);
 }
+
+/// The awaitable scanner that the macro is expected to generate, written by
+/// hand. Each function that takes the context names its two lifetimes, because
+/// the compiler rejects the anonymous form in an `async fn` of an impl.
+mod scanner_awaitable_by_hand {
+    use super::*;
+
+    pub struct Scanner<'a> {
+        pub buffer: &'a str,
+        pub released: Vec<&'a str>,
+    }
+
+    #[derive(Debug)]
+    pub enum State<'a> {
+        Idle,
+        Holding { word: &'a str },
+        Counting { count: usize },
+    }
+
+    impl<'a> Scanner<'a> {
+        fn idle(&mut self, event: &Input) -> Outcome<Self> {
+            match event {
+                Input::Take(length) => {
+                    let buffer: &'a str = self.buffer;
+
+                    Transition(Target::state(State::Holding {
+                        word: &buffer[..*length],
+                    }))
+                }
+                Input::Measure => Transition(Target::state(State::Counting {
+                    count: self.buffer.len(),
+                })),
+                Input::Reset => Unhandled,
+            }
+        }
+
+        fn holding(event: &Input, word: &mut &'a str) -> Outcome<Self> {
+            match event {
+                Input::Take(length) => {
+                    let current: &'a str = word;
+
+                    *word = &current[..*length];
+
+                    Handled
+                }
+                Input::Reset => Transition(Target::state(State::Idle)),
+                Input::Measure => Unhandled,
+            }
+        }
+
+        fn counting(&self, event: &Input, count: &mut usize) -> Outcome<Self> {
+            match event {
+                Input::Measure => {
+                    *count += self.buffer.len();
+
+                    Handled
+                }
+                Input::Reset => Transition(Target::state(State::Idle)),
+                Input::Take(_) => Unhandled,
+            }
+        }
+
+        async fn release(&mut self, word: &&'a str) {
+            self.released.push(word);
+            pause().await;
+        }
+    }
+
+    impl<'a> Machine for Scanner<'a> {
+        type State = State<'a>;
+        type CompositeState = Never;
+        type Choice = Never;
+        type SubmachineEntry = Never;
+        type History = ();
+        type Event = Input;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Effect = ();
+        type Error = Never;
+        type EntryPoint = Never;
+        type ExitPoint = Never;
+
+        fn initial() -> Target<Self> {
+            Target::state(State::Idle)
+        }
+
+        fn entry_point(entry_point: Never) -> Target<Self> {
+            match entry_point {}
+        }
+
+        fn choice_parent(choice: &Never) -> Option<Never> {
+            match *choice {}
+        }
+    }
+
+    impl<'a> StateNode<Scanner<'a>> for State<'a> {
+        fn parent(&self) -> Option<Never> {
+            None
+        }
+
+        fn kind(&self) -> StateKind {
+            StateKind::Simple
+        }
+    }
+
+    impl<'a> awaitable::Behavior for Scanner<'a> {
+        async fn state_event<'ctx, 'data: 'ctx>(
+            &mut self,
+            state: &mut State<'a>,
+            event: &Input,
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<Outcome<Self>, Never> {
+            match state {
+                State::Idle => Ok(self.idle(event)),
+                State::Holding { word } => Ok(Self::holding(event, word)),
+                State::Counting { count } => Ok(self.counting(event, count)),
+            }
+        }
+
+        async fn composite_event<'ctx, 'data: 'ctx>(
+            &mut self,
+            composite: Never,
+            _event: &Input,
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<Outcome<Self>, Never> {
+            match composite {}
+        }
+
+        async fn state_exit<'ctx, 'data: 'ctx>(
+            &mut self,
+            state: &mut State<'a>,
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<(), Never> {
+            if let State::Holding { word } = state {
+                self.release(word).await;
+            }
+
+            Ok(())
+        }
+
+        async fn effect<'ctx, 'data: 'ctx>(
+            &mut self,
+            _effect: (),
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<(), Never> {
+            Ok(())
+        }
+    }
+}
+
+#[test]
+fn hand_written_awaitable_machine_that_borrows_a_buffer_has_the_trace_of_the_generated_machine() {
+    let text = String::from("hello world");
+    let mut by_hand = block_on(
+        awaitable::Uninitialized::new(scanner_awaitable_by_hand::Scanner {
+            buffer: &text,
+            released: Vec::new(),
+        })
+        .init(&mut ()),
+    );
+
+    let trace = block_on(drive_awaitable(&mut by_hand, &mut (), &SCANNER_EVENTS));
+
+    assert_eq!(trace, expected_scanner_trace());
+    assert_eq!(by_hand.released, ["hel"]);
+}
