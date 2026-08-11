@@ -187,6 +187,16 @@ lamp!(
     }
 );
 
+// The lamp whose entry behavior of `bright` suspends twice. The function is the
+// only `async fn` of the block.
+lamp!(
+    suspending_lamp,
+    async fn flash(log: &mut Log<'_, '_>) {
+        log.lines.push("bright entry");
+        Pause(2).await;
+    }
+);
+
 /// The signals that the tests send to each lamp.
 const LAMP_SIGNALS: [Signal; 6] = [
     Signal::Press,
@@ -277,6 +287,33 @@ fn run_blocking_lamp() -> Vec<Observed> {
     observed
 }
 
+/// Sends `LAMP_SIGNALS` to a suspending lamp.
+fn run_suspending_lamp() -> Vec<Observed> {
+    use suspending_lamp::Lamp;
+
+    let mut lines = Vec::new();
+    let mut log = Log { lines: &mut lines };
+    let (mut machine, suspensions) = block_on(Lamp.state_machine().init(&mut log));
+    let mut observed = Vec::new();
+
+    assert!(log.lines.is_empty());
+    assert_eq!(suspensions, 0);
+
+    for signal in LAMP_SIGNALS {
+        let before = log.lines.len();
+        let (result, suspensions) = block_on(machine.handle(signal, &mut log));
+
+        observed.push((
+            describe(&result),
+            format!("{:?}", machine.state()),
+            log.lines[before..].to_vec(),
+            suspensions,
+        ));
+    }
+
+    observed
+}
+
 #[test]
 fn blocking_lamp_runs_on_the_blocking_engine_and_writes_the_expected_lines() {
     let expected: Vec<Observed> = expected_lamp_run()
@@ -285,6 +322,21 @@ fn blocking_lamp_runs_on_the_blocking_engine_and_writes_the_expected_lines() {
         .collect();
 
     assert_eq!(run_blocking_lamp(), expected);
+}
+
+// A machine with one `async fn` entry behavior runs on the awaitable engine
+// and writes the same lines in the same order as its blocking twin. The
+// futures of the entry behavior suspend the steps that enter `bright`, and no
+// other step suspends.
+#[test]
+fn lamp_with_one_async_entry_behavior_has_the_trace_of_the_blocking_lamp() {
+    let suspending = run_suspending_lamp();
+    let lines = |run: &[Observed]| -> Vec<Vec<&'static str>> {
+        run.iter().map(|(_, _, lines, _)| lines.clone()).collect()
+    };
+
+    assert_eq!(suspending, expected_lamp_run());
+    assert_eq!(lines(&suspending), lines(&run_blocking_lamp()));
 }
 
 // MARK: Ordinary methods
