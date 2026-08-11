@@ -1328,3 +1328,152 @@ fn awaitable_machine_over_a_type_parameter_calls_a_method_of_the_parameter_in_it
     assert_eq!(machine.driver.power_ons, 3);
     assert_eq!(machine.driver.next, 12);
 }
+
+/// The awaitable sensor that the macro is expected to generate, written by
+/// hand.
+mod sensor_awaitable_by_hand {
+    use super::*;
+
+    pub struct Sensor<D> {
+        pub driver: D,
+    }
+
+    #[derive(Debug)]
+    pub enum State<D: Driver> {
+        Off,
+        Ready,
+        Reading { sample: D::Sample },
+    }
+
+    impl<D: Driver> Sensor<D> {
+        fn off(command: &Command) -> Outcome<Self> {
+            match command {
+                Command::PowerOn => Transition(Target::state(State::Ready)),
+                Command::Sample | Command::Back => Unhandled,
+            }
+        }
+
+        fn ready(&mut self, command: &Command) -> Outcome<Self> {
+            match command {
+                Command::Sample => Transition(Target::state(State::Reading {
+                    sample: self.driver.read(),
+                })),
+                Command::Back => Transition(Target::state(State::Off)),
+                Command::PowerOn => Unhandled,
+            }
+        }
+
+        fn reading(&mut self, command: &Command, sample: &mut D::Sample) -> Outcome<Self> {
+            match command {
+                Command::Sample => {
+                    *sample = self.driver.read();
+
+                    Handled
+                }
+                Command::Back => Transition(Target::state(State::Ready)),
+                Command::PowerOn => Unhandled,
+            }
+        }
+
+        async fn power_up(&mut self) {
+            self.driver.power_on();
+            pause().await;
+        }
+    }
+
+    impl<D: Driver> Machine for Sensor<D> {
+        type State = State<D>;
+        type CompositeState = Never;
+        type Choice = Never;
+        type SubmachineEntry = Never;
+        type History = ();
+        type Event = Command;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Effect = ();
+        type Error = Never;
+        type EntryPoint = Never;
+        type ExitPoint = Never;
+
+        fn initial() -> Target<Self> {
+            Target::state(State::Off)
+        }
+
+        fn entry_point(entry_point: Never) -> Target<Self> {
+            match entry_point {}
+        }
+
+        fn choice_parent(choice: &Never) -> Option<Never> {
+            match *choice {}
+        }
+    }
+
+    impl<D: Driver> StateNode<Sensor<D>> for State<D> {
+        fn parent(&self) -> Option<Never> {
+            None
+        }
+
+        fn kind(&self) -> StateKind {
+            StateKind::Simple
+        }
+    }
+
+    impl<D: Driver> awaitable::Behavior for Sensor<D> {
+        async fn state_event<'ctx, 'data: 'ctx>(
+            &mut self,
+            state: &mut State<D>,
+            event: &Command,
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<Outcome<Self>, Never> {
+            match state {
+                State::Off => Ok(Self::off(event)),
+                State::Ready => Ok(self.ready(event)),
+                State::Reading { sample } => Ok(self.reading(event, sample)),
+            }
+        }
+
+        async fn composite_event<'ctx, 'data: 'ctx>(
+            &mut self,
+            composite: Never,
+            _event: &Command,
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<Outcome<Self>, Never> {
+            match composite {}
+        }
+
+        async fn state_entry<'ctx, 'data: 'ctx>(
+            &mut self,
+            state: &mut State<D>,
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<(), Never> {
+            if let State::Ready = state {
+                self.power_up().await;
+            }
+
+            Ok(())
+        }
+
+        async fn effect<'ctx, 'data: 'ctx>(
+            &mut self,
+            _effect: (),
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<(), Never> {
+            Ok(())
+        }
+    }
+}
+
+#[test]
+fn hand_written_awaitable_machine_over_a_type_parameter_has_the_trace_of_the_generated_machine() {
+    let mut by_hand = block_on(
+        awaitable::Uninitialized::new(sensor_awaitable_by_hand::Sensor {
+            driver: Counting::new(),
+        })
+        .init(&mut ()),
+    );
+
+    let trace = block_on(drive_awaitable(&mut by_hand, &mut (), &SENSOR_COMMANDS));
+
+    assert_eq!(trace, expected_sensor_trace());
+    assert_eq!(by_hand.driver.power_ons, 3);
+    assert_eq!(by_hand.driver.next, 12);
+}
