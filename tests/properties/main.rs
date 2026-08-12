@@ -28,16 +28,17 @@ mod subject;
 use proptest_state_machine::prop_state_machine;
 
 use drive::Drive;
+use subject::Subject;
 
-type FlatHandWritten = Drive<flat::HandWritten>;
+type FlatHandWritten = Drive<Subject<flat::HandWritten>>;
 #[cfg(feature = "macros")]
-type FlatGenerated = Drive<flat::Generated>;
-type HierarchyHandWritten = Drive<hierarchy::HandWritten<false>>;
-type HierarchyHandWrittenRecovering = Drive<hierarchy::HandWritten<true>>;
+type FlatGenerated = Drive<Subject<flat::Generated>>;
+type HierarchyHandWritten = Drive<Subject<hierarchy::HandWritten<false>>>;
+type HierarchyHandWrittenRecovering = Drive<Subject<hierarchy::HandWritten<true>>>;
 #[cfg(feature = "macros")]
-type HierarchyGenerated = Drive<hierarchy::Generated>;
+type HierarchyGenerated = Drive<Subject<hierarchy::Generated>>;
 #[cfg(feature = "macros")]
-type HierarchyGeneratedRecovering = Drive<hierarchy::GeneratedRecovering>;
+type HierarchyGeneratedRecovering = Drive<Subject<hierarchy::GeneratedRecovering>>;
 
 prop_state_machine! {
     #[test]

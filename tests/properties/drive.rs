@@ -1,27 +1,22 @@
-//! The test of a fixture against the model: after every step, the engine and the
+//! The test of a subject against the model: after every step, the engine and the
 //! model agree on the result, the trace and the configuration.
 
 use std::marker::PhantomData;
 
 use proptest_state_machine::StateMachineTest;
-use sotu::Machine;
 
-use crate::harness::Log;
 use crate::reference::{Expected, Last, Move, Reference};
-use crate::subject::{Fixture, Subject};
+use crate::subject::Run;
 
-/// The test of the fixture `F`.
-pub struct Drive<F>(PhantomData<fn() -> F>);
+/// The test of the subject `S`.
+pub struct Drive<S>(PhantomData<fn() -> S>);
 
-impl<F> StateMachineTest for Drive<F>
-where
-    F: Fixture + Machine<Context<'static, 'static> = Log>,
-{
-    type SystemUnderTest = Subject<F>;
-    type Reference = Reference<F>;
+impl<S: Run> StateMachineTest for Drive<S> {
+    type SystemUnderTest = S;
+    type Reference = Reference<S::Fixture>;
 
-    fn init_test(expected: &Expected) -> Subject<F> {
-        let (subject, step) = Subject::start();
+    fn init_test(expected: &Expected) -> S {
+        let (subject, step) = S::start();
 
         assert_eq!(
             Last::Started(step),
@@ -32,7 +27,7 @@ where
         subject
     }
 
-    fn apply(mut subject: Subject<F>, expected: &Expected, step: Move) -> Subject<F> {
+    fn apply(mut subject: S, expected: &Expected, step: Move) -> S {
         let actual = match step {
             Move::Send(input) => Last::Handled(subject.send(input)),
             Move::Reset(failing) => Last::Reset(subject.reset(failing)),
@@ -51,7 +46,7 @@ where
         subject
     }
 
-    fn check_invariants(subject: &Subject<F>, expected: &Expected) {
+    fn check_invariants(subject: &S, expected: &Expected) {
         let model = &expected.model;
 
         assert_eq!(

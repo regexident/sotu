@@ -11,8 +11,41 @@ use crate::model::{
     self, Active, Configuration, Description, Failed, Failure, Name, Response, Step, Termination,
 };
 
+/// The operations of a subject, whatever the mode of its engine is.
+pub trait Run: Sized {
+    /// The machine that the subject runs.
+    type Fixture: Fixture;
+
+    /// Runs the initial transition of a new machine without failing calls.
+    fn start() -> (Self, Step<(), Failed>);
+
+    /// Handles `input`. Its payload bits select the functions that fail.
+    fn send(&mut self, input: Input) -> Step<Response, Failure>;
+
+    /// Calls `reset`. The failure flags `failing` select the functions that
+    /// fail.
+    fn reset(&mut self, failing: Failing) -> Step<(), Failed>;
+
+    /// Re-creates the machine at `configuration`. The data of the machine
+    /// stays, and the machine has no history and runs no behavior.
+    fn resume(self, configuration: &Configuration) -> Self;
+
+    /// Returns `true` if the machine has no configuration and did not end.
+    fn is_poisoned(&self) -> bool;
+
+    /// Returns the configuration, or `None` if the machine ended or is
+    /// poisoned.
+    fn configuration(&self) -> Option<Configuration>;
+
+    /// Returns how the machine ended, or `None` if it did not end.
+    fn termination(&self) -> Option<Termination>;
+}
+
 /// A machine that a property test drives, with its description for the model.
-pub trait Fixture: Behavior<Event = Input, Error = Fault> + 'static {
+///
+/// The trait does not name the mode of the engine. A fixture implements
+/// [`sotu::blocking::Behavior`] or [`sotu::awaitable::Behavior`] in addition.
+pub trait Fixture: Machine<Event = Input, Error = Fault> + 'static {
     /// The number of event kinds that the machine answers.
     const KINDS: u32;
 
@@ -52,7 +85,7 @@ pub fn configuration_of(description: &Description, leaf: Name, data: Option<u32>
 
 /// A fixture machine with its engine, its context and the description of its
 /// hierarchy.
-pub struct Subject<F: Fixture> {
+pub struct Subject<F: Fixture + Behavior> {
     machine: StateMachine<F>,
     log: Log,
     description: Description,
@@ -60,7 +93,7 @@ pub struct Subject<F: Fixture> {
 
 impl<F> Subject<F>
 where
-    F: Fixture + Machine<Context<'static, 'static> = Log>,
+    F: Fixture + Behavior + Machine<Context<'static, 'static> = Log>,
 {
     /// Runs the initial transition of a new machine without failing calls.
     pub fn start() -> (Self, Step<(), Failed>) {
@@ -96,7 +129,7 @@ where
         let trace = self.log.finish();
 
         Step {
-            result: result.map(Self::response).map_err(Self::failure),
+            result: result.map(response).map_err(failure),
             trace,
         }
     }
@@ -159,43 +192,83 @@ where
 
     /// Returns how the machine ended, or `None` if it did not end.
     pub fn termination(&self) -> Option<Termination> {
-        let termination = self.machine.termination()?;
+        self.machine.termination().map(termination::<F>)
+    }
+}
 
-        Some(match termination {
-            sotu::Termination::Completed => Termination::Completed,
-            sotu::Termination::Terminated => Termination::Terminated,
-            sotu::Termination::Exited(exit_point) => Termination::Exited(F::exit_point(exit_point)),
-        })
+impl<F> Run for Subject<F>
+where
+    F: Fixture + Behavior + Machine<Context<'static, 'static> = Log>,
+{
+    type Fixture = F;
+
+    fn start() -> (Self, Step<(), Failed>) {
+        Self::start()
     }
 
-    fn response(response: sotu::Response<F>) -> Response {
-        match response {
-            sotu::Response::Consumed => Response::Consumed,
-            sotu::Response::Transitioned => Response::Transitioned,
-            sotu::Response::Discarded => Response::Discarded,
-            sotu::Response::Deferred(input) => Response::Deferred(input.into()),
-            sotu::Response::Terminated => Response::Terminated,
-        }
+    fn send(&mut self, input: Input) -> Step<Response, Failure> {
+        Self::send(self, input)
     }
 
-    fn failure(failure: sotu::Failure<F>) -> Failure {
-        match failure {
-            sotu::Failure::Rejected { event, reason } => Failure::Rejected {
-                event: event.into(),
-                reason: match reason {
-                    sotu::Rejection::Terminated => model::Rejection::Terminated,
-                    sotu::Rejection::Poisoned => model::Rejection::Poisoned,
-                },
+    fn reset(&mut self, failing: Failing) -> Step<(), Failed> {
+        Self::reset(self, failing)
+    }
+
+    fn resume(self, configuration: &Configuration) -> Self {
+        Self::resume(self, configuration)
+    }
+
+    fn is_poisoned(&self) -> bool {
+        Self::is_poisoned(self)
+    }
+
+    fn configuration(&self) -> Option<Configuration> {
+        Self::configuration(self)
+    }
+
+    fn termination(&self) -> Option<Termination> {
+        Self::termination(self)
+    }
+}
+
+/// Returns the response of the model that `response` stands for.
+pub fn response<F: Fixture>(response: sotu::Response<F>) -> Response {
+    match response {
+        sotu::Response::Consumed => Response::Consumed,
+        sotu::Response::Transitioned => Response::Transitioned,
+        sotu::Response::Discarded => Response::Discarded,
+        sotu::Response::Deferred(input) => Response::Deferred(input.into()),
+        sotu::Response::Terminated => Response::Terminated,
+    }
+}
+
+/// Returns the failure of the model that `failure` stands for.
+pub fn failure<F: Fixture>(failure: sotu::Failure<F>) -> Failure {
+    match failure {
+        sotu::Failure::Rejected { event, reason } => Failure::Rejected {
+            event: event.into(),
+            reason: match reason {
+                sotu::Rejection::Terminated => model::Rejection::Terminated,
+                sotu::Rejection::Poisoned => model::Rejection::Poisoned,
             },
-            sotu::Failure::Selection { error, event } => Failure::Selection {
-                error: error.0,
-                event: event.into(),
-            },
-            sotu::Failure::Completion { error } => Failure::Completion { error: error.0 },
-            sotu::Failure::Execution(failed) => Failure::Execution {
-                error: failed.error.0,
-                recovered: failed.recovered,
-            },
-        }
+        },
+        sotu::Failure::Selection { error, event } => Failure::Selection {
+            error: error.0,
+            event: event.into(),
+        },
+        sotu::Failure::Completion { error } => Failure::Completion { error: error.0 },
+        sotu::Failure::Execution(failed) => Failure::Execution {
+            error: failed.error.0,
+            recovered: failed.recovered,
+        },
+    }
+}
+
+/// Returns the termination of the model that `termination` stands for.
+pub fn termination<F: Fixture>(termination: &sotu::Termination<F>) -> Termination {
+    match termination {
+        sotu::Termination::Completed => Termination::Completed,
+        sotu::Termination::Terminated => Termination::Terminated,
+        sotu::Termination::Exited(exit_point) => Termination::Exited(F::exit_point(exit_point)),
     }
 }
