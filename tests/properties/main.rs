@@ -18,6 +18,7 @@
 )]
 mod model;
 
+mod awaitable;
 mod drive;
 mod flat;
 mod harness;
@@ -27,9 +28,11 @@ mod subject;
 
 use proptest_state_machine::prop_state_machine;
 
+use awaitable::AwaitableSubject;
 use drive::Drive;
 use subject::Subject;
 
+type AwaitableFlatHandWritten = Drive<AwaitableSubject<flat::AwaitableHandWritten>>;
 type FlatHandWritten = Drive<Subject<flat::HandWritten>>;
 #[cfg(feature = "macros")]
 type FlatGenerated = Drive<Subject<flat::Generated>>;
@@ -43,6 +46,9 @@ type HierarchyGeneratedRecovering = Drive<Subject<hierarchy::GeneratedRecovering
 prop_state_machine! {
     #[test]
     fn flat_hand_written(sequential 1..40 => FlatHandWritten);
+
+    #[test]
+    fn awaitable_flat_hand_written(sequential 1..40 => AwaitableFlatHandWritten);
 
     #[test]
     fn hierarchy_hand_written(sequential 1..40 => HierarchyHandWritten);

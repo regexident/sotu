@@ -12,11 +12,13 @@
 //! exit point. `Idle` can end it through terminate and through the final state
 //! `Over`. The guard bits of an event choose between the rules of a state.
 
+mod awaitable_hand_written;
 mod description;
 #[cfg(feature = "macros")]
 mod generated;
 mod hand_written;
 
+pub use awaitable_hand_written::Cycle as AwaitableHandWritten;
 #[cfg(feature = "macros")]
 pub use generated::Cycle as Generated;
 pub use hand_written::Cycle as HandWritten;
