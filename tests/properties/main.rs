@@ -33,6 +33,8 @@ use drive::Drive;
 use subject::Subject;
 
 type AwaitableFlatHandWritten = Drive<AwaitableSubject<flat::AwaitableHandWritten>>;
+#[cfg(feature = "macros")]
+type AwaitableFlatGenerated = Drive<AwaitableSubject<flat::AwaitableGenerated>>;
 type FlatHandWritten = Drive<Subject<flat::HandWritten>>;
 #[cfg(feature = "macros")]
 type FlatGenerated = Drive<Subject<flat::Generated>>;
@@ -49,6 +51,10 @@ prop_state_machine! {
 
     #[test]
     fn awaitable_flat_hand_written(sequential 1..40 => AwaitableFlatHandWritten);
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn awaitable_flat_generated(sequential 1..40 => AwaitableFlatGenerated);
 
     #[test]
     fn hierarchy_hand_written(sequential 1..40 => HierarchyHandWritten);
