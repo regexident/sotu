@@ -7,7 +7,10 @@
 //! one event.
 
 use std::cell::RefCell;
+use std::future::Future;
 use std::mem;
+use std::pin::{Pin, pin};
+use std::task::{Context, Poll, Waker};
 
 use proptest::prelude::*;
 use test_strategy::Arbitrary;
@@ -132,6 +135,54 @@ fn payload() -> impl Strategy<Value = u32> {
     (failures(), proptest::bits::u32::masked(GUARDS)).prop_map(|(failure, guards)| failure | guards)
 }
 
+// MARK: Suspension
+
+/// Returns how often each call of a step suspends if the payload of the step is
+/// `bits`.
+///
+/// The number depends on the payload only, so that random events also vary the
+/// suspension of the awaitable fixtures. A step that has no payload bit set
+/// never suspends.
+pub fn pauses(bits: u32) -> usize {
+    bits.count_ones() as usize % 4
+}
+
+/// A future that returns [`Poll::Pending`] a fixed number of times and then
+/// completes.
+pub struct Pause {
+    remaining: usize,
+}
+
+impl Future for Pause {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+        if self.remaining == 0 {
+            return Poll::Ready(());
+        }
+
+        self.remaining -= 1;
+        context.waker().wake_by_ref();
+
+        Poll::Pending
+    }
+}
+
+/// Polls `future` until it completes, and returns its output together with the
+/// number of polls that returned [`Poll::Pending`].
+pub fn poll_to_end<F: Future>(future: F) -> (F::Output, usize) {
+    let mut future = pin!(future);
+    let mut context = Context::from_waker(Waker::noop());
+    let mut pending = 0;
+
+    loop {
+        match future.as_mut().poll(&mut context) {
+            Poll::Ready(output) => return (output, pending),
+            Poll::Pending => pending += 1,
+        }
+    }
+}
+
 // MARK: Errors
 
 /// The error of every fixture: the call that failed.
@@ -211,6 +262,7 @@ pub struct Log {
     calls: Vec<Call>,
     pub event: Input,
     fail: u32,
+    pauses: usize,
 }
 
 impl Log {
@@ -221,13 +273,53 @@ impl Log {
         self.fail = fail;
     }
 
+    /// Makes each call of the awaitable fixtures suspend `count` times in the
+    /// step. The count is `0` until the step sets it.
+    pub fn set_pauses(&mut self, count: usize) {
+        self.pauses = count;
+    }
+
     /// Ends the step and returns its trace.
     pub fn finish(&mut self) -> Vec<Call> {
         self.flush();
         self.event = Input::default();
         self.fail = 0;
+        self.pauses = 0;
 
         mem::take(&mut self.calls)
+    }
+
+    /// Like [`Log::simple`], and then suspends as often as the step asks.
+    ///
+    /// The call suspends also if it fails, so that every call of a step has the
+    /// same number of suspension points.
+    pub async fn simple_paused(&mut self, call: Call) -> Result<(), Fault> {
+        let result = self.simple(call);
+
+        self.pause().await;
+
+        result
+    }
+
+    /// Like [`Log::composite`], and then suspends as often as the step asks.
+    pub async fn composite_paused(&mut self, call: Call) -> Result<(), Fault> {
+        let result = self.composite(call);
+
+        self.pause().await;
+
+        result
+    }
+
+    /// Like [`Log::note`], and then suspends as often as the step asks.
+    pub async fn note_paused(&mut self, call: Call) {
+        self.note(call);
+        self.pause().await;
+    }
+
+    fn pause(&self) -> Pause {
+        Pause {
+            remaining: self.pauses,
+        }
     }
 
     /// Appends `call` for a function of a simple state, or for the effect
@@ -337,6 +429,60 @@ mod tests {
         );
         assert_eq!(log.event, Input::default());
         assert_eq!(log.simple(Call::exit("A")), Ok(()));
+    }
+
+    #[test]
+    fn pauses_count_the_payload_bits_modulo_four() {
+        assert_eq!(pauses(0), 0);
+        assert_eq!(pauses(GUARD_A), 1);
+        assert_eq!(pauses(GUARD_A | GUARD_B | GUARD_C), 3);
+        assert_eq!(pauses(GUARD_A | GUARD_B | GUARD_C | GUARD_D), 0);
+        assert_eq!(pauses(u32::MAX), 0);
+        assert_eq!(pauses(u32::MAX >> 1), 3);
+    }
+
+    #[test]
+    fn paused_call_suspends_after_it_wrote_its_entry_and_fails_after_the_suspension() {
+        let mut log = Log::default();
+
+        log.begin(Input { kind: 0, bits: 0 }, FAIL_EXIT | ONLY_SIMPLE);
+        log.set_pauses(2);
+
+        assert_eq!(
+            poll_to_end(log.simple_paused(Call::entry("A"))),
+            (Ok(()), 2)
+        );
+        assert_eq!(
+            poll_to_end(log.simple_paused(Call::exit("A"))),
+            (Err(Fault(Call::exit("A"))), 2)
+        );
+        assert_eq!(
+            poll_to_end(log.composite_paused(Call::exit("Outer"))),
+            (Ok(()), 2)
+        );
+        assert_eq!(poll_to_end(log.note_paused(Call::recovery())), ((), 2));
+        assert_eq!(
+            log.finish(),
+            [
+                Call::entry("A"),
+                Call::exit("A"),
+                Call::exit("Outer"),
+                Call::recovery(),
+            ]
+        );
+    }
+
+    #[test]
+    fn finish_ends_the_suspension_of_the_step() {
+        let mut log = Log::default();
+
+        log.set_pauses(3);
+        log.finish();
+
+        assert_eq!(
+            poll_to_end(log.simple_paused(Call::entry("A"))),
+            (Ok(()), 0)
+        );
     }
 
     #[test]
