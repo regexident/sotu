@@ -24,11 +24,13 @@
 //! and the guard bits of the event. The cases of the guard bits are in
 //! "description.rs".
 
+mod awaitable_hand_written;
 mod description;
 #[cfg(feature = "macros")]
 mod generated;
 mod hand_written;
 
+pub use awaitable_hand_written::Hierarchy as AwaitableHandWritten;
 #[cfg(feature = "macros")]
 pub use generated::plain::Hierarchy as Generated;
 #[cfg(feature = "macros")]
