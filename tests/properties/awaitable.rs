@@ -5,16 +5,45 @@
 //! polls each future with a waker that does nothing, and it sets how often the
 //! fixture calls suspend from the payload of the step.
 
+use std::future::Future;
+use std::pin::pin;
+use std::task::{Context, Poll, Waker};
+
 use sotu::Machine;
 use sotu::awaitable::{Behavior, StateMachine, Uninitialized};
 
 use crate::harness::{Failing, Input, Log, discard_drops, pauses, poll_to_end};
 use crate::model::Description;
-use crate::model::{Configuration, Failed, Failure, Response, Step, Termination};
+use crate::model::{Call, Configuration, Failed, Failure, Response, Step, Termination};
 use crate::subject::{Fixture, Run, configuration_of, failure, response, termination};
 
 /// How often each call of the initial transition suspends.
 const START_PAUSES: usize = 2;
+
+/// The outcome of a step whose future the caller polls a fixed number of times.
+#[derive(Clone, Eq, PartialEq, Debug)]
+pub enum Polled<T> {
+    /// The future completed within the polls.
+    Finished(T),
+    /// The caller dropped the future before it completed. The trace holds the
+    /// calls that started before the drop.
+    Dropped(Vec<Call>),
+}
+
+/// Polls `future` at most `polls` times and then drops it. Returns its output
+/// if it completed within the polls.
+fn poll_cut<F: Future>(future: F, polls: usize) -> Option<F::Output> {
+    let mut future = pin!(future);
+    let mut context = Context::from_waker(Waker::noop());
+
+    for _ in 0..polls {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return Some(output);
+        }
+    }
+
+    None
+}
 
 /// A fixture machine with its awaitable engine, its context and the
 /// description of its hierarchy.
@@ -22,6 +51,50 @@ pub struct AwaitableSubject<F: Fixture + Behavior> {
     machine: StateMachine<F>,
     log: Log,
     description: Description,
+}
+
+impl<F> AwaitableSubject<F>
+where
+    F: Fixture + Behavior + Machine<Context<'static, 'static> = Log>,
+{
+    /// Handles `input` like [`Run::send`], but polls the future at most `polls`
+    /// times and then drops it.
+    pub fn send_cut(&mut self, input: Input, polls: usize) -> Polled<Step<Response, Failure>> {
+        self.log.begin(input, input.bits);
+        self.log.set_pauses(pauses(input.bits));
+
+        let result = poll_cut(self.machine.handle(input, &mut self.log), polls);
+        let trace = self.log.finish();
+
+        match result {
+            Some(result) => Polled::Finished(Step {
+                result: result.map(response).map_err(failure),
+                trace,
+            }),
+            None => Polled::Dropped(trace),
+        }
+    }
+
+    /// Calls `reset` like [`Run::reset`], but polls the future at most `polls`
+    /// times and then drops it.
+    pub fn reset_cut(&mut self, failing: Failing, polls: usize) -> Polled<Step<(), Failed>> {
+        self.log.begin(Input::default(), failing.0);
+        self.log.set_pauses(pauses(failing.0));
+
+        let result = poll_cut(self.machine.try_reset(&mut self.log), polls);
+        let trace = self.log.finish();
+
+        match result {
+            Some(result) => Polled::Finished(Step {
+                result: result.map_err(|failed| Failed {
+                    error: failed.error.0,
+                    recovered: failed.recovered,
+                }),
+                trace,
+            }),
+            None => Polled::Dropped(trace),
+        }
+    }
 }
 
 impl<F> Run for AwaitableSubject<F>

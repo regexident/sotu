@@ -154,7 +154,7 @@ fn any_configuration(description: &Description) -> BoxedStrategy<Configuration> 
 
 /// Makes the model fail the calls that the failure flags `bits` select, in the
 /// same way as the fixtures fail them.
-fn arm(model: &mut Model, description: &Description, bits: u32) {
+pub fn arm(model: &mut Model, description: &Description, bits: u32) {
     for vertex in &description.vertices {
         let composite = vertex.kind == VertexKind::Composite;
         let declared = [

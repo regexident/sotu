@@ -26,6 +26,7 @@
 mod model;
 
 mod awaitable;
+mod cut;
 mod drive;
 mod flat;
 mod harness;
@@ -37,6 +38,7 @@ mod twin;
 use proptest_state_machine::prop_state_machine;
 
 use awaitable::AwaitableSubject;
+use cut::Cut;
 use drive::Drive;
 use subject::Subject;
 use twin::Twin;
@@ -161,5 +163,44 @@ prop_state_machine! {
     #[test]
     fn equivalence_hierarchy_generated_recovering(
         sequential 1..40 => HierarchyGeneratedRecoveringTwin
+    );
+}
+
+// MARK: Drop tests
+
+type FlatHandWrittenCut = Cut<flat::AwaitableHandWritten>;
+#[cfg(feature = "macros")]
+type FlatGeneratedCut = Cut<flat::AwaitableGenerated>;
+type HierarchyHandWrittenCut = Cut<hierarchy::AwaitableHandWritten<false>>;
+type HierarchyHandWrittenRecoveringCut = Cut<hierarchy::AwaitableHandWritten<true>>;
+#[cfg(feature = "macros")]
+type HierarchyGeneratedCut = Cut<hierarchy::AwaitableGenerated>;
+#[cfg(feature = "macros")]
+type HierarchyGeneratedRecoveringCut = Cut<hierarchy::AwaitableGeneratedRecovering>;
+
+prop_state_machine! {
+    #[test]
+    fn dropped_step_flat_hand_written(sequential 1..40 => FlatHandWrittenCut);
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn dropped_step_flat_generated(sequential 1..40 => FlatGeneratedCut);
+
+    #[test]
+    fn dropped_step_hierarchy_hand_written(sequential 1..40 => HierarchyHandWrittenCut);
+
+    #[test]
+    fn dropped_step_hierarchy_hand_written_recovering(
+        sequential 1..40 => HierarchyHandWrittenRecoveringCut
+    );
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn dropped_step_hierarchy_generated(sequential 1..40 => HierarchyGeneratedCut);
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn dropped_step_hierarchy_generated_recovering(
+        sequential 1..40 => HierarchyGeneratedRecoveringCut
     );
 }
