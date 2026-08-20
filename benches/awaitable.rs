@@ -1,0 +1,315 @@
+//! Run-time benchmarks of the awaitable engine.
+//!
+//! The scenarios are the ones of "blocking.rs": the same machines and the same
+//! fixed sequences of events, with an `async fn` in the place of each plain
+//! function. The behaviors of the machines do nothing and never suspend, so
+//! that the cost of the engine is almost all of the measured time. A loop that
+//! polls each future once with a waker that does nothing drives the machines.
+//! The sequence of each scenario ends in the state in which it starts. The time
+//! that criterion reports is for the whole sequence, and the name of the
+//! scenario has the number of events in it.
+//!
+//! The macro generates the `State` type of a machine in the module of the
+//! machine, so each scenario has a module of its own.
+
+use std::future::Future;
+use std::pin::pin;
+use std::task::{Context, Poll, Waker};
+
+use criterion::{criterion_group, criterion_main};
+
+/// Polls `future` until it completes and returns its output.
+///
+/// A future of a machine whose behaviors never suspend completes at the first
+/// poll, so the loop runs once.
+fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = pin!(future);
+    let mut context = Context::from_waker(Waker::noop());
+
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+    }
+}
+
+// MARK: Flat
+
+mod flat {
+    use std::hint::black_box;
+
+    use criterion::Criterion;
+    use sotu::prelude::*;
+
+    use super::block_on;
+
+    /// The events of the machine.
+    #[derive(Copy, Clone)]
+    enum Press {
+        Toggle,
+        Dim,
+        Other,
+    }
+
+    /// A machine of two states without hierarchy. `Dim` is consumed without a
+    /// transition, and `Other` finds no handler.
+    struct Lamp;
+
+    #[state_machine(initial = State::Off)]
+    impl Lamp {
+        #[state]
+        async fn off(event: &Press) -> Outcome<Self> {
+            match event {
+                Press::Toggle => Transition(State::On.into()),
+                Press::Dim => Handled,
+                Press::Other => Unhandled,
+            }
+        }
+
+        #[state]
+        async fn on(event: &Press) -> Outcome<Self> {
+            match event {
+                Press::Toggle => Transition(State::Off.into()),
+                Press::Dim => Handled,
+                Press::Other => Unhandled,
+            }
+        }
+    }
+
+    const EVENTS: [Press; 8] = [
+        Press::Toggle,
+        Press::Dim,
+        Press::Other,
+        Press::Toggle,
+        Press::Toggle,
+        Press::Other,
+        Press::Dim,
+        Press::Toggle,
+    ];
+
+    pub(super) fn benchmark(criterion: &mut Criterion) {
+        let mut machine = block_on(Lamp.state_machine().init(&mut ()));
+
+        criterion.bench_function("flat/8_events", |bencher| {
+            bencher.iter(|| {
+                let machine = black_box(&mut machine);
+
+                for event in EVENTS {
+                    let _ = black_box(block_on(machine.handle(black_box(event), &mut ())));
+                }
+            });
+        });
+    }
+}
+
+// MARK: Hierarchy
+
+mod hierarchy {
+    use std::hint::black_box;
+
+    use criterion::Criterion;
+    use sotu::prelude::*;
+
+    use super::block_on;
+
+    /// The events of the machine.
+    #[derive(Copy, Clone)]
+    enum Step {
+        /// Answered by `Idle`: a transition to `Deepest`, which crosses the
+        /// boundaries of `Top`, `Middle` and `Lower`.
+        Descend,
+        /// Answered by `Deepest` and `Beside`: a transition to the sibling.
+        Sideways,
+        /// Answered by `Top`: consumed without a transition. Both leaves leave
+        /// the event unhandled, so the selection walks up three levels.
+        Ping,
+        /// Answered by `Top`: a transition to `Idle`, which crosses the same
+        /// boundaries in the other direction.
+        Ascend,
+    }
+
+    /// A machine with four levels:
+    ///
+    /// ```plain
+    /// Idle
+    /// Top
+    ///   Middle
+    ///     Lower
+    ///       Deepest
+    ///       Beside
+    /// ```
+    struct Tower;
+
+    #[state_machine(initial = State::Idle)]
+    impl Tower {
+        #[state]
+        async fn idle(event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Descend => Transition(Target::from(State::Deepest)),
+                _ => Unhandled,
+            }
+        }
+
+        #[composite_state(initial = Target::from(CompositeState::Middle))]
+        async fn top(event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Ping => Handled,
+                Step::Ascend => Transition(Target::from(State::Idle)),
+                _ => Unhandled,
+            }
+        }
+
+        #[composite_state(parent = top, initial = Target::from(CompositeState::Lower))]
+        async fn middle() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[composite_state(parent = middle, initial = Target::from(State::Deepest))]
+        async fn lower() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(parent = lower)]
+        async fn deepest(event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Sideways => Transition(Target::from(State::Beside)),
+                _ => Unhandled,
+            }
+        }
+
+        #[state(parent = lower)]
+        async fn beside(event: &Step) -> Outcome<Self> {
+            match event {
+                Step::Sideways => Transition(Target::from(State::Deepest)),
+                _ => Unhandled,
+            }
+        }
+    }
+
+    const EVENTS: [Step; 6] = [
+        Step::Descend,
+        Step::Sideways,
+        Step::Ping,
+        Step::Sideways,
+        Step::Ascend,
+        Step::Ping,
+    ];
+
+    pub(super) fn benchmark(criterion: &mut Criterion) {
+        let mut machine = block_on(Tower.state_machine().init(&mut ()));
+
+        criterion.bench_function("hierarchy/6_events", |bencher| {
+            bencher.iter(|| {
+                let machine = black_box(&mut machine);
+
+                for event in EVENTS {
+                    let _ = black_box(block_on(machine.handle(black_box(event), &mut ())));
+                }
+            });
+        });
+    }
+}
+
+// MARK: Completion
+
+mod completion {
+    use std::hint::black_box;
+
+    use criterion::Criterion;
+    use sotu::prelude::*;
+
+    use super::block_on;
+
+    /// The events of the machine.
+    #[derive(Copy, Clone)]
+    enum Signal {
+        /// Answered by `Idle`: a transition to `First`, which starts a chain
+        /// of four completion transitions that ends in `Rest`.
+        Start,
+        /// Answered by `Rest`: a transition to `Idle`.
+        Reset,
+    }
+
+    /// A machine in which each of the states `First`, `Second`, `Third` and
+    /// `Fourth` completes into the next state as soon as it is entered.
+    struct Chain;
+
+    #[state_machine(initial = State::Idle)]
+    impl Chain {
+        #[state]
+        async fn idle(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Start => Transition(Target::from(State::First)),
+                Signal::Reset => Unhandled,
+            }
+        }
+
+        #[state(completion = first_done)]
+        async fn first() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(completion = second_done)]
+        async fn second() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(completion = third_done)]
+        async fn third() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(completion = fourth_done)]
+        async fn fourth() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state]
+        async fn rest(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Reset => Transition(Target::from(State::Idle)),
+                Signal::Start => Unhandled,
+            }
+        }
+
+        async fn first_done() -> Outcome<Self> {
+            Transition(Target::from(State::Second))
+        }
+
+        async fn second_done() -> Outcome<Self> {
+            Transition(Target::from(State::Third))
+        }
+
+        async fn third_done() -> Outcome<Self> {
+            Transition(Target::from(State::Fourth))
+        }
+
+        async fn fourth_done() -> Outcome<Self> {
+            Transition(Target::from(State::Rest))
+        }
+    }
+
+    const EVENTS: [Signal; 4] = [Signal::Start, Signal::Reset, Signal::Start, Signal::Reset];
+
+    pub(super) fn benchmark(criterion: &mut Criterion) {
+        let mut machine = block_on(Chain.state_machine().init(&mut ()));
+
+        criterion.bench_function("completion/4_events", |bencher| {
+            bencher.iter(|| {
+                let machine = black_box(&mut machine);
+
+                for event in EVENTS {
+                    let _ = black_box(block_on(machine.handle(black_box(event), &mut ())));
+                }
+            });
+        });
+    }
+}
+
+criterion_group!(
+    scenarios,
+    flat::benchmark,
+    hierarchy::benchmark,
+    completion::benchmark
+);
+criterion_main!(scenarios);
