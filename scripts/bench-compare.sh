@@ -28,15 +28,19 @@
 # baseline of the worktree is where the run of the working tree reads it. The
 # directories are "$CARGO_TARGET_DIR" and "$CARGO_TARGET_DIR/criterion" when
 # CARGO_TARGET_DIR is set, and "target" and "target/criterion" of the workspace
-# otherwise. The baseline has the name "compare-<short hash of the revision>".
-# A second run for the same revision replaces it. The results of the working
-# tree also stay in the criterion directory, as the results of the last run.
+# otherwise. The baseline of a benchmark target has the name
+# "compare-<short hash of the revision>-<target>". The targets have scenarios
+# with the same names, and criterion keeps the results of a scenario by name, so
+# each target needs a baseline of its own. A second run for the same revision
+# replaces the baselines. The results of the working tree also stay in the
+# criterion directory, as the results of the last run.
 #
 # Requirements: bash, git, and a Rust toolchain with cargo. The revision needs
-# the file benches/blocking.rs. A revision from before that file existed is
-# not a valid argument. The script uses the file Cargo.lock of the working
-# tree for the worktree too, so that both runs use the same versions of the
-# dependencies. The file is not part of the repository.
+# the files benches/blocking.rs and benches/awaitable.rs. A revision from
+# before one of these files existed is not a valid argument. The script uses
+# the file Cargo.lock of the working tree for the worktree too, so that both
+# runs use the same versions of the dependencies. The file is not part of the
+# repository.
 #
 # The numbers of one machine are not stable. Close other programs before the
 # run, and run the script again before you trust a small difference.
@@ -44,7 +48,7 @@
 set -euo pipefail
 
 # The benchmark targets that the script runs. Each one is a file in benches/.
-benches=(blocking)
+benches=(blocking awaitable)
 
 usage() {
     echo "Usage: bash scripts/bench-compare.sh <revision>"
@@ -82,7 +86,7 @@ for bench in "${benches[@]}"; do
 done
 
 target_dir="${CARGO_TARGET_DIR:-$root/target}"
-baseline="compare-$(git rev-parse --short "$commit")"
+baseline_prefix="compare-$(git rev-parse --short "$commit")"
 scratch=""
 worktree_added=0
 
@@ -122,6 +126,7 @@ for bench in "${benches[@]}"; do
     echo "Baseline: benchmark '$bench' at $revision ($commit)"
 
     log="$scratch/baseline-$bench.log"
+    baseline="$baseline_prefix-$bench"
 
     # The output of the baseline run is long and has no verdict, so the script
     # keeps it in a file and prints it only when the run fails.
@@ -136,6 +141,7 @@ for bench in "${benches[@]}"; do
     echo "Working tree: benchmark '$bench' compared with $revision ($commit)"
 
     log="$scratch/compare-$bench.log"
+    baseline="$baseline_prefix-$bench"
 
     # The option --baseline-lenient lets a scenario that the revision does not
     # have run without a verdict. The option --baseline would stop the run.
