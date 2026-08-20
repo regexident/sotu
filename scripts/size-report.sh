@@ -52,7 +52,7 @@ set -euo pipefail
 target="thumbv7em-none-eabihf"
 
 # The features of the crate "test-crates/size-samples", one for each sample.
-samples=(flat flat_fallible hierarchy)
+samples=(flat flat_fallible hierarchy awaitable_hierarchy)
 
 usage() {
     echo "Usage: bash scripts/size-report.sh"
@@ -168,10 +168,10 @@ echo "Sizes in bytes for $target"
 echo "(opt-level s, fat LTO, one codegen unit, panic abort)"
 echo
 
-printf '%-14s %8s %8s %8s %8s %8s\n' sample text rodata ram wrapper state
+printf '%-20s %8s %8s %8s %8s %8s\n' sample text rodata ram wrapper state
 
 for row in "${rows[@]}"; do
     # The word splitting is intended: the row has six fields.
     # shellcheck disable=SC2086
-    printf '%-14s %8s %8s %8s %8s %8s\n' $row
+    printf '%-20s %8s %8s %8s %8s %8s\n' $row
 done

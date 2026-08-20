@@ -22,7 +22,12 @@ use core::panic::PanicInfo;
 /// reads the value of the static.
 // The attributes keep the symbol name and the section. They are `unsafe`
 // attributes in edition 2024, and neither one makes the code unsafe.
-#[cfg(any(feature = "flat", feature = "flat_fallible", feature = "hierarchy"))]
+#[cfg(any(
+    feature = "flat",
+    feature = "flat_fallible",
+    feature = "hierarchy",
+    feature = "awaitable_hierarchy"
+))]
 macro_rules! export_size {
     ($name:ident, $type:ty) => {
         #[unsafe(no_mangle)]
@@ -36,7 +41,12 @@ macro_rules! export_size {
 ///
 /// The entry functions return this number, so that the compiler keeps the code
 /// that tells the answers apart.
-#[cfg(any(feature = "flat", feature = "flat_fallible", feature = "hierarchy"))]
+#[cfg(any(
+    feature = "flat",
+    feature = "flat_fallible",
+    feature = "hierarchy",
+    feature = "awaitable_hierarchy"
+))]
 fn response_code<M: sotu::Machine>(result: Result<sotu::Response<M>, sotu::Failure<M>>) -> u8 {
     use sotu::Response;
 
@@ -50,6 +60,27 @@ fn response_code<M: sotu::Machine>(result: Result<sotu::Response<M>, sotu::Failu
     }
 }
 
+/// Polls `future` until it completes and returns its output.
+///
+/// The behaviors of the awaitable samples never suspend, so the future
+/// completes at the first poll. The loop is the whole executor that a sample
+/// needs, and its code is part of the size that the report counts for the
+/// sample.
+#[cfg(feature = "awaitable_hierarchy")]
+fn block_on<F: core::future::Future>(future: F) -> F::Output {
+    use core::pin::pin;
+    use core::task::{Context, Poll, Waker};
+
+    let mut future = pin!(future);
+    let mut context = Context::from_waker(Waker::noop());
+
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+    }
+}
+
 #[cfg(feature = "flat")]
 pub mod flat;
 
@@ -58,6 +89,9 @@ pub mod flat_fallible;
 
 #[cfg(feature = "hierarchy")]
 pub mod hierarchy;
+
+#[cfg(feature = "awaitable_hierarchy")]
+pub mod awaitable_hierarchy;
 
 // A staticlib for a target without an operating system needs a panic handler.
 // The machines have no panic path, so the loop is only there to link.
