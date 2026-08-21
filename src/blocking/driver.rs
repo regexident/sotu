@@ -11,7 +11,7 @@
 use crate::blocking::Behavior;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Region, Selection, SelectionFailure, boundary,
-    completion_target, entry_path, exit_path, vertex_region,
+    choice_boundary, completion_target, entry_path, exit_path, vertex_region,
 };
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
@@ -29,6 +29,7 @@ use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
 // uml[impl sm.evt.priority-comparison]
 // uml[impl sm.trans.transition-triggers]
 // uml[impl sm.trans.transition-guard]
+// uml[impl sm.trans.guard-evaluation-time]
 /// Offers `event` to the states of the configuration and returns what the
 /// first answering state decided.
 ///
@@ -323,6 +324,15 @@ pub(crate) fn initialize<M: Behavior>(
 /// inside that composite state. A loop runs these segments one after the
 /// other, so the stack does not grow with the depth of the hierarchy.
 ///
+/// A choice is resolved when the traversal reaches it. The segment enters the
+/// composite states down to the region of the choice and calls the choice
+/// function. The function sees the changes that the effect of the segment made.
+/// The target that it returns is the next segment, with the choice as its
+/// source. [`choice_boundary`] gives the boundary of this segment. The segment
+/// exits the composite states between the region of the choice and this
+/// boundary, and then runs like each other segment. A chain of choices runs in
+/// the same loop.
+///
 /// An exit point leaves the machine. The segment first exits the composite
 /// states that it entered itself, innermost first. These are the composite
 /// states that contain the initial transition of a composite state that has an
@@ -370,9 +380,24 @@ pub(crate) fn enter_segment<M: Behavior>(
             Vertex::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
             // sotu[impl root.terminate]
             Vertex::Terminate => return Ok(Conclusion::Terminated),
-            Vertex::Choice(_) | Vertex::Submachine(_) => {
-                return leave_unconfigured::<M>(leaf);
+            // uml[impl sm.pseudo.choice-dynamic-guards]
+            // uml[impl sm.trans.guard-evaluation-time]
+            // sotu[impl vp.branch-selection]
+            Vertex::Choice(choice) => {
+                let position = M::choice_parent(&choice);
+
+                enter_path(machine, boundary, position, context)?;
+
+                target = machine.choice(choice, context)?;
+                boundary = choice_boundary::<M>(position, &target);
+
+                for composite in exit_path::<M>(position, boundary) {
+                    machine.composite_exit(composite, context)?;
+                }
+
+                continue;
             }
+            Vertex::Submachine(_) => return leave_unconfigured::<M>(leaf),
         };
 
         enter_path(machine, boundary, composite.parent(), context)?;

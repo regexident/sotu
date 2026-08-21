@@ -69,18 +69,6 @@ unsupported_vertex!(
     None
 );
 unsupported_vertex!(
-    choice,
-    ToIdle,
-    IDLE,
-    Destination::Choice,
-    vec![
-        Call::StateEvent(State::Idle),
-        Call::StateExit(State::Idle),
-        Call::Effect(Effect::Taken),
-    ],
-    None
-);
-unsupported_vertex!(
     history,
     ToIdle,
     IDLE,

@@ -6,8 +6,8 @@ use std::vec;
 use std::vec::Vec;
 
 use super::rig::{
-    Call, Composite, Effect, Fault, Rig, State, ToChoice, ToDeep, ToDocked, ToDone, ToHistory,
-    ToIdle, ToOuter,
+    Call, Choice, Composite, Effect, Fault, Rig, State, ToChoice, ToDeep, ToDocked, ToDone,
+    ToHistory, ToIdle, ToOuter,
 };
 use super::{InitFailure, Uninitialized, init};
 use crate::{Never, Termination};
@@ -66,6 +66,24 @@ fn init_without_an_effect_calls_no_effect_function() {
 
     assert_eq!(trace, vec![Call::StateEntry(State::Idle)]);
     assert_eq!(machine.state(), Some(&State::Idle));
+}
+
+#[test]
+fn init_with_a_choice_target_runs_the_effect_then_the_choice_then_the_returned_segment() {
+    let (machine, trace) = init::<ToChoice>();
+
+    // The choice function returns `Idle` only if it sees the initial effect.
+    assert_eq!(
+        trace,
+        vec![
+            Call::Effect(Effect::Start),
+            Call::Choice(Choice::Pick),
+            Call::Effect(Effect::Chosen),
+            Call::StateEntry(State::Idle),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert!(!machine.is_poisoned());
 }
 
 // uml[verify sm.trans.termination-on-completion]
@@ -238,12 +256,6 @@ unsupported_vertex!(
 unsupported_vertex!(
     submachine_state_target,
     ToDocked,
-    vec![Call::Effect(Effect::Start)],
-    None
-);
-unsupported_vertex!(
-    choice_target,
-    ToChoice,
     vec![Call::Effect(Effect::Start)],
     None
 );

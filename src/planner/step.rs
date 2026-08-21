@@ -5,7 +5,8 @@
 //! UML runs it. Everything that the drivers decide without such a call is in
 //! this module, so that it exists once.
 
-use super::{Region, common_region, local_boundary};
+use super::{Region, common_region, local_boundary, vertex_region};
+use crate::target::Vertex;
 use crate::{CompositeNode, Failed, Machine, Outcome, Target, Termination};
 
 /// The result of a selection that did not fail.
@@ -161,6 +162,26 @@ pub(crate) fn boundary<M: Machine>(
     }
 
     common_region::<M>(answerer.region(), target)
+}
+
+/// Returns the boundary of the segment that starts at a choice in the region
+/// `position` and goes to `target`.
+///
+/// The choice is in the region `position`, so the composite state of this
+/// region and the composite states that contain it are active when the engine
+/// calls the choice function. The boundary is the innermost region that
+/// contains `position` and the region of the vertex of `target`. The engine
+/// exits the composite states between `position` and the boundary before it
+/// runs the effect of `target`.
+///
+/// A transition to the terminate pseudostate exits no state, so its boundary is
+/// `position`.
+pub(crate) fn choice_boundary<M: Machine>(position: Region<M>, target: &Target<M>) -> Region<M> {
+    if matches!(target.vertex(), Vertex::Terminate) {
+        return position;
+    }
+
+    common_region::<M>(position, vertex_region::<M>(target.vertex()))
 }
 
 // sotu[impl illformed.outcome]

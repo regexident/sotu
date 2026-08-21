@@ -81,6 +81,7 @@ pub(super) enum Effect {
     OuterInitial,
     InnerInitial,
     Taken,
+    Chosen,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -106,7 +107,6 @@ pub(super) enum Destination {
     State(State),
     Composite(Composite),
     History(Composite),
-    Choice,
     Exit,
     Terminate,
 }
@@ -175,7 +175,6 @@ impl Destination {
             Self::State(state) => Target::state(state),
             Self::Composite(composite) => Target::composite(composite),
             Self::History(composite) => Target::history(composite),
-            Self::Choice => Target::choice(Choice::Pick),
             Self::Exit => Target::exit(ExitPoint::Leave),
             Self::Terminate => Target::terminate(),
         }
@@ -233,9 +232,10 @@ pub(super) trait Scenario: Sized {
         None
     }
 
-    /// Returns the target that the choice function of `choice` returns. A
-    /// scenario that reaches a choice defines it.
-    fn choice<E: RigError>(choice: Choice) -> Target<Rig<Self, E>> {
+    /// Returns the target that the choice function of `choice` returns.
+    /// `performed` is the last effect that the machine ran, which is the data
+    /// that the function reads. A scenario that reaches a choice defines it.
+    fn choice<E: RigError>(choice: Choice, _performed: Option<Effect>) -> Target<Rig<Self, E>> {
         panic!("the scenario does not define the choice {choice:?}");
     }
 
@@ -251,6 +251,8 @@ pub(super) struct Rig<S, E> {
     fail_on: Option<Call>,
     also_fail_on: Option<Call>,
     recovered_from: Option<Call>,
+    /// The last effect that ran. The choice functions read it.
+    performed: Option<Effect>,
     marker: PhantomData<(S, E)>,
 }
 
@@ -261,6 +263,7 @@ impl<S, E> Rig<S, E> {
             fail_on: None,
             also_fail_on: None,
             recovered_from: None,
+            performed: None,
             marker: PhantomData,
         }
     }
@@ -271,6 +274,7 @@ impl<S, E> Rig<S, E> {
             fail_on: Some(call),
             also_fail_on: None,
             recovered_from: None,
+            performed: None,
             marker: PhantomData,
         }
     }
@@ -489,7 +493,10 @@ impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
         effect: Effect,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), E> {
-        self.record(context, Call::Effect(effect)).await
+        self.record(context, Call::Effect(effect)).await?;
+        self.performed = Some(effect);
+
+        Ok(())
     }
 
     async fn choice<'ctx, 'data: 'ctx>(
@@ -499,7 +506,7 @@ impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
     ) -> Result<Target<Self>, E> {
         self.record(context, Call::Choice(choice)).await?;
 
-        Ok(S::choice(choice))
+        Ok(S::choice(choice, self.performed))
     }
 
     async fn recovery<'ctx, 'data: 'ctx>(
@@ -601,12 +608,20 @@ impl Scenario for ToDocked {
     }
 }
 
-/// The initial target is a choice.
+/// The initial target is a choice. The choice function returns `Idle` if it
+/// sees the effect of the initial target, and `Done` otherwise.
 pub(super) struct ToChoice;
 
 impl Scenario for ToChoice {
     fn initial<E: RigError>() -> Target<Rig<Self, E>> {
         Target::choice(Choice::Pick).with(Effect::Start)
+    }
+
+    fn choice<E: RigError>(_choice: Choice, performed: Option<Effect>) -> Target<Rig<Self, E>> {
+        match performed {
+            Some(Effect::Start) => Target::state(State::Idle).with(Effect::Chosen),
+            _ => Target::state(State::Done).with(Effect::Chosen),
+        }
     }
 }
 

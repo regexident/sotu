@@ -35,7 +35,7 @@ use crate::{CompositeNode, Machine, StateNode};
 
 pub(crate) use step::{
     Answerer, Conclusion, Interruption, Kind, Reported, Selection, SelectionFailure, boundary,
-    completion_target,
+    choice_boundary, completion_target,
 };
 
 /// A region of a machine: the region of a composite state, or `None` for the
