@@ -5,6 +5,7 @@ use std::vec::Vec;
 use crate::blocking::{InitFailure, StateMachine, Uninitialized};
 use crate::{Never, Termination};
 
+mod choice;
 mod completion;
 mod data;
 mod failures;
