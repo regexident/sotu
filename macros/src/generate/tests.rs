@@ -1073,6 +1073,19 @@ fn machine_with_an_effect_type_but_no_valid_function_keeps_the_type_and_does_not
 }
 
 #[test]
+fn machine_without_choices_has_a_choice_method_that_matches_the_empty_choice_type() {
+    let file = generate_with("initial = State::Off", FLAT);
+    let function = behavior_function(&file, "choice");
+
+    assert_eq!(body(&file, "choice"), "{ match choice { } }");
+    assert_eq!(parameter_names(function), ["choice", "_context"]);
+    assert_eq!(
+        parameter_types(function),
+        [":: sotu :: __private :: Never", "& mut ()"]
+    );
+}
+
+#[test]
 fn recovery_method_answers_the_target_that_the_function_returns() {
     let file = generate_with(
         "initial = State::Off, error = Fault, recovery = recover",
@@ -1721,6 +1734,7 @@ fn awaitable_methods_are_async_and_name_the_lifetimes_of_the_context() {
             "composite_completion",
             "composite_event",
             "effect",
+            "choice",
             "recovery",
         ]
     );

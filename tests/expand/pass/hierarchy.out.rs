@@ -292,6 +292,16 @@ impl ::sotu::__private::blocking::Behavior for Washer {
     ) -> ::core::result::Result<(), ::sotu::__private::Never> {
         ::core::result::Result::Ok(Self::apply(effect))
     }
+    fn choice(
+        &mut self,
+        choice: ::sotu::__private::Never,
+        _context: &mut (),
+    ) -> ::core::result::Result<
+        ::sotu::__private::Target<Self>,
+        ::sotu::__private::Never,
+    > {
+        match choice {}
+    }
 }
 impl Washer {
     /// Returns the machine without a configuration.

@@ -94,6 +94,16 @@ impl ::sotu::__private::blocking::Behavior for Lamp {
     ) -> ::core::result::Result<(), ::sotu::__private::Never> {
         ::core::result::Result::Ok(())
     }
+    fn choice(
+        &mut self,
+        choice: ::sotu::__private::Never,
+        _context: &mut (),
+    ) -> ::core::result::Result<
+        ::sotu::__private::Target<Self>,
+        ::sotu::__private::Never,
+    > {
+        match choice {}
+    }
 }
 impl Lamp {
     /// Returns the machine without a configuration.

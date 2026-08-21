@@ -219,6 +219,14 @@ impl Behavior for Tally {
         Ok(())
     }
 
+    async fn choice<'ctx, 'data: 'ctx>(
+        &mut self,
+        choice: Never,
+        _context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<Target<Self>, Refused> {
+        match choice {}
+    }
+
     async fn recovery<'ctx, 'data: 'ctx>(&mut self, _error: &Refused, _context: &mut Self::Context<'ctx, 'data>) -> Option<Target<Self>> {
         let value = self.recovery_value?;
 

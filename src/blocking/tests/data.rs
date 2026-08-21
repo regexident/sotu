@@ -208,6 +208,10 @@ impl Behavior for Tally {
         Ok(())
     }
 
+    fn choice(&mut self, choice: Never, _context: &mut ()) -> Result<Target<Self>, Refused> {
+        match choice {}
+    }
+
     fn recovery(&mut self, _error: &Refused, _context: &mut ()) -> Option<Target<Self>> {
         let value = self.recovery_value?;
 

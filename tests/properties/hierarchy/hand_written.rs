@@ -299,6 +299,10 @@ impl<const RECOVERS: bool> Behavior for Hierarchy<RECOVERS> {
         log.simple(Call::effect(effect.name()))
     }
 
+    fn choice(&mut self, choice: Never, _log: &mut Log) -> Result<Target<Self>, Fault> {
+        match choice {}
+    }
+
     fn recovery(&mut self, _error: &Fault, log: &mut Log) -> Option<Target<Self>> {
         if !RECOVERS {
             return None;

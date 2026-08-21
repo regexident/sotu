@@ -183,6 +183,10 @@ impl Behavior for Cycle {
     fn effect(&mut self, effect: Effect, log: &mut Log) -> Result<(), Fault> {
         log.simple(Call::effect(effect.name()))
     }
+
+    fn choice(&mut self, choice: Never, _log: &mut Log) -> Result<Target<Self>, Fault> {
+        match choice {}
+    }
 }
 
 impl Fixture for Cycle {

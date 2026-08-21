@@ -321,6 +321,10 @@ mod scanner_by_hand {
         fn effect(&mut self, _effect: (), _context: &mut ()) -> Result<(), Never> {
             Ok(())
         }
+
+        fn choice(&mut self, choice: Never, _context: &mut ()) -> Result<Target<Self>, Never> {
+            match choice {}
+        }
     }
 }
 
@@ -622,6 +626,10 @@ mod sensor_by_hand {
 
         fn effect(&mut self, _effect: (), _context: &mut ()) -> Result<(), Never> {
             Ok(())
+        }
+
+        fn choice(&mut self, choice: Never, _context: &mut ()) -> Result<Target<Self>, Never> {
+            match choice {}
         }
     }
 }
@@ -1237,6 +1245,14 @@ mod scanner_awaitable_by_hand {
         ) -> Result<(), Never> {
             Ok(())
         }
+
+        async fn choice<'ctx, 'data: 'ctx>(
+            &mut self,
+            choice: Never,
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<Target<Self>, Never> {
+            match choice {}
+        }
     }
 }
 
@@ -1458,6 +1474,14 @@ mod sensor_awaitable_by_hand {
             _context: &mut Self::Context<'ctx, 'data>,
         ) -> Result<(), Never> {
             Ok(())
+        }
+
+        async fn choice<'ctx, 'data: 'ctx>(
+            &mut self,
+            choice: Never,
+            _context: &mut Self::Context<'ctx, 'data>,
+        ) -> Result<Target<Self>, Never> {
+            match choice {}
         }
     }
 }

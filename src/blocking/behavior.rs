@@ -154,13 +154,43 @@ pub trait Behavior: Machine {
         context: &mut Self::Context<'_, '_>,
     ) -> Result<(), Self::Error>;
 
+    // sotu[impl vp.branch-selection]
+    // uml[impl sm.pseudo.choice-without-true-guard]
+    // uml[impl sm.trans.no-true-guard-at-choice]
+    /// Returns the target that a transition continues with at `choice`.
+    ///
+    /// The engine calls this function when a transition reaches `choice`. This
+    /// is after the exit behaviors and the effect of the segment that led to
+    /// the choice, so the function sees each change that these behaviors made
+    /// to the data of the machine. The function selects the branch of the
+    /// choice. If more than one branch applies, it returns the first one in
+    /// source order.
+    ///
+    /// The target, with its effect, is the next segment of the transition. The
+    /// choice is the source of this segment. The target can be inside the
+    /// composite state that contains the choice, this composite state itself, a
+    /// state outside it, another choice, an exit point or the terminate
+    /// pseudostate. A choice always returns a target, so a choice that has no
+    /// branch cannot occur.
+    ///
+    /// The function does not receive the event, because the transition can
+    /// also be an initial transition or a completion transition. A machine
+    /// without a choice has the type [`Never`](crate::Never) as its
+    /// [`Machine::Choice`], and its implementation is a `match` on a value of
+    /// this type.
+    fn choice(
+        &mut self,
+        choice: Self::Choice,
+        context: &mut Self::Context<'_, '_>,
+    ) -> Result<Target<Self>, Self::Error>;
+
     /// Names the target that the machine enters after a behavior failed.
     ///
-    /// The engine calls this function if an exit behavior, the effect function
-    /// or an entry behavior returned `error` during a transition, also during
-    /// the initial transition. It does not call this function if a handler or a
-    /// completion function failed, because the configuration of the machine is
-    /// valid in these cases.
+    /// The engine calls this function if an exit behavior, the effect function,
+    /// a choice function or an entry behavior returned `error` during a
+    /// transition, also during the initial transition. It does not call this
+    /// function if a handler or a completion function failed, because the
+    /// configuration of the machine is valid in these cases.
     ///
     /// If the function returns a target, the engine drops what is left of the
     /// configuration and runs no exit behavior. It then runs a transition from

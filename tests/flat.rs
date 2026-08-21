@@ -218,6 +218,10 @@ mod hand_written {
         fn effect(&mut self, _effect: (), _context: &mut ()) -> Result<(), Never> {
             Ok(())
         }
+
+        fn choice(&mut self, choice: Never, _context: &mut ()) -> Result<Target<Self>, Never> {
+            match choice {}
+        }
     }
 
     pub(super) fn name(state: &State) -> &'static str {

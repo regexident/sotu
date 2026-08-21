@@ -145,6 +145,10 @@ impl<M: Behavior> Uninitialized<M> {
     /// #     fn effect(&mut self, effect: Never, _context: &mut ()) -> Result<(), Never> {
     /// #         match effect {}
     /// #     }
+    /// #
+    /// #     fn choice(&mut self, choice: Never, _context: &mut ()) -> Result<Target<Self>, Never> {
+    /// #         match choice {}
+    /// #     }
     /// # }
     /// static LAMP: Mutex<Option<Uninitialized<Lamp>>> =
     ///     Mutex::new(Some(Uninitialized::new(Lamp)));

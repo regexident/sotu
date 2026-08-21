@@ -52,6 +52,7 @@ pub(super) enum Call {
     StateEvent(State),
     CompositeCompletion(Composite),
     StateCompletion(State),
+    Choice(Choice),
     Recovery,
 }
 
@@ -230,6 +231,12 @@ pub(super) trait Scenario: Sized {
     /// hierarchy gives it, or `None` to keep the default.
     fn composite_initial<E: RigError>(_composite: Composite) -> Option<Target<Rig<Self, E>>> {
         None
+    }
+
+    /// Returns the target that the choice function of `choice` returns. A
+    /// scenario that reaches a choice defines it.
+    fn choice<E: RigError>(choice: Choice) -> Target<Rig<Self, E>> {
+        panic!("the scenario does not define the choice {choice:?}");
     }
 
     /// Returns the target that the recovery function names, or `None` if the
@@ -483,6 +490,16 @@ impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), E> {
         self.record(context, Call::Effect(effect)).await
+    }
+
+    async fn choice<'ctx, 'data: 'ctx>(
+        &mut self,
+        choice: Choice,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<Target<Self>, E> {
+        self.record(context, Call::Choice(choice)).await?;
+
+        Ok(S::choice(choice))
     }
 
     async fn recovery<'ctx, 'data: 'ctx>(

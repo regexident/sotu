@@ -415,6 +415,7 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
     let state_functions = state_functions(model);
     let recovery = recovery_function(model);
     let effect = effect_function(model);
+    let choice = choice_function(model);
     let behavior = mode::behavior_path(model);
     let mode::Prefix {
         asyncness,
@@ -439,7 +440,34 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
 
             #effect
 
+            #choice
+
             #recovery
+        }
+    }
+}
+
+/// Generates the method `choice`.
+///
+/// A machine that the macro generates has the choice type `Never`, so the
+/// method is a `match` on a value of an empty type. It has no arm, and it calls
+/// no function of the user.
+fn choice_function(model: &Model) -> TokenStream {
+    let error = error_type(model);
+    let context = context_type(model);
+    let context_name = parameter("context", false);
+    let mode::Prefix {
+        asyncness,
+        generics,
+    } = mode::prefix(model);
+
+    quote! {
+        #asyncness fn choice #generics (
+            &mut self,
+            choice: ::sotu::__private::Never,
+            #context_name: &mut #context,
+        ) -> ::core::result::Result<::sotu::__private::Target<Self>, #error> {
+            match choice {}
         }
     }
 }

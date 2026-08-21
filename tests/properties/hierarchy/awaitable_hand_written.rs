@@ -327,6 +327,14 @@ impl<const RECOVERS: bool> Behavior for Hierarchy<RECOVERS> {
         log.simple_paused(Call::effect(effect.name())).await
     }
 
+    async fn choice<'ctx, 'data: 'ctx>(
+        &mut self,
+        choice: Never,
+        _log: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<Target<Self>, Fault> {
+        match choice {}
+    }
+
     async fn recovery<'ctx, 'data: 'ctx>(
         &mut self,
         _error: &Fault,
