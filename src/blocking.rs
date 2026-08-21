@@ -106,12 +106,13 @@
 //! - A completion function fails. The engine consumed the completion event.
 //!   [`StateMachine::handle`] returns [`Failure::Completion`] with the error.
 //!   The machine stays active in the state that it entered last.
-//! - An exit behavior, the effect function or an entry behavior fails during
-//!   a transition, also in a transition that a completion function selected.
-//!   The engine calls no further function, except [`Behavior::recovery`]
-//!   and the functions that run after it. [`StateMachine::handle`] returns
-//!   [`Failure::Execution`]. If the machine has no recovery function, the
-//!   field `recovered` is `false` and the machine is poisoned.
+//! - An exit behavior, the effect function, a choice function or an entry
+//!   behavior fails during a transition, also in a transition that a
+//!   completion function selected. The engine calls no further function,
+//!   except [`Behavior::recovery`] and the functions that run after it.
+//!   [`StateMachine::handle`] returns [`Failure::Execution`]. If the machine
+//!   has no recovery function, the field `recovered` is `false` and the
+//!   machine is poisoned.
 //!
 //! A poisoned machine has no configuration. Its [`StateMachine::state`]
 //! returns `None`, and its [`StateMachine::is_poisoned`] returns `true`. It
@@ -141,16 +142,17 @@
 //! default function [`Behavior::recovery`] returns `None`. A machine that
 //! overrides it returns a target.
 //!
-//! If an exit behavior, the effect function or an entry behavior fails, the
-//! engine calls [`Behavior::recovery`] with a reference to the error. If the
-//! function returns a target, the engine drops the rest of the configuration
-//! and runs no exit behavior. It then runs a transition from the top region to
-//! the target: the effect of the target, the entry behaviors from the outermost
-//! composite state inwards, and the completion events. The machine is then
-//! active, and [`StateMachine::handle`] returns [`Failure::Execution`] with the
-//! error that the failing behavior returned and `recovered` set to `true`. The
-//! engine does not call [`Behavior::recovery`] if a handler or a completion
-//! function fails, because the configuration is valid in these cases.
+//! If an exit behavior, the effect function, a choice function or an entry
+//! behavior fails, the engine calls [`Behavior::recovery`] with a reference to
+//! the error. If the function returns a target, the engine drops the rest of
+//! the configuration and runs no exit behavior. It then runs a transition from
+//! the top region to the target: the effect of the target, the entry behaviors
+//! from the outermost composite state inwards, and the completion events. The
+//! machine is then active, and [`StateMachine::handle`] returns
+//! [`Failure::Execution`] with the error that the failing behavior returned
+//! and `recovered` set to `true`. The engine does not call
+//! [`Behavior::recovery`] if a handler or a completion function fails, because
+//! the configuration is valid in these cases.
 //!
 //! The machine has no configuration while the engine enters the recovery
 //! target. A behavior that fails in this transition leaves the machine
@@ -180,10 +182,44 @@
 //! state, or a state outside it. A debug build asserts this. A release build
 //! takes the transition as an external transition.
 //!
+//! # Choices
+//!
+//! A target can name a choice. The engine resolves the choice when the
+//! transition reaches it. It exits the states up to the boundary between the
+//! source and the composite state that contains the choice, runs the effect of
+//! the transition, and enters the composite states down to the one that
+//! contains the choice. Then it calls [`Behavior::choice`]. The function sees
+//! each change that the earlier behaviors of the transition made to the data
+//! of the machine.
+//!
+//! The target that the function returns, with its effect, is the next segment
+//! of the transition. The choice is its source. The segment can stay inside the
+//! composite state that contains the choice. It can also leave this composite
+//! state. The engine then exits it, and each further state up to the new
+//! boundary, before it runs the effect of the segment. If the target is the
+//! composite state itself, the engine exits it and enters it again. The next
+//! segment can go to another choice, to an exit point or to the terminate
+//! pseudostate. The segment after a choice that goes to the terminate
+//! pseudostate exits no state. The segment before the choice already exited the
+//! states that it leaves.
+//!
+//! An initial transition and a completion transition can also go to a choice.
+//! A local transition of a composite state to a choice that this composite
+//! state contains does not exit the composite state. If a choice function
+//! returns an error, the failure is a failure during a transition, as for an
+//! effect.
+//!
+//! A chain of choices that never ends is a logic error. The chain never ends if
+//! the choice functions keep returning choices, for example if a choice
+//! function returns its own choice. The engine cannot assert this, because a
+//! choice function can return its own choice after an effect changed the data
+//! that it reads. Neither a debug build nor a release build returns from the
+//! step.
+//!
 //! # Targets that the engine cannot enter
 //!
-//! The engine enters a target that names a simple state, a final state or a
-//! composite state. A target that names a history, a choice or a submachine
+//! The engine enters a target that names a simple state, a final state, a
+//! composite state or a choice. A target that names a history or a submachine
 //! state is a logic error. A debug build asserts this. A release build runs
 //! the exit behaviors and the effect of the transition, and then ends the
 //! transition at once. An initial transition has no exit behaviors. The

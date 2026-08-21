@@ -24,6 +24,11 @@
 //! [`blocking`](crate::blocking) states. This documentation describes only what
 //! is different.
 //!
+//! This holds for logic errors too. A chain of choices that never ends is a
+//! logic error in both engines. In this engine, the future of the step then
+//! never completes. If no function of the chain suspends, a call of `poll` never
+//! returns.
+//!
 //! # Steps that take time
 //!
 //! A step takes time in this engine, because a function can suspend. The

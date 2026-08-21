@@ -96,9 +96,9 @@ impl<M: Behavior> Uninitialized<M> {
     ///
     /// # Errors
     ///
-    /// Returns [`InitFailure`] if the effect function or an entry behavior returns
-    /// an error. This includes a transition that a completion function
-    /// selected. The engine calls no further function, except
+    /// Returns [`InitFailure`] if the effect function, a choice function or an
+    /// entry behavior returns an error. This includes a transition that a
+    /// completion function selected. The engine calls no further function, except
     /// [`Behavior::recovery`] and the functions that run after it.
     ///
     /// - If [`Behavior::recovery`] returns no target, which is the default,
@@ -334,11 +334,11 @@ impl<M: Behavior> StateMachine<M> {
     /// consumed the completion event and does not raise it again while this
     /// state stays active.
     ///
-    /// Returns [`Failure::Execution`] if an exit behavior, the effect function
-    /// or an entry behavior returns an error. This includes a transition that
-    /// a completion function selected. The engine calls no further function,
-    /// except [`Behavior::recovery`] and the functions of the transition that
-    /// it starts.
+    /// Returns [`Failure::Execution`] if an exit behavior, the effect function,
+    /// a choice function or an entry behavior returns an error. This includes a
+    /// transition that a completion function selected. The engine calls no
+    /// further function, except [`Behavior::recovery`] and the functions of the
+    /// transition that it starts.
     ///
     /// - If [`Behavior::recovery`] returns no target, which is the default,
     ///   `recovered` is `false` and the machine is poisoned: it has no
@@ -537,9 +537,9 @@ impl<M: Behavior> StateMachine<M> {
     ///
     /// # Errors
     ///
-    /// Returns [`Failed`] if the effect function or an entry behavior returns
-    /// an error. This includes a transition that a completion function
-    /// selected. The engine applies [`Behavior::recovery`] in the same way as
+    /// Returns [`Failed`] if the effect function, a choice function or an entry
+    /// behavior returns an error. This includes a transition that a completion
+    /// function selected. The engine applies [`Behavior::recovery`] in the same way as
     /// [`Uninitialized::try_init`]. Without a recovery target, `recovered` is
     /// `false` and the machine is poisoned. With a recovery target that the
     /// engine entered, `recovered` is `true` and the machine is active. A
