@@ -15,11 +15,12 @@
 //!     Far
 //! ```
 
+use std::vec;
 use std::vec::Vec;
 
 use crate::planner::{
-    IllFormedLocal, Region, common_region, entry_path, exit_path, is_ancestor, local_boundary,
-    vertex_region,
+    IllFormedLocal, Region, choice_boundary, common_region, entry_path, exit_path, is_ancestor,
+    local_boundary, vertex_region,
 };
 use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, Machine, Never, StateKind, StateNode, Target};
@@ -439,6 +440,70 @@ fn local_boundary_reports_a_target_that_the_source_does_not_properly_contain() {
             "{name}"
         );
     }
+}
+
+// MARK: Choice boundary
+
+/// Returns the boundary of the segment that starts at a choice in `position`
+/// and goes to `target`, and the composite states that the segment exits.
+fn after_choice(
+    position: Region<Tree>,
+    target: &Target<Tree>,
+) -> (Region<Tree>, Vec<TreeComposite>) {
+    let boundary = choice_boundary::<Tree>(position, target);
+
+    (boundary, exit_path::<Tree>(position, boundary).collect())
+}
+
+#[test]
+fn choice_boundary_keeps_the_containing_composite_state_for_a_target_inside_it() {
+    let inside = Target::<Tree>::state(TreeState::Deep);
+
+    assert_eq!(after_choice(Some(Inner), &inside), (Some(Inner), vec![]));
+}
+
+#[test]
+fn choice_boundary_exits_the_composite_states_up_to_the_region_of_the_target() {
+    let sibling_branch = Target::<Tree>::state(TreeState::Side);
+    let other_tree = Target::<Tree>::state(TreeState::Far);
+    let top = Target::<Tree>::state(TreeState::Idle);
+
+    assert_eq!(
+        after_choice(Some(Inner), &sibling_branch),
+        (Some(Outer), vec![Inner, Middle])
+    );
+    assert_eq!(
+        after_choice(Some(Inner), &other_tree),
+        (None, vec![Inner, Middle, Outer])
+    );
+    assert_eq!(
+        after_choice(Some(Inner), &top),
+        (None, vec![Inner, Middle, Outer])
+    );
+}
+
+#[test]
+fn choice_boundary_of_the_containing_composite_state_as_target_exits_it() {
+    let itself = Target::<Tree>::composite(Inner);
+
+    assert_eq!(
+        after_choice(Some(Inner), &itself),
+        (Some(Middle), vec![Inner])
+    );
+}
+
+#[test]
+fn choice_boundary_of_a_choice_in_the_top_region_exits_nothing() {
+    let target = Target::<Tree>::composite(Elsewhere);
+
+    assert_eq!(after_choice(None, &target), (None, vec![]));
+}
+
+#[test]
+fn choice_boundary_of_the_terminate_vertex_is_the_position_and_exits_nothing() {
+    let terminate = Target::<Tree>::terminate();
+
+    assert_eq!(after_choice(Some(Inner), &terminate), (Some(Inner), vec![]));
 }
 
 // MARK: Paths
