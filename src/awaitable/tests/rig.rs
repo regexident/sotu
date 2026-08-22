@@ -84,9 +84,12 @@ pub(super) enum Effect {
     Chosen,
 }
 
+/// The choices of the machine. `Pick` is in the top region and `InInner` is in
+/// `Inner`.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(super) enum Choice {
     Pick,
+    InInner,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -107,6 +110,7 @@ pub(super) enum Destination {
     State(State),
     Composite(Composite),
     History(Composite),
+    Choice(Choice),
     Exit,
     Terminate,
 }
@@ -175,6 +179,7 @@ impl Destination {
             Self::State(state) => Target::state(state),
             Self::Composite(composite) => Target::composite(composite),
             Self::History(composite) => Target::history(composite),
+            Self::Choice(choice) => Target::choice(choice),
             Self::Exit => Target::exit(ExitPoint::Leave),
             Self::Terminate => Target::terminate(),
         }
@@ -350,8 +355,11 @@ impl<S: Scenario, E: RigError> Machine for Rig<S, E> {
         match entry_point {}
     }
 
-    fn choice_parent(_choice: &Choice) -> Option<Composite> {
-        None
+    fn choice_parent(choice: &Choice) -> Option<Composite> {
+        match choice {
+            Choice::Pick => None,
+            Choice::InInner => Some(Composite::Inner),
+        }
     }
 }
 
