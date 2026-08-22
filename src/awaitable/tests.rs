@@ -39,6 +39,8 @@ macro_rules! paced {
 
             #[path = "choice.rs"]
             mod choice;
+            #[path = "choice_targets.rs"]
+            mod choice_targets;
             #[path = "completion.rs"]
             mod completion;
             #[path = "data.rs"]
