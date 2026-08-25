@@ -82,14 +82,17 @@ pub(super) enum Effect {
     InnerInitial,
     Taken,
     Chosen,
+    Chained,
 }
 
-/// The choices of the machine. `Pick` is in the top region and `InInner` is in
-/// `Inner`.
+/// The choices of the machine. `Pick` and `Then` are in the top region,
+/// `InInner` is in `Inner` and `InOuter` is in `Outer`.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(super) enum Choice {
     Pick,
+    Then,
     InInner,
+    InOuter,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -357,8 +360,9 @@ impl<S: Scenario, E: RigError> Machine for Rig<S, E> {
 
     fn choice_parent(choice: &Choice) -> Option<Composite> {
         match choice {
-            Choice::Pick => None,
+            Choice::Pick | Choice::Then => None,
             Choice::InInner => Some(Composite::Inner),
+            Choice::InOuter => Some(Composite::Outer),
         }
     }
 }
