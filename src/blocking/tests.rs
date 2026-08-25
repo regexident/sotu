@@ -7,6 +7,7 @@ use crate::{Never, Termination};
 
 mod choice;
 mod choice_chains;
+mod choice_failures;
 mod choice_sources;
 mod choice_targets;
 mod completion;
