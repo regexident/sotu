@@ -5,6 +5,7 @@
 //!
 //! - the function of a state or of a composite state, which is a handler
 //! - a function that the key `entry`, `exit` or `completion` of a state names
+//! - a function with the attribute `#[choice]`
 //! - the function with the attribute `#[effect]`
 //! - the function that the key `recovery` names
 //!
@@ -39,6 +40,12 @@ pub(super) fn of(functions: &[Function], recovery: Option<&Ident>) -> Mode {
         let keys = match &function.vertex {
             Some(Vertex::State(keys)) => keys,
             Some(Vertex::Composite(composite)) => &composite.keys,
+            // A choice function has no keys that name further functions.
+            Some(Vertex::Choice { .. }) => {
+                used.push(function);
+
+                continue;
+            }
             Some(Vertex::Final { .. }) | None => continue,
         };
 

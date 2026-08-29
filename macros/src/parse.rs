@@ -120,6 +120,10 @@ const STATE_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY, ENTRY_KEY, EXIT_KEY, COMPL
 /// so that it can only be placed in a region.
 const FINAL_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY];
 
+/// The keys that `#[choice(...)]` accepts. A choice has no behavior and no
+/// region, so that it can only be placed in a region.
+const CHOICE_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY];
+
 /// The keys that a table refuses with a message of their own, instead of the
 /// message for an unknown key.
 ///
@@ -390,6 +394,12 @@ pub(crate) enum Vertex {
         /// The composite state that contains the final state.
         parent: Option<Ident>,
     },
+
+    /// A choice, from `#[choice]`.
+    Choice {
+        /// The composite state that contains the choice.
+        parent: Option<Ident>,
+    },
 }
 
 /// The keys that every kind of state accepts. Each key names a function of the
@@ -494,6 +504,12 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
                     )
                     .keys
                     .parent,
+                }
+            } else if attribute.path().is_ident("choice") {
+                Vertex::Choice {
+                    parent: read_node_keys(attribute, "choice", CHOICE_KEYS, None, &mut errors)
+                        .keys
+                        .parent,
                 }
             } else {
                 return true;

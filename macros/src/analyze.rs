@@ -80,6 +80,9 @@ pub(crate) struct Model {
 
     /// The composite states of the machine in source order.
     pub(crate) composites: Vec<Composite>,
+
+    /// The choices of the machine in source order.
+    pub(crate) choices: Vec<Choice>,
 }
 
 /// The engine that runs a machine.
@@ -180,6 +183,23 @@ pub(crate) struct Composite {
     pub(crate) completion: Option<Call>,
 }
 
+/// A choice that a function of the `impl` block defines.
+///
+/// A choice carries no data and has no behavior of its own. Its function
+/// selects the next target.
+pub(crate) struct Choice {
+    /// The name of the variant of the choice in the generated `Choice` type.
+    pub(crate) variant: Ident,
+
+    /// The variant name of the composite state that contains this choice, or
+    /// `None` for a choice in the top region.
+    pub(crate) parent: Option<Ident>,
+
+    /// The call of the function of the choice, or `None` if the signature of
+    /// the function breaks a rule.
+    pub(crate) call: Option<Call>,
+}
+
 /// A call of a function of the `impl` block.
 pub(crate) struct Call {
     /// The name of the function in the `impl` block.
@@ -267,6 +287,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
     );
     let mut states: Vec<State> = Vec::new();
     let mut composites: Vec<Composite> = Vec::new();
+    let mut choices: Vec<Choice> = Vec::new();
     let mut event = EventParameters {
         ty: arguments.event.map(|declared| declared.ty),
         declared: malformed("event"),
@@ -284,7 +305,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
 
                 final_state::check(function, &mut errors);
 
-                let state = node_variant(function).map(|variant| State {
+                let state = node_variant(function, "state").map(|variant| State {
                     variant,
                     function: function.signature.ident.clone(),
                     kind: StateKind::Final,
@@ -296,7 +317,40 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     completion: None,
                 });
 
-                push_unique(&mut states, state, |state| &state.variant, &mut errors);
+                push_unique(
+                    &mut states,
+                    state,
+                    |state| &state.variant,
+                    "state",
+                    &mut errors,
+                );
+
+                continue;
+            }
+            Vertex::Choice { parent } => {
+                let parent = resolve_parent(parent.as_ref(), &functions, &mut errors);
+                // A choice carries no data, so that its function takes none.
+                let call = analyze_call(
+                    &function.signature,
+                    Role::Choice,
+                    &names,
+                    &mut event,
+                    None,
+                    &mut errors,
+                );
+                let choice = node_variant(function, "choice").map(|variant| Choice {
+                    variant,
+                    parent,
+                    call,
+                });
+
+                push_unique(
+                    &mut choices,
+                    choice,
+                    |choice| &choice.variant,
+                    "choice",
+                    &mut errors,
+                );
 
                 continue;
             }
@@ -333,7 +387,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
 
         match vertex {
             Vertex::State(_) => {
-                let state = node_variant(function).map(|variant| State {
+                let state = node_variant(function, "state").map(|variant| State {
                     variant,
                     function: function.signature.ident.clone(),
                     kind: StateKind::Simple,
@@ -347,7 +401,13 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
 
                 let known = states.len();
 
-                push_unique(&mut states, state, |state| &state.variant, &mut errors);
+                push_unique(
+                    &mut states,
+                    state,
+                    |state| &state.variant,
+                    "state",
+                    &mut errors,
+                );
 
                 if let Some(state) = states.get(known) {
                     report_region_clash(
@@ -362,7 +422,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             }
             // The functions of a composite state take no data parameter.
             Vertex::Composite(attribute) => {
-                let composite = node_variant(function).map(|variant| Composite {
+                let composite = node_variant(function, "state").map(|variant| Composite {
                     variant,
                     parent,
                     initial: initial_of(attribute, &mut errors),
@@ -378,6 +438,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     &mut composites,
                     composite,
                     |composite| &composite.variant,
+                    "state",
                     &mut errors,
                 );
 
@@ -392,9 +453,9 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     );
                 }
             }
-            // The final state was complete above, because it has no function
-            // to analyze.
-            Vertex::Final { .. } => {}
+            // The final state and the choice were complete above, because they
+            // have no keys that name further functions.
+            Vertex::Final { .. } | Vertex::Choice { .. } => {}
         }
     }
 
@@ -475,6 +536,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             derives: arguments.derive.unwrap_or_default(),
             states,
             composites,
+            choices,
         },
         errors,
     }
@@ -558,16 +620,21 @@ fn analyze_effect(
     }
 }
 
-/// Returns the name of the variant that the function of a state gives, or the
+/// Returns the name of the variant that the function of a vertex gives, or the
 /// error for a function name that gives none.
-fn node_variant(function: &Function) -> Result<Ident, Error> {
+///
+/// The `noun` is the word for the kind of vertex in the text of the error:
+/// `"state"` or `"choice"`.
+fn node_variant(function: &Function, noun: &str) -> Result<Ident, Error> {
     let function_name = &function.signature.ident;
 
     variant_name(function_name).ok_or_else(|| {
         Error::new(
             function_name.span(),
-            "This function name does not give a valid state name. \
-             Start the name with a letter, after any underscores.",
+            format!(
+                "This function name does not give a valid {noun} name. \
+                 Start the name with a letter, after any underscores."
+            ),
         )
     })
 }
@@ -576,11 +643,13 @@ fn node_variant(function: &Function) -> Result<Ident, Error> {
 ///
 /// Two functions that give one name would give the enum two variants of one
 /// name. The later function is reported and left out, so that the compiler
-/// reports nothing that follows from it.
+/// reports nothing that follows from it. The `noun` is the word for the kind of
+/// vertex in the text of the error.
 fn push_unique<Node>(
     nodes: &mut Vec<Node>,
     node: Result<Node, Error>,
     variant: fn(&Node) -> &Ident,
+    noun: &str,
     errors: &mut Vec<Error>,
 ) {
     match node {
@@ -589,7 +658,7 @@ fn push_unique<Node>(
                 .iter()
                 .any(|earlier| variant(earlier) == variant(&node)) =>
         {
-            errors.push(duplicate_state(variant(&node)));
+            errors.push(duplicate_name(variant(&node), noun));
         }
         Ok(node) => nodes.push(node),
         Err(error) => errors.push(error),
@@ -615,17 +684,19 @@ fn report_region_clash<'node>(
         .any(|(other, other_parent)| other == variant && other_parent == parent);
 
     if clashes {
-        errors.push(duplicate_state(variant));
+        errors.push(duplicate_name(variant, "state"));
     }
 }
 
 /// Returns the error for a second node that gives a variant name twice.
-fn duplicate_state(name: &Ident) -> Error {
+///
+/// The `noun` is the word for the kind of vertex in the text of the error.
+fn duplicate_name(name: &Ident, noun: &str) -> Error {
     Error::new(
         name.span(),
         format!(
-            "Duplicate state `{name}`. \
-             Give each function a name that gives a different state name."
+            "Duplicate {noun} `{name}`. \
+             Give each function a name that gives a different {noun} name."
         ),
     )
 }
@@ -649,7 +720,7 @@ fn resolve_parent(
 
     match named.and_then(|function| function.vertex.as_ref()) {
         Some(Vertex::Composite(_)) => variant_name(name),
-        Some(Vertex::State(_) | Vertex::Final { .. }) => {
+        Some(Vertex::State(_) | Vertex::Final { .. } | Vertex::Choice { .. }) => {
             errors.push(Error::new(
                 name.span(),
                 format!(
@@ -742,6 +813,11 @@ enum Role {
     /// function. These functions do not receive the event.
     Behavior,
 
+    /// The function is a choice function. It does not receive the event,
+    /// because the transition can also be an initial or a completion
+    /// transition, and a choice carries no data.
+    Choice,
+
     /// The function is the recovery function of the machine. It takes the error
     /// and cannot fail.
     Recovery,
@@ -759,7 +835,7 @@ impl Role {
         match self {
             Self::Recovery => Some(Argument::Error),
             Self::Effect => Some(Argument::Effect),
-            Self::Handler | Self::Behavior => None,
+            Self::Handler | Self::Behavior | Self::Choice => None,
         }
     }
 
@@ -769,7 +845,7 @@ impl Role {
         match self {
             Self::Recovery => "error",
             Self::Effect => "effect",
-            Self::Handler | Self::Behavior => "value",
+            Self::Handler | Self::Behavior | Self::Choice => "value",
         }
     }
 }
@@ -786,7 +862,8 @@ impl Role {
 ///
 /// `fields` collects the data of the state that the function belongs to. It is
 /// `None` for a function that takes no data, which is a function of a composite
-/// state and the effect and recovery functions of the machine.
+/// state, a choice function and the effect and recovery functions of the
+/// machine.
 fn analyze_call(
     signature: &Signature,
     role: Role,
@@ -840,7 +917,9 @@ fn analyze_call(
     // The recovery function cannot fail, so that its result is never converted.
     let fallible = match role {
         Role::Recovery => None,
-        Role::Handler | Role::Behavior | Role::Effect => fallible_output(&signature.output),
+        Role::Handler | Role::Behavior | Role::Choice | Role::Effect => {
+            fallible_output(&signature.output)
+        }
     };
 
     (errors.len() == errors_before).then(|| Call {

@@ -27,6 +27,7 @@ use syn::Ident;
 
 use crate::analyze::{Argument, Call, Composite, Mode, Model, State, StateKind};
 
+mod choice;
 mod composite;
 mod mode;
 
@@ -41,8 +42,10 @@ pub(crate) fn generate(model: &Model) -> TokenStream {
     };
 
     tokens.extend(composite::composite_type(model));
+    tokens.extend(choice::choice_type(model));
     tokens.extend(state_conversion(model));
     tokens.extend(composite::composite_conversion(model));
+    tokens.extend(choice::choice_conversion(model));
     tokens.extend(state_node(model));
     tokens.extend(composite::composite_node(model));
     tokens.extend(machine(model, &event));
@@ -282,6 +285,8 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
     let error = error_type(model);
     let state = state_path(model);
     let composite = composite_path(model);
+    let choice = choice::choice_path(model);
+    let choice_parent = choice::choice_parent(model);
     let effect = model
         .effect
         .as_ref()
@@ -302,7 +307,7 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
         impl #impl_generics ::sotu::__private::Machine for #self_type #where_clause {
             type State = #state;
             type CompositeState = #composite;
-            type Choice = ::sotu::__private::Never;
+            type Choice = #choice;
             type SubmachineEntry = ::sotu::__private::Never;
             type History = ();
             type Event = #event;
@@ -322,11 +327,7 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
                 match entry_point {}
             }
 
-            fn choice_parent(
-                choice: &Self::Choice,
-            ) -> ::core::option::Option<Self::CompositeState> {
-                match *choice {}
-            }
+            #choice_parent
         }
     }
 }
@@ -415,7 +416,7 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
     let state_functions = state_functions(model);
     let recovery = recovery_function(model);
     let effect = effect_function(model);
-    let choice = choice_function(model);
+    let choice = choice::choice_function(model);
     let behavior = mode::behavior_path(model);
     let mode::Prefix {
         asyncness,
@@ -443,31 +444,6 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
             #choice
 
             #recovery
-        }
-    }
-}
-
-/// Generates the method `choice`.
-///
-/// A machine that the macro generates has the choice type `Never`, so the
-/// method is a `match` on a value of an empty type. It has no arm, and it calls
-/// no function of the user.
-fn choice_function(model: &Model) -> TokenStream {
-    let error = error_type(model);
-    let context = context_type(model);
-    let context_name = parameter("context", false);
-    let mode::Prefix {
-        asyncness,
-        generics,
-    } = mode::prefix(model);
-
-    quote! {
-        #asyncness fn choice #generics (
-            &mut self,
-            choice: ::sotu::__private::Never,
-            #context_name: &mut #context,
-        ) -> ::core::result::Result<::sotu::__private::Target<Self>, #error> {
-            match choice {}
         }
     }
 }
