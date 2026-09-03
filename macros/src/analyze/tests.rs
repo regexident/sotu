@@ -2392,13 +2392,16 @@ const LAMP: &str = "impl Lamp {
     @state_exit@fn cool_down(&mut self) {}
     @state_completion@fn finish(&mut self) -> Outcome<Self> {}
 
+    #[choice(parent = ready)]
+    @choice@fn pick(&self) -> Target<Self> {}
+
     #[effect]
     @effect@fn apply(&mut self, heating: Heating) {}
 
     @recovery@fn recover(&mut self, error: &Fault) -> Target<Self> {}
 }";
 
-const ROLES: [&str; 10] = [
+const ROLES: [&str; 11] = [
     "composite_state",
     "state",
     "composite_entry",
@@ -2407,6 +2410,7 @@ const ROLES: [&str; 10] = [
     "state_entry",
     "state_exit",
     "state_completion",
+    "choice",
     "effect",
     "recovery",
 ];
@@ -2527,4 +2531,191 @@ fn call_of_an_async_function_awaits_it_and_the_call_of_a_plain_function_does_not
         analysis.model.recovery.map(|call| call.asynchronous),
         Some(false)
     );
+}
+
+// MARK: Choices
+
+/// The variant, the parent and the call of a choice, as text. The call has the
+/// function name and the arguments.
+type ChoiceText = (String, Option<String>, Option<(String, Vec<Argument>)>);
+
+/// Returns the variant, the parent and the call of each choice of the model.
+fn choices(analysis: &Analysis) -> Vec<ChoiceText> {
+    analysis
+        .model
+        .choices
+        .iter()
+        .map(|choice| {
+            (
+                choice.variant.to_string(),
+                choice.parent.as_ref().map(ToString::to_string),
+                choice
+                    .call
+                    .as_ref()
+                    .map(|call| (call.function.to_string(), call.arguments.clone())),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn choice_functions_give_choices_with_their_parents_and_calls_in_source_order() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[choice(parent = outer)]
+            fn pick_level(&self, context: &mut Log) -> Target<Self> {}
+
+            #[composite_state(initial = State::Off)]
+            fn outer() {}
+
+            #[state(parent = outer)]
+            fn off(event: &Input) {}
+
+            #[choice]
+            fn route(&mut self, context: &mut Log) -> Target<Self> {}
+
+            #[choice]
+            fn plain() -> Target<Self> {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        choices(&analysis),
+        [
+            (
+                "PickLevel".to_owned(),
+                Some("Outer".to_owned()),
+                Some((
+                    "pick_level".to_owned(),
+                    vec![Argument::Receiver, Argument::Context]
+                ))
+            ),
+            (
+                "Route".to_owned(),
+                None,
+                Some((
+                    "route".to_owned(),
+                    vec![Argument::Receiver, Argument::Context]
+                ))
+            ),
+            ("Plain".to_owned(), None, Some(("plain".to_owned(), vec![]))),
+        ]
+    );
+    assert_eq!(variants(&analysis), ["Off"]);
+}
+
+#[test]
+fn choice_may_share_its_name_with_a_state_but_not_with_another_choice() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn rinse(event: &Input) {}
+            #[choice] fn rinse_() -> Target<Self> {}
+            #[choice] fn dim() -> Target<Self> {}
+            #[choice] fn _dim() -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate choice `Dim`. \
+             Give each function a name that gives a different choice name."
+                .to_owned(),
+            Some("_dim".to_owned())
+        )]
+    );
+    assert_eq!(variants(&analysis), ["Rinse"]);
+    assert_eq!(
+        choices(&analysis)
+            .iter()
+            .map(|(variant, ..)| variant.as_str())
+            .collect::<Vec<_>>(),
+        ["Rinse", "Dim"]
+    );
+}
+
+#[test]
+fn choice_whose_function_name_gives_no_variant_is_reported_as_a_choice_name() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn on(event: &Input) {}
+            #[choice] fn __() -> Target<Self> {}
+            #[choice] fn _1st() -> Target<Self> {}
+            #[choice] fn route() -> Target<Self> {}
+        }",
+    );
+    let message = "This function name does not give a valid choice name. \
+                   Start the name with a letter, after any underscores.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("__".to_owned())),
+            (message.to_owned(), Some("_1st".to_owned())),
+        ]
+    );
+    assert_eq!(variants(&analysis), ["On"]);
+    assert_eq!(
+        choices(&analysis)
+            .iter()
+            .map(|(variant, ..)| variant.as_str())
+            .collect::<Vec<_>>(),
+        ["Route"]
+    );
+}
+
+#[test]
+fn choice_function_that_returns_a_result_is_fallible_at_the_return_type() {
+    let analysis = analyze_source(
+        "initial = State::Off, error = Fault",
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[choice] fn route() -> Result<Target<Self>, Local> {}
+            #[choice] fn direct() -> Target<Self> {}
+        }",
+    );
+    let places: Vec<_> = analysis
+        .model
+        .choices
+        .iter()
+        .map(|choice| {
+            choice
+                .call
+                .as_ref()
+                .and_then(|call| call.fallible)
+                .map(|span| span.source_text().expect("the span has a source text"))
+        })
+        .collect();
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(
+        places,
+        [Some("Result<Target<Self>, Local>".to_owned()), None]
+    );
+}
+
+#[test]
+fn call_of_an_async_choice_function_awaits_it_and_the_call_of_a_plain_one_does_not() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[choice] async fn slow() -> Target<Self> {}
+            #[choice] fn quick() -> Target<Self> {}
+        }",
+    );
+    let asynchronous: Vec<_> = analysis
+        .model
+        .choices
+        .iter()
+        .map(|choice| choice.call.as_ref().map(|call| call.asynchronous))
+        .collect();
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(asynchronous, [Some(true), Some(false)]);
+    assert_eq!(analysis.model.mode, Mode::Awaitable);
 }
