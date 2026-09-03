@@ -1051,3 +1051,128 @@ fn final_attribute_after_another_vertex_attribute_is_reported_at_the_second_attr
     );
     assert!(matches!(vertex_of(&syntax, "done"), Some(Vertex::State(_))));
 }
+
+// MARK: Choices
+
+#[test]
+fn choice_attribute_reads_the_key_parent_and_is_removed_from_the_block() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[choice(parent = outer)]
+            #[inline]
+            fn pick() {}
+
+            #[choice]
+            fn other() {}
+        }",
+    );
+
+    assert!(syntax.errors.is_empty());
+    assert!(matches!(
+        vertex_of(&syntax, "pick"),
+        Some(Vertex::Choice { parent: Some(parent) }) if parent == "outer"
+    ));
+    assert!(matches!(
+        vertex_of(&syntax, "other"),
+        Some(Vertex::Choice { parent: None })
+    ));
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens("impl Lamp { #[inline] fn pick() {} fn other() {} }"))
+    );
+}
+
+#[test]
+fn choice_attribute_reports_each_other_key_as_unknown_and_lists_only_the_key_parent() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[choice(entry = enter, initial = State::Off, parent = outer)]
+            fn pick() {}
+        }",
+    );
+    let message = "The accepted keys are `parent`.";
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            ("entry", "Unknown key `entry`."),
+            ("initial", "Unknown key `initial`.")
+        ]
+        .map(|(key, text)| (format!("{text} {message}"), Some(key.to_owned())))
+    );
+    assert!(matches!(
+        vertex_of(&syntax, "pick"),
+        Some(Vertex::Choice { parent: Some(parent) }) if parent == "outer"
+    ));
+}
+
+#[test]
+fn choice_attribute_with_a_value_is_reported_and_the_function_keeps_its_vertex() {
+    let syntax = syntax_of("", "impl Lamp { #[choice = 3] fn pick() {} }");
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "This attribute takes no value with `=`. Write `#[choice]`.".to_owned(),
+            Some("#[choice = 3]".to_owned())
+        )]
+    );
+    assert!(matches!(
+        vertex_of(&syntax, "pick"),
+        Some(Vertex::Choice { parent: None })
+    ));
+}
+
+#[test]
+fn choice_attribute_after_another_vertex_attribute_is_reported_at_the_second_attribute() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[final_state]
+            #[choice]
+            fn pick() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "A function declares one vertex. \
+             Remove this attribute, or move it to another function."
+                .to_owned(),
+            Some("#[choice]".to_owned())
+        )]
+    );
+    assert!(matches!(
+        vertex_of(&syntax, "pick"),
+        Some(Vertex::Final { parent: None })
+    ));
+}
+
+#[test]
+fn state_attribute_after_a_choice_attribute_is_reported_at_the_state_attribute() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[choice]
+            #[state]
+            fn pick() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "A function declares one vertex. \
+             Remove this attribute, or move it to another function."
+                .to_owned(),
+            Some("#[state]".to_owned())
+        )]
+    );
+    assert!(matches!(
+        vertex_of(&syntax, "pick"),
+        Some(Vertex::Choice { parent: None })
+    ));
+}
