@@ -2669,6 +2669,167 @@ fn choice_whose_function_name_gives_no_variant_is_reported_as_a_choice_name() {
 }
 
 #[test]
+fn event_parameter_of_a_choice_function_is_reported_at_the_parameter_and_the_choice_stays() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[choice(parent = outer)] fn route(&self, event: &Input) -> Target<Self> {}
+            #[composite_state(initial = State::Off)] fn outer() {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "This function does not receive the event. Remove the parameter.".to_owned(),
+            Some("event: &Input".to_owned())
+        )]
+    );
+    assert_eq!(
+        choices(&analysis),
+        [("Route".to_owned(), Some("Outer".to_owned()), None)]
+    );
+}
+
+#[test]
+fn event_parameter_that_the_key_names_is_reported_on_a_choice_function_too() {
+    let analysis = analyze_source(
+        "initial = State::Off, event = signal: Input",
+        "impl Lamp {
+            #[state] fn off(signal: &Input) {}
+            #[choice] fn route(signal: &Input, context: &mut Log) -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "This function does not receive the event. Remove the parameter.".to_owned(),
+            Some("signal: &Input".to_owned())
+        )]
+    );
+    assert_eq!(choices(&analysis), [("Route".to_owned(), None, None)]);
+}
+
+#[test]
+fn data_parameter_of_a_choice_function_is_reported_at_the_parameter() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[choice] fn route(&self, count: &u32) -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Only simple states carry data. Remove this parameter.".to_owned(),
+            Some("count: &u32".to_owned())
+        )]
+    );
+    assert_eq!(choices(&analysis), [("Route".to_owned(), None, None)]);
+}
+
+#[test]
+fn context_of_a_choice_function_must_be_a_mutable_reference() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[choice] fn route(context: &Log) -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Expected a mutable reference, as in `context: &mut Type`.".to_owned(),
+            Some("&Log".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn parent_of_a_choice_that_is_no_composite_state_is_reported_at_the_value_and_the_choice_stays() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[final_state] fn done() {}
+            #[choice(parent = off)] fn by_state() -> Target<Self> {}
+            #[choice(parent = done)] fn by_final() -> Target<Self> {}
+            #[choice(parent = by_state)] fn by_choice() -> Target<Self> {}
+        }",
+    );
+    let message = |name: &str| {
+        format!(
+            "`{name}` is not a composite state. \
+             Name a function with the attribute `#[composite_state]`, \
+             or remove the key `parent`."
+        )
+    };
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        ["off", "done", "by_state"].map(|name| (message(name), Some(name.to_owned())))
+    );
+    assert_eq!(
+        choices(&analysis)
+            .iter()
+            .map(|(variant, parent, _)| (variant.as_str(), parent.as_deref()))
+            .collect::<Vec<_>>(),
+        [("ByState", None), ("ByFinal", None), ("ByChoice", None)]
+    );
+}
+
+#[test]
+fn parent_of_a_choice_that_names_no_function_is_reported_at_the_value() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[choice(parent = missing)] fn route() -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "No composite state named `missing`. \
+             Name a function with the attribute `#[composite_state]`, \
+             or remove the key `parent`."
+                .to_owned(),
+            Some("missing".to_owned())
+        )]
+    );
+    assert_eq!(choices(&analysis).len(), 1);
+}
+
+#[test]
+fn state_that_names_a_choice_as_its_parent_is_reported_at_the_value() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(parent = route)] fn off(event: &Input) {}
+            #[choice] fn route() -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "`route` is not a composite state. \
+             Name a function with the attribute `#[composite_state]`, \
+             or remove the key `parent`."
+                .to_owned(),
+            Some("route".to_owned())
+        )]
+    );
+}
+
+#[test]
 fn choice_function_that_returns_a_result_is_fallible_at_the_return_type() {
     let analysis = analyze_source(
         "initial = State::Off, error = Fault",
