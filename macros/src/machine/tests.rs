@@ -154,6 +154,26 @@ fn final_state_attribute_outside_a_machine_keeps_the_function_and_adds_one_error
 }
 
 #[test]
+fn choice_attribute_outside_a_machine_keeps_the_function_and_adds_one_error() {
+    let output = expand_marker(
+        "choice",
+        quote!(
+            fn pick() {}
+        ),
+    );
+
+    let message = "The attribute `choice` marks a function of an `impl` block that has \
+                   `#[state_machine]`. Add `#[state_machine]` to the `impl` block, \
+                   or remove this attribute.";
+    let expected = quote! {
+        fn pick() {}
+        ::core::compile_error! { #message }
+    };
+
+    assert_eq!(output.to_string(), expected.to_string());
+}
+
+#[test]
 fn effect_attribute_outside_a_machine_keeps_the_function_and_adds_one_error() {
     let output = expand_marker(
         "effect",

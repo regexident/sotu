@@ -51,8 +51,9 @@ mod parse;
 ///   final states included
 /// - the enum `CompositeState`, with one variant for each composite state, if
 ///   the block has one
-/// - `From<State>` and `From<CompositeState>` for `Target`, so that
-///   `State::Idle.into()` is a target
+/// - the enum `Choice`, with one variant for each choice, if the block has one
+/// - `From<State>`, `From<CompositeState>` and `From<Choice>` for `Target`, so
+///   that `State::Idle.into()` is a target
 /// - the impls of `Machine`, `StateNode`, `CompositeNode` and `Behavior`
 /// - the function `state_machine`, which makes an `Uninitialized` machine in a
 ///   `const` context
@@ -63,11 +64,12 @@ mod parse;
 ///
 /// The functions that the machine uses decide how it runs. These are the
 /// functions of the states, the functions that the keys `entry`, `exit` and
-/// `completion` name, the function with [`effect`], and the function that the
-/// key `recovery` names. If none of them is an `async fn`, the impl is
-/// `blocking::Behavior`, and `state_machine` returns a `blocking::Uninitialized`.
-/// If at least one of them is an `async fn`, the impl is `awaitable::Behavior`,
-/// and `state_machine` returns an `awaitable::Uninitialized`.
+/// `completion` name, the functions with [`choice`], the function with
+/// [`effect`], and the function that the key `recovery` names. If none of them
+/// is an `async fn`, the impl is `blocking::Behavior`, and `state_machine`
+/// returns a `blocking::Uninitialized`. If at least one of them is an
+/// `async fn`, the impl is `awaitable::Behavior`, and `state_machine` returns
+/// an `awaitable::Uninitialized`.
 ///
 /// In an awaitable machine, each of these functions can be a plain `fn` or an
 /// `async fn`. The generated code awaits a call of an `async fn` only. An
@@ -88,6 +90,11 @@ mod parse;
 /// composite state. The function of a composite state is a handler. The
 /// machine offers an event to it when no state inside it answers the event.
 /// A composite state carries no data.
+///
+/// A function with [`choice`] is a choice. The machine calls it when a
+/// transition reaches the choice, and the function returns the `Target<Self>`
+/// that the transition continues with. A target names a choice with
+/// `Choice::Name.into()`.
 ///
 /// A state function is a handler. It takes an optional receiver, `&self` or
 /// `&mut self`, the optional event parameter `event: &Type` and the optional
@@ -214,6 +221,43 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 #[proc_macro_attribute]
 pub fn final_state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
     machine::expand_marker("final_state", item.into()).into()
+}
+
+/// Marks a function of an `impl` block as a choice of the machine.
+///
+/// A choice is a pseudostate that selects the next target of a transition when
+/// the transition reaches it. The machine first runs the exit behaviors and the
+/// effect of the transition up to the choice, and then it calls the function.
+/// The function sees the changes that these behaviors made to the machine and
+/// to the context. It returns the `Target<Self>` that the transition continues
+/// with. The target can carry an effect, and it can name another choice.
+///
+/// The function takes an optional receiver, `&self` or `&mut self`, and the
+/// optional context parameter `context: &mut Type`, in any order. It takes no
+/// event, because the transition that reaches the choice can also be an initial
+/// transition or a completion transition. It takes no data, because a choice
+/// carries none. In a machine with the key `error`, the function can return
+/// `Result<Target<Self>, E>`. In an awaitable machine, the function can be an
+/// `async fn`.
+///
+/// The function selects exactly one target. If more than one branch applies,
+/// the function returns the first one in source order.
+///
+/// The attribute accepts one key.
+///
+/// - `parent = function`: the composite state that contains the choice. The
+///   function carries [`composite_state`]. Without the key, the choice is in the
+///   top region.
+///
+/// A choice is a unit variant of the type `Choice`, which has the name of the
+/// function in `PascalCase`.
+///
+/// The attribute has meaning only in an `impl` block that has
+/// [`state_machine`]. That attribute reads and removes it. If the block has no
+/// `state_machine`, the compiler reports an error at this attribute.
+#[proc_macro_attribute]
+pub fn choice(_attribute: TokenStream, item: TokenStream) -> TokenStream {
+    machine::expand_marker("choice", item.into()).into()
 }
 
 /// Marks a function of an `impl` block as the effect function of the machine.
