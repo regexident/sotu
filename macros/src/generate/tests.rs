@@ -1988,3 +1988,266 @@ fn awaitable_machine_with_errors_keeps_its_mode_and_every_impl() {
         "{ match state { State :: Off => :: core :: result :: Result :: Ok (:: sotu :: __private :: Outcome :: Unhandled) , } }"
     );
 }
+
+// MARK: Choices
+
+const CHOICES: &str = "impl Lamp {
+    #[state]
+    fn off(event: &Input) -> Outcome<Self> { Handled }
+
+    #[composite_state(initial = State::Off)]
+    fn outer() {}
+
+    #[choice(parent = outer)]
+    fn pick(&self, context: &mut Log) -> Target<Self> {}
+
+    #[choice]
+    fn route() -> Target<Self> {}
+}";
+
+#[test]
+fn machine_without_choices_gets_no_choice_type_and_no_conversion() {
+    let file = generate_with("initial = State::Off", FLAT);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+
+    assert!(enum_named(&file, "Choice").is_none());
+    assert!(
+        !trait_impls(&file)
+            .iter()
+            .any(|(path, _)| path.contains("From < Choice >"))
+    );
+    assert!(machine.items.iter().any(|item| matches!(
+        item,
+        ImplItem::Type(item)
+            if item.ident == "Choice"
+                && item.ty.to_token_stream().to_string() == ":: sotu :: __private :: Never"
+    )));
+}
+
+#[test]
+fn choice_type_has_one_unit_variant_for_each_choice_with_the_derives_of_the_composite_type() {
+    let file = generate_with("initial = State::Off, visibility = pub(crate)", CHOICES);
+    let choice = enum_named(&file, "Choice").expect("the output has the type");
+    let derives: Vec<String> = choice
+        .attrs
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("derive"))
+        .map(|attribute| attribute.to_token_stream().to_string())
+        .collect();
+
+    assert_eq!(
+        choice
+            .variants
+            .iter()
+            .map(|variant| variant.ident.to_string())
+            .collect::<Vec<_>>(),
+        ["Pick", "Route"]
+    );
+    assert!(
+        choice
+            .variants
+            .iter()
+            .all(|variant| variant.fields.is_empty())
+    );
+    assert_eq!(choice.vis.to_token_stream().to_string(), "pub (crate)");
+    assert!(choice.generics.params.is_empty());
+    assert_eq!(
+        derives,
+        [
+            "# [derive (:: core :: marker :: Copy , :: core :: clone :: Clone , \
+             :: core :: cmp :: Eq , :: core :: cmp :: PartialEq , \
+             :: core :: hash :: Hash , :: core :: fmt :: Debug ,)]"
+        ]
+    );
+}
+
+#[test]
+fn machine_names_the_choice_type_and_converts_it_into_a_target() {
+    let file = generate_with("initial = State::Off", CHOICES);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let conversion = impl_of(&file, ":: core :: convert :: From < Choice >");
+
+    assert!(machine.items.iter().any(|item| matches!(
+        item,
+        ImplItem::Type(item)
+            if item.ident == "Choice" && item.ty.to_token_stream().to_string() == "Choice"
+    )));
+    assert_eq!(
+        conversion.self_ty.to_token_stream().to_string(),
+        ":: sotu :: __private :: Target < Lamp >"
+    );
+    assert_eq!(
+        function_bodies(conversion),
+        [(
+            "from".to_owned(),
+            "{ :: sotu :: __private :: Target :: choice (choice) }".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn choice_parent_answers_the_composite_state_of_each_choice_and_none_for_the_rest() {
+    let file = generate_with("initial = State::Off", CHOICES);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+
+    assert_eq!(
+        function_bodies(machine)
+            .into_iter()
+            .find(|(name, _)| name == "choice_parent"),
+        Some((
+            "choice_parent".to_owned(),
+            "{ match * choice { \
+             Choice :: Pick => :: core :: option :: Option :: Some (CompositeState :: Outer) , \
+             _ => :: core :: option :: Option :: None , } }"
+                .to_owned()
+        ))
+    );
+}
+
+#[test]
+fn choice_parent_has_no_fallback_arm_when_every_choice_has_a_parent() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[composite_state(initial = State::Off)] fn outer() {}
+            #[choice(parent = outer)] fn pick() -> Target<Self> {}
+        }",
+    );
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+
+    assert_eq!(
+        function_bodies(machine)
+            .into_iter()
+            .find(|(name, _)| name == "choice_parent"),
+        Some((
+            "choice_parent".to_owned(),
+            "{ match * choice { \
+             Choice :: Pick => :: core :: option :: Option :: Some (CompositeState :: Outer) , } }"
+                .to_owned()
+        ))
+    );
+}
+
+#[test]
+fn choice_parent_of_choices_in_the_top_region_answers_none_without_reading_its_parameter() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[choice] fn pick() -> Target<Self> {}
+        }",
+    );
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let function = machine
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == "choice_parent" => Some(item),
+            _ => None,
+        })
+        .expect("the impl has the function");
+
+    assert_eq!(parameter_names(function), ["_choice"]);
+    assert_eq!(
+        function.block.to_token_stream().to_string(),
+        "{ :: core :: option :: Option :: None }"
+    );
+}
+
+#[test]
+fn choice_method_has_one_arm_for_each_choice_that_calls_its_function() {
+    let file = generate_with("initial = State::Off", CHOICES);
+    let function = behavior_function(&file, "choice");
+
+    assert_eq!(
+        body(&file, "choice"),
+        "{ match choice { \
+         Choice :: Pick => :: core :: result :: Result :: Ok (Self :: pick (self , context)) , \
+         Choice :: Route => :: core :: result :: Result :: Ok (Self :: route ()) , } }"
+    );
+    assert_eq!(parameter_names(function), ["choice", "context"]);
+    assert_eq!(parameter_types(function), ["Choice", "& mut ()"]);
+}
+
+#[test]
+fn choice_method_passes_no_event_and_names_an_unread_context_with_an_underscore() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[choice] fn route(&self) -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        parameter_names(behavior_function(&file, "choice")),
+        ["choice", "_context"]
+    );
+    assert_eq!(
+        body(&file, "choice"),
+        "{ match choice { \
+         Choice :: Route => :: core :: result :: Result :: Ok (Self :: route (self)) , } }"
+    );
+}
+
+#[test]
+fn choice_function_that_returns_a_result_applies_the_question_mark_in_ok() {
+    let file = generate_with(
+        "initial = State::Off, error = Fault",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[choice] fn route() -> Result<Target<Self>, Local> {}
+            #[choice] fn direct() -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        body(&file, "choice"),
+        "{ match choice { \
+         Choice :: Route => :: core :: result :: Result :: Ok (Self :: route () ?) , \
+         Choice :: Direct => :: core :: result :: Result :: Ok (Self :: direct ()) , } }"
+    );
+}
+
+#[test]
+fn choice_whose_function_breaks_a_rule_gets_an_arm_that_never_returns_and_keeps_its_variant() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[choice] fn broken(event: &Input) -> Target<Self> {}
+            #[choice] fn route() -> Target<Self> {}
+        }",
+    );
+    let choice = enum_named(&file, "Choice").expect("the output has the type");
+
+    assert_eq!(choice.variants.len(), 2);
+    assert_eq!(
+        body(&file, "choice"),
+        "{ match choice { \
+         Choice :: Broken => loop { } , \
+         Choice :: Route => :: core :: result :: Result :: Ok (Self :: route ()) , } }"
+    );
+}
+
+#[test]
+fn awaitable_choice_method_awaits_the_call_of_an_async_function_only() {
+    let file = generate_with(
+        "initial = State::Off",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[choice] async fn slow() -> Target<Self> {}
+            #[choice] fn quick() -> Target<Self> {}
+        }",
+    );
+    let method = method_of(&file, AWAITABLE_PATH, "choice");
+
+    assert!(method.sig.asyncness.is_some());
+    assert_eq!(
+        method.block.to_token_stream().to_string(),
+        "{ match choice { \
+         Choice :: Slow => :: core :: result :: Result :: Ok (Self :: slow () . await) , \
+         Choice :: Quick => :: core :: result :: Result :: Ok (Self :: quick ()) , } }"
+    );
+}
