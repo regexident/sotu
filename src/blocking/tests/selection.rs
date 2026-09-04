@@ -2,7 +2,7 @@
 
 use std::vec;
 
-use super::rig::{Answer, Call, Composite, Destination, Event, Node, State, ToDeep, ToIdle};
+use super::rig::{Answer, Call, Composite, Destination, Node, State, ToDeep, ToIdle};
 use super::started;
 use crate::Response;
 
@@ -124,6 +124,7 @@ fn handled_by_a_composite_state_keeps_the_nested_leaf_and_runs_no_exit_or_entry_
 
 // MARK: Discard
 
+// sotu[verify vp.deferred-storage]
 // uml[verify sm.evt.discard-unmatched-event]
 #[test]
 fn event_that_no_active_state_answers_is_discarded_and_the_configuration_stays() {
@@ -159,22 +160,4 @@ fn leaf_in_the_top_region_has_no_containing_handler_to_call() {
     assert!(matches!(response, Ok(Response::Discarded)), "{response:?}");
     assert_eq!(trace, vec![Call::StateEvent(State::Idle)]);
     assert_eq!(machine.state(), Some(&State::Idle));
-}
-
-// MARK: Deferral
-
-const DEFER: [(Node, Answer); 2] = [(DEEP, Answer::Defer), (INNER, to(State::Idle))];
-
-#[test]
-fn deferred_event_returns_to_the_caller_and_runs_no_behavior() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-
-    let response = machine.handle(DEFER, &mut trace);
-
-    let Ok(Response::Deferred(event)) = response else {
-        panic!("expected a deferred event, got {response:?}");
-    };
-    assert_eq!(event, Event::from(DEFER));
-    assert_eq!(trace, vec![Call::StateEvent(State::Deep)]);
-    assert_eq!(machine.state(), Some(&State::Deep));
 }

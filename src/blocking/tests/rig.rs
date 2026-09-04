@@ -124,7 +124,10 @@ pub(super) enum Answer {
 }
 
 /// An event: the answers of the states that answer it.
-#[derive(Clone, Eq, PartialEq, Debug)]
+///
+/// The type is neither `Clone` nor `Copy`, because the engine must give an event
+/// back by value and must never need a copy of it.
+#[derive(Eq, PartialEq, Debug)]
 pub(super) struct Event(Vec<(Node, Answer)>);
 
 impl<const N: usize> From<[(Node, Answer); N]> for Event {

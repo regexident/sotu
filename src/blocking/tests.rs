@@ -12,6 +12,7 @@ mod choice_sources;
 mod choice_targets;
 mod completion;
 mod data;
+mod deferral;
 mod failures;
 mod ill_formed;
 mod infallible;

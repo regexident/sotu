@@ -20,6 +20,7 @@ const DEEP: Node = Node::State(State::Deep);
 
 // MARK: Final state in the top region
 
+// sotu[verify vp.deferred-storage]
 // uml[verify sm.trans.termination-on-completion]
 // uml[verify sm.core.stable-vertices]
 // uml[verify sm.meta.final-state-no-exit-behavior]

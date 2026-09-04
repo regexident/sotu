@@ -78,6 +78,12 @@ pub(crate) fn select<M: Behavior>(
             // uml[impl sm.meta.internal-self-loop]
             // sotu[impl am.entry-behavior]
             Outcome::Handled => return Ok(Selection::Consumed),
+            // The event returns by value, so that the caller can store it
+            // without a copy. A state that defers ends the selection, so it
+            // hides the answer of each state that contains it.
+            // sotu[impl vp.deferred-storage]
+            // uml[impl sm.evt.discard-unmatched-event]
+            // uml[impl sm.evt.deferred-triggers]
             Outcome::Defer => return Ok(Selection::Deferred(event)),
             Outcome::Transition(target) => {
                 return Ok(Selection::Transition {
