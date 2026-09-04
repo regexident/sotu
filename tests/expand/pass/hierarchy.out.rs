@@ -34,9 +34,12 @@ impl Washer {
     }
     fn rinse(event: &Input, passes: &mut u8) -> Outcome<Self> {
         match event {
-            Input::Rinsed if *passes > 0 => Transition(Target::from(State::Spin)),
+            Input::Rinsed if *passes > 0 => Transition(Choice::AfterRinse.into()),
             _ => Unhandled,
         }
+    }
+    fn after_rinse(&self) -> Target<Self> {
+        Target::from(State::Spin)
     }
     fn spin(event: &Input) -> Outcome<Self> {
         match event {
@@ -125,6 +128,54 @@ impl ::core::fmt::Debug for CompositeState {
         )
     }
 }
+#[allow(missing_docs)]
+pub enum Choice {
+    AfterRinse,
+}
+#[automatically_derived]
+#[allow(missing_docs)]
+impl ::core::marker::Copy for Choice {}
+#[automatically_derived]
+#[allow(missing_docs)]
+impl ::core::clone::Clone for Choice {
+    #[inline]
+    fn clone(&self) -> Choice {
+        *self
+    }
+}
+#[automatically_derived]
+#[allow(missing_docs)]
+impl ::core::cmp::Eq for Choice {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {}
+}
+#[automatically_derived]
+#[allow(missing_docs)]
+impl ::core::marker::StructuralPartialEq for Choice {}
+#[automatically_derived]
+#[allow(missing_docs)]
+impl ::core::cmp::PartialEq for Choice {
+    #[inline]
+    fn eq(&self, other: &Choice) -> bool {
+        true
+    }
+}
+#[automatically_derived]
+#[allow(missing_docs)]
+impl ::core::hash::Hash for Choice {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {}
+}
+#[automatically_derived]
+#[allow(missing_docs)]
+impl ::core::fmt::Debug for Choice {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::write_str(f, "AfterRinse")
+    }
+}
 #[automatically_derived]
 impl ::core::convert::From<State> for ::sotu::__private::Target<Washer> {
     fn from(state: State) -> Self {
@@ -135,6 +186,12 @@ impl ::core::convert::From<State> for ::sotu::__private::Target<Washer> {
 impl ::core::convert::From<CompositeState> for ::sotu::__private::Target<Washer> {
     fn from(composite: CompositeState) -> Self {
         ::sotu::__private::Target::composite(composite)
+    }
+}
+#[automatically_derived]
+impl ::core::convert::From<Choice> for ::sotu::__private::Target<Washer> {
+    fn from(choice: Choice) -> Self {
+        ::sotu::__private::Target::choice(choice)
     }
 }
 #[automatically_derived]
@@ -181,7 +238,7 @@ impl ::sotu::__private::CompositeNode<Washer> for CompositeState {
 impl ::sotu::__private::Machine for Washer {
     type State = State;
     type CompositeState = CompositeState;
-    type Choice = ::sotu::__private::Never;
+    type Choice = Choice;
     type SubmachineEntry = ::sotu::__private::Never;
     type History = ();
     type Event = Input;
@@ -199,7 +256,9 @@ impl ::sotu::__private::Machine for Washer {
     fn choice_parent(
         choice: &Self::Choice,
     ) -> ::core::option::Option<Self::CompositeState> {
-        match *choice {}
+        match *choice {
+            Choice::AfterRinse => ::core::option::Option::Some(CompositeState::Cycle),
+        }
     }
 }
 #[automatically_derived]
@@ -294,13 +353,15 @@ impl ::sotu::__private::blocking::Behavior for Washer {
     }
     fn choice(
         &mut self,
-        choice: ::sotu::__private::Never,
+        choice: Choice,
         _context: &mut (),
     ) -> ::core::result::Result<
         ::sotu::__private::Target<Self>,
         ::sotu::__private::Never,
     > {
-        match choice {}
+        match choice {
+            Choice::AfterRinse => ::core::result::Result::Ok(Self::after_rinse(self)),
+        }
     }
 }
 impl Washer {

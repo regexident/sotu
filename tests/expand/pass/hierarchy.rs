@@ -54,9 +54,14 @@ impl Washer {
     #[state(parent = wash, entry = count_pass)]
     fn rinse(event: &Input, passes: &mut u8) -> Outcome<Self> {
         match event {
-            Input::Rinsed if *passes > 0 => Transition(Target::from(State::Spin)),
+            Input::Rinsed if *passes > 0 => Transition(Choice::AfterRinse.into()),
             _ => Unhandled,
         }
+    }
+
+    #[choice(parent = cycle)]
+    fn after_rinse(&self) -> Target<Self> {
+        Target::from(State::Spin)
     }
 
     #[state(parent = cycle)]
