@@ -299,3 +299,109 @@ fn choice_variants_convert_into_targets_and_name_the_composite_state_that_contai
         "Target { vertex: Choice(Finish), effect: None }"
     );
 }
+
+// MARK: Fallible choice function
+
+/// The error of the choice function of the gate.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct Jam(u8);
+
+/// The error of the gate, which each `Jam` converts into.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum GateError {
+    /// The latch jammed with this code.
+    Jammed(u8),
+}
+
+impl From<Jam> for GateError {
+    fn from(Jam(code): Jam) -> Self {
+        Self::Jammed(code)
+    }
+}
+
+/// A machine whose choice function returns a `Result` with an error that
+/// converts into the error of the machine.
+mod fallible_machine {
+    use super::*;
+
+    pub struct Gate {
+        pub stuck: bool,
+    }
+
+    #[state_machine(
+        initial = State::Closed,
+        event = Input,
+        context = log: Log,
+        error = GateError,
+        derive(Eq, PartialEq, Debug),
+    )]
+    impl Gate {
+        #[state]
+        fn closed(event: &Input) -> Outcome<Self> {
+            match event {
+                Input::Start => Transition(Choice::Latch.into()),
+                Input::Heat | Input::Chill | Input::Drain => Unhandled,
+            }
+        }
+
+        #[state]
+        fn open() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[choice]
+        fn latch(&self, log: &mut Log) -> Result<Target<Self>, Jam> {
+            log.calls.push("choice latch");
+
+            if self.stuck {
+                Err(Jam(3))
+            } else {
+                Ok(State::Open.into())
+            }
+        }
+    }
+}
+
+/// Starts a gate with an empty log.
+fn closed_gate(stuck: bool) -> (StateMachine<fallible_machine::Gate>, Log) {
+    let mut log = Log::default();
+    let Ok(machine) = fallible_machine::Gate { stuck }
+        .state_machine()
+        .try_init(&mut log)
+    else {
+        panic!("the initial state of the gate has no function that fails");
+    };
+
+    (machine, log)
+}
+
+#[test]
+fn choice_function_that_returns_ok_gives_its_target_to_the_engine() {
+    let (mut machine, mut log) = closed_gate(false);
+
+    let response = machine.handle(Input::Start, &mut log);
+
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(log.calls, ["choice latch"]);
+    assert_eq!(machine.state(), Some(&fallible_machine::State::Open));
+}
+
+#[test]
+fn choice_function_that_fails_converts_its_error_and_poisons_the_machine() {
+    let (mut machine, mut log) = closed_gate(true);
+
+    let failure = machine
+        .handle(Input::Start, &mut log)
+        .expect_err("the choice function fails for a stuck gate");
+    let Failure::Execution(failed) = failure else {
+        panic!("a failing choice function is an execution failure");
+    };
+
+    assert_eq!(
+        (failed.error, failed.recovered),
+        (GateError::Jammed(3), false)
+    );
+    assert_eq!(log.calls, ["choice latch"]);
+    assert!(machine.is_poisoned());
+    assert_eq!(machine.state(), None);
+}
