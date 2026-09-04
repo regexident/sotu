@@ -655,3 +655,106 @@ fn plain_choice_function_in_the_top_region_of_an_awaitable_machine_leaves_and_re
     assert_eq!(suspensions, 0);
     assert_eq!(machine.state(), Some(&awaitable_machine::State::Washing));
 }
+
+// MARK: Fallible awaitable choice function
+
+/// A machine whose `async` choice function suspends once and then returns a
+/// `Result` with an error that converts into the error of the machine.
+mod awaitable_fallible_machine {
+    use super::*;
+
+    pub struct Gate {
+        pub stuck: bool,
+    }
+
+    #[state_machine(
+        initial = State::Closed,
+        event = Input,
+        context = log: Log,
+        error = GateError,
+        derive(Eq, PartialEq, Debug),
+    )]
+    impl Gate {
+        #[state]
+        fn closed(event: &Input) -> Outcome<Self> {
+            match event {
+                Input::Start => Transition(Choice::Latch.into()),
+                Input::Heat | Input::Chill | Input::Drain => Unhandled,
+            }
+        }
+
+        #[state]
+        fn open() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[choice]
+        async fn latch(&self, log: &mut Log) -> Result<Target<Self>, Jam> {
+            log.calls.push("choice latch");
+            Pause(1).await;
+
+            if self.stuck {
+                Err(Jam(3))
+            } else {
+                Ok(State::Open.into())
+            }
+        }
+    }
+}
+
+/// Starts an awaitable gate with an empty log.
+fn closed_awaitable_gate(
+    stuck: bool,
+) -> (
+    sotu::awaitable::StateMachine<awaitable_fallible_machine::Gate>,
+    Log,
+) {
+    let mut log = Log::default();
+    let (started, suspensions) = block_on(
+        awaitable_fallible_machine::Gate { stuck }
+            .state_machine()
+            .try_init(&mut log),
+    );
+    let Ok(machine) = started else {
+        panic!("the initial state of the gate has no function that fails");
+    };
+
+    assert_eq!(suspensions, 0);
+
+    (machine, log)
+}
+
+#[test]
+fn async_choice_function_that_returns_ok_gives_its_target_to_the_engine() {
+    let (mut machine, mut log) = closed_awaitable_gate(false);
+
+    let (response, suspensions) = block_on(machine.handle(Input::Start, &mut log));
+
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(log.calls, ["choice latch"]);
+    assert_eq!(suspensions, 1);
+    assert_eq!(
+        machine.state(),
+        Some(&awaitable_fallible_machine::State::Open)
+    );
+}
+
+#[test]
+fn async_choice_function_that_fails_converts_its_error_and_poisons_the_machine() {
+    let (mut machine, mut log) = closed_awaitable_gate(true);
+
+    let (response, suspensions) = block_on(machine.handle(Input::Start, &mut log));
+    let failure = response.expect_err("the choice function fails for a stuck gate");
+    let Failure::Execution(failed) = failure else {
+        panic!("a failing choice function is an execution failure");
+    };
+
+    assert_eq!(
+        (failed.error, failed.recovered),
+        (GateError::Jammed(3), false)
+    );
+    assert_eq!(log.calls, ["choice latch"]);
+    assert_eq!(suspensions, 1);
+    assert!(machine.is_poisoned());
+    assert_eq!(machine.state(), None);
+}
