@@ -9,6 +9,10 @@
 #![cfg(feature = "macros")]
 #![deny(warnings, missing_docs, clippy::all)]
 
+use core::future::Future;
+use core::pin::{Pin, pin};
+use core::task::{Context as TaskContext, Poll, Waker};
+
 use sotu::blocking::StateMachine;
 use sotu::prelude::*;
 
@@ -404,4 +408,250 @@ fn choice_function_that_fails_converts_its_error_and_poisons_the_machine() {
     assert_eq!(log.calls, ["choice latch"]);
     assert!(machine.is_poisoned());
     assert_eq!(machine.state(), None);
+}
+
+// MARK: Awaitable machine
+
+/// A future that returns `Pending` a fixed number of times and then completes.
+struct Pause(usize);
+
+impl Future for Pause {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<()> {
+        if self.0 == 0 {
+            return Poll::Ready(());
+        }
+
+        self.0 -= 1;
+        context.waker().wake_by_ref();
+
+        Poll::Pending
+    }
+}
+
+/// Polls `future` until it completes. The result is its output and the number
+/// of polls that returned `Pending`, which is the number of suspensions.
+fn block_on<F: Future>(future: F) -> (F::Output, usize) {
+    let mut future = pin!(future);
+    let mut context = TaskContext::from_waker(Waker::noop());
+    let mut suspensions = 0;
+
+    loop {
+        match future.as_mut().poll(&mut context) {
+            Poll::Ready(output) => return (output, suspensions),
+            Poll::Pending => suspensions += 1,
+        }
+    }
+}
+
+/// A machine whose choice `Temperature` is an `async fn` that suspends twice,
+/// next to the choice `Finish`, which is a plain function.
+///
+/// ```plain
+/// Operating
+///   Washing
+///   Soaking
+///   Rinsing
+///   choice Temperature
+/// choice Finish
+/// ```
+mod awaitable_machine {
+    use super::*;
+
+    pub struct Washer {
+        pub warm: bool,
+    }
+
+    #[state_machine(
+        initial = CompositeState::Operating,
+        event = Input,
+        context = log: Log,
+        effect = Effect,
+        derive(Eq, PartialEq, Debug),
+    )]
+    impl Washer {
+        #[composite_state(
+            initial = State::Washing,
+            entry = enter_operating,
+            exit = leave_operating,
+        )]
+        fn operating() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(parent = operating, entry = enter_washing)]
+        fn washing(event: &Input, log: &mut Log) -> Outcome<Self> {
+            log.calls.push("event washing");
+
+            match event {
+                Input::Heat => Transition(Choice::Temperature.into()).with(Effect::Warm),
+                Input::Chill => Transition(Choice::Temperature.into()).with(Effect::Cool),
+                Input::Start | Input::Drain => Unhandled,
+            }
+        }
+
+        #[state(parent = operating, entry = enter_soaking)]
+        fn soaking(event: &Input, log: &mut Log) -> Outcome<Self> {
+            log.calls.push("event soaking");
+
+            match event {
+                Input::Drain => Transition(Choice::Finish.into()),
+                Input::Start | Input::Heat | Input::Chill => Unhandled,
+            }
+        }
+
+        #[state(parent = operating, entry = enter_rinsing)]
+        fn rinsing() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[choice(parent = operating)]
+        async fn temperature(&self, log: &mut Log) -> Target<Self> {
+            log.calls.push("choice temperature");
+            Pause(2).await;
+
+            if self.warm {
+                Target::from(State::Soaking).with(Effect::Soak)
+            } else {
+                Target::from(State::Rinsing).with(Effect::Rinse)
+            }
+        }
+
+        #[choice]
+        fn finish(log: &mut Log) -> Target<Self> {
+            log.calls.push("choice finish");
+
+            CompositeState::Operating.into()
+        }
+
+        fn enter_operating(log: &mut Log) {
+            log.calls.push("entry operating");
+        }
+
+        fn leave_operating(log: &mut Log) {
+            log.calls.push("exit operating");
+        }
+
+        fn enter_washing(log: &mut Log) {
+            log.calls.push("entry washing");
+        }
+
+        fn enter_soaking(log: &mut Log) {
+            log.calls.push("entry soaking");
+        }
+
+        fn enter_rinsing(log: &mut Log) {
+            log.calls.push("entry rinsing");
+        }
+
+        #[effect]
+        fn apply(&mut self, effect: Effect, log: &mut Log) {
+            match effect {
+                Effect::Warm => {
+                    self.warm = true;
+                    log.calls.push("effect warm");
+                }
+                Effect::Cool => {
+                    self.warm = false;
+                    log.calls.push("effect cool");
+                }
+                Effect::Soak => log.calls.push("effect soak"),
+                Effect::Rinse => log.calls.push("effect rinse"),
+            }
+        }
+    }
+}
+
+/// Starts a washer in `Washing` with an empty log. The machine starts warm
+/// when `warm` is true.
+fn washing_awaitable_washer(
+    warm: bool,
+) -> (
+    sotu::awaitable::StateMachine<awaitable_machine::Washer>,
+    Log,
+) {
+    let mut log = Log::default();
+    let (machine, suspensions) = block_on(
+        awaitable_machine::Washer { warm }
+            .state_machine()
+            .init(&mut log),
+    );
+
+    assert_eq!(suspensions, 0);
+    assert_eq!(log.calls, ["entry operating", "entry washing"]);
+    assert_eq!(machine.state(), Some(&awaitable_machine::State::Washing));
+
+    log.calls.clear();
+
+    (machine, log)
+}
+
+#[test]
+fn async_choice_function_picks_the_branch_from_data_that_the_incoming_effect_set() {
+    let (mut machine, mut log) = washing_awaitable_washer(false);
+
+    let (response, suspensions) = block_on(machine.handle(Input::Heat, &mut log));
+
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(
+        log.calls,
+        [
+            "event washing",
+            "effect warm",
+            "choice temperature",
+            "effect soak",
+            "entry soaking",
+        ]
+    );
+    assert_eq!(suspensions, 2);
+    assert_eq!(machine.state(), Some(&awaitable_machine::State::Soaking));
+}
+
+#[test]
+fn async_choice_function_picks_the_other_branch_when_the_incoming_effect_set_other_data() {
+    let (mut machine, mut log) = washing_awaitable_washer(true);
+
+    let (response, suspensions) = block_on(machine.handle(Input::Chill, &mut log));
+
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(
+        log.calls,
+        [
+            "event washing",
+            "effect cool",
+            "choice temperature",
+            "effect rinse",
+            "entry rinsing",
+        ]
+    );
+    assert_eq!(suspensions, 2);
+    assert_eq!(machine.state(), Some(&awaitable_machine::State::Rinsing));
+}
+
+#[test]
+fn plain_choice_function_in_the_top_region_of_an_awaitable_machine_leaves_and_reenters_the_composite_state()
+ {
+    let (mut machine, mut log) = washing_awaitable_washer(true);
+
+    let _ = block_on(machine.handle(Input::Heat, &mut log))
+        .0
+        .expect("the washer soaks without a failure");
+    log.calls.clear();
+
+    let (response, suspensions) = block_on(machine.handle(Input::Drain, &mut log));
+
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(
+        log.calls,
+        [
+            "event soaking",
+            "exit operating",
+            "choice finish",
+            "entry operating",
+            "entry washing",
+        ]
+    );
+    assert_eq!(suspensions, 0);
+    assert_eq!(machine.state(), Some(&awaitable_machine::State::Washing));
 }
