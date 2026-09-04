@@ -257,3 +257,45 @@ fn choice_function_picks_the_other_branch_when_the_incoming_effect_set_other_dat
     );
     assert_eq!(machine.state(), Some(&blocking_machine::State::Rinsing));
 }
+
+#[test]
+fn choice_in_the_top_region_exits_the_composite_state_before_its_function_runs() {
+    let (mut machine, mut log) = washing_washer(false);
+
+    let _ = machine
+        .handle(Input::Chill, &mut log)
+        .expect("the washer rinses without a failure");
+    log.calls.clear();
+
+    let response = machine.handle(Input::Drain, &mut log);
+
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(
+        log.calls,
+        [
+            "event rinsing",
+            "exit rinsing",
+            "exit operating",
+            "choice finish",
+            "entry idle",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&blocking_machine::State::Idle));
+}
+
+#[test]
+fn choice_variants_convert_into_targets_and_name_the_composite_state_that_contains_them() {
+    use blocking_machine::{Choice, CompositeState, Washer};
+
+    assert_eq!(
+        [
+            <Washer as Machine>::choice_parent(&Choice::Temperature),
+            <Washer as Machine>::choice_parent(&Choice::Finish),
+        ],
+        [Some(CompositeState::Operating), None]
+    );
+    assert_eq!(
+        format!("{:?}", Target::<Washer>::from(Choice::Finish)),
+        "Target { vertex: Choice(Finish), effect: None }"
+    );
+}
