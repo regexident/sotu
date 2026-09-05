@@ -25,6 +25,8 @@ enum Input {
     Repeat,
     /// Answered by `Inner`: a local transition to `Beside`.
     LocalSibling,
+    /// Answered by `Inner`: a deferral.
+    Hold,
     /// Answered by `Outer`: a transition to `Deep`, which it contains.
     Descend,
     /// Answered by `Outer`: an internal transition.
@@ -99,6 +101,7 @@ impl Hierarchy {
         match event {
             Input::Repeat => Transition(Target::from(CompositeState::Inner).with(Effect::Taken)),
             Input::LocalSibling => LocalTransition(Target::from(State::Beside).with(Effect::Taken)),
+            Input::Hold => Defer,
             _ => Unhandled,
         }
     }
@@ -222,6 +225,17 @@ fn event_that_the_leaf_leaves_unhandled_is_answered_by_the_outer_composite_state
 
     assert!(matches!(response, Ok(Response::Consumed)));
     assert_eq!(trace, ["event deep", "event inner", "event outer"]);
+    assert!(matches!(machine.state(), Some(State::Deep)));
+}
+
+#[test]
+fn deferral_by_a_composite_state_returns_the_event_and_keeps_the_configuration() {
+    let (mut machine, mut trace) = started();
+
+    let response = machine.handle(Input::Hold, &mut trace);
+
+    assert!(matches!(response, Ok(Response::Deferred(Input::Hold))));
+    assert_eq!(trace, ["event deep", "event inner"]);
     assert!(matches!(machine.state(), Some(State::Deep)));
 }
 
