@@ -1,7 +1,8 @@
 //! The model refuses a description that it cannot execute.
 
 use crate::model::{
-    Answer, Data, Description, Destination, Inconsistency, Model, Rule, Target, Vertex,
+    Answer, Branch, Condition, Configuration, Data, Description, Destination, Inconsistency, Model,
+    Rule, Target, Vertex,
 };
 
 /// A description whose initial transition goes to the simple state `A`.
@@ -195,6 +196,161 @@ fn transition_to_an_exit_point_with_data_is_refused() {
             expected: false
         })
     );
+}
+
+// MARK: Choices
+
+/// A description whose initial transition goes to the choice `Pick`, which lies
+/// in the top region and returns the simple state `A`.
+fn starting_at_a_choice() -> Description {
+    Description::new(Target::vertex("Pick"))
+        .with(Vertex::choice("Pick", [Branch::to(Target::vertex("A"))]))
+        .with(Vertex::simple("A"))
+}
+
+#[test]
+fn consistent_description_with_choices_in_both_kinds_of_region_is_accepted() {
+    let branches = [
+        Branch::to(Target::vertex("A"))
+            .if_met(Condition::ANY.with_bits_set(1))
+            .with_counter_at_least(2),
+        Branch::to(Target::vertex("Pick")),
+    ];
+    let description = starting_at_a_choice()
+        .with(Vertex::composite("C", Target::vertex("Inner")))
+        .with(Vertex::choice("Inner", branches).inside("C"));
+
+    assert_eq!(description.validate(), Ok(()));
+}
+
+#[test]
+fn choice_with_an_entry_behavior_is_refused() {
+    let description = starting_at_a_choice()
+        .with(Vertex::choice("Odd", [Branch::to(Target::vertex("A"))]).with_entry());
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::ChoiceWithBehavior("Odd"))
+    );
+}
+
+#[test]
+fn choice_with_a_handler_is_refused() {
+    let description = starting_at_a_choice().with(
+        Vertex::choice("Odd", [Branch::to(Target::vertex("A"))]).on(Rule::always(Answer::Handled)),
+    );
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::ChoiceWithBehavior("Odd"))
+    );
+}
+
+#[test]
+fn choice_without_a_branch_is_refused() {
+    let description = starting_at_a_choice().with(Vertex::choice("Odd", []));
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::ChoiceWithoutBranches("Odd"))
+    );
+}
+
+#[test]
+fn choice_whose_last_branch_can_fail_to_apply_is_refused() {
+    let guarded = Branch::to(Target::vertex("A")).if_met(Condition::ANY.with_bits_set(1));
+    let counted = Branch::to(Target::vertex("A")).with_counter_at_least(1);
+
+    for last in [guarded, counted] {
+        let description = starting_at_a_choice().with(Vertex::choice(
+            "Odd",
+            [Branch::to(Target::vertex("A")), last],
+        ));
+
+        assert_eq!(
+            description.validate(),
+            Err(Inconsistency::ChoiceWithoutDefault("Odd"))
+        );
+    }
+}
+
+#[test]
+fn branch_that_names_a_vertex_that_does_not_exist_is_refused() {
+    let description = starting_at_a_choice().with(Vertex::choice(
+        "Odd",
+        [Branch::to(Target::vertex("Missing"))],
+    ));
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::UnknownVertex {
+            user: "Odd",
+            name: "Missing"
+        })
+    );
+}
+
+#[test]
+fn branch_that_gives_data_to_a_state_without_data_is_refused() {
+    let description = starting_at_a_choice().with(Vertex::choice(
+        "Odd",
+        [Branch::to(Target::vertex("A").with_data(Data::Payload))],
+    ));
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::TargetData {
+            user: "Odd",
+            vertex: "A",
+            expected: false
+        })
+    );
+}
+
+#[test]
+fn choice_as_the_parent_of_a_vertex_is_refused() {
+    let description = starting_at_a_choice().with(Vertex::simple("B").inside("Pick"));
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::ParentNotComposite {
+            vertex: "B",
+            parent: "Pick"
+        })
+    );
+}
+
+#[test]
+fn branches_on_a_state_are_refused() {
+    let state = Vertex {
+        branches: vec![Branch::to(Target::vertex("A"))],
+        ..Vertex::simple("B")
+    };
+    let description = starting_at_a_choice().with(state);
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::BranchesOutsideChoice("B"))
+    );
+}
+
+#[test]
+fn local_transition_to_a_choice_of_the_answering_composite_state_is_accepted() {
+    let local = Answer::LocalTransition(Target::vertex("Inner"));
+    let description = Description::new(Target::vertex("A"))
+        .with(Vertex::composite("C", Target::vertex("A")).on(Rule::always(local)))
+        .with(Vertex::simple("A").inside("C"))
+        .with(Vertex::choice("Inner", [Branch::to(Target::vertex("A"))]).inside("C"));
+
+    assert_eq!(description.validate(), Ok(()));
+}
+
+#[test]
+#[should_panic(expected = "the leaf `Pick` is a composite state or a choice")]
+fn configuration_that_ends_in_a_choice_is_refused() {
+    let mut model = Model::new(starting_at_a_choice());
+
+    model.start_at(&Configuration::of(&["Pick"]));
 }
 
 #[test]
