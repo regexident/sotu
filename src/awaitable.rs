@@ -19,8 +19,8 @@
 //! the blocking engine, with the same arguments, and it returns the same
 //! responses and failures. A machine that always finishes its functions without
 //! a suspension has the same trace in both modes. The rules for selection,
-//! transitions, completion events, termination, resume, reset, failures and
-//! recovery are the rules that the module documentation of
+//! deferred events, transitions, completion events, termination, resume, reset,
+//! failures and recovery are the rules that the module documentation of
 //! [`blocking`](crate::blocking) states. This documentation describes only what
 //! is different.
 //!

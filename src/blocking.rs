@@ -19,6 +19,24 @@
 //! effect, and then enters the composite states from the outermost one
 //! inwards. Each entry behavior runs when its state is entered.
 //!
+//! # Deferred events
+//!
+//! If a handler answers [`Outcome::Defer`](crate::Outcome::Defer), the
+//! selection ends. This is also true for each other answer except `Unhandled`.
+//! The engine runs no behavior, and the configuration does not change. [`StateMachine::handle`]
+//! returns [`Response::Deferred`](crate::Response::Deferred) with the event, by
+//! value and without a copy. A state that is nearer to the active leaf has a
+//! higher priority, so the transition or the `Handled` answer of a substate
+//! hides the `Defer` of a containing state, and the `Defer` of a substate hides
+//! the transition of a containing state.
+//!
+//! The machine has no event pool and does not send a deferred event again. The
+//! caller stores the event, for example in a fixed-size array. Each response
+//! tells the caller whether the configuration can have changed. After a call
+//! that returned [`Response::Transitioned`](crate::Response::Transitioned), the
+//! caller sends the stored events again. The documentation of
+//! [`Response`](crate::Response) has an example.
+//!
 //! # Completion events
 //!
 //! After a transition makes a state the active leaf, the engine raises the

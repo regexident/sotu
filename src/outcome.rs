@@ -27,8 +27,17 @@ pub enum Outcome<M: Machine> {
 
     /// This state defers the event.
     ///
-    /// The event goes back to the caller, and the configuration does not
-    /// change.
+    /// The selection ends, and no behavior runs. The call returns the event to
+    /// the caller in [`Response::Deferred`](crate::Response::Deferred), and the
+    /// configuration does not change.
+    ///
+    /// A state that is nearer to the active leaf has a higher priority. Its
+    /// transition or [`Outcome::Handled`] hides the `Defer` of a containing
+    /// state, and its `Defer` hides the transition of a containing state.
+    ///
+    /// The machine does not store the event. The caller stores it and sends it
+    /// again after a call that returned
+    /// [`Response::Transitioned`](crate::Response::Transitioned).
     Defer,
 
     /// An external transition from this state is enabled and selected.

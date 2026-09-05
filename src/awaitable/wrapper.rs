@@ -263,7 +263,10 @@ impl<M: Behavior> StateMachine<M> {
     ///   configuration does not change and no exit or entry behavior runs.
     /// - [`Outcome::Unhandled`] from the outermost state returns
     ///   [`Response::Discarded`].
-    /// - [`Outcome::Defer`] returns [`Response::Deferred`] with the event.
+    /// - [`Outcome::Defer`] returns [`Response::Deferred`] with the event. The
+    ///   configuration does not change and no behavior runs. The machine does
+    ///   not store the event. The caller stores it and sends it again after a
+    ///   call that returned [`Response::Transitioned`].
     /// - [`Outcome::Transition`] exits the active states below the boundary
     ///   of the transition, innermost first, runs the effect, and enters the
     ///   states down to the target, outermost first. It returns

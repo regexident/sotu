@@ -9,9 +9,9 @@ error[E0308]: mismatched types
    = note: expected struct `sotu::Target<Lamp>`
               found struct `sotu::Target<Fan>`
 note: tuple variant defined here
-  --> /src/outcome.rs:35:5
+  --> /src/outcome.rs:44:5
    |
-35 |     Transition(Target<M>),
+44 |     Transition(Target<M>),
    |     ^^^^^^^^^^
 
 For more information about this error, try `rustc --explain E0308`.
