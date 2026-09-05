@@ -24,12 +24,14 @@ use super::vertex::{Description, VertexKind};
 
 /// A machine that the model runs.
 ///
-/// The model holds the description, the status and the calls that fail. It
-/// keeps no trace. Each operation returns the calls that it made.
+/// The model holds the description, the status, the counter of the machine and
+/// the calls that fail. It keeps no trace. Each operation returns the calls that
+/// it made.
 #[derive(Clone, Debug)]
 pub struct Model {
     description: Description,
     status: Status,
+    counter: u32,
     armed: Vec<Call>,
 }
 
@@ -47,6 +49,7 @@ impl Model {
         Self {
             description,
             status: Status::Uninitialized,
+            counter: 0,
             armed: Vec::new(),
         }
     }
@@ -119,8 +122,8 @@ impl Model {
     ///
     /// # Panics
     ///
-    /// Panics if `configuration` is not a path from the top region to a state
-    /// that is no composite state, or if its data does not fit the states.
+    /// Panics if `configuration` is not a path from the top region to a simple
+    /// or final state, or if its data does not fit the states.
     pub fn start_at(&mut self, configuration: &Configuration) {
         let Some(leaf) = configuration.leaf() else {
             panic!("the configuration has no state");
@@ -144,10 +147,12 @@ impl Model {
             );
         }
 
-        assert_ne!(
-            self.description.vertex(leaf).kind,
-            VertexKind::Composite,
-            "the leaf `{leaf}` is a composite state"
+        assert!(
+            matches!(
+                self.description.vertex(leaf).kind,
+                VertexKind::Simple | VertexKind::Final
+            ),
+            "the leaf `{leaf}` is a composite state or a choice"
         );
 
         self.status = Status::Active(configuration.clone());
@@ -165,10 +170,11 @@ impl Model {
             Status::Poisoned => return Self::reject(event, Rejection::Poisoned),
             Status::Active(configuration) => configuration.active.clone(),
         };
-        let mut run = Run::new(&self.description, &self.armed, event, active);
+        let mut run = Run::new(&self.description, &self.armed, event, active, self.counter);
         let result = run.dispatch(event);
         let trace = mem::take(&mut run.trace);
 
+        self.counter = run.counter;
         self.status = run.into_status();
 
         Step { result, trace }
@@ -182,7 +188,13 @@ impl Model {
     }
 
     fn restart(&mut self, active: Vec<Active>) -> Step<(), Failed> {
-        let mut run = Run::new(&self.description, &self.armed, Event::default(), active);
+        let mut run = Run::new(
+            &self.description,
+            &self.armed,
+            Event::default(),
+            active,
+            self.counter,
+        );
 
         run.abandon();
 
@@ -199,6 +211,7 @@ impl Model {
             Finish::Execution { error, recovered } => Err(Failed { error, recovered }),
         };
 
+        self.counter = run.counter;
         self.status = run.into_status();
 
         Step { result, trace }

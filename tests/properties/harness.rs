@@ -29,6 +29,8 @@ pub const FAIL_EXIT: u32 = 1 << 2;
 pub const FAIL_COMPLETION: u32 = 1 << 3;
 /// Makes the effect function fail.
 pub const FAIL_EFFECT: u32 = 1 << 4;
+/// Makes the choice functions fail.
+pub const FAIL_CHOICE: u32 = 1 << 11;
 /// Limits a failure to the functions of simple states.
 pub const ONLY_SIMPLE: u32 = 1 << 5;
 /// Limits a failure to the functions of composite states.
@@ -57,8 +59,8 @@ const GUARDS: u32 = GUARD_A | GUARD_B | GUARD_C | GUARD_D;
 ///
 /// A failure flag makes every function of its kind fail. A scope flag limits
 /// the failure to the functions of simple states or to the functions of
-/// composite states. The effect function belongs to no state, so no scope
-/// limits it.
+/// composite states. The effect function and the choice functions belong to no
+/// state, so no scope limits them.
 pub fn fails(bits: u32, kind: CallKind, composite: bool) -> bool {
     let flag = match kind {
         CallKind::Event => FAIL_EVENT,
@@ -66,6 +68,7 @@ pub fn fails(bits: u32, kind: CallKind, composite: bool) -> bool {
         CallKind::Exit => FAIL_EXIT,
         CallKind::Completion => FAIL_COMPLETION,
         CallKind::Effect => FAIL_EFFECT,
+        CallKind::Choice => FAIL_CHOICE,
         CallKind::Recovery | CallKind::Dropped => return false,
     };
 
@@ -73,7 +76,7 @@ pub fn fails(bits: u32, kind: CallKind, composite: bool) -> bool {
         return false;
     }
 
-    if kind == CallKind::Effect || bits & SCOPES == 0 {
+    if matches!(kind, CallKind::Effect | CallKind::Choice) || bits & SCOPES == 0 {
         return true;
     }
 
@@ -369,6 +372,7 @@ mod tests {
             CallKind::Exit,
             CallKind::Completion,
             CallKind::Effect,
+            CallKind::Choice,
         ]
         .into_iter()
         .filter(|kind| fails(bits, *kind, composite))
@@ -397,6 +401,16 @@ mod tests {
         assert_eq!(
             failing_kinds(FAIL_EVENT | ONLY_SIMPLE | ONLY_COMPOSITE, false),
             [CallKind::Event]
+        );
+    }
+
+    #[test]
+    fn choice_flag_fails_only_the_choice_functions_whatever_the_scope() {
+        assert_eq!(failing_kinds(FAIL_CHOICE, false), [CallKind::Choice]);
+        assert_eq!(failing_kinds(FAIL_CHOICE, true), [CallKind::Choice]);
+        assert_eq!(
+            failing_kinds(FAIL_CHOICE | ONLY_SIMPLE, true),
+            [CallKind::Choice]
         );
     }
 

@@ -85,11 +85,18 @@ impl Run<'_> {
 
     /// Enters the states of the path to `name` below `depth`, outermost first.
     /// A state is active before its entry behavior runs. A composite state
-    /// that is the target runs its initial transition as a new segment.
+    /// that is the target runs its initial transition as a new segment. A choice
+    /// that is the target is no state: its containing states are entered, and
+    /// then its function runs.
     fn enter(&mut self, name: Name, depth: usize, data: Option<Data>) -> Result<Reached, Call> {
         let description = self.description;
         let path = description.path(name);
         let kept: Vec<Name> = self.active.iter().map(|active| active.name).collect();
+        let is_choice = description.vertex(name).kind == VertexKind::Choice;
+        let states = match is_choice {
+            true => path.len() - 1,
+            false => path.len(),
+        };
 
         assert_eq!(
             kept,
@@ -97,7 +104,7 @@ impl Run<'_> {
             "the model enters `{name}` from states that do not contain it"
         );
 
-        for (position, state) in path.iter().copied().enumerate().skip(depth) {
+        for (position, state) in path.iter().copied().enumerate().take(states).skip(depth) {
             let vertex = description.vertex(state);
             let is_target = position + 1 == path.len();
             let value = match data {
@@ -129,7 +136,32 @@ impl Run<'_> {
             }
         }
 
-        Ok(Reached::Settled)
+        match is_choice {
+            true => self.choose(name),
+            false => Ok(Reached::Settled),
+        }
+    }
+
+    /// Calls the function of the choice `name`, which lies in the region of an
+    /// active state, and runs the segment that it returns. The choice is the
+    /// source of that segment.
+    fn choose(&mut self, name: Name) -> Result<Reached, Call> {
+        let description = self.description;
+        let vertex = description.vertex(name);
+
+        self.record(Call::choice(name))?;
+
+        let (event, counter) = (self.event, self.counter);
+        let Some(branch) = vertex
+            .branches
+            .iter()
+            .find(|branch| branch.applies(&event, counter))
+        else {
+            panic!("no branch of the choice `{name}` applies");
+        };
+        let depth = self.boundary_depth(name, false, &branch.target);
+
+        self.segment(depth, &branch.target)
     }
 
     /// Removes the leaf from the configuration and records the drop of its

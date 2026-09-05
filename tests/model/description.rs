@@ -2,13 +2,27 @@
 //! the model.
 //!
 //! The functions of a machine are tables: a handler is a list of rules, and the
-//! first rule whose condition matches the event gives the answer.
+//! first rule whose condition matches the event gives the answer. A choice
+//! function is a list of branches in the same way.
 //!
 //! The destinations and the answers are the points where later features extend
 //! the description. A new kind of target adds a variant to [`Destination`].
 
 /// The name of a vertex, an effect or an exit point.
 pub type Name = &'static str;
+
+/// What a call of an effect does to the counter of the machine.
+///
+/// The counter is the data of the machine that the choice functions read. It
+/// starts at zero and keeps its value across `reset` and `start_at`. An effect
+/// that fails changes nothing.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Counting {
+    /// The counter becomes zero.
+    Clear,
+    /// The counter grows by this amount.
+    Add(u32),
+}
 
 /// The value of the state-local data that a target gives to a state.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -180,5 +194,54 @@ impl Rule {
         self.bump = amount;
 
         self
+    }
+}
+
+/// One line of a choice function: the target that the function returns if the
+/// event meets the condition and the counter of the machine is high enough.
+///
+/// A choice reads the payload bits of the event that the machine handles, and
+/// it reads the counter that the effects of the machine change.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct Branch {
+    pub when: Condition,
+    /// The least value of the counter for which the branch applies.
+    pub counter_at_least: u32,
+    pub target: Target,
+}
+
+impl Branch {
+    /// Returns the branch that returns `target` in every case.
+    pub const fn to(target: Target) -> Self {
+        Self {
+            when: Condition::ANY,
+            counter_at_least: 0,
+            target,
+        }
+    }
+
+    /// Returns this branch with the condition `when` on the event.
+    pub const fn if_met(mut self, when: Condition) -> Self {
+        self.when = when;
+
+        self
+    }
+
+    /// Returns this branch with the requirement that the counter is at least
+    /// `least`.
+    pub const fn with_counter_at_least(mut self, least: u32) -> Self {
+        self.counter_at_least = least;
+
+        self
+    }
+
+    /// Returns `true` if the branch applies to `event` and `counter`.
+    pub fn applies(&self, event: &Event, counter: u32) -> bool {
+        self.when.matches(event) && counter >= self.counter_at_least
+    }
+
+    /// Returns `true` if the branch applies in every case.
+    pub fn is_default(&self) -> bool {
+        self.when == Condition::ANY && self.counter_at_least == 0
     }
 }

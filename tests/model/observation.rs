@@ -12,6 +12,8 @@ pub enum CallKind {
     Exit,
     Completion,
     Effect,
+    /// A call of the function of a choice.
+    Choice,
     /// A call of the recovery function. Its name is [`RECOVERY`].
     Recovery,
     /// The drop of state-local data. It is no behavior, and it is part of the
@@ -25,8 +27,8 @@ pub const RECOVERY: Name = "recovery";
 /// One entry of a trace.
 ///
 /// The data is the value of the state-local data at the time of the call. It is
-/// `None` for a state without data, and for the calls of an effect and of the
-/// recovery function.
+/// `None` for a state without data, and for the calls of an effect, of a choice
+/// and of the recovery function.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub struct Call {
     pub kind: CallKind,
@@ -53,6 +55,10 @@ impl Call {
 
     pub const fn effect(name: Name) -> Self {
         Self::of(CallKind::Effect, name)
+    }
+
+    pub const fn choice(name: Name) -> Self {
+        Self::of(CallKind::Choice, name)
     }
 
     pub const fn recovery() -> Self {

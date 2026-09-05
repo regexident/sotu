@@ -55,8 +55,11 @@ impl Run<'_> {
                 return CompletionEvent::Ended;
             }
             (VertexKind::Final, Some(parent)) => (leaf_index - 1, description.vertex(parent)),
-            (VertexKind::Composite, _) => {
-                panic!("the active leaf `{}` is a composite state", leaf.name)
+            (VertexKind::Composite | VertexKind::Choice, _) => {
+                panic!(
+                    "the active leaf `{}` is a composite state or a choice",
+                    leaf.name
+                )
             }
         };
         let Some(rules) = &receiver.completion else {

@@ -138,7 +138,7 @@ fn any_configuration(description: &Description) -> BoxedStrategy<Configuration> 
     let leaves: Vec<Name> = description
         .vertices
         .iter()
-        .filter(|vertex| vertex.kind != VertexKind::Composite)
+        .filter(|vertex| matches!(vertex.kind, VertexKind::Simple | VertexKind::Final))
         .map(|vertex| vertex.name)
         .collect();
     let description = description.clone();
@@ -158,10 +158,14 @@ pub fn arm(model: &mut Model, description: &Description, bits: u32) {
     for vertex in &description.vertices {
         let composite = vertex.kind == VertexKind::Composite;
         let declared = [
-            (CallKind::Event, vertex.kind != VertexKind::Final),
+            (
+                CallKind::Event,
+                matches!(vertex.kind, VertexKind::Simple | VertexKind::Composite),
+            ),
             (CallKind::Entry, vertex.entry),
             (CallKind::Exit, vertex.exit),
             (CallKind::Completion, vertex.completion.is_some()),
+            (CallKind::Choice, vertex.kind == VertexKind::Choice),
         ];
 
         for (kind, declared) in declared {
@@ -191,6 +195,7 @@ fn effects(description: &Description) -> BTreeSet<Name> {
             .chain(vertex.completion.iter().flatten());
 
         targets.extend(vertex.initial.as_ref());
+        targets.extend(vertex.branches.iter().map(|branch| &branch.target));
         targets.extend(rules.filter_map(|rule| match &rule.answer {
             Answer::Transition(target) | Answer::LocalTransition(target) => Some(target),
             Answer::Unhandled | Answer::Handled | Answer::Defer => None,

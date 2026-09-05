@@ -4,7 +4,7 @@
 //! parent, so the hierarchy is a tree that the model rebuilds when it needs it.
 //! A new kind of vertex adds a variant to [`VertexKind`].
 
-use super::description::{Name, Rule, Target};
+use super::description::{Branch, Counting, Name, Rule, Target};
 
 /// The kind of a vertex.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -15,6 +15,10 @@ pub enum VertexKind {
     Composite,
     /// A final state. It has no behavior, no handler and no data.
     Final,
+    /// A choice pseudostate. It is no state and is never active. It lies in the
+    /// region of its parent, or in the top region, and its function returns the
+    /// next segment of the transition that reached it.
+    Choice,
 }
 
 /// A vertex of the machine with the behaviors that it declares.
@@ -35,6 +39,9 @@ pub struct Vertex {
     pub completion: Option<Vec<Rule>>,
     /// The handler. A final state has none.
     pub handler: Vec<Rule>,
+    /// The function of a choice. The first branch that applies gives the
+    /// target. Every other vertex has no branches.
+    pub branches: Vec<Branch>,
 }
 
 impl Vertex {
@@ -49,6 +56,7 @@ impl Vertex {
             initial: None,
             completion: None,
             handler: Vec::new(),
+            branches: Vec::new(),
         }
     }
 
@@ -68,6 +76,15 @@ impl Vertex {
     /// Returns a final state.
     pub fn final_state(name: Name) -> Self {
         Self::new(name, VertexKind::Final)
+    }
+
+    /// Returns a choice whose function has `branches`. The last branch has to
+    /// apply in every case, because a choice function always returns a target.
+    pub fn choice(name: Name, branches: impl IntoIterator<Item = Branch>) -> Self {
+        Self {
+            branches: branches.into_iter().collect(),
+            ..Self::new(name, VertexKind::Choice)
+        }
     }
 
     /// Returns this vertex inside the composite state `parent`.
@@ -121,6 +138,9 @@ pub struct Description {
     pub initial: Target,
     /// The target that the recovery function returns, if the machine has one.
     pub recovery: Option<Target>,
+    /// The effects that change the counter of the machine, and how. An effect
+    /// that the list does not name leaves the counter alone.
+    pub counting: Vec<(Name, Counting)>,
 }
 
 impl Description {
@@ -131,7 +151,16 @@ impl Description {
             vertices: Vec::new(),
             initial,
             recovery: None,
+            counting: Vec::new(),
         }
+    }
+
+    /// Returns this description in which the effect `effect` changes the
+    /// counter of the machine as `counting` says.
+    pub fn with_counting(mut self, effect: Name, counting: Counting) -> Self {
+        self.counting.push((effect, counting));
+
+        self
     }
 
     /// Returns this description with the vertex `vertex`.

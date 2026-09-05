@@ -91,6 +91,10 @@ impl Description {
     fn check_vertex(&self, vertex: &Vertex) -> Result<(), Inconsistency> {
         let name = vertex.name;
 
+        if vertex.kind != VertexKind::Choice && !vertex.branches.is_empty() {
+            return Err(Inconsistency::BranchesOutsideChoice(name));
+        }
+
         match vertex.kind {
             VertexKind::Simple => {
                 if vertex.initial.is_some() {
@@ -129,6 +133,7 @@ impl Description {
                     return Err(Inconsistency::FinalStateWithBehavior(name));
                 }
             }
+            VertexKind::Choice => self.check_choice(vertex)?,
         }
 
         for rule in &vertex.handler {
@@ -137,6 +142,36 @@ impl Description {
 
         for rule in vertex.completion.iter().flatten() {
             self.check_rule(vertex, rule, false)?;
+        }
+
+        Ok(())
+    }
+
+    /// Checks that a choice has the function of a choice only, that the
+    /// function always returns a target, and that every target is consistent.
+    fn check_choice(&self, vertex: &Vertex) -> Result<(), Inconsistency> {
+        let name = vertex.name;
+        let has_other_behavior = vertex.entry
+            || vertex.exit
+            || vertex.data
+            || vertex.initial.is_some()
+            || vertex.completion.is_some()
+            || !vertex.handler.is_empty();
+
+        if has_other_behavior {
+            return Err(Inconsistency::ChoiceWithBehavior(name));
+        }
+
+        let Some(last) = vertex.branches.last() else {
+            return Err(Inconsistency::ChoiceWithoutBranches(name));
+        };
+
+        if !last.is_default() {
+            return Err(Inconsistency::ChoiceWithoutDefault(name));
+        }
+
+        for branch in &vertex.branches {
+            self.check_target(name, &branch.target)?;
         }
 
         Ok(())

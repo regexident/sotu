@@ -1,6 +1,6 @@
 //! One operation of the model on a copy of its configuration.
 
-use super::super::description::{Answer, Event, Name, Rule, Target};
+use super::super::description::{Answer, Counting, Event, Name, Rule, Target};
 use super::super::observation::{
     Active, Call, CallKind, Configuration, Failure, Response, Termination,
 };
@@ -37,6 +37,10 @@ pub(super) struct Run<'model> {
     pub(super) event: Event,
     pub(super) trace: Vec<Call>,
     pub(super) active: Vec<Active>,
+
+    /// The counter of the machine, which the effects change and the choices
+    /// read.
+    pub(super) counter: u32,
     pub(super) ended: Option<Termination>,
     pub(super) poisoned: bool,
 
@@ -51,6 +55,7 @@ impl<'model> Run<'model> {
         armed: &'model [Call],
         event: Event,
         active: Vec<Active>,
+        counter: u32,
     ) -> Self {
         Self {
             description,
@@ -58,6 +63,7 @@ impl<'model> Run<'model> {
             event,
             trace: Vec::new(),
             active,
+            counter,
             ended: None,
             poisoned: false,
             recovering: false,
@@ -102,11 +108,29 @@ impl<'model> Run<'model> {
         }
     }
 
+    /// Runs the effect of `target`, if it has one. A failing effect does not
+    /// change the counter.
     pub(super) fn run_effect(&mut self, target: &Target) -> Result<(), Call> {
-        match target.effect {
-            Some(effect) => self.record(Call::effect(effect)),
-            None => Ok(()),
+        let Some(effect) = target.effect else {
+            return Ok(());
+        };
+
+        self.record(Call::effect(effect))?;
+
+        let counting = self
+            .description
+            .counting
+            .iter()
+            .find(|(name, _)| *name == effect)
+            .map(|(_, counting)| *counting);
+
+        match counting {
+            Some(Counting::Clear) => self.counter = 0,
+            Some(Counting::Add(amount)) => self.counter += amount,
+            None => {}
         }
+
+        Ok(())
     }
 
     // MARK: Selection

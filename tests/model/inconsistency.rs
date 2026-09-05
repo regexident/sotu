@@ -25,6 +25,10 @@ pub enum Inconsistency {
     },
     DataOutsideSimpleState(Name),
     FinalStateWithBehavior(Name),
+    ChoiceWithBehavior(Name),
+    ChoiceWithoutBranches(Name),
+    ChoiceWithoutDefault(Name),
+    BranchesOutsideChoice(Name),
     BumpWithoutEffect(Name),
     IllFormedCompletion(Name),
     IllFormedLocalTransition(Name),
@@ -67,6 +71,20 @@ impl fmt::Display for Inconsistency {
                 formatter,
                 "the final state `{name}` has a behavior, a handler or data"
             ),
+            Self::ChoiceWithBehavior(name) => write!(
+                formatter,
+                "the choice `{name}` has a behavior, a handler, a completion function or data"
+            ),
+            Self::ChoiceWithoutBranches(name) => {
+                write!(formatter, "the choice `{name}` has no branch")
+            }
+            Self::ChoiceWithoutDefault(name) => write!(
+                formatter,
+                "the last branch of the choice `{name}` does not apply in every case"
+            ),
+            Self::BranchesOutsideChoice(name) => {
+                write!(formatter, "`{name}` has branches and is not a choice")
+            }
             Self::BumpWithoutEffect(name) => write!(
                 formatter,
                 "a rule of `{name}` bumps data that does not exist or answers `Unhandled`"
