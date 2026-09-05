@@ -51,6 +51,8 @@ macro_rules! paced {
             mod completion;
             #[path = "data.rs"]
             mod data;
+            #[path = "deferral.rs"]
+            mod deferral;
             #[path = "failures.rs"]
             mod failures;
             #[path = "ill_formed.rs"]
