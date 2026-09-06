@@ -16,6 +16,7 @@ mod model;
 
 mod rig;
 
+mod choice_chains;
 mod choices;
 mod completion;
 mod data;
