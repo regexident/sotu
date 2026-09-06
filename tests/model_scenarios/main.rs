@@ -23,6 +23,7 @@ mod choice_targets;
 mod choices;
 mod completion;
 mod data;
+mod deferral;
 mod failures;
 mod flat;
 mod hierarchy;
