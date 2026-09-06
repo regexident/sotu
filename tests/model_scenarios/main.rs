@@ -16,6 +16,7 @@ mod model;
 
 mod rig;
 
+mod choices;
 mod completion;
 mod data;
 mod failures;

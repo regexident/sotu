@@ -20,11 +20,12 @@
 //! initial transition of `Side` goes to `Aux`.
 //!
 //! An event is a script: it lists the answer of each state that answers.
-//! A state that the script does not list answers `Unhandled`.
+//! A state that the script does not list answers `Unhandled`. A scenario that
+//! needs a choice adds it with [`Rig::with`].
 
 use crate::model::{
-    Answer, Call, Configuration, Description, Event, Failure, Model, Name, Response, Rule, Step,
-    Target, Vertex,
+    Answer, Call, Configuration, Counting, Description, Event, Failure, Model, Name, Response,
+    Rule, Step, Target, Vertex,
 };
 
 /// The effect that most transitions carry.
@@ -109,6 +110,21 @@ impl Rig {
     /// Returns this hierarchy with a recovery function that returns `target`.
     pub fn recovering(mut self, target: Target) -> Self {
         self.description.recovery = Some(target);
+
+        self
+    }
+
+    /// Returns this hierarchy with the vertex `vertex`, for example a choice.
+    pub fn with(mut self, vertex: Vertex) -> Self {
+        self.description.vertices.push(vertex);
+
+        self
+    }
+
+    /// Returns this hierarchy in which the effect `effect` changes the counter
+    /// of the machine as `counting` says.
+    pub fn counting(mut self, effect: Name, counting: Counting) -> Self {
+        self.description.counting.push((effect, counting));
 
         self
     }
@@ -221,6 +237,11 @@ pub fn to_outer() -> Target {
 /// Returns the initial target that enters `Deep` with the effect `Start`.
 pub fn to_deep() -> Target {
     Target::vertex("Deep").with_effect("Start")
+}
+
+/// Returns the entry of a call of the function of the choice `name`.
+pub fn choice(name: Name) -> Call {
+    Call::choice(name)
 }
 
 /// Returns the answer of a state that transitions to `name` with the effect
