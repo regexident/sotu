@@ -16,7 +16,7 @@ use proptest::prelude::*;
 use proptest::strategy::Union;
 use proptest_state_machine::ReferenceStateMachine;
 
-use crate::harness::{Failing, Input, Kinds, fails};
+use crate::harness::{Failing, Input, fails};
 use crate::model::{
     Answer, Call, CallKind, Configuration, Description, Failed, Failure, Model, Name, Response,
     Step, Target, VertexKind,
@@ -78,9 +78,7 @@ impl<F: Fixture> ReferenceStateMachine for Reference<F> {
         let mut steps = vec![
             (
                 send,
-                any_with::<Input>(Kinds(F::KINDS))
-                    .prop_map(Move::Send)
-                    .boxed(),
+                any_with::<Input>(F::kinds()).prop_map(Move::Send).boxed(),
             ),
             (reset, any::<Failing>().prop_map(Move::Reset).boxed()),
             (

@@ -6,7 +6,7 @@
 use sotu::Machine;
 use sotu::blocking::{Behavior, StateMachine, Uninitialized};
 
-use crate::harness::{Failing, Fault, Input, Log, discard_drops};
+use crate::harness::{Failing, Fault, Input, Kinds, Log, discard_drops};
 use crate::model::{
     self, Active, Configuration, Description, Failed, Failure, Name, Response, Step, Termination,
 };
@@ -49,6 +49,10 @@ pub trait Fixture: Machine<Event = Input, Error = Fault> + 'static {
     /// The number of event kinds that the machine answers.
     const KINDS: u32;
 
+    /// Whether the machine has choice functions, so that its events may ask
+    /// them to fail.
+    const CHOICES: bool = false;
+
     /// Returns a machine value without data.
     fn new() -> Self;
 
@@ -64,6 +68,14 @@ pub trait Fixture: Machine<Event = Input, Error = Fault> + 'static {
 
     /// Returns the name of the exit point `exit_point`.
     fn exit_point(exit_point: &Self::ExitPoint) -> Name;
+
+    /// Returns the argument of the strategy of the events of the machine.
+    fn kinds() -> Kinds {
+        Kinds {
+            count: Self::KINDS,
+            choices: Self::CHOICES,
+        }
+    }
 }
 
 /// Returns the configuration with the leaf `leaf` and its data `data`.

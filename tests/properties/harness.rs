@@ -29,7 +29,8 @@ pub const FAIL_EXIT: u32 = 1 << 2;
 pub const FAIL_COMPLETION: u32 = 1 << 3;
 /// Makes the effect function fail.
 pub const FAIL_EFFECT: u32 = 1 << 4;
-/// Makes the choice functions fail.
+/// Makes the choice functions fail. Only the events of a fixture with choices
+/// carry this bit.
 pub const FAIL_CHOICE: u32 = 1 << 11;
 /// Limits a failure to the functions of simple states.
 pub const ONLY_SIMPLE: u32 = 1 << 5;
@@ -90,19 +91,26 @@ pub fn fails(bits: u32, kind: CallKind, composite: bool) -> bool {
 
 // MARK: Events
 
-/// The number of event kinds that a fixture answers. It is the argument of the
-/// strategy of [`Input`].
+/// What a fixture answers: the number of event kinds, and whether the fixture
+/// has choice functions. It is the argument of the strategy of [`Input`].
+///
+/// Only the events for a fixture with choices can carry the bit
+/// [`FAIL_CHOICE`]. A fixture without choices draws the same events that it drew
+/// before the bit existed.
 #[derive(Default, Copy, Clone, Debug)]
-pub struct Kinds(pub u32);
+pub struct Kinds {
+    pub count: u32,
+    pub choices: bool,
+}
 
 /// The event of every fixture. It has the same fields as the event of the
 /// model.
 #[derive(Default, Copy, Clone, Eq, PartialEq, Debug, Arbitrary)]
 #[arbitrary(args = Kinds)]
 pub struct Input {
-    #[strategy(0..args.0)]
+    #[strategy(0..args.count)]
     pub kind: u32,
-    #[strategy(payload())]
+    #[strategy(payload(args.choices))]
     pub bits: u32,
 }
 
@@ -133,9 +141,18 @@ fn failures() -> impl Strategy<Value = u32> {
 }
 
 /// Returns the strategy of the payload of an event: the failure flags and the
-/// guard bits.
-fn payload() -> impl Strategy<Value = u32> {
-    (failures(), proptest::bits::u32::masked(GUARDS)).prop_map(|(failure, guards)| failure | guards)
+/// guard bits, and for a fixture with `choices` also the flag that fails the
+/// choice functions.
+fn payload(choices: bool) -> BoxedStrategy<u32> {
+    let flags = (failures(), proptest::bits::u32::masked(GUARDS))
+        .prop_map(|(failure, guards)| failure | guards);
+
+    match choices {
+        false => flags.boxed(),
+        true => (flags, prop_oneof![7 => Just(0), 1 => Just(FAIL_CHOICE)])
+            .prop_map(|(flags, choice)| flags | choice)
+            .boxed(),
+    }
 }
 
 // MARK: Suspension
@@ -537,9 +554,19 @@ mod tests {
 
     #[proptest]
     fn input_has_a_kind_below_the_count_and_only_the_known_bits(
-        #[strategy(any_with::<Input>(Kinds(5)))] input: Input,
+        #[strategy(any_with::<Input>(Kinds { count: 5, choices: false }))] input: Input,
     ) {
         let known = FAILURES.iter().sum::<u32>() | SCOPES | GUARDS;
+
+        prop_assert!(input.kind < 5);
+        prop_assert_eq!(input.bits & !known, 0);
+    }
+
+    #[proptest]
+    fn input_for_a_fixture_with_choices_may_also_carry_the_choice_flag(
+        #[strategy(any_with::<Input>(Kinds { count: 5, choices: true }))] input: Input,
+    ) {
+        let known = FAILURES.iter().sum::<u32>() | SCOPES | GUARDS | FAIL_CHOICE;
 
         prop_assert!(input.kind < 5);
         prop_assert_eq!(input.bits & !known, 0);

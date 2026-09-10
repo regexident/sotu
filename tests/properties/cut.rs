@@ -28,7 +28,7 @@ use sotu::awaitable::Behavior;
 
 use crate::awaitable::{AwaitableSubject, Polled};
 use crate::drive::Drive;
-use crate::harness::{Failing, Input, Kinds, Log, pauses};
+use crate::harness::{Failing, Input, Log, pauses};
 use crate::model::{Call, CallKind, Failed, Failure, Model, Rejection, Step};
 use crate::reference::{Expected, Last, Move, Reference, arm};
 use crate::subject::{Fixture, Run};
@@ -101,7 +101,7 @@ impl<F: Fixture> ReferenceStateMachine for Cutting<F> {
     }
 
     fn transitions(plan: &Plan) -> BoxedStrategy<Op> {
-        let kinds = Kinds(F::KINDS);
+        let kinds = F::kinds();
         let action = prop_oneof![
             4 => any_with::<Input>(kinds).prop_map(Action::Send),
             1 => any::<Failing>().prop_map(Action::Reset),
