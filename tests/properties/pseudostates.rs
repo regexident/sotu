@@ -1,0 +1,66 @@
+//! The `pseudostates` fixture: choices, deferral, terminate and an exit point
+//! of the root machine.
+//!
+//! ```plain
+//! Idle
+//! Over (final)
+//! Plant
+//!   Warm
+//!     Heating (data)
+//!     Cooling
+//!     choice Mix
+//!   Rest
+//!   Spent (final)
+//!   choice Seed
+//!   choice Split
+//! choice Route
+//! ```
+//!
+//! Every state except the final states has an entry and an exit behavior.
+//! `Plant` and `Rest` have a completion function. The initial transition of
+//! `Plant` goes to the choice `Seed`, and the initial transition of `Warm` goes
+//! to `Heating`. The machine leaves through the exit point `Out` and through
+//! terminate.
+//!
+//! The machine has a counter. The effect `Begin` clears it, and the effect
+//! `Tick` adds one. A choice picks its branch from the counter and from the
+//! guard bits of the event, so that a random sequence of events reaches every
+//! branch. The choices lead to each other, and some of them lead out of their
+//! composite state. `Idle` and `Heating` defer events at the leaf level, and
+//! `Warm` and `Plant` defer events at the level of a composite state.
+//!
+//! The handlers, the completion functions and the choices read the kind and the
+//! guard bits of the event. The cases are in "description.rs".
+
+mod description;
+
+// MARK: Event kinds
+
+/// `Idle` goes to the choice `Route`.
+pub const BEGIN: u32 = 0;
+/// `Idle` goes to `Heating`, with the payload as data. `Heating` lies in `Warm`
+/// in `Plant`, so the transition enters two composite states below the top
+/// region.
+pub const ENTER: u32 = 1;
+/// `Idle` goes to the composite state `Warm`.
+pub const WARM: u32 = 2;
+/// `Idle` and `Plant` defer the event, and `Cooling` consumes it.
+pub const HOLD: u32 = 3;
+/// `Heating` and `Warm` defer the event, and `Plant` goes to `Idle`.
+pub const PARK: u32 = 4;
+/// `Heating` and `Rest` go to the choice `Split`.
+pub const SPLIT: u32 = 5;
+/// `Cooling` goes to the choice `Mix`.
+pub const MIX: u32 = 6;
+/// A local transition of `Warm` to the choice `Mix`, and of `Plant` to the
+/// choice `Split`.
+pub const LOCAL: u32 = 7;
+/// `Heating` and `Cooling` go to each other.
+pub const SWAP: u32 = 8;
+/// The end of the machine: `Idle` goes to its final state, `Heating` to
+/// terminate and `Cooling` to the exit point.
+pub const END: u32 = 9;
+/// `Rest` goes to the final state of `Plant`.
+pub const SEAL: u32 = 10;
+/// An external transition of `Plant` to its own choice `Seed`.
+pub const AGAIN: u32 = 11;

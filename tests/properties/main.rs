@@ -31,6 +31,8 @@ mod drive;
 mod flat;
 mod harness;
 mod hierarchy;
+#[cfg(feature = "macros")]
+mod pseudostates;
 mod reference;
 mod subject;
 mod twin;
