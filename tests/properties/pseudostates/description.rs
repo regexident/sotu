@@ -177,7 +177,7 @@ pub fn description() -> Description {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Call, Configuration, Event, Failure, Model, Response, Step};
+    use crate::model::{Active, Call, Configuration, Event, Failure, Model, Response, Step};
 
     fn started() -> Model {
         let mut model = Model::new(description());
@@ -223,6 +223,101 @@ mod tests {
         assert_eq!(
             model.configuration().cloned(),
             Some(Configuration::of(&["Plant", "Rest"]))
+        );
+    }
+
+    #[test]
+    fn reset_clears_the_counter_that_the_effects_raised() {
+        let mut model = started();
+
+        send(&mut model, BEGIN, 0);
+        send(&mut model, PARK, 0);
+
+        // The counter is three now, so the route would go to `Heating`.
+        let reset = model.reset();
+
+        assert_eq!(reset.result, Ok(()));
+        assert_eq!(reset.trace, [Call::effect("Begin"), Call::entry("Idle")]);
+
+        let step = send(&mut model, BEGIN, 0);
+
+        assert_eq!(step.trace, begin_from_a_clear_counter());
+    }
+
+    #[test]
+    fn route_enters_heating_below_two_composite_states_when_the_counter_is_high() {
+        let mut model = started();
+
+        send(&mut model, BEGIN, 0);
+        send(&mut model, PARK, 0);
+
+        // The counter is three, and the route adds one.
+        let step = send(&mut model, BEGIN, GUARD_A);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Tick"),
+                Call::choice("Route"),
+                Call::effect("Taken"),
+                Call::entry("Plant"),
+                Call::entry("Warm"),
+                Call::entry("Heating").with_data(GUARD_A),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(Configuration {
+                active: vec![
+                    Active::new("Plant"),
+                    Active::new("Warm"),
+                    Active::new("Heating").with_data(GUARD_A),
+                ],
+            })
+        );
+    }
+
+    #[test]
+    fn enter_goes_to_a_leaf_below_two_composite_states_without_their_initial_transitions() {
+        let mut model = started();
+
+        let step = send(&mut model, ENTER, GUARD_C);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Plant"),
+                Call::entry("Warm"),
+                Call::entry("Heating").with_data(GUARD_C),
+            ]
+        );
+    }
+
+    #[test]
+    fn warm_enters_the_nested_composite_state_and_runs_its_initial_transition() {
+        let mut model = started();
+
+        let step = send(&mut model, WARM, 0);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Plant"),
+                Call::entry("Warm"),
+                Call::effect("WarmInitial"),
+                Call::entry("Heating").with_data(1),
+            ]
         );
     }
 }
