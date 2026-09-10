@@ -177,7 +177,9 @@ pub fn description() -> Description {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Active, Call, Configuration, Event, Failure, Model, Response, Step};
+    use crate::model::{
+        Active, Call, Configuration, Event, Failure, Model, Response, Step, Termination,
+    };
 
     fn started() -> Model {
         let mut model = Model::new(description());
@@ -484,5 +486,69 @@ mod tests {
                 Call::entry("Idle"),
             ]
         );
+    }
+
+    #[test]
+    fn heating_ends_the_machine_with_terminate_and_cooling_leaves_through_the_exit_point() {
+        let mut model = started();
+
+        send(&mut model, ENTER, 0);
+
+        let terminated = send(&mut model, END, 0);
+
+        assert_eq!(terminated.result, Ok(Response::Terminated));
+        assert_eq!(
+            terminated.trace,
+            [
+                Call::event("Heating").with_data(0),
+                Call::effect("Taken"),
+                Call::dropped("Heating", 0),
+            ]
+        );
+        assert_eq!(model.termination(), Some(Termination::Terminated));
+
+        let mut model = cooling();
+
+        let exited = send(&mut model, END, 0);
+
+        assert_eq!(exited.result, Ok(Response::Terminated));
+        assert_eq!(
+            exited.trace,
+            [
+                Call::event("Cooling"),
+                Call::exit("Cooling"),
+                Call::exit("Warm"),
+                Call::exit("Plant"),
+                Call::effect("Taken"),
+            ]
+        );
+        assert_eq!(model.termination(), Some(Termination::Exited("Out")));
+    }
+
+    #[test]
+    fn failing_choice_function_poisons_the_machine() {
+        let mut model = started();
+
+        model.arm(Call::choice("Route"));
+
+        let step = send(&mut model, BEGIN, 0);
+
+        assert_eq!(
+            step.result,
+            Err(Failure::Execution {
+                error: Call::choice("Route"),
+                recovered: false
+            })
+        );
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Tick"),
+                Call::choice("Route"),
+            ]
+        );
+        assert!(model.is_poisoned());
     }
 }
