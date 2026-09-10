@@ -320,4 +320,169 @@ mod tests {
             ]
         );
     }
+
+    /// Starts the machine and brings it to `Cooling` with the counter at zero:
+    /// `Heating` is entered with the data zero, and neither its entry nor the
+    /// swap to `Cooling` changes the counter.
+    fn cooling() -> Model {
+        let mut model = started();
+
+        send(&mut model, ENTER, 0);
+        send(&mut model, SWAP, 0);
+
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(Configuration::of(&["Plant", "Warm", "Cooling"]))
+        );
+
+        model
+    }
+
+    #[test]
+    fn mix_chains_into_split_and_leaves_both_composite_states_before_each_effect() {
+        let mut model = cooling();
+
+        let step = send(&mut model, MIX, GUARD_D);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Cooling"),
+                Call::exit("Cooling"),
+                Call::effect("Tick"),
+                Call::choice("Mix"),
+                Call::exit("Warm"),
+                Call::effect("Taken"),
+                Call::choice("Split"),
+                Call::exit("Plant"),
+                Call::effect("Taken"),
+                Call::entry("Idle"),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(Configuration::of(&["Idle"]))
+        );
+    }
+
+    #[test]
+    fn mix_without_a_guard_stays_inside_warm() {
+        let mut model = cooling();
+
+        let step = send(&mut model, MIX, 0);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Cooling"),
+                Call::exit("Cooling"),
+                Call::effect("Tick"),
+                Call::choice("Mix"),
+                Call::effect("Taken"),
+                Call::entry("Cooling"),
+            ]
+        );
+    }
+
+    #[test]
+    fn leaf_and_composite_states_defer_and_the_leaf_answer_wins_over_them() {
+        let mut model = started();
+
+        // `Idle` defers `HOLD`.
+        let step = send(&mut model, HOLD, 0);
+
+        assert_eq!(
+            step.result,
+            Ok(Response::Deferred(Event {
+                kind: HOLD,
+                bits: 0
+            }))
+        );
+        assert_eq!(step.trace, [Call::event("Idle")]);
+
+        // `Heating` and `Warm` have no answer to `HOLD`, and `Plant` defers it.
+        send(&mut model, ENTER, 0);
+
+        let step = send(&mut model, HOLD, 0);
+
+        assert_eq!(
+            step.result,
+            Ok(Response::Deferred(Event {
+                kind: HOLD,
+                bits: 0
+            }))
+        );
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Heating").with_data(0),
+                Call::event("Warm"),
+                Call::event("Plant"),
+            ]
+        );
+
+        // `Heating` defers `PARK`, which `Plant` would answer with a transition.
+        let step = send(&mut model, PARK, 0);
+
+        assert_eq!(
+            step.result,
+            Ok(Response::Deferred(Event {
+                kind: PARK,
+                bits: 0
+            }))
+        );
+        assert_eq!(step.trace, [Call::event("Heating").with_data(0)]);
+        assert_eq!(
+            model.configuration().map(Configuration::names),
+            Some(vec!["Plant", "Warm", "Heating"])
+        );
+    }
+
+    #[test]
+    fn cooling_consumes_hold_and_warm_defers_park_before_plant_can_leave() {
+        let mut model = cooling();
+
+        let consumed = send(&mut model, HOLD, 0);
+
+        assert_eq!(consumed.result, Ok(Response::Consumed));
+        assert_eq!(consumed.trace, [Call::event("Cooling")]);
+
+        let deferred = send(&mut model, PARK, 0);
+
+        assert_eq!(
+            deferred.result,
+            Ok(Response::Deferred(Event {
+                kind: PARK,
+                bits: 0
+            }))
+        );
+        assert_eq!(
+            deferred.trace,
+            [Call::event("Cooling"), Call::event("Warm")]
+        );
+    }
+
+    #[test]
+    fn plant_leaves_for_idle_on_park_when_no_substate_defers() {
+        let mut model = started();
+
+        send(&mut model, BEGIN, 0);
+
+        let step = send(&mut model, PARK, 0);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Rest"),
+                Call::event("Plant"),
+                Call::exit("Rest"),
+                Call::exit("Plant"),
+                Call::effect("Taken"),
+                Call::entry("Idle"),
+            ]
+        );
+    }
 }
