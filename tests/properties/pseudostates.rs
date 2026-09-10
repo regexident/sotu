@@ -33,6 +33,56 @@
 //! guard bits of the event. The cases are in "description.rs".
 
 mod description;
+mod generated;
+
+pub use generated::Pseudostates as Generated;
+
+use crate::model::Name;
+
+// MARK: Vocabulary
+
+/// The effects of the transitions.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Effect {
+    /// Clears the counter of the machine.
+    Begin,
+    /// Adds one to the counter of the machine.
+    Tick,
+    Taken,
+    PlantInitial,
+    WarmInitial,
+    Completed,
+}
+
+impl Effect {
+    /// Returns the name that the description and the trace give the effect.
+    pub fn name(self) -> Name {
+        match self {
+            Self::Begin => "Begin",
+            Self::Tick => "Tick",
+            Self::Taken => "Taken",
+            Self::PlantInitial => "PlantInitial",
+            Self::WarmInitial => "WarmInitial",
+            Self::Completed => "Completed",
+        }
+    }
+}
+
+/// The way in which the machine can end through an exit point.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Exit {
+    Out,
+}
+
+impl Exit {
+    /// Returns the name that the description and the trace give the exit
+    /// point.
+    pub fn name(self) -> Name {
+        match self {
+            Self::Out => "Out",
+        }
+    }
+}
 
 // MARK: Event kinds
 

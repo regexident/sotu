@@ -56,6 +56,8 @@ type HierarchyHandWrittenRecovering = Drive<Subject<hierarchy::HandWritten<true>
 type HierarchyGenerated = Drive<Subject<hierarchy::Generated>>;
 #[cfg(feature = "macros")]
 type HierarchyGeneratedRecovering = Drive<Subject<hierarchy::GeneratedRecovering>>;
+#[cfg(feature = "macros")]
+type PseudostatesGenerated = Drive<Subject<pseudostates::Generated>>;
 
 type AwaitableFlatHandWritten = Drive<AwaitableSubject<flat::AwaitableHandWritten>>;
 #[cfg(feature = "macros")]
@@ -91,6 +93,10 @@ prop_state_machine! {
     #[cfg(feature = "macros")]
     #[test]
     fn flat_generated(sequential 1..40 => FlatGenerated);
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn pseudostates_generated(sequential 1..40 => PseudostatesGenerated);
 
     #[test]
     fn awaitable_flat_hand_written(sequential 1..40 => AwaitableFlatHandWritten);
