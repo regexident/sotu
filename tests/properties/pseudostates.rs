@@ -32,9 +32,11 @@
 //! The handlers, the completion functions and the choices read the kind and the
 //! guard bits of the event. The cases are in "description.rs".
 
+mod awaitable_generated;
 mod description;
 mod generated;
 
+pub use awaitable_generated::Pseudostates as AwaitableGenerated;
 pub use generated::Pseudostates as Generated;
 
 use crate::model::Name;

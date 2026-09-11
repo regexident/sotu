@@ -71,6 +71,8 @@ type AwaitableHierarchyGenerated = Drive<AwaitableSubject<hierarchy::AwaitableGe
 #[cfg(feature = "macros")]
 type AwaitableHierarchyGeneratedRecovering =
     Drive<AwaitableSubject<hierarchy::AwaitableGeneratedRecovering>>;
+#[cfg(feature = "macros")]
+type AwaitablePseudostatesGenerated = Drive<AwaitableSubject<pseudostates::AwaitableGenerated>>;
 
 prop_state_machine! {
     #[test]
@@ -122,6 +124,10 @@ prop_state_machine! {
     fn awaitable_hierarchy_generated_recovering(
         sequential 1..40 => AwaitableHierarchyGeneratedRecovering
     );
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn awaitable_pseudostates_generated(sequential 1..40 => AwaitablePseudostatesGenerated);
 }
 
 // MARK: Equivalence tests
