@@ -148,6 +148,9 @@ type HierarchyHandWrittenRecoveringTwin = Twin<
 type HierarchyGeneratedTwin =
     Twin<Subject<hierarchy::Generated>, AwaitableSubject<hierarchy::AwaitableGenerated>>;
 #[cfg(feature = "macros")]
+type PseudostatesGeneratedTwin =
+    Twin<Subject<pseudostates::Generated>, AwaitableSubject<pseudostates::AwaitableGenerated>>;
+#[cfg(feature = "macros")]
 type HierarchyGeneratedRecoveringTwin = Twin<
     Subject<hierarchy::GeneratedRecovering>,
     AwaitableSubject<hierarchy::AwaitableGeneratedRecovering>,
@@ -172,6 +175,10 @@ prop_state_machine! {
     #[cfg(feature = "macros")]
     #[test]
     fn equivalence_hierarchy_generated(sequential 1..40 => HierarchyGeneratedTwin);
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn equivalence_pseudostates_generated(sequential 1..40 => PseudostatesGeneratedTwin);
 
     #[cfg(feature = "macros")]
     #[test]
