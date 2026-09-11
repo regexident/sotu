@@ -306,10 +306,116 @@ mod completion {
     }
 }
 
+// MARK: Choice
+
+mod choice {
+    use std::hint::black_box;
+
+    use criterion::Criterion;
+    use sotu::prelude::*;
+
+    use super::block_on;
+
+    /// The events of the machine.
+    #[derive(Copy, Clone)]
+    enum Signal {
+        /// Answered by `Idle`: a transition with the effect `Flip` to the
+        /// choice `Pick`, whose function reads the data that the effect changed.
+        Choose,
+        /// Answered by `Left` and `Right`: a transition to `Idle`.
+        Return,
+    }
+
+    /// The effect of a transition to the choice. It changes the data of the
+    /// machine that the choice function reads.
+    struct Flip;
+
+    /// A machine in which the choice `Pick` in the composite state `Panel` goes
+    /// to `Left` and to `Right` in turn.
+    ///
+    /// ```plain
+    /// Idle
+    /// Panel
+    ///   Left
+    ///   Right
+    ///   choice Pick
+    /// ```
+    struct Selector {
+        left: bool,
+    }
+
+    #[state_machine(initial = State::Idle, effect = Flip)]
+    impl Selector {
+        #[state]
+        async fn idle(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Choose => Transition(Choice::Pick.into()).with(Flip),
+                Signal::Return => Unhandled,
+            }
+        }
+
+        #[composite_state(initial = State::Left)]
+        async fn panel() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(parent = panel)]
+        async fn left(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Return => Transition(Target::from(State::Idle)),
+                Signal::Choose => Unhandled,
+            }
+        }
+
+        #[state(parent = panel)]
+        async fn right(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Return => Transition(Target::from(State::Idle)),
+                Signal::Choose => Unhandled,
+            }
+        }
+
+        #[choice(parent = panel)]
+        async fn pick(&self) -> Target<Self> {
+            match self.left {
+                true => Target::from(State::Left),
+                false => Target::from(State::Right),
+            }
+        }
+
+        #[effect]
+        async fn apply(&mut self, _effect: Flip) {
+            self.left = !self.left;
+        }
+    }
+
+    const EVENTS: [Signal; 4] = [
+        Signal::Choose,
+        Signal::Return,
+        Signal::Choose,
+        Signal::Return,
+    ];
+
+    pub(super) fn benchmark(criterion: &mut Criterion) {
+        let mut machine = block_on(Selector { left: false }.state_machine().init(&mut ()));
+
+        criterion.bench_function("choice/4_events", |bencher| {
+            bencher.iter(|| {
+                let machine = black_box(&mut machine);
+
+                for event in EVENTS {
+                    let _ = black_box(block_on(machine.handle(black_box(event), &mut ())));
+                }
+            });
+        });
+    }
+}
+
 criterion_group!(
     scenarios,
     flat::benchmark,
     hierarchy::benchmark,
-    completion::benchmark
+    completion::benchmark,
+    choice::benchmark
 );
 criterion_main!(scenarios);
