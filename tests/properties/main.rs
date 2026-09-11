@@ -198,6 +198,8 @@ type HierarchyHandWrittenRecoveringCut = Cut<hierarchy::AwaitableHandWritten<tru
 type HierarchyGeneratedCut = Cut<hierarchy::AwaitableGenerated>;
 #[cfg(feature = "macros")]
 type HierarchyGeneratedRecoveringCut = Cut<hierarchy::AwaitableGeneratedRecovering>;
+#[cfg(feature = "macros")]
+type PseudostatesGeneratedCut = Cut<pseudostates::AwaitableGenerated>;
 
 prop_state_machine! {
     #[test]
@@ -218,6 +220,10 @@ prop_state_machine! {
     #[cfg(feature = "macros")]
     #[test]
     fn dropped_step_hierarchy_generated(sequential 1..40 => HierarchyGeneratedCut);
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn dropped_step_pseudostates_generated(sequential 1..40 => PseudostatesGeneratedCut);
 
     #[cfg(feature = "macros")]
     #[test]
