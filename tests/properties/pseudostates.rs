@@ -31,6 +31,11 @@
 //!
 //! The handlers, the completion functions and the choices read the kind and the
 //! guard bits of the event. The cases are in "description.rs".
+//!
+//! The fixture exists as a generated blocking machine and a generated awaitable
+//! machine, so the module needs the feature `macros`. A `reset` runs the effect
+//! `Begin`, which clears the counter. Because of this, a machine that a dropped
+//! step poisoned starts again with the same counter as a new machine.
 
 mod awaitable_generated;
 mod description;
