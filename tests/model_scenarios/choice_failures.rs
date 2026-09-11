@@ -4,7 +4,7 @@
 //! during the execution of the transition. The trace ends with the choice, and
 //! the machine is poisoned unless the machine has a recovery function.
 
-use crate::model::{Branch, Call, Failed, Failure, Rejection, Response, Target, Vertex};
+use crate::model::{Branch, Call, Counting, Failed, Failure, Rejection, Response, Target, Vertex};
 use crate::rig::{Rig, active, choice, effect, entry, event, exit, to};
 
 /// The call of the choice function that the scenarios of this file let fail.
@@ -123,6 +123,67 @@ fn failing_choice_function_leads_to_the_recovery_target() {
     );
     assert_eq!(model.configuration().cloned(), active(&["Idle"]));
     assert!(!model.is_poisoned());
+}
+
+#[test]
+fn failing_effect_leaves_the_counter_that_a_choice_reads_unchanged() {
+    // `Pick` goes to `Aux` if the counter is at least two, and to `Shallow`
+    // otherwise. A failing `Taken` must not count, so the second event sees one.
+    let mut rig = Rig::new(Target::vertex("Idle"))
+        .counting("Taken", Counting::Add(1))
+        .recovering(Target::vertex("Idle"))
+        .with(Vertex::choice(
+            "Pick",
+            [
+                Branch::to(Target::vertex("Aux")).with_counter_at_least(2),
+                Branch::to(Target::vertex("Shallow")),
+            ],
+        ));
+    let answers = rig.event(&[("Idle", to("Pick"))]);
+    let mut model = rig.started();
+
+    model.arm(effect("Taken"));
+
+    let failed = model.handle(answers);
+
+    assert_eq!(
+        failed.result,
+        Err(Failure::Execution {
+            error: effect("Taken"),
+            recovered: true
+        })
+    );
+    assert_eq!(
+        failed.trace,
+        [
+            event("Idle"),
+            exit("Idle"),
+            effect("Taken"),
+            Call::recovery(),
+            entry("Idle"),
+        ]
+    );
+
+    model.disarm();
+
+    let step = model.handle(answers);
+
+    assert_eq!(step.result, Ok(Response::Transitioned));
+    assert_eq!(
+        step.trace,
+        [
+            event("Idle"),
+            exit("Idle"),
+            effect("Taken"),
+            choice("Pick"),
+            entry("Outer"),
+            entry("Shallow"),
+        ]
+    );
+    assert_eq!(
+        model.configuration().cloned(),
+        active(&["Outer", "Shallow"])
+    );
 }
 
 #[test]
