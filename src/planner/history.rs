@@ -82,3 +82,6 @@ pub(crate) fn record_departed<M: Machine>(
         history.record(composite, leaf);
     }
 }
+
+#[cfg(test)]
+mod tests;
