@@ -26,13 +26,17 @@
 //!
 //! The module [`step`] holds the values that the selection and the execution
 //! of a transition pass to each other, and the decisions on them that need no
-//! behavior call. The drivers of both modes share it.
+//! behavior call. The module [`history`] holds the functions that record the
+//! leaf in the history of an exited composite state. The drivers of both modes
+//! share both modules.
 
+mod history;
 mod step;
 
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, StateNode};
 
+pub(crate) use history::{record_departed, record_exit, retains_leaf};
 pub(crate) use step::{
     Answerer, Conclusion, Interruption, Kind, Reported, Selection, SelectionFailure, boundary,
     choice_boundary, completion_target,

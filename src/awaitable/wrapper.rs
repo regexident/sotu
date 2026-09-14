@@ -57,6 +57,11 @@ pub struct StateMachine<M: Behavior> {
     machine: M,
     leaf: Option<M::State>,
 
+    /// The leaves that the exits of composite states recorded. Reset and a
+    /// new machine start with an empty store. A dropped step keeps the records
+    /// that its completed exits made, because the store stays in the wrapper.
+    history: M::History,
+
     /// The way in which the machine ended. The machine has no leaf if this is
     /// `Some`.
     termination: Option<Termination<M>>,
@@ -137,6 +142,7 @@ impl<M: Behavior> Uninitialized<M> {
         let mut machine = StateMachine {
             machine: self.machine,
             leaf: None,
+            history: M::History::default(),
             termination: None,
         };
 
@@ -169,6 +175,7 @@ impl<M: Behavior> Uninitialized<M> {
         StateMachine {
             machine: self.machine,
             leaf: Some(state),
+            history: M::History::default(),
             termination: None,
         }
     }
@@ -458,15 +465,29 @@ impl<M: Behavior> StateMachine<M> {
                 kind,
                 target,
             }) => {
-                let result =
-                    match driver::execute(&mut self.machine, leaf, answerer, kind, target, context)
+                let result = match driver::execute(
+                    &mut self.machine,
+                    leaf,
+                    &mut self.history,
+                    answerer,
+                    kind,
+                    target,
+                    context,
+                )
+                .await
+                {
+                    Ok(conclusion) => {
+                        driver::settle(
+                            &mut self.machine,
+                            leaf,
+                            &mut self.history,
+                            conclusion,
+                            context,
+                        )
                         .await
-                    {
-                        Ok(conclusion) => {
-                            driver::settle(&mut self.machine, leaf, conclusion, context).await
-                        }
-                        Err(error) => Err(Interruption::Execution(error)),
-                    };
+                    }
+                    Err(error) => Err(Interruption::Execution(error)),
+                };
 
                 match result {
                     Ok(conclusion) => match conclusion.into_termination() {
@@ -570,9 +591,11 @@ impl<M: Behavior> StateMachine<M> {
     /// Runs the initial transition and the completion events that it causes.
     ///
     /// The function first drops the configuration and the termination of the
-    /// machine. It runs no exit behavior for them.
+    /// machine, and it empties the history. It runs no exit behavior for the
+    /// configuration.
     async fn start(&mut self, context: &mut M::Context<'_, '_>) -> Result<(), Failed<M::Error>> {
         self.leaf = None;
+        self.history = M::History::default();
         self.termination = None;
 
         // sotu[impl lifecycle.poison]
@@ -580,9 +603,23 @@ impl<M: Behavior> StateMachine<M> {
         // The leaf that the transition builds is a local value of the future, so
         // a dropped future leaves the machine poisoned.
         let mut leaf = None;
-        let result = match driver::initialize(&mut self.machine, &mut leaf, context).await {
+        let result = match driver::initialize(
+            &mut self.machine,
+            &mut leaf,
+            &mut self.history,
+            context,
+        )
+        .await
+        {
             Ok(conclusion) => {
-                driver::settle(&mut self.machine, &mut leaf, conclusion, context).await
+                driver::settle(
+                    &mut self.machine,
+                    &mut leaf,
+                    &mut self.history,
+                    conclusion,
+                    context,
+                )
+                .await
             }
             Err(error) => Err(Interruption::Execution(error)),
         };
@@ -656,10 +693,26 @@ impl<M: Behavior> StateMachine<M> {
             });
         };
 
-        let result = match driver::enter_segment(&mut self.machine, leaf, None, target, context)
-            .await
+        let result = match driver::enter_segment(
+            &mut self.machine,
+            leaf,
+            &mut self.history,
+            None,
+            target,
+            context,
+        )
+        .await
         {
-            Ok(conclusion) => driver::settle(&mut self.machine, leaf, conclusion, context).await,
+            Ok(conclusion) => {
+                driver::settle(
+                    &mut self.machine,
+                    leaf,
+                    &mut self.history,
+                    conclusion,
+                    context,
+                )
+                .await
+            }
             Err(error) => Err(Interruption::Execution(error)),
         };
 

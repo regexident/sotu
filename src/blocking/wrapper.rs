@@ -57,6 +57,10 @@ pub struct StateMachine<M: Behavior> {
     machine: M,
     leaf: Option<M::State>,
 
+    /// The leaves that the exits of composite states recorded. Reset and a
+    /// new machine start with an empty store.
+    history: M::History,
+
     /// The way in which the machine ended. The machine has no leaf if this is
     /// `Some`.
     termination: Option<Termination<M>>,
@@ -230,6 +234,7 @@ impl<M: Behavior> Uninitialized<M> {
         let mut machine = StateMachine {
             machine: self.machine,
             leaf: None,
+            history: M::History::default(),
             termination: None,
         };
 
@@ -262,6 +267,7 @@ impl<M: Behavior> Uninitialized<M> {
         StateMachine {
             machine: self.machine,
             leaf: Some(state),
+            history: M::History::default(),
             termination: None,
         }
     }
@@ -481,6 +487,7 @@ impl<M: Behavior> StateMachine<M> {
                 let result = driver::execute(
                     &mut self.machine,
                     &mut self.leaf,
+                    &mut self.history,
                     answerer,
                     kind,
                     target,
@@ -488,7 +495,13 @@ impl<M: Behavior> StateMachine<M> {
                 )
                 .map_err(Interruption::Execution)
                 .and_then(|conclusion| {
-                    driver::settle(&mut self.machine, &mut self.leaf, conclusion, context)
+                    driver::settle(
+                        &mut self.machine,
+                        &mut self.leaf,
+                        &mut self.history,
+                        conclusion,
+                        context,
+                    )
                 });
 
                 match result {
@@ -584,16 +597,29 @@ impl<M: Behavior> StateMachine<M> {
     /// Runs the initial transition and the completion events that it causes.
     ///
     /// The function first drops the configuration and the termination of the
-    /// machine. It runs no exit behavior for them.
+    /// machine, and it empties the history. It runs no exit behavior for the
+    /// configuration.
     fn start(&mut self, context: &mut M::Context<'_, '_>) -> Result<(), Failed<M::Error>> {
         self.leaf = None;
+        self.history = M::History::default();
         self.termination = None;
 
-        let result = driver::initialize(&mut self.machine, &mut self.leaf, context)
-            .map_err(Interruption::Execution)
-            .and_then(|conclusion| {
-                driver::settle(&mut self.machine, &mut self.leaf, conclusion, context)
-            });
+        let result = driver::initialize(
+            &mut self.machine,
+            &mut self.leaf,
+            &mut self.history,
+            context,
+        )
+        .map_err(Interruption::Execution)
+        .and_then(|conclusion| {
+            driver::settle(
+                &mut self.machine,
+                &mut self.leaf,
+                &mut self.history,
+                conclusion,
+                context,
+            )
+        });
 
         match result {
             Ok(conclusion) => {
@@ -653,12 +679,24 @@ impl<M: Behavior> StateMachine<M> {
             });
         };
 
-        let result =
-            driver::enter_segment(&mut self.machine, &mut self.leaf, None, target, context)
-                .map_err(Interruption::Execution)
-                .and_then(|conclusion| {
-                    driver::settle(&mut self.machine, &mut self.leaf, conclusion, context)
-                });
+        let result = driver::enter_segment(
+            &mut self.machine,
+            &mut self.leaf,
+            &mut self.history,
+            None,
+            target,
+            context,
+        )
+        .map_err(Interruption::Execution)
+        .and_then(|conclusion| {
+            driver::settle(
+                &mut self.machine,
+                &mut self.leaf,
+                &mut self.history,
+                conclusion,
+                context,
+            )
+        });
 
         match result {
             Ok(conclusion) => {

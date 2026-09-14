@@ -11,7 +11,8 @@
 use crate::blocking::Behavior;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Region, Selection, SelectionFailure, boundary,
-    choice_boundary, completion_target, entry_path, exit_path, vertex_region,
+    choice_boundary, completion_target, entry_path, exit_path, record_departed, record_exit,
+    retains_leaf, vertex_region,
 };
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
@@ -136,12 +137,17 @@ pub(crate) fn select<M: Behavior>(
 /// A transition to the terminate pseudostate exits no state. It runs its effect
 /// and returns [`Conclusion::Terminated`], and `leaf` stays as it was.
 ///
+/// Each composite state with history that the transition exits records the
+/// leaf that was active when the transition began. A transition to the
+/// terminate pseudostate exits no state, so it records nothing.
+///
 /// If a function returns an error, the engine calls no further function. The
-/// leaf is then `None`, or it is the leaf that the engine wrote last. The
-/// caller removes it.
+/// leaf is then `None`, or it is the leaf that the engine wrote last, or it is
+/// the exited leaf that a choice kept. The caller removes it.
 pub(crate) fn execute<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
+    history: &mut M::History,
     answerer: Answerer<M>,
     kind: Kind,
     target: Target<M>,
@@ -151,10 +157,10 @@ pub(crate) fn execute<M: Behavior>(
 
     // uml[impl sm.pseudo.terminate-ends-machine]
     if !matches!(target.vertex(), Vertex::Terminate) {
-        exit_below(machine, leaf, boundary, context)?;
+        exit_below(machine, leaf, history, boundary, target.vertex(), context)?;
     }
 
-    enter_segment(machine, leaf, boundary, target, context)
+    enter_segment(machine, leaf, history, boundary, target, context)
 }
 
 // uml[impl sm.trans.external-group-transition]
@@ -172,10 +178,22 @@ pub(crate) fn execute<M: Behavior>(
 /// exit behavior. The removal drops the data of the leaf before the exit of
 /// the composite states and before the effect of the transition. A machine
 /// without a leaf has nothing to exit.
+///
+/// Before it removes the leaf, the function records the leaf in the history of
+/// each composite state that it exits. The record holds the data as the exit
+/// behavior left it. A failing exit behavior of the leaf records nothing.
+///
+/// If `target` is a choice and a composite state above `boundary` has history,
+/// the function keeps the exited leaf in `leaf`. The choice can leave that
+/// composite state later in the same transition, and it must record the leaf
+/// then. [`enter_segment`] removes the leaf when the choice has left its
+/// composite states. The data of the leaf lives until then.
 fn exit_below<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
+    history: &mut M::History,
     boundary: Region<M>,
+    target: &Vertex<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<(), M::Error> {
     let Some(state) = leaf.as_mut() else {
@@ -187,7 +205,11 @@ fn exit_below<M: Behavior>(
         machine.state_exit(state, context)?;
     }
 
-    *leaf = None;
+    record_exit::<M>(history, state, boundary);
+
+    if !retains_leaf::<M>(boundary, target) {
+        *leaf = None;
+    }
 
     for composite in exit_path::<M>(active, boundary) {
         machine.composite_exit(composite, context)?;
@@ -206,11 +228,12 @@ fn exit_below<M: Behavior>(
 pub(crate) fn settle<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
+    history: &mut M::History,
     conclusion: Conclusion<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
     match conclusion {
-        Conclusion::Settled => complete(machine, leaf, context),
+        Conclusion::Settled => complete(machine, leaf, history, context),
         Conclusion::Completed | Conclusion::Exited(_) | Conclusion::Terminated => Ok(conclusion),
     }
 }
@@ -258,6 +281,7 @@ pub(crate) fn settle<M: Behavior>(
 pub(crate) fn complete<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
+    history: &mut M::History,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
     loop {
@@ -296,8 +320,16 @@ pub(crate) fn complete<M: Behavior>(
             return Ok(Conclusion::Settled);
         };
 
-        let conclusion = execute(machine, leaf, answerer, Kind::External, target, context)
-            .map_err(Interruption::Execution)?;
+        let conclusion = execute(
+            machine,
+            leaf,
+            history,
+            answerer,
+            Kind::External,
+            target,
+            context,
+        )
+        .map_err(Interruption::Execution)?;
 
         // A transition that leaves the machine ends the chain, because the
         // machine has no leaf that could complete.
@@ -316,9 +348,10 @@ pub(crate) fn complete<M: Behavior>(
 pub(crate) fn initialize<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
+    history: &mut M::History,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, M::Error> {
-    enter_segment(machine, leaf, None, M::initial(), context)
+    enter_segment(machine, leaf, history, None, M::initial(), context)
 }
 
 // uml[impl sm.core.region-activation-time]
@@ -348,6 +381,7 @@ pub(crate) fn initialize<M: Behavior>(
 pub(crate) fn enter_segment<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
+    history: &mut M::History,
     mut boundary: Region<M>,
     mut target: Target<M>,
     context: &mut M::Context<'_, '_>,
@@ -398,7 +432,19 @@ pub(crate) fn enter_segment<M: Behavior>(
                 boundary = choice_boundary::<M>(position, &target);
 
                 for composite in exit_path::<M>(position, boundary) {
+                    // The leaf is there if `exit_below` kept it for this
+                    // choice.
+                    if let Some(departed) = leaf.as_ref() {
+                        record_departed::<M>(history, departed, composite);
+                    }
+
                     machine.composite_exit(composite, context)?;
+                }
+
+                // A target that is a choice again can leave further composite
+                // states, so the leaf stays for it.
+                if !matches!(target.vertex(), Vertex::Choice(_)) {
+                    *leaf = None;
                 }
 
                 continue;
