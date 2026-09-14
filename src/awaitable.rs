@@ -63,6 +63,10 @@
 //! changes nothing. The data of a leaf that the future drops is dropped at the
 //! same time.
 //!
+//! The history of the composite states is not part of the leaf. It stays in the
+//! wrapper, so a dropped step keeps the records that its exits made before the
+//! drop. `reset` empties the history.
+//!
 //! # Futures
 //!
 //! The engine allocates nothing and boxes no future. The future of a step holds

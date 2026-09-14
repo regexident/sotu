@@ -12,7 +12,7 @@ use crate::blocking::Behavior;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Region, Selection, SelectionFailure, boundary,
     choice_boundary, completion_target, entry_path, exit_path, record_departed, record_exit,
-    retains_leaf, vertex_region,
+    restore, retains_leaf, vertex_region,
 };
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
@@ -372,6 +372,12 @@ pub(crate) fn initialize<M: Behavior>(
 /// boundary, and then runs like each other segment. A chain of choices runs in
 /// the same loop.
 ///
+/// A history target is resolved when the traversal reaches it. The segment
+/// enters the composite states down to the composite state of the history, and
+/// [`restore`] gives the target of the next segment, which starts inside that
+/// composite state. The next segment enters the recorded configuration or the
+/// default entry like each other segment.
+///
 /// An exit point leaves the machine. The segment first exits the composite
 /// states that it entered itself, innermost first. These are the composite
 /// states that contain the initial transition of a composite state that has an
@@ -409,13 +415,18 @@ pub(crate) fn enter_segment<M: Behavior>(
                 return enter_state(machine, leaf, boundary, state, context);
             }
             Vertex::Composite(composite) => composite,
+            // A history target enters its composite state and then runs the
+            // segment that `restore` gives from inside it. A transition from
+            // inside the composite state has the composite state as its
+            // boundary, so the composite state stays active and runs neither
+            // its exit nor its entry behavior.
             Vertex::History(composite) => {
-                debug_assert!(
-                    false,
-                    "the driver cannot enter a history target, it enters the composite state by default"
-                );
+                enter_path(machine, boundary, Some(composite), context)?;
 
-                composite
+                target = restore::<M>(composite, history);
+                boundary = Some(composite);
+
+                continue;
             }
             Vertex::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
             // sotu[impl root.terminate]

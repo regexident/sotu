@@ -55,6 +55,8 @@ macro_rules! paced {
             mod deferral;
             #[path = "failures.rs"]
             mod failures;
+            #[path = "history.rs"]
+            mod history;
             #[path = "ill_formed.rs"]
             mod ill_formed;
             #[path = "infallible.rs"]

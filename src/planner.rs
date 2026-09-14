@@ -36,7 +36,7 @@ mod step;
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, StateNode};
 
-pub(crate) use history::{record_departed, record_exit, retains_leaf};
+pub(crate) use history::{record_departed, record_exit, restore, retains_leaf};
 pub(crate) use step::{
     Answerer, Conclusion, Interruption, Kind, Reported, Selection, SelectionFailure, boundary,
     choice_boundary, completion_target,
@@ -77,6 +77,7 @@ pub(crate) fn is_ancestor<M: Machine>(inner: Region<M>, outer: Region<M>) -> boo
     }
 }
 
+// uml[impl sm.pseudo.history-applies-to-region]
 /// Returns the region that `vertex` belongs to.
 ///
 /// A vertex that leaves the machine, or that names no vertex of this machine,

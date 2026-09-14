@@ -1,12 +1,11 @@
 //! Tests of transitions to vertices that the engine cannot enter.
 //!
 //! A debug build asserts. A release build runs the exit behaviors and the
-//! effect and then ends the transition, except for a history target, which it
-//! enters by default.
+//! effect and then ends the transition.
 
 #[cfg(not(debug_assertions))]
 use super::rig::Call;
-use super::rig::{Answer, Composite, Destination, Effect, Node, State, ToIdle};
+use super::rig::{Answer, Destination, Effect, Node, State, ToIdle};
 use super::started;
 #[cfg(not(debug_assertions))]
 use crate::Response;
@@ -67,21 +66,4 @@ unsupported_vertex!(
         Call::Effect(Effect::Taken),
     ],
     None
-);
-unsupported_vertex!(
-    history,
-    ToIdle,
-    IDLE,
-    Destination::History(Composite::Outer),
-    vec![
-        Call::StateEvent(State::Idle),
-        Call::StateExit(State::Idle),
-        Call::Effect(Effect::Taken),
-        Call::CompositeEntry(Composite::Outer),
-        Call::Effect(Effect::OuterInitial),
-        Call::CompositeEntry(Composite::Inner),
-        Call::Effect(Effect::InnerInitial),
-        Call::StateEntry(State::Deep),
-    ],
-    Some(&State::Deep)
 );

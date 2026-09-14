@@ -234,17 +234,66 @@
 //! that it reads. Neither a debug build nor a release build returns from the
 //! step.
 //!
+//! # History
+//!
+//! A composite state with history records a leaf when it is exited. A
+//! transition that exits the composite state, whatever the kind of the
+//! transition, records the leaf that was active when the transition began, with
+//! the data of the leaf as its exit behavior left it. Each composite state with
+//! history that the transition exits gets the same leaf. If a transition goes
+//! to a choice, the choice can exit more composite states than the part of the
+//! transition before the choice, and each of them that has history records the
+//! leaf too. In this case the engine keeps the data of the leaf until the choice
+//! has left the composite states. A transition to the terminate pseudostate
+//! exits no state and records nothing. A failing exit behavior of the leaf
+//! records nothing. [`StateMachine::try_reset`] and a new machine start with
+//! empty history, and [`Uninitialized::resume`] does too.
+//!
+//! A transition to [`Target::history`](crate::Target::history) of the composite state C enters C, which
+//! runs its entry behavior, and then:
+//!
+//! - If the record of C is empty, or it is a final state directly in C, the
+//!   engine enters the default history target of C. If C has none, it runs the
+//!   initial transition of C.
+//! - For shallow history, the engine enters the recorded leaf with its data if
+//!   it is directly in C. If the leaf is deeper, the engine enters the
+//!   composite state of C that contains it by default. The entry behavior and
+//!   the initial transition of that composite state run, so the record of the
+//!   deeper levels is not used.
+//! - For deep history, the engine enters the composite states between C and the
+//!   recorded leaf, outermost first, and then the leaf with its data. No initial
+//!   transition runs. If the recorded leaf is a final state in a composite state
+//!   below C, the engine enters that composite state by default, so its entry
+//!   behavior and its initial transition run.
+//!
+//! Restoration removes the record of C. A transition that goes to the history
+//! of C again, before the next exit of C, therefore finds C without a record.
+//!
+//! The history target belongs to the region of C. A transition from a state
+//! inside C to the history of C, and a local transition of C to it, has C as its
+//! boundary. C stays active and runs neither its exit nor its entry behavior,
+//! and the engine restores the record that the last exit of C made. A transition
+//! from C itself exits C and enters it again, and it restores the leaf that this
+//! exit recorded.
+//!
+//! A history target of a composite state without history is a logic error. A
+//! debug build asserts this, and a release build enters the composite state by
+//! default.
+//!
+//! A machine that has history needs a [`HistoryStore`](crate::HistoryStore) that
+//! copies the leaf into each slot, so its state data needs `Clone`. A machine
+//! without history uses `()` as its store and needs no `Clone`.
+//!
 //! # Targets that the engine cannot enter
 //!
 //! The engine enters a target that names a simple state, a final state, a
-//! composite state or a choice. A target that names a history or a submachine
+//! composite state, a history or a choice. A target that names a submachine
 //! state is a logic error. A debug build asserts this. A release build runs
 //! the exit behaviors and the effect of the transition, and then ends the
 //! transition at once. An initial transition has no exit behaviors. The
 //! machine has then no configuration, and [`StateMachine::is_poisoned`]
-//! returns `true`. The one exception is a history target: a release build
-//! enters the composite state by default, as it does for a composite state
-//! without history.
+//! returns `true`. A recorded submachine state is such a target when a history
+//! target restores it.
 
 mod behavior;
 mod driver;

@@ -14,6 +14,7 @@ mod completion;
 mod data;
 mod deferral;
 mod failures;
+mod history;
 mod ill_formed;
 mod infallible;
 mod lifecycle;
@@ -27,7 +28,7 @@ mod unsupported;
 
 use rig::{
     Call, Choice, Composite, Effect, Fault, Rig, Scenario, State, ToChoice, ToDeep, ToDocked,
-    ToDone, ToHistory, ToIdle, ToOuter,
+    ToDone, ToIdle, ToOuter,
 };
 
 /// Initializes a machine that cannot fail and returns it with its trace.
@@ -276,19 +277,6 @@ macro_rules! unsupported_vertex {
     };
 }
 
-unsupported_vertex!(
-    history_target,
-    ToHistory,
-    vec![
-        Call::Effect(Effect::Start),
-        Call::CompositeEntry(Composite::Outer),
-        Call::Effect(Effect::OuterInitial),
-        Call::CompositeEntry(Composite::Inner),
-        Call::Effect(Effect::InnerInitial),
-        Call::StateEntry(State::Deep),
-    ],
-    Some(&State::Deep)
-);
 unsupported_vertex!(
     submachine_state_target,
     ToDocked,

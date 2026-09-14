@@ -1,4 +1,5 @@
-//! The history of composite states: what a segment records when it exits them.
+//! The history of composite states: what a segment records when it exits them,
+//! and what a history target enters.
 //!
 //! A composite state that has a history kind owns one slot in the
 //! [`HistoryStore`] of the machine. The slot holds the leaf that was active
@@ -8,11 +9,17 @@
 //! machine needs `Clone` for its state data only where its store does. The
 //! functions of this module need no such bound.
 //!
+//! A history target of the composite state C enters C and then continues as a
+//! segment inside C. [`restore`] gives the target of this segment. It is a
+//! target like each other, so the driver needs no special entry for the
+//! recorded configuration: the entry of the composite states and of the leaf
+//! is the entry of an ordinary segment.
+//!
 //! The functions call no behavior of the machine.
 
-use super::{Region, exit_path, is_ancestor};
+use super::{Region, entry_path, exit_path, is_ancestor};
 use crate::target::Vertex;
-use crate::{CompositeNode, HistoryStore, Machine, StateNode};
+use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
 // sotu[impl state.data]
 /// Records `leaf` in the slot of each composite state with history that a
@@ -80,6 +87,105 @@ pub(crate) fn record_departed<M: Machine>(
 ) {
     if composite.history().is_some() && is_ancestor::<M>(leaf.parent(), Some(composite)) {
         history.record(composite, leaf);
+    }
+}
+
+// uml[impl sm.pseudo.history-purpose]
+// uml[impl sm.pseudo.history-kinds]
+// uml[impl sm.pseudo.deep-history-restores]
+// uml[impl sm.pseudo.deep-history-variable]
+// uml[impl sm.pseudo.shallow-history-restores]
+// uml[impl sm.pseudo.shallow-history-variable]
+// uml[impl sm.pseudo.default-history-transition]
+// uml[impl sm.pseudo.default-shallow-history]
+// uml[impl sm.pseudo.default-entry-fallback]
+// uml[impl sm.entry.shallow-history-entry]
+// uml[impl sm.entry.deep-history-entry]
+// sotu[impl am.default-history]
+// sotu[impl state.data]
+/// Returns the target of the segment that restores the history of `composite`,
+/// and removes the record of `composite` from `history`.
+///
+/// The driver has entered `composite` when it calls the function, and it runs
+/// the returned target as a segment from inside `composite`. The target is:
+///
+/// - The default history target of `composite`, if it has one, or else the
+///   initial target of `composite`. This is the case if the slot is empty, and
+///   if the recorded leaf is a final state that is directly in `composite`.
+/// - For shallow history, the recorded leaf if it is directly in `composite`.
+///   The target then carries the data of the record. If the leaf is deeper, the
+///   target is the composite state directly below `composite` on the way to
+///   the leaf. The segment enters it by default, so its initial transition
+///   runs and the record of the levels below it is not used.
+/// - For deep history, the recorded leaf with its data. The segment enters the
+///   composite states between `composite` and the leaf, outermost first, and
+///   runs no initial transition. If the recorded leaf is a final state, the
+///   target is its composite state instead. The segment enters it by default,
+///   so its initial transition runs.
+///
+/// The record leaves the slot. The next exit of `composite` makes a new one. A
+/// transition that goes to the history of `composite` before `composite` was
+/// exited again finds the slot empty.
+///
+/// A recorded submachine state counts as a direct substate that the segment
+/// enters by default.
+///
+/// A composite state without history is a logic error. A debug build asserts
+/// it, and a release build runs the initial transition of `composite`. A
+/// record of a leaf that `composite` does not contain is a logic error of the
+/// store, and the function handles it in the same way.
+pub(crate) fn restore<M: Machine>(
+    composite: M::CompositeState,
+    history: &mut M::History,
+) -> Target<M> {
+    let Some(kind) = composite.history() else {
+        debug_assert!(
+            false,
+            "a history target needs a composite state that has history"
+        );
+
+        return composite.initial();
+    };
+
+    let Some(leaf) = history.take(composite) else {
+        return default_entry::<M>(composite);
+    };
+    let region = leaf.parent();
+
+    let Some(inner) = region.filter(|_| is_ancestor::<M>(region, Some(composite))) else {
+        debug_assert!(
+            false,
+            "the history of a composite state records a leaf that it contains"
+        );
+
+        return default_entry::<M>(composite);
+    };
+
+    if inner == composite {
+        return match leaf.kind() {
+            StateKind::Final => default_entry::<M>(composite),
+            StateKind::Simple | StateKind::Submachine => Target::state(leaf),
+        };
+    }
+
+    match kind {
+        HistoryKind::Shallow => match entry_path::<M>(Some(composite), region).next() {
+            Some(substate) => Target::composite(substate),
+            None => default_entry::<M>(composite),
+        },
+        HistoryKind::Deep => match leaf.kind() {
+            StateKind::Final => Target::composite(inner),
+            StateKind::Simple | StateKind::Submachine => Target::state(leaf),
+        },
+    }
+}
+
+/// Returns the target that a history target of `composite` takes if there is
+/// nothing to restore.
+fn default_entry<M: Machine>(composite: M::CompositeState) -> Target<M> {
+    match composite.history_default() {
+        Some(target) => target,
+        None => composite.initial(),
     }
 }
 

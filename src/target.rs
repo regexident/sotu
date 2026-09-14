@@ -94,7 +94,8 @@ impl<M: Machine> Target<M> {
     /// The machine restores the configuration that `composite` had when it
     /// was last exited. If `composite` has no history, the target is a logic
     /// error. A debug build asserts this, and a release build enters
-    /// `composite` by default.
+    /// `composite` by default. The [module documentation](crate::blocking) of
+    /// the engine describes the entry for each kind of history.
     ///
     /// This is an associated function, which means that it is called as
     /// `Target::history(composite)` instead of `value.history()`.

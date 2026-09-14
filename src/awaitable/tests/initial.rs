@@ -6,8 +6,8 @@ use std::vec;
 use std::vec::Vec;
 
 use super::rig::{
-    Call, Choice, Composite, Effect, Fault, Rig, State, ToChoice, ToDeep, ToDocked, ToDone,
-    ToHistory, ToIdle, ToOuter,
+    Call, Choice, Composite, Effect, Fault, Rig, State, ToChoice, ToDeep, ToDocked, ToDone, ToIdle,
+    ToOuter,
 };
 use super::{InitFailure, Uninitialized, init};
 use crate::{Never, Termination};
@@ -240,19 +240,6 @@ macro_rules! unsupported_vertex {
     };
 }
 
-unsupported_vertex!(
-    history_target,
-    ToHistory,
-    vec![
-        Call::Effect(Effect::Start),
-        Call::CompositeEntry(Composite::Outer),
-        Call::Effect(Effect::OuterInitial),
-        Call::CompositeEntry(Composite::Inner),
-        Call::Effect(Effect::InnerInitial),
-        Call::StateEntry(State::Deep),
-    ],
-    Some(&State::Deep)
-);
 unsupported_vertex!(
     submachine_state_target,
     ToDocked,
