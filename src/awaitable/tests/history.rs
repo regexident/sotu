@@ -9,15 +9,22 @@
 //! directory use the helpers of this file.
 
 use std::vec;
+use std::vec::Vec;
 
 use super::rig::{
-    Answer, Call, Composite, Destination, Effect, Node, Rig, RigError, Scenario, State, ToHistory,
-    ToIdle,
+    Answer, Call, Composite, Destination, Effect, Event, Node, Rig, RigError, Scenario, State,
+    ToHistory, ToIdle,
 };
-use super::{init, started};
-use crate::{HistoryKind, Response, Target};
+use super::{StateMachine, init, started};
+use crate::{HistoryKind, Never, Response, Target};
 
 pub(super) const IDLE: Node = Node::State(State::Idle);
+
+/// The answer of `from` to an event that moves the machine to `destination`
+/// without an effect.
+pub(super) const fn go(from: Node, destination: Destination) -> [(Node, Answer); 1] {
+    [(from, Answer::Transition(destination, None))]
+}
 
 /// The event that `Idle` answers with a transition to the history of
 /// `composite`, with the effect `Taken`.
@@ -26,6 +33,11 @@ pub(super) const fn history_of(composite: Composite) -> [(Node, Answer); 1] {
         IDLE,
         Answer::Transition(Destination::History(composite), Some(Effect::Taken)),
     )]
+}
+
+/// The event that `from` answers with a transition to `Idle`.
+pub(super) const fn leave(from: Node) -> [(Node, Answer); 1] {
+    go(from, Destination::State(State::Idle))
 }
 
 /// A scenario with the initial leaf `Idle` and one history kind for all
@@ -37,6 +49,7 @@ pub(super) const fn history_of(composite: Composite) -> [(Node, Answer); 1] {
 /// shows when the default history target runs.
 pub(super) struct Kinds<const DEEP: bool, const DEFAULT: bool>;
 
+pub(super) type ShallowHistory = Kinds<false, false>;
 pub(super) type ShallowWithDefault = Kinds<false, true>;
 pub(super) type DeepWithDefault = Kinds<true, true>;
 
@@ -59,6 +72,38 @@ impl<const DEEP: bool, const DEFAULT: bool> Scenario for Kinds<DEEP, DEFAULT> {
             _ => None,
         }
     }
+}
+
+/// Handles `event` and asserts that it caused a transition. The trace of the
+/// step stays in `trace`.
+pub(super) fn moved<S: Scenario>(
+    machine: &mut StateMachine<Rig<S, Never>>,
+    event: impl Into<Event>,
+    trace: &mut Vec<Call>,
+) {
+    let response = machine.handle(event, trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+}
+
+/// Starts a machine in `Idle` and moves it to `state` with an event that
+/// `Idle` answers. The trace is empty afterwards.
+pub(super) fn started_at<S: Scenario>(state: State) -> (StateMachine<Rig<S, Never>>, Vec<Call>) {
+    let (mut machine, mut trace) = started::<S>();
+
+    moved(
+        &mut machine,
+        go(IDLE, Destination::State(state)),
+        &mut trace,
+    );
+
+    assert_eq!(machine.state(), Some(&state));
+    trace.clear();
+
+    (machine, trace)
 }
 
 // MARK: Never active
