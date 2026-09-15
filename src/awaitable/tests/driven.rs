@@ -12,7 +12,7 @@ use core::ops::{Deref, DerefMut};
 use std::vec::Vec;
 
 use super::SUSPENSIONS;
-use super::rig::{Call, Rig, Scenario};
+use super::rig::{Call, Rig, Scenario, take_records};
 use crate::awaitable::tests::pending;
 use crate::awaitable::{self, Behavior};
 use crate::{Failed, Failure, Never, Response, Termination};
@@ -127,6 +127,10 @@ impl<M: Behavior> DerefMut for StateMachine<M> {
 
 /// Initializes a machine that cannot fail and returns it with its trace.
 pub(super) fn init<S: Scenario>() -> (StateMachine<Rig<S, Never>>, Vec<Call>) {
+    // The log of the records belongs to the thread, which can have run an
+    // earlier test.
+    drop(take_records());
+
     let mut trace = Vec::new();
     let machine = Uninitialized::new(Rig::new()).init(&mut trace);
 

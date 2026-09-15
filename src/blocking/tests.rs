@@ -28,11 +28,15 @@ mod unsupported;
 
 use rig::{
     Call, Choice, Composite, Effect, Fault, Rig, Scenario, State, ToChoice, ToDeep, ToDocked,
-    ToDone, ToIdle, ToOuter,
+    ToDone, ToIdle, ToOuter, take_records,
 };
 
 /// Initializes a machine that cannot fail and returns it with its trace.
 fn init<S: Scenario>() -> (StateMachine<Rig<S, Never>>, Vec<Call>) {
+    // The log of the records belongs to the thread, which can have run an
+    // earlier test.
+    drop(take_records());
+
     let mut trace = Vec::new();
     let machine = Uninitialized::new(Rig::new()).init(&mut trace);
 

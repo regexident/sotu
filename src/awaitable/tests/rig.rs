@@ -25,6 +25,12 @@
 //! goes to `Deep`. The initial transition of `Side` goes to `Aux` and has no
 //! effect.
 //!
+//! Each composite state has a history kind and a default history target that
+//! its scenario gives. The default is shallow history without a default
+//! history target. The store keeps one record for each composite state, and it
+//! appends each record to a log that [`take_records`] returns, so that a test
+//! sees which composite states recorded which leaf.
+//!
 //! An event is a script: it lists the answer of each state that answers. Each
 //! state that the script does not list answers `Unhandled`. Each handler
 //! appends its call to the trace before it answers.
@@ -33,12 +39,15 @@
 //! its call to the trace. The number of suspensions is a property of the
 //! thread that runs the test, see [`super::pending`].
 
+use core::cell::RefCell;
 use core::marker::PhantomData;
 use std::vec::Vec;
 
 use super::pending::suspend;
 use crate::awaitable::Behavior;
-use crate::{CompositeNode, HistoryKind, Machine, Never, Outcome, StateKind, StateNode, Target};
+use crate::{
+    CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, StateKind, StateNode, Target,
+};
 
 /// One call of a behavior of the machine.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -256,6 +265,58 @@ pub(super) trait Scenario: Sized {
     fn recovery<E: RigError>() -> Option<Target<Rig<Self, E>>> {
         None
     }
+
+    /// Returns the history kind of `composite`, or `None` if it has no history.
+    fn history(_composite: Composite) -> Option<HistoryKind> {
+        Some(HistoryKind::Shallow)
+    }
+
+    /// Returns the default history target of `composite`, or `None` if it has
+    /// none.
+    fn history_default<E: RigError>(_composite: Composite) -> Option<Target<Rig<Self, E>>> {
+        None
+    }
+}
+
+std::thread_local! {
+    /// The records that the stores of the machines of this thread made. A test
+    /// runs on one thread, and it clears the log before it starts a machine.
+    static RECORDS: RefCell<Vec<(Composite, State)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Returns the records that the stores of this thread made since the last
+/// call, oldest first, and clears the log.
+pub(super) fn take_records() -> Vec<(Composite, State)> {
+    RECORDS.with(|records| core::mem::take(&mut *records.borrow_mut()))
+}
+
+/// The history of the machine: one slot for each composite state.
+#[derive(Default)]
+pub(super) struct Slots {
+    outer: Option<State>,
+    inner: Option<State>,
+    side: Option<State>,
+}
+
+impl Slots {
+    fn slot(&mut self, composite: Composite) -> &mut Option<State> {
+        match composite {
+            Composite::Outer => &mut self.outer,
+            Composite::Inner => &mut self.inner,
+            Composite::Side => &mut self.side,
+        }
+    }
+}
+
+impl<S: Scenario, E: RigError> HistoryStore<Rig<S, E>> for Slots {
+    fn record(&mut self, composite: Composite, state: &State) {
+        *self.slot(composite) = Some(*state);
+        RECORDS.with(|records| records.borrow_mut().push((composite, *state)));
+    }
+
+    fn take(&mut self, composite: Composite) -> Option<State> {
+        self.slot(composite).take()
+    }
 }
 
 pub(super) struct Rig<S, E> {
@@ -345,7 +406,7 @@ impl<S: Scenario, E: RigError> Machine for Rig<S, E> {
     type CompositeState = Composite;
     type Choice = Choice;
     type SubmachineEntry = ();
-    type History = ();
+    type History = Slots;
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = Vec<Call>;
     type Effect = Effect;
@@ -410,11 +471,11 @@ impl<S: Scenario, E: RigError> CompositeNode<Rig<S, E>> for Composite {
     }
 
     fn history(self) -> Option<HistoryKind> {
-        Some(HistoryKind::Shallow)
+        S::history(self)
     }
 
     fn history_default(self) -> Option<Target<Rig<S, E>>> {
-        None
+        S::history_default::<E>(self)
     }
 }
 
