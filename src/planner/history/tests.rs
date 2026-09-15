@@ -14,10 +14,12 @@
 //!   Dock (composite, shallow history, default history target Dockside)
 //!     Dockside
 //!     Berth
+//!     Shut (final)
 //!   Vault (composite, deep history, default history target Latch)
 //!     Cell
 //!     Gate (composite)
 //!       Latch
+//!       Locked (final)
 //!   Plain (composite)
 //!     Only
 //! ```
@@ -29,7 +31,7 @@
 use std::vec;
 use std::vec::Vec;
 
-use crate::planner::{Region, record_departed, record_exit, retains_leaf};
+use crate::planner::{Region, record_departed, record_exit, restore, retains_leaf};
 use crate::target::Vertex;
 use crate::{
     CompositeNode, HistoryKind, HistoryStore, Machine, Never, StateKind, StateNode, Target,
@@ -48,8 +50,10 @@ enum TreeState {
     Done,
     Dockside,
     Berth,
+    Shut,
     Cell,
     Latch,
+    Locked,
     Only,
 }
 
@@ -122,16 +126,16 @@ impl StateNode<Tree> for TreeState {
             Self::Idle | Self::Closed => None,
             Self::Near | Self::Stop => Some(Outer),
             Self::Deep | Self::Spare | Self::Done => Some(Inner),
-            Self::Dockside | Self::Berth => Some(Dock),
+            Self::Dockside | Self::Berth | Self::Shut => Some(Dock),
             Self::Cell => Some(Vault),
-            Self::Latch => Some(Gate),
+            Self::Latch | Self::Locked => Some(Gate),
             Self::Only => Some(Plain),
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
-            Self::Closed | Self::Stop | Self::Done => StateKind::Final,
+            Self::Closed | Self::Stop | Self::Done | Self::Shut | Self::Locked => StateKind::Final,
             _ => StateKind::Simple,
         }
     }
@@ -309,4 +313,149 @@ fn a_choice_records_nothing_in_a_composite_state_that_does_not_contain_the_leaf(
 fn a_choice_records_nothing_in_a_composite_state_without_history() {
     assert_eq!(departed(&Only, Plain), vec![]);
     assert_eq!(departed(&Latch, Gate), vec![]);
+}
+
+// MARK: Restore
+
+/// The vertex that a restored target names.
+#[derive(Clone, Eq, PartialEq, Debug)]
+enum Entered {
+    State(TreeState),
+    Composite(TreeComposite),
+}
+
+/// Restores the history of `composite` from a store that holds `records` and
+/// returns what the segment enters.
+fn restored(composite: TreeComposite, records: &[(TreeComposite, TreeState)]) -> Entered {
+    let mut slots = Slots(records.to_vec());
+    let target = restore::<Tree>(composite, &mut slots);
+
+    match target.vertex() {
+        Vertex::State(state) => Entered::State(state.clone()),
+        Vertex::Composite(composite) => Entered::Composite(*composite),
+        _ => panic!("the target is neither a state nor a composite state"),
+    }
+}
+
+#[test]
+fn an_empty_slot_without_a_default_target_enters_the_initial_target() {
+    assert_eq!(restored(Outer, &[]), Entered::State(TreeState::Near));
+    assert_eq!(restored(Inner, &[]), Entered::State(Deep));
+}
+
+#[test]
+fn an_empty_slot_with_a_default_target_enters_the_default_target() {
+    assert_eq!(restored(Dock, &[]), Entered::State(TreeState::Dockside));
+    assert_eq!(restored(Vault, &[]), Entered::State(Latch));
+}
+
+#[test]
+fn a_final_leaf_directly_in_the_composite_state_enters_the_default_target() {
+    let shallow = restored(Dock, &[(Dock, TreeState::Shut)]);
+    let shallow_without_default = restored(Outer, &[(Outer, TreeState::Stop)]);
+    let deep_without_default = restored(Inner, &[(Inner, TreeState::Done)]);
+
+    assert_eq!(shallow, Entered::State(TreeState::Dockside));
+    assert_eq!(shallow_without_default, Entered::State(TreeState::Near));
+    assert_eq!(deep_without_default, Entered::State(Deep));
+}
+
+#[test]
+fn shallow_history_restores_a_simple_leaf_directly_in_the_composite_state() {
+    assert_eq!(
+        restored(Dock, &[(Dock, TreeState::Berth)]),
+        Entered::State(TreeState::Berth)
+    );
+    assert_eq!(
+        restored(Outer, &[(Outer, TreeState::Near)]),
+        Entered::State(TreeState::Near)
+    );
+}
+
+#[test]
+fn shallow_history_enters_the_composite_state_above_a_deeper_leaf_by_default() {
+    assert_eq!(
+        restored(Outer, &[(Outer, TreeState::Spare)]),
+        Entered::Composite(Inner)
+    );
+}
+
+#[test]
+fn shallow_history_enters_the_composite_state_above_a_final_leaf_that_is_deeper_by_default() {
+    assert_eq!(
+        restored(Outer, &[(Outer, TreeState::Done)]),
+        Entered::Composite(Inner)
+    );
+}
+
+#[test]
+fn deep_history_restores_the_leaf_whatever_its_depth() {
+    assert_eq!(
+        restored(Inner, &[(Inner, TreeState::Spare)]),
+        Entered::State(TreeState::Spare)
+    );
+    assert_eq!(
+        restored(Vault, &[(Vault, TreeState::Latch)]),
+        Entered::State(Latch)
+    );
+}
+
+#[test]
+fn deep_history_enters_the_composite_state_of_a_deeper_final_leaf_by_default() {
+    assert_eq!(
+        restored(Vault, &[(Vault, TreeState::Locked)]),
+        Entered::Composite(Gate)
+    );
+}
+
+#[test]
+fn restoration_removes_the_record_of_the_composite_state() {
+    let mut slots = Slots(vec![(Dock, TreeState::Berth), (Outer, TreeState::Near)]);
+
+    let first = restore::<Tree>(Dock, &mut slots);
+    let second = restore::<Tree>(Dock, &mut slots);
+
+    assert!(matches!(first.vertex(), Vertex::State(TreeState::Berth)));
+    assert!(matches!(
+        second.vertex(),
+        Vertex::State(TreeState::Dockside)
+    ));
+    assert_eq!(slots.0, vec![(Outer, TreeState::Near)]);
+}
+
+#[test]
+fn the_record_of_another_composite_state_is_not_used() {
+    assert_eq!(
+        restored(Dock, &[(Outer, TreeState::Near)]),
+        Entered::State(TreeState::Dockside)
+    );
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "needs a composite state that has history")]
+fn a_composite_state_without_history_asserts_in_a_debug_build() {
+    restored(Plain, &[]);
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn a_composite_state_without_history_enters_the_initial_target_in_a_release_build() {
+    assert_eq!(restored(Plain, &[]), Entered::State(Only));
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "records a leaf that it contains")]
+fn a_record_of_a_leaf_outside_the_composite_state_asserts_in_a_debug_build() {
+    restored(Dock, &[(Dock, Deep)]);
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn a_record_of_a_leaf_outside_the_composite_state_enters_the_default_target_in_a_release_build() {
+    assert_eq!(
+        restored(Dock, &[(Dock, Deep)]),
+        Entered::State(TreeState::Dockside)
+    );
 }
