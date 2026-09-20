@@ -12,6 +12,7 @@
 //!     Inner (composite)
 //!       Deep
 //!       Beside
+//!       Over (final)
 //!     Shallow
 //!   Side (composite)
 //!     Aux
@@ -70,6 +71,7 @@ pub(super) enum State {
     Idle,
     Deep,
     Beside,
+    Over,
     Shallow,
     Aux,
     Finished,
@@ -435,7 +437,7 @@ impl<S: Scenario, E: RigError> StateNode<Rig<S, E>> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Idle | Self::Done | Self::Docked => None,
-            Self::Deep | Self::Beside => Some(Composite::Inner),
+            Self::Deep | Self::Beside | Self::Over => Some(Composite::Inner),
             Self::Shallow => Some(Composite::Outer),
             Self::Aux | Self::Finished => Some(Composite::Side),
         }
@@ -444,7 +446,7 @@ impl<S: Scenario, E: RigError> StateNode<Rig<S, E>> for State {
     fn kind(&self) -> StateKind {
         match self {
             Self::Idle | Self::Deep | Self::Beside | Self::Shallow | Self::Aux => StateKind::Simple,
-            Self::Done | Self::Finished => StateKind::Final,
+            Self::Done | Self::Finished | Self::Over => StateKind::Final,
             Self::Docked => StateKind::Submachine,
         }
     }

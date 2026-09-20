@@ -50,6 +50,7 @@ pub(super) const fn leave(from: Node) -> [(Node, Answer); 1] {
 pub(super) struct Kinds<const DEEP: bool, const DEFAULT: bool>;
 
 pub(super) type ShallowHistory = Kinds<false, false>;
+pub(super) type DeepHistory = Kinds<true, false>;
 pub(super) type ShallowWithDefault = Kinds<false, true>;
 pub(super) type DeepWithDefault = Kinds<true, true>;
 

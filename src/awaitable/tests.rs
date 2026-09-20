@@ -57,6 +57,8 @@ macro_rules! paced {
             mod failures;
             #[path = "history.rs"]
             mod history;
+            #[path = "history_deep.rs"]
+            mod history_deep;
             #[path = "history_recording.rs"]
             mod history_recording;
             #[path = "history_shallow.rs"]
