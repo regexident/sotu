@@ -16,6 +16,7 @@ mod deferral;
 mod failures;
 mod history;
 mod history_recording;
+mod history_shallow;
 mod ill_formed;
 mod infallible;
 mod lifecycle;
