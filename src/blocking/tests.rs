@@ -15,6 +15,7 @@ mod data;
 mod deferral;
 mod failures;
 mod history;
+mod history_active;
 mod history_deep;
 mod history_final;
 mod history_nested;
