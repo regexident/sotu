@@ -59,6 +59,8 @@ macro_rules! paced {
             mod history;
             #[path = "history_active.rs"]
             mod history_active;
+            #[path = "history_choice.rs"]
+            mod history_choice;
             #[path = "history_deep.rs"]
             mod history_deep;
             #[path = "history_final.rs"]
