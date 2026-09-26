@@ -70,6 +70,8 @@ pub(super) fn composite_conversion(model: &Model) -> Option<TokenStream> {
 // uml[impl sm.pseudo.initial-transition-limits]
 // uml[impl sm.pseudo.one-initial-per-region]
 // uml[impl sm.pseudo.history-kinds]
+// uml[impl sm.pseudo.default-history-transition]
+// uml[impl sm.pseudo.default-shallow-history]
 /// Generates the structure of the composite states, or `None` if the machine
 /// has no composite state.
 ///
@@ -84,7 +86,9 @@ pub(super) fn composite_conversion(model: &Model) -> Option<TokenStream> {
 /// A composite state without a valid `initial` has a body that never returns,
 /// which the analysis reports as an error. The method `history` has one arm for
 /// each composite state that declares a history kind, and the other composite
-/// states answer `None`.
+/// states answer `None`. The method `history_default` has one arm for each
+/// composite state that declares a default history target. This target is an
+/// expression like the one of `initial`, and it stands in the same impl.
 pub(super) fn composite_node(model: &Model) -> Option<TokenStream> {
     if model.composites.is_empty() {
         return None;
@@ -120,6 +124,21 @@ pub(super) fn composite_node(model: &Model) -> Option<TokenStream> {
         })
         .collect();
     let history = parent_body(quote!(self), &kinds, model.composites.len());
+    let defaults: Vec<_> = model
+        .composites
+        .iter()
+        .filter_map(|composite| {
+            let variant = &composite.variant;
+            let target = composite.history.as_ref()?.default.as_ref()?;
+
+            Some(quote!(
+                Self::#variant => ::core::option::Option::Some(
+                    ::core::convert::Into::into(#target)
+                )
+            ))
+        })
+        .collect();
+    let history_default = parent_body(quote!(self), &defaults, model.composites.len());
     let initials = model.composites.iter().map(|composite| {
         let variant = &composite.variant;
         // `loop {}` has every type and calls no macro, so that the body adds no
@@ -154,7 +173,7 @@ pub(super) fn composite_node(model: &Model) -> Option<TokenStream> {
             fn history_default(
                 self,
             ) -> ::core::option::Option<::sotu::__private::Target<#self_type>> {
-                ::core::option::Option::None
+                #history_default
             }
         }
     })

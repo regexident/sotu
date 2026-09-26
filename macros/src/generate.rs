@@ -193,7 +193,8 @@ fn composite_path(model: &Model) -> TokenStream {
 /// Returns the body of a function that answers an `Option` for each node of a
 /// kind. The function `parent` answers the composite state that contains the
 /// node, or `None` for a node in the top region. The function `history` answers
-/// the kind of history of a composite state, or `None` for one without.
+/// the kind of history of a composite state, or `None` for one without, and the
+/// function `history_default` answers its default history target.
 ///
 /// `arms` has one arm for each node that has an answer, and `total` is the
 /// number of nodes of the kind. Every other node gets the arm `_`, which the

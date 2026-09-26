@@ -177,8 +177,12 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// - `entry = function`, `exit = function` and `completion = function`: the
 ///   entry behavior, the exit behavior and the completion function. They are
 ///   the same as the keys of [`state`].
-/// - `history = shallow` or `history = deep`: the kind of history that the
-///   composite state records. A composite state has one history kind at most.
+/// - `history = shallow`, `history = deep`, `history = shallow(target)` or
+///   `history = deep(target)`: the kind of history that the composite state
+///   records, with an optional default history target. A composite state has
+///   one history kind at most. The `target` is an expression like the one of
+///   `initial`, with the same rules. It has to be a state or a composite state
+///   that the composite state contains.
 ///
 /// When the machine leaves a composite state with history, it keeps a copy of
 /// the leaf that was active, with the data of the leaf. A transition to
@@ -187,8 +191,12 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// the direct substate that contains the leaf. If this substate is a composite
 /// state, the machine enters it by default. Deep history restores the leaf and
 /// enters each composite state on the way to it without its initial
-/// transition. If the composite state has no copy, the machine enters it by
-/// default.
+/// transition.
+///
+/// The composite state has no copy if the machine never left it, and if the
+/// machine left it from a final state of its region. The machine then enters
+/// the default history target, or the composite state by default if it has no
+/// such target.
 ///
 /// A machine with history derives `Clone` for `State`, because the history
 /// keeps a copy of the leaf. The key `derive` does not need to list `Clone`.
@@ -207,7 +215,7 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// In the first two cases, `init` and `handle` loop without end in a release
 /// build. In the third case, a debug build asserts, and a release build gives
-/// an empty entry path.
+/// an empty entry path. The same holds for the default history target.
 ///
 /// The attribute has meaning only in an `impl` block that has
 /// [`state_machine`]. That attribute reads and removes it. If the block has no

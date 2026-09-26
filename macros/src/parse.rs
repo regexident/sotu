@@ -16,7 +16,7 @@ use syn::parse::{ParseStream, Parser};
 use syn::punctuated::Punctuated;
 use syn::{
     Attribute, Block, Error, Expr, Ident, ImplItem, Item, ItemImpl, Meta, Path, Signature, Token,
-    Type, Visibility, parenthesized,
+    Type, Visibility, parenthesized, token,
 };
 
 // MARK: Keys
@@ -111,7 +111,8 @@ enum NodeSetting {
     Completion(Ident),
     /// The expression is boxed because it is much larger than a name.
     Initial(Box<Expr>),
-    History(History),
+    /// The value is boxed because it can hold an expression.
+    History(Box<History>),
 }
 
 /// The kind of history that a composite state records.
@@ -128,6 +129,9 @@ pub(crate) enum HistoryKind {
 #[derive(Clone)]
 pub(crate) struct History {
     pub(crate) kind: HistoryKind,
+
+    /// The expression of the default history target, if the value has one.
+    pub(crate) default: Option<Expr>,
 }
 
 /// The keys that `#[state(...)]` accepts.
@@ -200,22 +204,25 @@ const COMPOSITE_KEYS: &[Key<NodeSetting>] = &[
 // uml[impl sm.pseudo.shallow-history-placement]
 // uml[impl sm.meta.region-single-deep-history]
 // uml[impl sm.meta.region-single-shallow-history]
+// uml[impl sm.meta.history-single-outgoing]
 /// The key `history`, which only a composite state accepts.
 ///
 /// A composite state owns one region. The key has one value, and a second key
 /// is an error. The region therefore has at most one history, and so at most
-/// one history of each kind. The attributes of the other vertices do not have
-/// the key, so that only a composite state can have a history.
+/// one history of each kind. The value has room for one default history
+/// target, which is the one outgoing transition of the history. The attributes
+/// of the other vertices do not have the key, so that only a composite state
+/// can have a history.
 const HISTORY_KEY: Key<NodeSetting> = Key {
     name: "history",
-    parse: |input| Ok(NodeSetting::History(parse_history(input)?)),
+    parse: |input| Ok(NodeSetting::History(Box::new(parse_history(input)?))),
 };
 
 /// The message for a value of the key `history` that is not a kind of history.
 const HISTORY_KIND_MESSAGE: &str = "Expected `shallow` or `deep`. \
-     Write the value as `history = shallow` or `history = deep`.";
+     Write the value as `shallow`, `deep`, `shallow(target)` or `deep(target)`.";
 
-/// Reads `= shallow` or `= deep`.
+/// Reads `= shallow`, `= deep`, `= shallow(target)` or `= deep(target)`.
 fn parse_history(input: ParseStream) -> syn::Result<History> {
     input.parse::<Token![=]>()?;
 
@@ -224,18 +231,37 @@ fn parse_history(input: ParseStream) -> syn::Result<History> {
     }
 
     let kind: Ident = input.parse()?;
-
-    if kind == "shallow" {
-        Ok(History {
-            kind: HistoryKind::Shallow,
-        })
+    let kind = if kind == "shallow" {
+        HistoryKind::Shallow
     } else if kind == "deep" {
-        Ok(History {
-            kind: HistoryKind::Deep,
-        })
+        HistoryKind::Deep
     } else {
-        Err(Error::new(kind.span(), HISTORY_KIND_MESSAGE))
-    }
+        return Err(Error::new(kind.span(), HISTORY_KIND_MESSAGE));
+    };
+    let default = if input.peek(token::Paren) {
+        let target;
+
+        parenthesized!(target in input);
+
+        let expression: Expr = target.parse()?;
+
+        if !target.is_empty() {
+            let error = target
+                .error("A history has one default target. Remove the tokens after the expression.");
+
+            // The parser reports tokens that it has not read in place of the
+            // error above.
+            target.parse::<TokenStream>()?;
+
+            return Err(error);
+        }
+
+        Some(expression)
+    } else {
+        None
+    };
+
+    Ok(History { kind, default })
 }
 
 const PARENT_KEY: Key<NodeSetting> = Key {
@@ -656,7 +682,7 @@ fn read_node_keys(
             NodeSetting::Exit(function) => read.keys.exit = Some(function),
             NodeSetting::Completion(function) => read.keys.completion = Some(function),
             NodeSetting::Initial(expression) => read.initial = Some(*expression),
-            NodeSetting::History(history) => read.history = Some(history),
+            NodeSetting::History(history) => read.history = Some(*history),
         }
     }
 
