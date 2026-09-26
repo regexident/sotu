@@ -856,19 +856,16 @@ fn state_attribute_does_not_accept_the_key_initial() {
 }
 
 #[test]
-fn unknown_key_of_a_composite_attribute_lists_the_accepted_keys_with_initial() {
-    let syntax = syntax_of(
-        "",
-        "impl Lamp { #[composite_state(history = deep)] fn on() {} }",
-    );
+fn unknown_key_of_a_composite_attribute_lists_the_accepted_keys_with_initial_and_history() {
+    let syntax = syntax_of("", "impl Lamp { #[composite_state(speed = 3)] fn on() {} }");
 
     assert_eq!(
         syntax.errors.iter().map(located).collect::<Vec<_>>(),
         [(
-            "Unknown key `history`. \
-             The accepted keys are `parent`, `entry`, `exit`, `completion`, `initial`."
+            "Unknown key `speed`. The accepted keys are \
+             `parent`, `entry`, `exit`, `completion`, `initial`, `history`."
                 .to_owned(),
-            Some("history".to_owned())
+            Some("speed".to_owned())
         )]
     );
 }

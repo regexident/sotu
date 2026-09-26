@@ -9,7 +9,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 use super::{Argument, Call, answer_of, context_type, error_type, mode, parameter, parent_body};
-use crate::analyze::Model;
+use crate::analyze::{HistoryKind, Model};
 
 /// Generates the type `CompositeState`, or `None` if the machine has no
 /// composite state.
@@ -69,6 +69,7 @@ pub(super) fn composite_conversion(model: &Model) -> Option<TokenStream> {
 // uml[impl sm.core.composite-state]
 // uml[impl sm.pseudo.initial-transition-limits]
 // uml[impl sm.pseudo.one-initial-per-region]
+// uml[impl sm.pseudo.history-kinds]
 /// Generates the structure of the composite states, or `None` if the machine
 /// has no composite state.
 ///
@@ -81,8 +82,9 @@ pub(super) fn composite_conversion(model: &Model) -> Option<TokenStream> {
 /// machine in it.
 ///
 /// A composite state without a valid `initial` has a body that never returns,
-/// which the analysis reports as an error. History is not available yet, so that
-/// no composite state records or restores it.
+/// which the analysis reports as an error. The method `history` has one arm for
+/// each composite state that declares a history kind, and the other composite
+/// states answer `None`.
 pub(super) fn composite_node(model: &Model) -> Option<TokenStream> {
     if model.composites.is_empty() {
         return None;
@@ -100,6 +102,24 @@ pub(super) fn composite_node(model: &Model) -> Option<TokenStream> {
         })
         .collect();
     let parent = parent_body(quote!(self), &parents, model.composites.len());
+    let kinds: Vec<_> = model
+        .composites
+        .iter()
+        .filter_map(|composite| {
+            let (variant, history) = (&composite.variant, composite.history.as_ref()?);
+            let kind = match history.kind {
+                HistoryKind::Shallow => quote!(Shallow),
+                HistoryKind::Deep => quote!(Deep),
+            };
+
+            Some(quote!(
+                Self::#variant => ::core::option::Option::Some(
+                    ::sotu::__private::HistoryKind::#kind
+                )
+            ))
+        })
+        .collect();
+    let history = parent_body(quote!(self), &kinds, model.composites.len());
     let initials = model.composites.iter().map(|composite| {
         let variant = &composite.variant;
         // `loop {}` has every type and calls no macro, so that the body adds no
@@ -128,7 +148,7 @@ pub(super) fn composite_node(model: &Model) -> Option<TokenStream> {
             }
 
             fn history(self) -> ::core::option::Option<::sotu::__private::HistoryKind> {
-                ::core::option::Option::None
+                #history
             }
 
             fn history_default(

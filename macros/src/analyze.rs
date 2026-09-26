@@ -15,6 +15,8 @@ use syn::{Error, Expr, Generics, Ident, ItemImpl, Path, Token, Type, Visibility}
 
 use crate::parse::{CompositeAttribute, Declared, Function, Keyed, Syntax, Vertex};
 
+pub(crate) use crate::parse::{History, HistoryKind};
+
 mod call;
 mod final_state;
 mod generics;
@@ -165,6 +167,11 @@ pub(crate) struct Composite {
     /// The target of the initial transition of the state, or `None` if the
     /// attribute has no valid `initial`.
     pub(crate) initial: Option<Expr>,
+
+    /// The history that the state records, or `None` if it records none. The
+    /// attribute gives at most one history, so that a state has at most one
+    /// history kind.
+    pub(crate) history: Option<History>,
 
     /// The call of the function of the state, or `None` if the signature of
     /// the function breaks a rule.
@@ -424,6 +431,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     variant,
                     parent,
                     initial: initial_of(attribute, &mut errors),
+                    history: attribute.history.clone(),
                     handler,
                     entry,
                     exit,

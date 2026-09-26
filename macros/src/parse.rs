@@ -103,7 +103,7 @@ enum EffectSetting {}
 const EFFECT_KEYS: &[Key<EffectSetting>] = &[];
 
 /// The value of a key of `#[state(...)]` or `#[composite_state(...)]`. Each
-/// key but `initial` names a function of the block.
+/// key but `initial` and `history` names a function of the block.
 enum NodeSetting {
     Parent(Ident),
     Entry(Ident),
@@ -111,6 +111,23 @@ enum NodeSetting {
     Completion(Ident),
     /// The expression is boxed because it is much larger than a name.
     Initial(Box<Expr>),
+    History(History),
+}
+
+/// The kind of history that a composite state records.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+pub(crate) enum HistoryKind {
+    /// The composite state records the direct substate that was active.
+    Shallow,
+
+    /// The composite state records the leaf that was active.
+    Deep,
+}
+
+/// The value of the key `history`.
+#[derive(Clone)]
+pub(crate) struct History {
+    pub(crate) kind: HistoryKind,
 }
 
 /// The keys that `#[state(...)]` accepts.
@@ -176,7 +193,50 @@ const COMPOSITE_KEYS: &[Key<NodeSetting>] = &[
         name: "initial",
         parse: |input| Ok(NodeSetting::Initial(Box::new(equals_then(input)?))),
     },
+    HISTORY_KEY,
 ];
+
+// uml[impl sm.pseudo.deep-history-placement]
+// uml[impl sm.pseudo.shallow-history-placement]
+// uml[impl sm.meta.region-single-deep-history]
+// uml[impl sm.meta.region-single-shallow-history]
+/// The key `history`, which only a composite state accepts.
+///
+/// A composite state owns one region. The key has one value, and a second key
+/// is an error. The region therefore has at most one history, and so at most
+/// one history of each kind. The attributes of the other vertices do not have
+/// the key, so that only a composite state can have a history.
+const HISTORY_KEY: Key<NodeSetting> = Key {
+    name: "history",
+    parse: |input| Ok(NodeSetting::History(parse_history(input)?)),
+};
+
+/// The message for a value of the key `history` that is not a kind of history.
+const HISTORY_KIND_MESSAGE: &str = "Expected `shallow` or `deep`. \
+     Write the value as `history = shallow` or `history = deep`.";
+
+/// Reads `= shallow` or `= deep`.
+fn parse_history(input: ParseStream) -> syn::Result<History> {
+    input.parse::<Token![=]>()?;
+
+    if !input.peek(Ident) {
+        return Err(input.error(HISTORY_KIND_MESSAGE));
+    }
+
+    let kind: Ident = input.parse()?;
+
+    if kind == "shallow" {
+        Ok(History {
+            kind: HistoryKind::Shallow,
+        })
+    } else if kind == "deep" {
+        Ok(History {
+            kind: HistoryKind::Deep,
+        })
+    } else {
+        Err(Error::new(kind.span(), HISTORY_KIND_MESSAGE))
+    }
+}
 
 const PARENT_KEY: Key<NodeSetting> = Key {
     name: "parent",
@@ -426,6 +486,11 @@ pub(crate) struct CompositeAttribute {
     /// reported the value, and the analysis does not report the key again as
     /// missing.
     pub(crate) initial_malformed: bool,
+
+    /// The value of the key `history`, if the attribute has a valid one. A
+    /// value that is not valid is reported by the stage, and the state then has
+    /// no history.
+    pub(crate) history: Option<History>,
 }
 
 // MARK: Parse
@@ -492,6 +557,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
                     keys: read.keys,
                     initial: read.initial,
                     initial_malformed: read.initial_malformed,
+                    history: read.history,
                 }))
             } else if attribute.path().is_ident("final_state") {
                 Vertex::Final {
@@ -556,6 +622,10 @@ struct NodeRead {
     /// reported the value, and the analysis does not report the key again as
     /// missing.
     initial_malformed: bool,
+
+    /// The value of the key `history`. Only the table of a composite state
+    /// accepts the key.
+    history: Option<History>,
 }
 
 /// Reads the keys of the attribute of a state.
@@ -570,6 +640,7 @@ fn read_node_keys(
         keys: NodeKeys::default(),
         initial: None,
         initial_malformed: false,
+        history: None,
     };
 
     for entry in read_attribute(attribute, name, keys, refusal, errors) {
@@ -585,6 +656,7 @@ fn read_node_keys(
             NodeSetting::Exit(function) => read.keys.exit = Some(function),
             NodeSetting::Completion(function) => read.keys.completion = Some(function),
             NodeSetting::Initial(expression) => read.initial = Some(*expression),
+            NodeSetting::History(history) => read.history = Some(history),
         }
     }
 
