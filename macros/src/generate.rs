@@ -24,11 +24,13 @@
 use proc_macro2::{Group, Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
 use syn::Ident;
+use syn::spanned::Spanned;
 
 use crate::analyze::{Argument, Call, Composite, Mode, Model, State, StateKind};
 
 mod choice;
 mod composite;
+mod history;
 mod mode;
 
 /// Generates the `impl` block of the user and the items of the machine.
@@ -43,11 +45,13 @@ pub(crate) fn generate(model: &Model) -> TokenStream {
 
     tokens.extend(composite::composite_type(model));
     tokens.extend(choice::choice_type(model));
+    tokens.extend(history::history_type(model));
     tokens.extend(state_conversion(model));
     tokens.extend(composite::composite_conversion(model));
     tokens.extend(choice::choice_conversion(model));
     tokens.extend(state_node(model));
     tokens.extend(composite::composite_node(model));
+    tokens.extend(history::history_store(model));
     tokens.extend(machine(model, &event));
     tokens.extend(behavior(model, &event));
     tokens.extend(constructor(model));
@@ -78,6 +82,9 @@ fn event_type(model: &Model) -> TokenStream {
 /// of the key `derive`. A state without data is a unit variant. A state with
 /// data is a struct variant with one field for each data parameter, and the
 /// type declares the generic parameters that these fields mention.
+///
+/// A machine with history also derives `Clone`, because the history copies the
+/// state. The derive does not repeat a `Clone` that the key `derive` lists.
 fn state_type(model: &Model) -> TokenStream {
     let variants = model.states.iter().map(|state| {
         let variant = &state.variant;
@@ -86,7 +93,15 @@ fn state_type(model: &Model) -> TokenStream {
             quote!(#variant)
         } else {
             let fields = state.fields.iter().map(|field| {
-                let (name, ty) = (&field.name, &field.ty);
+                let ty = &field.ty;
+                // The compiler reports a field at the span that runs from its
+                // name to its type. The name gets the span of the type, so
+                // that an error about the field, such as a derive of a trait
+                // that the type lacks, is reported at the type that the user
+                // wrote.
+                let mut name = field.name.clone();
+
+                name.set_span(ty.span());
 
                 quote!(#name: #ty)
             });
@@ -100,11 +115,13 @@ fn state_type(model: &Model) -> TokenStream {
 
         quote!(#[derive(#(#traits),*)])
     });
+    let clone = history::clone_derive(model);
     let generics = &model.generics;
     let where_clause = &generics.where_clause;
 
     quote! {
         #[allow(missing_docs)]
+        #clone
         #derives
         #visibility enum State #generics #where_clause {
             #(#variants,)*
@@ -288,6 +305,7 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
     let state = state_path(model);
     let composite = composite_path(model);
     let choice = choice::choice_path(model);
+    let history = history::history_path(model);
     let choice_parent = choice::choice_parent(model);
     let effect = model
         .effect
@@ -311,7 +329,7 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
             type CompositeState = #composite;
             type Choice = #choice;
             type SubmachineEntry = ::sotu::__private::Never;
-            type History = ();
+            type History = #history;
             type Event = #event;
             type Context<'ctx, 'data: 'ctx> = #context;
             type Effect = #effect;

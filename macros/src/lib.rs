@@ -52,9 +52,12 @@ mod parse;
 /// - the enum `CompositeState`, with one variant for each composite state, if
 ///   the block has one
 /// - the enum `Choice`, with one variant for each choice, if the block has one
+/// - the struct `History`, which is hidden from the documentation, if a
+///   composite state declares history
 /// - `From<State>`, `From<CompositeState>` and `From<Choice>` for `Target`, so
 ///   that `State::Idle.into()` is a target
-/// - the impls of `Machine`, `StateNode`, `CompositeNode` and `Behavior`
+/// - the impls of `Machine`, `StateNode`, `CompositeNode` and `Behavior`, and
+///   the impl of `HistoryStore` for `History`
 /// - the function `state_machine`, which makes an `Uninitialized` machine in a
 ///   `const` context
 ///
@@ -174,6 +177,24 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// - `entry = function`, `exit = function` and `completion = function`: the
 ///   entry behavior, the exit behavior and the completion function. They are
 ///   the same as the keys of [`state`].
+/// - `history = shallow` or `history = deep`: the kind of history that the
+///   composite state records. A composite state has one history kind at most.
+///
+/// When the machine leaves a composite state with history, it keeps a copy of
+/// the leaf that was active, with the data of the leaf. A transition to
+/// `Target::history(CompositeState::Name)` enters the composite state and then
+/// restores the copy, and the restoration removes it. Shallow history restores
+/// the direct substate that contains the leaf. If this substate is a composite
+/// state, the machine enters it by default. Deep history restores the leaf and
+/// enters each composite state on the way to it without its initial
+/// transition. If the composite state has no copy, the machine enters it by
+/// default.
+///
+/// A machine with history derives `Clone` for `State`, because the history
+/// keeps a copy of the leaf. The key `derive` does not need to list `Clone`.
+/// The data of each state then has to implement `Clone`. If one type does not,
+/// the compiler reports the type at its data parameter. A machine without
+/// history needs no `Clone`.
 ///
 /// The macro cannot check the expression of `initial`, because it can have any
 /// type that converts into a `Target`. These three mistakes compile, and each

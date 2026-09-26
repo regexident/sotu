@@ -58,7 +58,8 @@ pub use sotu_macros::{Event, choice, composite_state, effect, final_state, state
 #[doc(hidden)]
 pub mod __private {
     pub use crate::{
-        Carries, CompositeNode, HistoryKind, Machine, Never, Outcome, StateKind, StateNode, Target,
+        Carries, CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, StateKind,
+        StateNode, Target,
     };
 
     /// The items of the awaitable engine.
