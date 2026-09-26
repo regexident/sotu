@@ -8,7 +8,7 @@ use proc_macro2::{Span, TokenStream};
 use quote::ToTokens;
 use syn::{Error, Ident};
 
-use super::{Analysis, Argument, Call, Composite, Mode, State, StateKind, analyze};
+use super::{Analysis, Argument, Call, Composite, HistoryKind, Mode, State, StateKind, analyze};
 use crate::parse::{Parsed, parse};
 
 fn analyze_source(attribute: &str, item: &str) -> Analysis {
@@ -2879,4 +2879,81 @@ fn call_of_an_async_choice_function_awaits_it_and_the_call_of_a_plain_one_does_n
     assert!(analysis.errors.is_empty());
     assert_eq!(asynchronous, [Some(true), Some(false)]);
     assert_eq!(analysis.model.mode, Mode::Awaitable);
+}
+
+// MARK: History
+
+/// The kind and the default history target of a composite state.
+type Recorded = (HistoryKind, Option<String>);
+
+/// Returns the variant, the kind and the default history target of each
+/// composite state, with `None` for a state without history.
+fn histories(analysis: &Analysis) -> Vec<(String, Option<Recorded>)> {
+    analysis
+        .model
+        .composites
+        .iter()
+        .map(|composite| {
+            (
+                composite.variant.to_string(),
+                composite
+                    .history
+                    .as_ref()
+                    .map(|history| (history.kind, history.default.clone().map(normalized))),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn model_keeps_the_history_kind_and_default_target_of_each_composite_state() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[composite_state(initial = State::Off)] fn plain() {}
+            #[composite_state(initial = State::Off, history = shallow)] fn recent() {}
+            #[composite_state(initial = State::Off, history = deep(State::Off))] fn last() {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty(), "{:?}", analysis.errors);
+    assert_eq!(
+        histories(&analysis),
+        [
+            ("Plain".to_owned(), None),
+            ("Recent".to_owned(), Some((HistoryKind::Shallow, None))),
+            (
+                "Last".to_owned(),
+                Some((HistoryKind::Deep, Some("State :: Off".to_owned())))
+            ),
+        ]
+    );
+}
+
+#[test]
+fn history_value_that_is_not_valid_is_reported_once_and_leaves_a_composite_state_without_history() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state(parent = outer)] fn off(event: &Input) {}
+            #[composite_state(initial = State::Off, history = recent)] fn outer() {}
+        }",
+    );
+
+    // The state and the composite state stay in the model, so that the
+    // generator emits every impl and the compiler reports no error that follows
+    // from the one mistake.
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Expected `shallow` or `deep`. \
+             Write the value as `shallow`, `deep`, `shallow(target)` or `deep(target)`."
+                .to_owned(),
+            Some("recent".to_owned())
+        )]
+    );
+    assert_eq!(variants(&analysis), ["Off"]);
+    assert_eq!(histories(&analysis), [("Outer".to_owned(), None)]);
+    assert!(analysis.model.composites[0].initial.is_some());
 }
