@@ -9,7 +9,7 @@ use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::Error;
 
-use super::{MACHINE_KEYS, Parsed, Syntax, Vertex, parse, parse_entries};
+use super::{HistoryKind, MACHINE_KEYS, Parsed, Syntax, Vertex, parse, parse_entries};
 
 const NOT_AN_IMPL: &str = "Expected an inherent `impl` block. \
                            Apply `#[state_machine]` to an `impl` block without a trait.";
@@ -919,6 +919,240 @@ fn initial_value_that_is_not_valid_is_reported_and_marked_for_the_analysis() {
 
     assert!(composite.initial.is_none());
     assert!(composite.initial_malformed);
+}
+
+// MARK: History
+
+/// Returns the history of the composite state that the function `name`
+/// declares, as the kind and the text of the default history target.
+fn history_of(syntax: &Syntax, name: &str) -> Option<(HistoryKind, Option<String>)> {
+    let Some(Vertex::Composite(composite)) = vertex_of(syntax, name) else {
+        panic!("the function declares a composite state");
+    };
+    let history = composite.history.as_ref()?;
+
+    Some((history.kind, history.default.clone().map(normalized)))
+}
+
+// uml[verify sm.pseudo.history-kinds]
+// uml[verify sm.pseudo.default-history-transition]
+#[test]
+fn history_key_reads_each_kind_with_and_without_a_default_history_target() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[composite_state(initial = State::A)] fn none() {}
+            #[composite_state(history = shallow)] fn plain_shallow() {}
+            #[composite_state(history = deep)] fn plain_deep() {}
+            #[composite_state(history = shallow(State::B))] fn target_shallow() {}
+            #[composite_state(history = deep(Target::from(State::C).with(Effect::D)))]
+            fn target_deep() {}
+        }",
+    );
+
+    assert_eq!(syntax.errors.len(), 0, "{:?}", syntax.errors);
+    assert_eq!(history_of(&syntax, "none"), None);
+    assert_eq!(
+        history_of(&syntax, "plain_shallow"),
+        Some((HistoryKind::Shallow, None))
+    );
+    assert_eq!(
+        history_of(&syntax, "plain_deep"),
+        Some((HistoryKind::Deep, None))
+    );
+    assert_eq!(
+        history_of(&syntax, "target_shallow"),
+        Some((HistoryKind::Shallow, Some("State :: B".to_owned())))
+    );
+    assert_eq!(
+        history_of(&syntax, "target_deep"),
+        Some((
+            HistoryKind::Deep,
+            Some("Target :: from (State :: C) . with (Effect :: D)".to_owned())
+        ))
+    );
+}
+
+// uml[verify sm.meta.region-single-deep-history]
+// uml[verify sm.meta.region-single-shallow-history]
+// uml[verify sm.pseudo.deep-history-placement]
+// uml[verify sm.pseudo.shallow-history-placement]
+// sotu[verify history.kind]
+#[test]
+fn second_history_key_is_reported_at_the_second_key_whatever_its_kind() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[composite_state(history = deep, history = deep)] fn two_deep() {}
+            #[composite_state(history = shallow, history = shallow)] fn two_shallow() {}
+            #[composite_state(history = shallow, history = deep)] fn both() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        vec![
+            (
+                "Duplicate key `history`. Give each key one value only.".to_owned(),
+                Some("history".to_owned())
+            );
+            3
+        ]
+    );
+    assert_eq!(
+        syntax
+            .errors
+            .iter()
+            .map(|error| error.span().start().line)
+            .collect::<Vec<_>>(),
+        [2, 3, 4]
+    );
+    assert_eq!(
+        history_of(&syntax, "two_deep"),
+        Some((HistoryKind::Deep, None))
+    );
+    assert_eq!(
+        history_of(&syntax, "two_shallow"),
+        Some((HistoryKind::Shallow, None))
+    );
+    assert_eq!(
+        history_of(&syntax, "both"),
+        Some((HistoryKind::Shallow, None))
+    );
+}
+
+// uml[verify sm.pseudo.deep-history-placement]
+// uml[verify sm.pseudo.shallow-history-placement]
+#[test]
+fn only_a_composite_state_accepts_the_key_history() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[state(history = deep)] fn simple() {}
+            #[choice(history = shallow)] fn pick() {}
+            #[final_state(history = deep)] fn done() {}
+            #[composite_state(history = deep)] fn outer() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unknown key `history`. \
+                 The accepted keys are `parent`, `entry`, `exit`, `completion`."
+                    .to_owned(),
+                Some("history".to_owned())
+            ),
+            (
+                "Unknown key `history`. The accepted keys are `parent`.".to_owned(),
+                Some("history".to_owned())
+            ),
+            (
+                "A final state has no `history`. Remove the key `history`.".to_owned(),
+                Some("history".to_owned())
+            ),
+        ]
+    );
+    assert_eq!(
+        history_of(&syntax, "outer"),
+        Some((HistoryKind::Deep, None))
+    );
+}
+
+// uml[verify sm.meta.history-single-outgoing]
+#[test]
+fn history_with_two_default_targets_is_reported_at_the_second_one_and_has_no_history() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[composite_state(history = shallow(State::A, State::B), entry = enter)]
+            fn outer() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "A history has one default target. \
+             Remove the tokens after the expression."
+                .to_owned(),
+            Some(",".to_owned())
+        )]
+    );
+    assert_eq!(history_of(&syntax, "outer"), None);
+}
+
+// MARK: History values that are not valid
+
+#[test]
+fn value_of_history_that_is_not_a_kind_is_reported_at_the_value() {
+    for (value, source) in [
+        ("recent", "recent"),
+        ("Deep", "Deep"),
+        ("shallows(State::A)", "shallows"),
+        ("5", "5"),
+        ("\"deep\"", "\"deep\""),
+    ] {
+        let syntax = syntax_of(
+            "",
+            &format!("impl Lamp {{ #[composite_state(history = {value})] fn outer() {{}} }}"),
+        );
+
+        assert_eq!(
+            syntax.errors.iter().map(located).collect::<Vec<_>>(),
+            [(
+                "Expected `shallow` or `deep`. \
+                 Write the value as `shallow`, `deep`, `shallow(target)` or `deep(target)`."
+                    .to_owned(),
+                Some(source.to_owned())
+            )],
+            "{value}"
+        );
+        assert_eq!(history_of(&syntax, "outer"), None, "{value}");
+    }
+}
+
+#[test]
+fn value_of_history_that_is_not_valid_does_not_hide_the_keys_after_it() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[composite_state(history = recent, entry = enter)]
+            fn outer() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Expected `shallow` or `deep`. \
+             Write the value as `shallow`, `deep`, `shallow(target)` or `deep(target)`."
+                .to_owned(),
+            Some("recent".to_owned())
+        )]
+    );
+
+    let Some(Vertex::Composite(composite)) = vertex_of(&syntax, "outer") else {
+        panic!("the function declares a composite state");
+    };
+
+    assert_eq!(
+        composite.keys.entry.as_ref().map(ToString::to_string),
+        Some("enter".to_owned())
+    );
+    assert_eq!(history_of(&syntax, "outer"), None);
+}
+
+#[test]
+fn default_target_of_history_that_is_not_an_expression_is_reported_inside_the_parentheses() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp { #[composite_state(history = deep(+))] fn outer() {} }",
+    );
+
+    assert_eq!(syntax.errors.len(), 1);
+    assert_eq!(history_of(&syntax, "outer"), None);
 }
 
 #[test]
