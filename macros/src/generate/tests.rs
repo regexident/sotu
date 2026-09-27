@@ -2594,3 +2594,68 @@ fn history_items_use_the_generics_that_the_state_type_declares() {
         "History < T >"
     );
 }
+
+// MARK: Clone derive
+
+/// Returns the text of the derive attributes of the type `State`.
+fn state_derives(attribute: &str, with_history: bool) -> Vec<String> {
+    let history = if with_history { ", history = deep" } else { "" };
+    let file = generate_with(
+        &format!("initial = State::Idle{attribute}"),
+        &format!(
+            "impl Lamp {{
+                #[state] fn idle(event: &Input) -> Outcome<Self> {{ Handled }}
+                #[composite_state(initial = State::Idle{history})]
+                fn outer(event: &Input) -> Outcome<Self> {{ Handled }}
+            }}"
+        ),
+    );
+
+    state_attributes(&file).0
+}
+
+#[test]
+fn state_type_derives_clone_once_in_a_machine_with_history() {
+    let clone = "# [derive (:: core :: clone :: Clone)]".to_owned();
+    let debug = "# [derive (Debug)]".to_owned();
+
+    assert_eq!(state_derives("", true), std::slice::from_ref(&clone));
+    assert_eq!(
+        state_derives(", derive(Debug)", true),
+        [clone, debug.clone()]
+    );
+    assert_eq!(state_derives(", derive(Debug)", false), [debug]);
+    assert_eq!(state_derives("", false), Vec::<String>::new());
+}
+
+#[test]
+fn state_type_does_not_derive_clone_again_if_the_key_derive_lists_it() {
+    for listed in [
+        "Clone",
+        "clone::Clone",
+        "core::clone::Clone",
+        "::core::clone::Clone",
+        "std::clone::Clone",
+        "::std::clone::Clone",
+    ] {
+        assert_eq!(
+            state_derives(&format!(", derive(Debug, {listed})"), true),
+            [format!(
+                "# [derive (Debug , {})]",
+                listed.replace("::", " :: ").trim()
+            )],
+            "{listed}"
+        );
+    }
+}
+
+#[test]
+fn state_type_derives_clone_if_the_key_derive_lists_another_trait_of_that_name() {
+    assert_eq!(
+        state_derives(", derive(other::Clone)", true),
+        [
+            "# [derive (:: core :: clone :: Clone)]".to_owned(),
+            "# [derive (other :: Clone)]".to_owned()
+        ]
+    );
+}
