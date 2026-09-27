@@ -2251,3 +2251,119 @@ fn awaitable_choice_method_awaits_the_call_of_an_async_function_only() {
          Choice :: Quick => :: core :: result :: Result :: Ok (Self :: quick ()) , } }"
     );
 }
+
+// MARK: History
+
+const HISTORY_COMPOSITES: &str = "impl Lamp {
+    #[state]
+    fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+    #[composite_state(initial = State::Deep, history = shallow(State::Shallow))]
+    fn outer(event: &Input) -> Outcome<Self> { Handled }
+
+    #[composite_state(parent = outer, initial = State::Deep, history = deep)]
+    fn inner(event: &Input) -> Outcome<Self> { Handled }
+
+    #[composite_state(parent = outer, initial = State::Deep)]
+    fn plain(event: &Input) -> Outcome<Self> { Handled }
+
+    #[state(parent = inner)]
+    fn deep(event: &Input) -> Outcome<Self> { Handled }
+
+    #[state(parent = outer)]
+    fn shallow(event: &Input) -> Outcome<Self> { Handled }
+}";
+
+// uml[verify sm.pseudo.history-kinds]
+#[test]
+fn history_method_answers_the_kind_of_each_composite_state_that_declares_one() {
+    let file = generate_with("initial = State::Idle", HISTORY_COMPOSITES);
+    let structure = impl_of(&file, ":: sotu :: __private :: CompositeNode < Lamp >");
+    let bodies = function_bodies(structure);
+    let expected = quote::quote! {
+        {
+            match self {
+                Self::Outer => ::core::option::Option::Some(
+                    ::sotu::__private::HistoryKind::Shallow
+                ),
+                Self::Inner => ::core::option::Option::Some(
+                    ::sotu::__private::HistoryKind::Deep
+                ),
+                _ => ::core::option::Option::None,
+            }
+        }
+    };
+
+    assert_eq!(
+        bodies
+            .iter()
+            .find(|(name, _)| name == "history")
+            .map(|(_, body)| body.as_str()),
+        Some(expected.to_string().as_str())
+    );
+}
+
+#[test]
+fn history_method_has_no_fallback_arm_if_every_composite_state_declares_history() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Lamp {
+            #[state] fn idle(event: &Input) -> Outcome<Self> { Handled }
+            #[composite_state(initial = State::Idle, history = deep)]
+            fn first(event: &Input) -> Outcome<Self> { Handled }
+            #[composite_state(initial = State::Idle, history = shallow)]
+            fn second(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let bodies = function_bodies(impl_of(
+        &file,
+        ":: sotu :: __private :: CompositeNode < Lamp >",
+    ));
+    let expected = quote::quote! {
+        {
+            match self {
+                Self::First => ::core::option::Option::Some(
+                    ::sotu::__private::HistoryKind::Deep
+                ),
+                Self::Second => ::core::option::Option::Some(
+                    ::sotu::__private::HistoryKind::Shallow
+                ),
+            }
+        }
+    };
+
+    assert_eq!(
+        bodies
+            .iter()
+            .find(|(name, _)| name == "history")
+            .map(|(_, body)| body.as_str()),
+        Some(expected.to_string().as_str())
+    );
+}
+
+// uml[verify sm.pseudo.default-history-transition]
+// uml[verify sm.pseudo.default-shallow-history]
+#[test]
+fn history_default_method_converts_the_default_target_of_the_states_that_declare_one() {
+    let file = generate_with("initial = State::Idle", HISTORY_COMPOSITES);
+    let structure = impl_of(&file, ":: sotu :: __private :: CompositeNode < Lamp >");
+    let bodies = function_bodies(structure);
+    let expected = quote::quote! {
+        {
+            match self {
+                Self::Outer => ::core::option::Option::Some(
+                    ::core::convert::Into::into(State::Shallow)
+                ),
+                _ => ::core::option::Option::None,
+            }
+        }
+    };
+
+    assert_eq!(
+        bodies
+            .iter()
+            .find(|(name, _)| name == "history_default")
+            .map(|(_, body)| body.as_str()),
+        Some(expected.to_string().as_str())
+    );
+}
