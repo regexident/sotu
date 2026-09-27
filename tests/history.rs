@@ -1,0 +1,315 @@
+//! Tests of the machines that `#[state_machine]` generates with history.
+//!
+//! The machines have the hierarchy below. `Outer` records shallow history and
+//! `Inner` records deep history, so that one machine restores both kinds. The
+//! states `Beside` and `Shallow` carry a counter, which shows that a restored
+//! state has the data that it had when the machine left it.
+//!
+//! ```plain
+//! Idle
+//! Outer (shallow history)
+//!   Inner (deep history)
+//!     Deep
+//!     Beside (counter)
+//!     Over (final)
+//!   Shallow (counter)
+//! ```
+//!
+//! The crate denies warnings, missing documentation and the default lints of
+//! clippy, because a user crate can deny the same lints.
+
+#![cfg(feature = "macros")]
+#![deny(warnings, missing_docs, clippy::all)]
+
+use sotu::blocking::StateMachine;
+use sotu::prelude::*;
+
+/// The calls of the behaviors, in order, with the counter of a state where it
+/// has one.
+type Trace = Vec<String>;
+
+/// The events of the machines.
+#[derive(Debug)]
+pub enum Input {
+    /// Answered by `Idle`: a transition to `Beside`.
+    ToBeside,
+    /// Answered by `Idle`: a transition to `Shallow`.
+    ToShallow,
+    /// Answered by `Idle`: a transition to the final state `Over`.
+    ToOver,
+    /// Answered by `Idle`: a transition to the history of `Outer`.
+    ResumeOuter,
+    /// Answered by `Idle`: a transition to the history of `Inner`.
+    ResumeInner,
+    /// Answered by `Beside` and `Shallow`: counts one.
+    Count,
+    /// Answered by `Outer`: a transition to `Idle`.
+    Leave,
+}
+
+/// The effects of the transitions.
+pub enum Effect {
+    /// The transition of `Idle` to a history target.
+    Resumed,
+    /// The initial transition of `Outer`.
+    OuterInitial,
+    /// The initial transition of `Inner`.
+    InnerInitial,
+}
+
+/// Defines the machine `Washer` in the module `$module`.
+///
+/// The tokens of `outer` and `inner` are the value of the key `history` of the
+/// composite state, and the tokens of `enter_beside` are the entry behavior of
+/// `Beside`, which is a plain `fn` or an `async fn`.
+macro_rules! washer {
+    (
+        $module:ident,
+        outer = [$($outer:tt)*],
+        inner = [$($inner:tt)*],
+        enter_beside = [$($enter_beside:tt)*]
+    ) => {
+        mod $module {
+            use super::*;
+
+            pub struct Washer;
+
+            #[state_machine(
+                initial = State::Idle,
+                event = Input,
+                context = trace: Trace,
+                effect = Effect,
+                derive(Debug),
+            )]
+            impl Washer {
+                #[state(entry = enter_idle, exit = leave_idle)]
+                fn idle(event: &Input) -> Outcome<Self> {
+                    match event {
+                        Input::ToBeside => Transition(State::Beside { visits: 0 }.into()),
+                        Input::ToShallow => Transition(State::Shallow { count: 0 }.into()),
+                        Input::ToOver => Transition(State::Over.into()),
+                        Input::ResumeOuter => Transition(
+                            Target::history(CompositeState::Outer).with(Effect::Resumed),
+                        ),
+                        Input::ResumeInner => Transition(
+                            Target::history(CompositeState::Inner).with(Effect::Resumed),
+                        ),
+                        Input::Count | Input::Leave => Unhandled,
+                    }
+                }
+
+                #[composite_state(
+                    initial = Target::from(CompositeState::Inner).with(Effect::OuterInitial),
+                    entry = enter_outer,
+                    exit = leave_outer,
+                    history = $($outer)*,
+                )]
+                fn outer(event: &Input) -> Outcome<Self> {
+                    match event {
+                        Input::Leave => Transition(State::Idle.into()),
+                        _ => Unhandled,
+                    }
+                }
+
+                #[composite_state(
+                    parent = outer,
+                    initial = Target::from(State::Deep).with(Effect::InnerInitial),
+                    entry = enter_inner,
+                    exit = leave_inner,
+                    history = $($inner)*,
+                )]
+                fn inner(event: &Input) -> Outcome<Self> {
+                    let _ = event;
+
+                    Unhandled
+                }
+
+                #[state(parent = inner, entry = enter_deep, exit = leave_deep)]
+                fn deep(event: &Input) -> Outcome<Self> {
+                    let _ = event;
+
+                    Unhandled
+                }
+
+                #[state(parent = inner, entry = enter_beside, exit = leave_beside)]
+                fn beside(event: &Input, visits: &mut u32) -> Outcome<Self> {
+                    match event {
+                        Input::Count => {
+                            *visits += 1;
+
+                            Handled
+                        }
+                        _ => Unhandled,
+                    }
+                }
+
+                #[final_state(parent = inner)]
+                fn over() {}
+
+                #[state(parent = outer, entry = enter_shallow, exit = leave_shallow)]
+                fn shallow(event: &Input, count: &mut u32) -> Outcome<Self> {
+                    match event {
+                        Input::Count => {
+                            *count += 1;
+
+                            Handled
+                        }
+                        _ => Unhandled,
+                    }
+                }
+
+                fn enter_idle(trace: &mut Trace) {
+                    trace.push("entry idle".to_owned());
+                }
+
+                fn leave_idle(trace: &mut Trace) {
+                    trace.push("exit idle".to_owned());
+                }
+
+                fn enter_outer(trace: &mut Trace) {
+                    trace.push("entry outer".to_owned());
+                }
+
+                fn leave_outer(trace: &mut Trace) {
+                    trace.push("exit outer".to_owned());
+                }
+
+                fn enter_inner(trace: &mut Trace) {
+                    trace.push("entry inner".to_owned());
+                }
+
+                fn leave_inner(trace: &mut Trace) {
+                    trace.push("exit inner".to_owned());
+                }
+
+                fn enter_deep(trace: &mut Trace) {
+                    trace.push("entry deep".to_owned());
+                }
+
+                fn leave_deep(trace: &mut Trace) {
+                    trace.push("exit deep".to_owned());
+                }
+
+                $($enter_beside)*
+
+                fn leave_beside(visits: &mut u32, trace: &mut Trace) {
+                    trace.push(format!("exit beside {visits}"));
+                }
+
+                fn enter_shallow(count: &mut u32, trace: &mut Trace) {
+                    trace.push(format!("entry shallow {count}"));
+                }
+
+                fn leave_shallow(count: &mut u32, trace: &mut Trace) {
+                    trace.push(format!("exit shallow {count}"));
+                }
+
+                #[effect]
+                fn apply(effect: Effect, trace: &mut Trace) {
+                    trace.push(
+                        match effect {
+                            Effect::Resumed => "effect resumed",
+                            Effect::OuterInitial => "effect outer initial",
+                            Effect::InnerInitial => "effect inner initial",
+                        }
+                        .to_owned(),
+                    );
+                }
+            }
+        }
+    };
+}
+
+washer!(
+    plain,
+    outer = [shallow],
+    inner = [deep],
+    enter_beside = [
+        fn enter_beside(visits: &mut u32, trace: &mut Trace) {
+            trace.push(format!("entry beside {visits}"));
+        }
+    ]
+);
+
+// MARK: Support
+
+/// Initializes the blocking machine of the module `$module` and returns it with
+/// an empty trace, so that the trace of a test starts with its first event.
+macro_rules! started {
+    ($module:ident) => {{
+        let mut trace = Trace::new();
+        let machine: StateMachine<_> = $module::Washer.state_machine().init(&mut trace);
+
+        trace.clear();
+
+        (machine, trace)
+    }};
+}
+
+/// Sends `$input` to the blocking machine and asserts the kind of response.
+macro_rules! send {
+    ($machine:ident, $trace:ident, $input:expr, $response:ident) => {{
+        let response = $machine.handle($input, &mut $trace);
+
+        assert!(matches!(response, Ok(Response::$response)), "{response:?}");
+    }};
+}
+
+/// Returns the state of `$machine` as the text of its `Debug` impl.
+macro_rules! state_of {
+    ($machine:ident) => {
+        format!("{:?}", $machine.state())
+    };
+}
+
+// MARK: Shallow history
+
+#[test]
+fn shallow_history_enters_a_composite_substate_by_default_and_not_the_recorded_leaf() {
+    let (mut machine, mut trace) = started!(plain);
+
+    send!(machine, trace, Input::ToBeside, Transitioned);
+    send!(machine, trace, Input::Leave, Transitioned);
+    trace.clear();
+    send!(machine, trace, Input::ResumeOuter, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "effect inner initial",
+            "entry deep",
+        ]
+    );
+    assert_eq!(state_of!(machine), "Some(Deep)");
+}
+
+#[test]
+fn shallow_history_restores_a_leaf_in_the_composite_state_with_its_counter() {
+    let (mut machine, mut trace) = started!(plain);
+
+    send!(machine, trace, Input::ToShallow, Transitioned);
+    send!(machine, trace, Input::Count, Consumed);
+    send!(machine, trace, Input::Count, Consumed);
+    trace.clear();
+    send!(machine, trace, Input::Leave, Transitioned);
+
+    assert_eq!(trace, ["exit shallow 2", "exit outer", "entry idle"]);
+
+    trace.clear();
+    send!(machine, trace, Input::ResumeOuter, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry shallow 2",
+        ]
+    );
+    assert_eq!(state_of!(machine), "Some(Shallow { count: 2 })");
+}
