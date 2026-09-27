@@ -2367,3 +2367,230 @@ fn history_default_method_converts_the_default_target_of_the_states_that_declare
         Some(expected.to_string().as_str())
     );
 }
+
+fn struct_named<'a>(file: &'a File, name: &str) -> Option<&'a syn::ItemStruct> {
+    file.items.iter().find_map(|item| match item {
+        Item::Struct(item) if item.ident == name => Some(item),
+        _ => None,
+    })
+}
+
+/// Returns the type that the impl of `Machine` gives to the associated type
+/// `History`.
+fn history_type(file: &File) -> String {
+    impl_of(file, ":: sotu :: __private :: Machine")
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Type(item) if item.ident == "History" => {
+                Some(item.ty.to_token_stream().to_string())
+            }
+            _ => None,
+        })
+        .expect("the impl of `Machine` has the type `History`")
+}
+
+#[test]
+fn machine_without_history_has_no_history_items_and_no_clone_derive() {
+    for source in [FLAT, HIERARCHY] {
+        let file = generate_with("initial = State::Idle", source);
+
+        assert!(struct_named(&file, "History").is_none());
+        assert_eq!(history_type(&file), "()");
+        assert_eq!(state_attributes(&file).0, Vec::<String>::new());
+        assert!(
+            trait_impls(&file)
+                .iter()
+                .all(|(path, _)| !path.contains("HistoryStore") && !path.contains("Default"))
+        );
+    }
+}
+
+#[test]
+fn history_type_has_one_hidden_slot_for_each_composite_state_with_history() {
+    let file = generate_with("initial = State::Idle", HISTORY_COMPOSITES);
+    let history = struct_named(&file, "History").expect("the output has the type `History`");
+
+    assert_eq!(
+        history
+            .attrs
+            .iter()
+            .map(|attribute| attribute.to_token_stream().to_string())
+            .collect::<Vec<_>>(),
+        ["# [doc (hidden)]"]
+    );
+    assert_eq!(history.vis.to_token_stream().to_string(), "pub");
+    assert_eq!(
+        history
+            .fields
+            .iter()
+            .map(|field| (
+                field
+                    .ident
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
+                field.ty.to_token_stream().to_string(),
+                field.vis.to_token_stream().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        ["slot_0", "slot_1"].map(|name| (
+            name.to_owned(),
+            ":: core :: option :: Option < State >".to_owned(),
+            String::new()
+        ))
+    );
+    assert_eq!(history_type(&file), "History");
+}
+
+#[test]
+fn history_type_has_the_visibility_of_the_key() {
+    let file = generate_with(
+        "initial = State::Idle, visibility = pub(crate)",
+        HISTORY_COMPOSITES,
+    );
+    let history = struct_named(&file, "History").expect("the output has the type `History`");
+
+    assert_eq!(history.vis.to_token_stream().to_string(), "pub (crate)");
+}
+
+#[test]
+fn history_type_starts_with_empty_slots_without_a_bound_on_its_parameters() {
+    let file = generate_with("initial = State::Idle", HISTORY_COMPOSITES);
+    let default = impl_of(&file, ":: core :: default :: Default");
+    let expected = quote::quote! {
+        {
+            Self {
+                slot_0: ::core::option::Option::None,
+                slot_1: ::core::option::Option::None,
+            }
+        }
+    };
+
+    assert_eq!(default.self_ty.to_token_stream().to_string(), "History");
+    assert_eq!(
+        function_bodies(default),
+        [("default".to_owned(), expected.to_string())]
+    );
+}
+
+#[test]
+fn history_store_records_a_copy_of_the_state_and_takes_it_out_of_the_slot() {
+    let file = generate_with("initial = State::Idle", HISTORY_COMPOSITES);
+    let store = impl_of(&file, ":: sotu :: __private :: HistoryStore < Lamp >");
+    let expected_record = quote::quote! {
+        {
+            match composite {
+                CompositeState::Outer => {
+                    self.slot_0 = ::core::option::Option::Some(
+                        ::core::clone::Clone::clone(state)
+                    );
+                }
+                CompositeState::Inner => {
+                    self.slot_1 = ::core::option::Option::Some(
+                        ::core::clone::Clone::clone(state)
+                    );
+                }
+                _ => {}
+            }
+        }
+    };
+    let expected_take = quote::quote! {
+        {
+            match composite {
+                CompositeState::Outer => ::core::option::Option::take(&mut self.slot_0),
+                CompositeState::Inner => ::core::option::Option::take(&mut self.slot_1),
+                _ => ::core::option::Option::None,
+            }
+        }
+    };
+
+    assert_eq!(store.self_ty.to_token_stream().to_string(), "History");
+    assert_eq!(
+        function_bodies(store),
+        [
+            ("record".to_owned(), expected_record.to_string()),
+            ("take".to_owned(), expected_take.to_string()),
+        ]
+    );
+}
+
+#[test]
+fn history_store_has_no_fallback_arm_if_every_composite_state_has_a_slot() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Lamp {
+            #[state] fn idle(event: &Input) -> Outcome<Self> { Handled }
+            #[composite_state(initial = State::Idle, history = deep)]
+            fn only(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let store = impl_of(&file, ":: sotu :: __private :: HistoryStore < Lamp >");
+    let expected_take = quote::quote! {
+        { match composite { CompositeState::Only => ::core::option::Option::take(&mut self.slot_0), } }
+    };
+
+    assert_eq!(
+        function_bodies(store)
+            .iter()
+            .find(|(name, _)| name == "take")
+            .map(|(_, body)| body.as_str()),
+        Some(expected_take.to_string().as_str())
+    );
+    assert!(!body_text(store, "record").contains("_ =>"));
+}
+
+/// Returns the text of the body of the method `name` of `block`.
+fn body_text(block: &ItemImpl, name: &str) -> String {
+    function_bodies(block)
+        .into_iter()
+        .find(|(function, _)| function == name)
+        .map(|(_, body)| body)
+        .unwrap_or_else(|| panic!("the impl has no method `{name}`"))
+}
+
+#[test]
+fn history_items_use_the_generics_that_the_state_type_declares() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl<'a, T: Clone, U> Lamp<'a, T, U> where T: Copy, U: Default {
+            #[state]
+            fn idle(event: &Input, items: &mut Vec<T>) -> Outcome<Self> { Handled }
+            #[composite_state(initial = State::Idle, history = deep)]
+            fn outer(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let history = struct_named(&file, "History").expect("the output has the type `History`");
+
+    assert_eq!(
+        history.generics.to_token_stream().to_string(),
+        "< T : Clone >"
+    );
+    assert_eq!(
+        history.generics.where_clause.to_token_stream().to_string(),
+        "where T : Copy"
+    );
+    assert_eq!(
+        history
+            .fields
+            .iter()
+            .map(|field| field.ty.to_token_stream().to_string())
+            .collect::<Vec<_>>(),
+        [":: core :: option :: Option < State < T > >"]
+    );
+    assert_eq!(history_type(&file), "History < T >");
+
+    let store = impl_of(
+        &file,
+        ":: sotu :: __private :: HistoryStore < Lamp < 'a , T , U > >",
+    );
+
+    assert_eq!(store.self_ty.to_token_stream().to_string(), "History < T >");
+    assert_eq!(
+        impl_of(&file, ":: core :: default :: Default")
+            .self_ty
+            .to_token_stream()
+            .to_string(),
+        "History < T >"
+    );
+}
