@@ -55,6 +55,8 @@ pub enum Effect {
     OuterInitial,
     /// The initial transition of `Inner`.
     InnerInitial,
+    /// The default history target.
+    Chosen,
 }
 
 /// Defines the machine `Washer` in the module `$module`.
@@ -211,6 +213,7 @@ macro_rules! washer {
                             Effect::Resumed => "effect resumed",
                             Effect::OuterInitial => "effect outer initial",
                             Effect::InnerInitial => "effect inner initial",
+                            Effect::Chosen => "effect chosen",
                         }
                         .to_owned(),
                     );
@@ -237,6 +240,19 @@ washer!(
     reversed,
     outer = [deep],
     inner = [shallow],
+    enter_beside = [
+        fn enter_beside(visits: &mut u32, trace: &mut Trace) {
+            trace.push(format!("entry beside {visits}"));
+        }
+    ]
+);
+
+// The default history targets carry a counter that no test counts up to, so
+// that a restored state shows whether the machine took the default target.
+washer!(
+    defaults,
+    outer = [shallow(Target::from(State::Shallow { count: 7 }).with(Effect::Chosen))],
+    inner = [deep(State::Beside { visits: 5 })],
     enter_beside = [
         fn enter_beside(visits: &mut u32, trace: &mut Trace) {
             trace.push(format!("entry beside {visits}"));
@@ -515,6 +531,90 @@ fn reset_empties_the_history_of_every_composite_state() {
             "entry inner",
             "effect inner initial",
             "entry deep",
+        ]
+    );
+}
+
+// MARK: Default history targets
+
+// uml[verify sm.pseudo.default-history-transition]
+// uml[verify sm.pseudo.default-shallow-history]
+#[test]
+fn shallow_history_target_of_a_composite_state_that_never_exited_enters_its_default_target() {
+    let (mut machine, mut trace) = started!(defaults);
+
+    send!(machine, trace, Input::ResumeOuter, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "effect chosen",
+            "entry shallow 7",
+        ]
+    );
+    assert_eq!(state_of!(machine), "Some(Shallow { count: 7 })");
+}
+
+// uml[verify sm.pseudo.default-history-transition]
+#[test]
+fn deep_history_target_of_a_composite_state_that_never_exited_enters_its_default_target() {
+    let (mut machine, mut trace) = started!(defaults);
+
+    send!(machine, trace, Input::ResumeInner, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "entry beside 5",
+        ]
+    );
+    assert_eq!(state_of!(machine), "Some(Beside { visits: 5 })");
+}
+
+#[test]
+fn default_history_target_applies_after_the_composite_state_was_left_from_a_final_state() {
+    let (mut machine, mut trace) = started!(defaults);
+
+    send!(machine, trace, Input::ToOver, Transitioned);
+    send!(machine, trace, Input::Leave, Transitioned);
+    trace.clear();
+    send!(machine, trace, Input::ResumeInner, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "entry beside 5",
+        ]
+    );
+}
+
+#[test]
+fn default_history_target_is_ignored_while_the_composite_state_has_a_recorded_leaf() {
+    let (mut machine, mut trace) = started!(defaults);
+
+    send!(machine, trace, Input::ToShallow, Transitioned);
+    send!(machine, trace, Input::Leave, Transitioned);
+    trace.clear();
+    send!(machine, trace, Input::ResumeOuter, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry shallow 0",
         ]
     );
 }
