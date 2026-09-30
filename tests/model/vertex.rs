@@ -21,6 +21,25 @@ pub enum VertexKind {
     Choice,
 }
 
+/// The kind of history that a composite state records.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum HistoryKind {
+    /// A restoration enters the direct substate that was active.
+    Shallow,
+    /// A restoration enters the leaf that was active.
+    Deep,
+}
+
+/// The history of a composite state.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct History {
+    pub kind: HistoryKind,
+    /// The target that a restoration enters if the composite state has no
+    /// record to restore. Without it, the initial transition of the composite
+    /// state runs.
+    pub default: Option<Target>,
+}
+
 /// A vertex of the machine with the behaviors that it declares.
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub struct Vertex {
@@ -35,6 +54,8 @@ pub struct Vertex {
     pub data: bool,
     /// The initial transition of a composite state.
     pub initial: Option<Target>,
+    /// The history of a composite state. Every other vertex has none.
+    pub history: Option<History>,
     /// The completion function, if the vertex declares one.
     pub completion: Option<Vec<Rule>>,
     /// The handler. A final state has none.
@@ -54,6 +75,7 @@ impl Vertex {
             exit: false,
             data: false,
             initial: None,
+            history: None,
             completion: None,
             handler: Vec::new(),
             branches: Vec::new(),
@@ -111,6 +133,14 @@ impl Vertex {
     /// Returns this vertex with state-local data.
     pub fn with_data(mut self) -> Self {
         self.data = true;
+
+        self
+    }
+
+    /// Returns this vertex with history of the kind `kind` and the default
+    /// history target `default`.
+    pub fn with_history(mut self, kind: HistoryKind, default: Option<Target>) -> Self {
+        self.history = Some(History { kind, default });
 
         self
     }

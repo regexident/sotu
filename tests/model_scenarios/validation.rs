@@ -1,8 +1,8 @@
 //! The model refuses a description that it cannot execute.
 
 use crate::model::{
-    Answer, Branch, Condition, Configuration, Data, Description, Destination, Inconsistency, Model,
-    Rule, Target, Vertex,
+    Answer, Branch, Condition, Configuration, Data, Description, Destination, HistoryKind,
+    Inconsistency, Model, Rule, Target, Vertex,
 };
 
 /// A description whose initial transition goes to the simple state `A`.
@@ -405,6 +405,83 @@ fn data_bump_in_a_handled_answer_of_a_state_with_data_is_accepted() {
     let rule = Rule::always(Answer::Handled).bumping(1);
     let description = Description::new(Target::vertex("A").with_data(Data::Fixed(1)))
         .with(Vertex::simple("A").with_data().on(rule));
+
+    assert_eq!(description.validate(), Ok(()));
+}
+
+#[test]
+fn history_of_a_simple_state_is_refused() {
+    let simple = Vertex::simple("A").with_history(HistoryKind::Shallow, None);
+    let description = Description::new(Target::vertex("A")).with(simple);
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::HistoryOutsideComposite("A"))
+    );
+}
+
+#[test]
+fn default_history_target_outside_the_composite_state_is_refused() {
+    let composite = Vertex::composite("C", Target::vertex("B"))
+        .with_history(HistoryKind::Deep, Some(Target::vertex("A")));
+    let description = starting_in_a()
+        .with(composite)
+        .with(Vertex::simple("B").inside("C"));
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::DefaultHistoryOutside {
+            composite: "C",
+            target: "A"
+        })
+    );
+}
+
+#[test]
+fn default_history_target_that_names_no_vertex_is_refused() {
+    let composite = Vertex::composite("C", Target::vertex("B"))
+        .with_history(HistoryKind::Shallow, Some(Target::vertex("Missing")));
+    let description = starting_in_a()
+        .with(composite)
+        .with(Vertex::simple("B").inside("C"));
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::UnknownVertex {
+            user: "C",
+            name: "Missing"
+        })
+    );
+}
+
+#[test]
+fn default_history_target_must_carry_the_data_of_its_state() {
+    let composite = Vertex::composite("C", Target::vertex("B"))
+        .with_history(HistoryKind::Deep, Some(Target::vertex("D")));
+    let description = starting_in_a()
+        .with(composite)
+        .with(Vertex::simple("B").inside("C"))
+        .with(Vertex::simple("D").inside("C").with_data());
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::TargetData {
+            user: "C",
+            vertex: "D",
+            expected: true
+        })
+    );
+}
+
+#[test]
+fn composite_state_with_history_and_a_default_history_target_inside_it_is_accepted() {
+    let default = Target::vertex("D").with_data(Data::Fixed(3));
+    let composite = Vertex::composite("C", Target::vertex("B"))
+        .with_history(HistoryKind::Shallow, Some(default));
+    let description = starting_in_a()
+        .with(composite)
+        .with(Vertex::simple("B").inside("C"))
+        .with(Vertex::simple("D").inside("C").with_data());
 
     assert_eq!(description.validate(), Ok(()));
 }

@@ -24,6 +24,11 @@ pub enum Inconsistency {
         target: Name,
     },
     DataOutsideSimpleState(Name),
+    HistoryOutsideComposite(Name),
+    DefaultHistoryOutside {
+        composite: Name,
+        target: Name,
+    },
     FinalStateWithBehavior(Name),
     ChoiceWithBehavior(Name),
     ChoiceWithoutBranches(Name),
@@ -67,6 +72,16 @@ impl fmt::Display for Inconsistency {
             Self::DataOutsideSimpleState(name) => {
                 write!(formatter, "`{name}` holds data and is not a simple state")
             }
+            Self::HistoryOutsideComposite(name) => {
+                write!(
+                    formatter,
+                    "`{name}` has history and is not a composite state"
+                )
+            }
+            Self::DefaultHistoryOutside { composite, target } => write!(
+                formatter,
+                "the default history target of `{composite}` is `{target}`, which is not inside it"
+            ),
             Self::FinalStateWithBehavior(name) => write!(
                 formatter,
                 "the final state `{name}` has a behavior, a handler or data"

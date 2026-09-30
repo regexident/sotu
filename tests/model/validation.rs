@@ -95,6 +95,10 @@ impl Description {
             return Err(Inconsistency::BranchesOutsideChoice(name));
         }
 
+        if vertex.kind != VertexKind::Composite && vertex.history.is_some() {
+            return Err(Inconsistency::HistoryOutsideComposite(name));
+        }
+
         match vertex.kind {
             VertexKind::Simple => {
                 if vertex.initial.is_some() {
@@ -119,6 +123,19 @@ impl Description {
                         composite: name,
                         target,
                     });
+                }
+
+                if let Some(default) = vertex.history.and_then(|history| history.default) {
+                    self.check_target(name, &default)?;
+
+                    if let Destination::Vertex(target) = default.destination
+                        && !self.properly_contains(name, target)
+                    {
+                        return Err(Inconsistency::DefaultHistoryOutside {
+                            composite: name,
+                            target,
+                        });
+                    }
                 }
             }
             VertexKind::Final => {
