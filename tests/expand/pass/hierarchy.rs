@@ -27,6 +27,7 @@ impl Washer {
     fn idle(event: &Input) -> Outcome<Self> {
         match event {
             Input::Start => Transition(Target::from(CompositeState::Cycle).with(Effect::Started)),
+            Input::Rinsed => Transition(Target::history(CompositeState::Cycle)),
             _ => Unhandled,
         }
     }
@@ -35,6 +36,7 @@ impl Washer {
         initial = CompositeState::Wash,
         entry = lock_door,
         completion = finish,
+        history = deep(State::Spin),
     )]
     fn cycle(event: &Input) -> Outcome<Self> {
         match event {
@@ -43,7 +45,7 @@ impl Washer {
         }
     }
 
-    #[composite_state(parent = cycle, initial = State::Rinse { passes: 0 })]
+    #[composite_state(parent = cycle, initial = State::Rinse { passes: 0 }, history = shallow)]
     fn wash(event: &Input) -> Outcome<Self> {
         match event {
             Input::Start => Handled,

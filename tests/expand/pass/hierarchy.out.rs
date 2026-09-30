@@ -17,6 +17,7 @@ impl Washer {
             Input::Start => {
                 Transition(Target::from(CompositeState::Cycle).with(Effect::Started))
             }
+            Input::Rinsed => Transition(Target::history(CompositeState::Cycle)),
             _ => Unhandled,
         }
     }
@@ -67,6 +68,23 @@ pub enum State {
     Rinse { passes: u8 },
     Spin,
     Done,
+}
+#[automatically_derived]
+#[allow(missing_docs)]
+impl ::core::clone::Clone for State {
+    #[inline]
+    fn clone(&self) -> State {
+        match self {
+            State::Idle => State::Idle,
+            State::Rinse { passes: __self_0 } => {
+                State::Rinse {
+                    passes: ::core::clone::Clone::clone(__self_0),
+                }
+            }
+            State::Spin => State::Spin,
+            State::Done => State::Done,
+        }
+    }
 }
 #[allow(missing_docs)]
 pub enum CompositeState {
@@ -176,6 +194,20 @@ impl ::core::fmt::Debug for Choice {
         ::core::fmt::Formatter::write_str(f, "AfterRinse")
     }
 }
+#[doc(hidden)]
+pub struct History {
+    slot_0: ::core::option::Option<State>,
+    slot_1: ::core::option::Option<State>,
+}
+#[automatically_derived]
+impl ::core::default::Default for History {
+    fn default() -> Self {
+        Self {
+            slot_0: ::core::option::Option::None,
+            slot_1: ::core::option::Option::None,
+        }
+    }
+}
 #[automatically_derived]
 impl ::core::convert::From<State> for ::sotu::__private::Target<Washer> {
     fn from(state: State) -> Self {
@@ -226,12 +258,47 @@ impl ::sotu::__private::CompositeNode<Washer> for CompositeState {
         }
     }
     fn history(self) -> ::core::option::Option<::sotu::__private::HistoryKind> {
-        ::core::option::Option::None
+        match self {
+            Self::Cycle => {
+                ::core::option::Option::Some(::sotu::__private::HistoryKind::Deep)
+            }
+            Self::Wash => {
+                ::core::option::Option::Some(::sotu::__private::HistoryKind::Shallow)
+            }
+        }
     }
     fn history_default(
         self,
     ) -> ::core::option::Option<::sotu::__private::Target<Washer>> {
-        ::core::option::Option::None
+        match self {
+            Self::Cycle => {
+                ::core::option::Option::Some(::core::convert::Into::into(State::Spin))
+            }
+            _ => ::core::option::Option::None,
+        }
+    }
+}
+#[automatically_derived]
+impl ::sotu::__private::HistoryStore<Washer> for History {
+    fn record(&mut self, composite: CompositeState, state: &State) {
+        match composite {
+            CompositeState::Cycle => {
+                self.slot_0 = ::core::option::Option::Some(
+                    ::core::clone::Clone::clone(state),
+                );
+            }
+            CompositeState::Wash => {
+                self.slot_1 = ::core::option::Option::Some(
+                    ::core::clone::Clone::clone(state),
+                );
+            }
+        }
+    }
+    fn take(&mut self, composite: CompositeState) -> ::core::option::Option<State> {
+        match composite {
+            CompositeState::Cycle => ::core::option::Option::take(&mut self.slot_0),
+            CompositeState::Wash => ::core::option::Option::take(&mut self.slot_1),
+        }
     }
 }
 #[automatically_derived]
@@ -240,7 +307,7 @@ impl ::sotu::__private::Machine for Washer {
     type CompositeState = CompositeState;
     type Choice = Choice;
     type SubmachineEntry = ::sotu::__private::Never;
-    type History = ();
+    type History = History;
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = ();
     type Effect = Effect;
