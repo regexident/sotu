@@ -1,0 +1,18 @@
+error[E0277]: the trait bound `Reading: Clone` is not satisfied
+  --> /tests/expand/fail/history_data_without_clone.rs:28:41
+   |
+11 | #[state_machine(initial = State::Off)]
+   | -------------------------------------- in this attribute macro expansion
+...
+28 |     fn dim(event: &Input, reading: &mut Reading) -> Outcome<Self> {
+   |                                         ^^^^^^^ the trait `Clone` is not implemented for `Reading`
+   |
+   = note: this error originates in the derive macro `::core::clone::Clone` which comes from the expansion of the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider annotating `Reading` with `#[derive(Clone)]`
+   |
+ 5 + #[derive(Clone)]
+ 6 | struct Reading(u8);
+   |
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

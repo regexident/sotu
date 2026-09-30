@@ -1,0 +1,7 @@
+error: Expected `shallow` or `deep`. Write the value as `shallow`, `deep`, `shallow(target)` or `deep(target)`.
+  --> /tests/expand/fail/history_with_unknown_kind.rs:18:55
+   |
+18 |     #[composite_state(initial = State::Dim, history = recent)]
+   |                                                       ^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
