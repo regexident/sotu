@@ -231,6 +231,19 @@ washer!(
     ]
 );
 
+// The kinds of `plain` the other way round, so that deep history reaches over
+// two levels.
+washer!(
+    reversed,
+    outer = [deep],
+    inner = [shallow],
+    enter_beside = [
+        fn enter_beside(visits: &mut u32, trace: &mut Trace) {
+            trace.push(format!("entry beside {visits}"));
+        }
+    ]
+);
+
 // MARK: Support
 
 /// Initializes the blocking machine of the module `$module` and returns it with
@@ -312,4 +325,196 @@ fn shallow_history_restores_a_leaf_in_the_composite_state_with_its_counter() {
         ]
     );
     assert_eq!(state_of!(machine), "Some(Shallow { count: 2 })");
+}
+
+// MARK: Deep history
+
+#[test]
+fn deep_history_restores_the_leaf_below_two_levels_with_its_counter_and_no_initial_effect() {
+    let (mut machine, mut trace) = started!(plain);
+
+    send!(machine, trace, Input::ToBeside, Transitioned);
+
+    for _ in 0..3 {
+        send!(machine, trace, Input::Count, Consumed);
+    }
+
+    trace.clear();
+    send!(machine, trace, Input::Leave, Transitioned);
+
+    assert_eq!(
+        trace,
+        ["exit beside 3", "exit inner", "exit outer", "entry idle"]
+    );
+
+    trace.clear();
+    send!(machine, trace, Input::ResumeInner, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "entry beside 3",
+        ]
+    );
+    assert_eq!(state_of!(machine), "Some(Beside { visits: 3 })");
+}
+
+#[test]
+fn deep_history_enters_the_composite_state_by_default_after_it_was_left_from_a_final_state() {
+    let (mut machine, mut trace) = started!(plain);
+
+    send!(machine, trace, Input::ToOver, Transitioned);
+    trace.clear();
+    send!(machine, trace, Input::Leave, Transitioned);
+
+    assert_eq!(trace, ["exit inner", "exit outer", "entry idle"]);
+
+    trace.clear();
+    send!(machine, trace, Input::ResumeInner, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "effect inner initial",
+            "entry deep",
+        ]
+    );
+    assert_eq!(state_of!(machine), "Some(Deep)");
+}
+
+#[test]
+fn deep_history_of_the_outer_composite_state_restores_the_leaf_two_levels_below() {
+    let (mut machine, mut trace) = started!(reversed);
+
+    send!(machine, trace, Input::ToBeside, Transitioned);
+    send!(machine, trace, Input::Count, Consumed);
+    send!(machine, trace, Input::Count, Consumed);
+    send!(machine, trace, Input::Leave, Transitioned);
+    trace.clear();
+    send!(machine, trace, Input::ResumeOuter, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "entry beside 2",
+        ]
+    );
+    assert_eq!(state_of!(machine), "Some(Beside { visits: 2 })");
+}
+
+// uml[verify sm.pseudo.history-kinds]
+#[test]
+fn one_machine_restores_shallow_history_of_one_composite_state_and_deep_history_of_another() {
+    let (mut machine, mut trace) = started!(plain);
+
+    send!(machine, trace, Input::ToBeside, Transitioned);
+    send!(machine, trace, Input::Count, Consumed);
+    send!(machine, trace, Input::Leave, Transitioned);
+    trace.clear();
+    send!(machine, trace, Input::ResumeInner, Transitioned);
+
+    // The deep history of `Inner` restores the leaf.
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "entry beside 1",
+        ]
+    );
+
+    send!(machine, trace, Input::Leave, Transitioned);
+    trace.clear();
+    send!(machine, trace, Input::ResumeOuter, Transitioned);
+
+    // The shallow history of `Outer` restores `Inner` only, which starts with
+    // its initial transition.
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "effect inner initial",
+            "entry deep",
+        ]
+    );
+    assert_eq!(state_of!(machine), "Some(Deep)");
+}
+
+// MARK: Composite states that never exited
+
+#[test]
+fn history_target_of_a_composite_state_that_never_exited_runs_its_initial_transition() {
+    let (mut machine, mut trace) = started!(plain);
+
+    send!(machine, trace, Input::ResumeOuter, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "effect outer initial",
+            "entry inner",
+            "effect inner initial",
+            "entry deep",
+        ]
+    );
+
+    let (mut machine, mut trace) = started!(plain);
+
+    send!(machine, trace, Input::ResumeInner, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "effect inner initial",
+            "entry deep",
+        ]
+    );
+}
+
+#[test]
+fn reset_empties_the_history_of_every_composite_state() {
+    let (mut machine, mut trace) = started!(plain);
+
+    send!(machine, trace, Input::ToBeside, Transitioned);
+    send!(machine, trace, Input::Count, Consumed);
+    send!(machine, trace, Input::Leave, Transitioned);
+    machine.reset(&mut trace);
+    trace.clear();
+    send!(machine, trace, Input::ResumeInner, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "effect inner initial",
+            "entry deep",
+        ]
+    );
 }
