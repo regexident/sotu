@@ -21,6 +21,10 @@
 #![cfg(feature = "macros")]
 #![deny(warnings, missing_docs, clippy::all)]
 
+use core::future::Future;
+use core::pin::pin;
+use core::task::{Context as TaskContext, Poll, Waker};
+
 use sotu::blocking::StateMachine;
 use sotu::prelude::*;
 
@@ -260,7 +264,49 @@ washer!(
     ]
 );
 
+washer!(
+    suspending,
+    outer = [shallow],
+    inner = [deep],
+    enter_beside = [
+        async fn enter_beside(visits: &mut u32, trace: &mut Trace) {
+            Pause(1).await;
+            trace.push(format!("entry beside {visits}"));
+        }
+    ]
+);
+
 // MARK: Support
+
+/// A future that returns `Pending` once and then completes.
+struct Pause(usize);
+
+impl Future for Pause {
+    type Output = ();
+
+    fn poll(mut self: core::pin::Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<()> {
+        if self.0 == 0 {
+            return Poll::Ready(());
+        }
+
+        self.0 -= 1;
+        context.waker().wake_by_ref();
+
+        Poll::Pending
+    }
+}
+
+/// Polls `future` until it completes.
+fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = pin!(future);
+    let mut context = TaskContext::from_waker(Waker::noop());
+
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+    }
+}
 
 /// Initializes the blocking machine of the module `$module` and returns it with
 /// an empty trace, so that the trace of a test starts with its first event.
@@ -275,10 +321,32 @@ macro_rules! started {
     }};
 }
 
+/// Initializes the awaitable machine of the module `$module` and returns it
+/// with an empty trace.
+macro_rules! started_awaitable {
+    ($module:ident) => {{
+        let mut trace = Trace::new();
+        let machine = block_on($module::Washer.state_machine().init(&mut trace));
+
+        trace.clear();
+
+        (machine, trace)
+    }};
+}
+
 /// Sends `$input` to the blocking machine and asserts the kind of response.
 macro_rules! send {
     ($machine:ident, $trace:ident, $input:expr, $response:ident) => {{
         let response = $machine.handle($input, &mut $trace);
+
+        assert!(matches!(response, Ok(Response::$response)), "{response:?}");
+    }};
+}
+
+/// Sends `$input` to the awaitable machine and asserts the kind of response.
+macro_rules! send_awaitable {
+    ($machine:ident, $trace:ident, $input:expr, $response:ident) => {{
+        let response = block_on($machine.handle($input, &mut $trace));
 
         assert!(matches!(response, Ok(Response::$response)), "{response:?}");
     }};
@@ -617,4 +685,121 @@ fn default_history_target_is_ignored_while_the_composite_state_has_a_recorded_le
             "entry shallow 0",
         ]
     );
+}
+
+// MARK: Awaitable machine
+
+#[test]
+fn awaitable_machine_restores_shallow_and_deep_history_with_the_counter() {
+    let (mut machine, mut trace) = started_awaitable!(suspending);
+
+    send_awaitable!(machine, trace, Input::ToBeside, Transitioned);
+    send_awaitable!(machine, trace, Input::Count, Consumed);
+    send_awaitable!(machine, trace, Input::Count, Consumed);
+    send_awaitable!(machine, trace, Input::Leave, Transitioned);
+    trace.clear();
+    send_awaitable!(machine, trace, Input::ResumeInner, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "entry beside 2",
+        ]
+    );
+
+    send_awaitable!(machine, trace, Input::Leave, Transitioned);
+    trace.clear();
+    send_awaitable!(machine, trace, Input::ResumeOuter, Transitioned);
+
+    assert_eq!(
+        trace,
+        [
+            "exit idle",
+            "effect resumed",
+            "entry outer",
+            "entry inner",
+            "effect inner initial",
+            "entry deep",
+        ]
+    );
+    assert_eq!(state_of!(machine), "Some(Deep)");
+}
+
+// MARK: Machines without history
+
+/// A token without `Clone`, `Copy`, `Debug` or `Default`.
+pub struct Token(u8);
+
+/// A machine without history whose state data is not `Clone`.
+mod without_history {
+    use super::*;
+
+    pub struct Plain;
+
+    #[state_machine(initial = State::Idle, event = Input)]
+    impl Plain {
+        #[state]
+        fn idle(event: &Input) -> Outcome<Self> {
+            match event {
+                Input::ToBeside => Transition(State::Holding { token: Token(3) }.into()),
+                _ => Unhandled,
+            }
+        }
+
+        #[composite_state(initial = State::Holding { token: Token(1) })]
+        fn outer(event: &Input) -> Outcome<Self> {
+            match event {
+                Input::Leave => Transition(State::Idle.into()),
+                _ => Unhandled,
+            }
+        }
+
+        #[state(parent = outer)]
+        fn holding(event: &Input, token: &mut Token) -> Outcome<Self> {
+            match event {
+                Input::Count => {
+                    token.0 += 1;
+
+                    Handled
+                }
+                _ => Unhandled,
+            }
+        }
+    }
+}
+
+/// Requires `M` to declare no history storage.
+fn requires_no_history<M: sotu::Machine<History = ()>>() {}
+
+#[test]
+fn machine_without_history_needs_no_clone_for_its_data_and_has_no_storage() {
+    requires_no_history::<without_history::Plain>();
+
+    let mut context = ();
+    let mut machine = without_history::Plain.state_machine().init(&mut context);
+
+    assert!(matches!(
+        machine.handle(Input::ToBeside, &mut context),
+        Ok(Response::Transitioned)
+    ));
+    assert!(matches!(
+        machine.handle(Input::Count, &mut context),
+        Ok(Response::Consumed)
+    ));
+    assert!(matches!(
+        machine.state(),
+        Some(without_history::State::Holding { token: Token(4) })
+    ));
+    assert!(matches!(
+        machine.handle(Input::Leave, &mut context),
+        Ok(Response::Transitioned)
+    ));
+    assert!(matches!(
+        machine.state(),
+        Some(without_history::State::Idle)
+    ));
 }
