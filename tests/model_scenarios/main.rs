@@ -27,6 +27,7 @@ mod deferral;
 mod failures;
 mod flat;
 mod hierarchy;
+mod history;
 mod lifecycle;
 mod recovery;
 mod selection;

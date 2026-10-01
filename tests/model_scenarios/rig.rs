@@ -24,8 +24,8 @@
 //! needs a choice adds it with [`Rig::with`].
 
 use crate::model::{
-    Answer, Call, Configuration, Counting, Description, Event, Failure, Model, Name, Response,
-    Rule, Step, Target, Vertex,
+    Answer, Call, Configuration, Counting, Description, Event, Failure, History, HistoryKind,
+    Model, Name, Response, Rule, Step, Target, Vertex,
 };
 
 /// The effect that most transitions carry.
@@ -103,6 +103,19 @@ impl Rig {
     /// composite state `name`.
     pub fn with_initial_of(mut self, name: Name, target: Target) -> Self {
         self.vertex_mut(name).initial = Some(target);
+
+        self
+    }
+
+    /// Returns this hierarchy in which the composite state `name` records
+    /// history of the kind `kind`, with the default history target `default`.
+    pub fn with_history_of(
+        mut self,
+        name: Name,
+        kind: HistoryKind,
+        default: Option<Target>,
+    ) -> Self {
+        self.vertex_mut(name).history = Some(History { kind, default });
 
         self
     }
