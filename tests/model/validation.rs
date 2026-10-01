@@ -116,7 +116,7 @@ impl Description {
 
                 self.check_target(name, initial)?;
 
-                if let Destination::Vertex(target) = initial.destination
+                if let Some(target) = initial.destination.named()
                     && !self.properly_contains(name, target)
                 {
                     return Err(Inconsistency::InitialTargetOutside {
@@ -128,7 +128,7 @@ impl Description {
                 if let Some(default) = vertex.history.and_then(|history| history.default) {
                     self.check_target(name, &default)?;
 
-                    if let Destination::Vertex(target) = default.destination
+                    if let Some(target) = default.destination.named()
                         && !self.properly_contains(name, target)
                     {
                         return Err(Inconsistency::DefaultHistoryOutside {
@@ -219,8 +219,13 @@ impl Description {
             Answer::LocalTransition(target) => {
                 self.check_target(name, &target)?;
 
+                // The history of the answering composite state lies in its
+                // region, so a local transition to it stays inside.
                 let properly_inside = match target.destination {
                     Destination::Vertex(inside) => self.properly_contains(name, inside),
+                    Destination::History(inside) => {
+                        name == inside || self.properly_contains(name, inside)
+                    }
                     Destination::Exit(_) | Destination::Terminate => false,
                 };
 
@@ -247,6 +252,26 @@ impl Description {
                         user,
                         vertex: name,
                         expected: found.data,
+                    });
+                }
+            }
+            Destination::History(name) => {
+                let Some(found) = self.find(name) else {
+                    return Err(Inconsistency::UnknownVertex { user, name });
+                };
+
+                if found.kind != VertexKind::Composite || found.history.is_none() {
+                    return Err(Inconsistency::HistoryTargetWithoutHistory {
+                        user,
+                        composite: name,
+                    });
+                }
+
+                if target.data.is_some() {
+                    return Err(Inconsistency::TargetData {
+                        user,
+                        vertex: "a history",
+                        expected: false,
                     });
                 }
             }

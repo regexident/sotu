@@ -486,6 +486,121 @@ fn composite_state_with_history_and_a_default_history_target_inside_it_is_accept
     assert_eq!(description.validate(), Ok(()));
 }
 
+/// A description with the composite state `C` that has the leaf `B`, and a
+/// handler of `A` that answers `answer`.
+fn with_answer_of_a(answer: Answer, history: bool) -> Description {
+    let composite = Vertex::composite("C", Target::vertex("B"));
+    let composite = match history {
+        true => composite.with_history(HistoryKind::Deep, None),
+        false => composite,
+    };
+
+    Description::new(Target::vertex("A"))
+        .with(Vertex::simple("A").on(Rule::always(answer)))
+        .with(composite)
+        .with(Vertex::simple("B").inside("C"))
+}
+
+#[test]
+fn history_target_of_a_composite_state_without_history_is_refused() {
+    let answer = Answer::Transition(Target::history("C"));
+
+    assert_eq!(
+        with_answer_of_a(answer, false).validate(),
+        Err(Inconsistency::HistoryTargetWithoutHistory {
+            user: "A",
+            composite: "C"
+        })
+    );
+}
+
+#[test]
+fn history_target_of_a_simple_state_is_refused() {
+    let answer = Answer::Transition(Target::history("B"));
+
+    assert_eq!(
+        with_answer_of_a(answer, true).validate(),
+        Err(Inconsistency::HistoryTargetWithoutHistory {
+            user: "A",
+            composite: "B"
+        })
+    );
+}
+
+#[test]
+fn history_target_that_names_no_vertex_is_refused() {
+    let answer = Answer::Transition(Target::history("Missing"));
+
+    assert_eq!(
+        with_answer_of_a(answer, true).validate(),
+        Err(Inconsistency::UnknownVertex {
+            user: "A",
+            name: "Missing"
+        })
+    );
+}
+
+#[test]
+fn history_target_with_data_is_refused() {
+    let answer = Answer::Transition(Target::history("C").with_data(Data::Fixed(1)));
+
+    assert_eq!(
+        with_answer_of_a(answer, true).validate(),
+        Err(Inconsistency::TargetData {
+            user: "A",
+            vertex: "a history",
+            expected: false
+        })
+    );
+}
+
+#[test]
+fn history_target_of_a_composite_state_with_history_is_accepted() {
+    let answer = Answer::Transition(Target::history("C"));
+
+    assert_eq!(with_answer_of_a(answer, true).validate(), Ok(()));
+}
+
+#[test]
+fn local_transition_of_a_composite_state_to_its_own_history_is_accepted() {
+    let local = Answer::LocalTransition(Target::history("C"));
+    let description = Description::new(Target::vertex("A"))
+        .with(Vertex::simple("A"))
+        .with(
+            Vertex::composite("C", Target::vertex("B"))
+                .with_history(HistoryKind::Deep, None)
+                .on(Rule::always(local)),
+        )
+        .with(Vertex::simple("B").inside("C"));
+
+    assert_eq!(description.validate(), Ok(()));
+}
+
+#[test]
+fn local_transition_of_a_simple_state_to_a_history_is_refused() {
+    let local = Answer::LocalTransition(Target::history("C"));
+
+    assert_eq!(
+        with_answer_of_a(local, true).validate(),
+        Err(Inconsistency::IllFormedLocalTransition("A"))
+    );
+}
+
+#[test]
+fn initial_transition_to_the_history_of_its_own_composite_state_is_refused() {
+    let composite =
+        Vertex::composite("C", Target::history("C")).with_history(HistoryKind::Shallow, None);
+    let description = starting_in_a().with(composite);
+
+    assert_eq!(
+        description.validate(),
+        Err(Inconsistency::InitialTargetOutside {
+            composite: "C",
+            target: "C"
+        })
+    );
+}
+
 #[test]
 #[should_panic(expected = "the parent `A` of `B` is not a composite state")]
 fn model_reports_the_reason_when_it_refuses_a_description() {

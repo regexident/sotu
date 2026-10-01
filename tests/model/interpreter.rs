@@ -8,15 +8,17 @@
 //! target. Nothing here shares code with the planner or the drivers of the
 //! library.
 
+mod history;
 mod run;
 mod segment;
 mod settle;
 
+use std::collections::BTreeMap;
 use std::mem;
 
 use run::{Finish, Run, Status};
 
-use super::description::Event;
+use super::description::{Event, Name};
 use super::observation::{
     Active, Call, Configuration, Failed, Failure, Rejection, Response, Step, Termination,
 };
@@ -32,6 +34,11 @@ pub struct Model {
     description: Description,
     status: Status,
     counter: u32,
+
+    /// For each composite state with history, the active states from the
+    /// outermost down to the leaf at the time of its last exit. A restoration
+    /// removes the entry, and `reset` and `start_at` remove all of them.
+    history: BTreeMap<Name, Vec<Active>>,
     armed: Vec<Call>,
 }
 
@@ -50,6 +57,7 @@ impl Model {
             description,
             status: Status::Uninitialized,
             counter: 0,
+            history: BTreeMap::new(),
             armed: Vec::new(),
         }
     }
@@ -118,7 +126,8 @@ impl Model {
         self.restart(active)
     }
 
-    /// Puts the machine in `configuration` and runs no behavior.
+    /// Puts the machine in `configuration` and runs no behavior. The history
+    /// of the machine is empty afterwards.
     ///
     /// # Panics
     ///
@@ -155,6 +164,7 @@ impl Model {
             "the leaf `{leaf}` is a composite state or a choice"
         );
 
+        self.history.clear();
         self.status = Status::Active(configuration.clone());
     }
 
@@ -170,11 +180,19 @@ impl Model {
             Status::Poisoned => return Self::reject(event, Rejection::Poisoned),
             Status::Active(configuration) => configuration.active.clone(),
         };
-        let mut run = Run::new(&self.description, &self.armed, event, active, self.counter);
+        let mut run = Run::new(
+            &self.description,
+            &self.armed,
+            event,
+            active,
+            self.counter,
+            mem::take(&mut self.history),
+        );
         let result = run.dispatch(event);
         let trace = mem::take(&mut run.trace);
 
         self.counter = run.counter;
+        self.history = mem::take(&mut run.history);
         self.status = run.into_status();
 
         Step { result, trace }
@@ -188,12 +206,17 @@ impl Model {
     }
 
     fn restart(&mut self, active: Vec<Active>) -> Step<(), Failed> {
+        // The history is empty before the initial transition runs, so a
+        // completion transition of that step records into an empty history.
+        self.history.clear();
+
         let mut run = Run::new(
             &self.description,
             &self.armed,
             Event::default(),
             active,
             self.counter,
+            BTreeMap::new(),
         );
 
         run.abandon();
@@ -212,6 +235,7 @@ impl Model {
         };
 
         self.counter = run.counter;
+        self.history = mem::take(&mut run.history);
         self.status = run.into_status();
 
         Step { result, trace }

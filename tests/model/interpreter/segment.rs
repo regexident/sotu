@@ -14,11 +14,19 @@ impl Run<'_> {
     /// the source and its containing states, and the validation of the
     /// description makes sure that the source is a composite state that
     /// properly contains the target.
+    ///
+    /// The history of a composite state lies in the region of that composite
+    /// state, so the composite state contains it. A transition from the
+    /// composite state itself to its history is external, and it leaves and
+    /// enters the composite state. A transition from a state below it keeps it
+    /// active.
     pub(super) fn boundary_depth(&self, source: Name, local: bool, target: &Target) -> usize {
-        let Destination::Vertex(name) = target.destination else {
+        let (name, contains_itself) = match target.destination {
+            Destination::Vertex(name) => (name, false),
+            Destination::History(name) => (name, true),
             // An exit point leaves the whole machine, and terminate leaves
             // every state active.
-            return 0;
+            Destination::Exit(_) | Destination::Terminate => return 0,
         };
         let source_path = self.description.path(source);
 
@@ -28,7 +36,10 @@ impl Run<'_> {
 
         let target_path = self.description.path(name);
         let source_containers = &source_path[..source_path.len() - 1];
-        let target_containers = &target_path[..target_path.len() - 1];
+        let target_containers = match contains_itself {
+            true => &target_path[..],
+            false => &target_path[..target_path.len() - 1],
+        };
 
         source_containers
             .iter()
@@ -43,33 +54,77 @@ impl Run<'_> {
     pub(super) fn segment(&mut self, depth: usize, target: &Target) -> Result<Reached, Call> {
         match target.destination {
             Destination::Terminate => {
+                self.release_held();
                 self.run_effect(target)?;
 
                 Ok(self.end(Termination::Terminated))
             }
             Destination::Exit(exit_point) => {
-                self.exit_down_to(0)?;
+                self.exit_down_to(0, false)?;
+                self.release_held();
                 self.run_effect(target)?;
 
                 Ok(self.end(Termination::Exited(exit_point)))
             }
             Destination::Vertex(name) => {
-                self.exit_down_to(depth)?;
+                let is_choice = self.description.vertex(name).kind == VertexKind::Choice;
+                let holds = is_choice && self.retains_leaf(depth);
+
+                self.exit_down_to(depth, holds)?;
+
+                // The leaf stays alive for each further choice of the chain.
+                if !is_choice {
+                    self.release_held();
+                }
+
                 self.run_effect(target)?;
 
-                self.enter(name, depth, target.data)
+                self.enter(name, depth, target.data, false)
             }
+            Destination::History(name) => {
+                self.exit_down_to(depth, false)?;
+                self.release_held();
+                self.run_effect(target)?;
+
+                self.enter(name, depth, None, true)
+            }
+        }
+    }
+
+    /// Drops the data of the leaf that a choice kept alive, if there is one.
+    pub(super) fn release_held(&mut self) {
+        let Some(held) = self.held.take() else {
+            return;
+        };
+
+        if let Some(value) = held.data {
+            self.trace.push(Call::dropped(held.name, value));
         }
     }
 
     /// Exits the active states below `depth`, innermost first. A state that
     /// fails to exit stays in the configuration.
-    fn exit_down_to(&mut self, depth: usize) -> Result<(), Call> {
+    ///
+    /// The first state that a transition exits is its leaf. When the exit
+    /// behavior of the leaf has returned, the transition records the active
+    /// states in each composite state with history that this segment exits, and
+    /// then the composite states exit. A later segment of the same transition
+    /// records in each composite state that it exits just before its exit
+    /// behavior, if the composite state was active when the transition began.
+    ///
+    /// If `holds` is set, the first exit of a transition keeps the data of its
+    /// leaf alive in `held` and does not drop it.
+    fn exit_down_to(&mut self, depth: usize, holds: bool) -> Result<(), Call> {
         let description = self.description;
 
         while self.active.len() > depth {
             let index = self.active.len() - 1;
             let vertex = description.vertex(self.active[index].name);
+            let leaf_departs = self.departed.is_none();
+
+            if !leaf_departs {
+                self.record_departed(vertex.name);
+            }
 
             if vertex.exit {
                 let call = self.call_at(CallKind::Exit, index);
@@ -77,7 +132,14 @@ impl Run<'_> {
                 self.record(call)?;
             }
 
-            self.drop_leaf();
+            if leaf_departs {
+                self.depart(depth);
+            }
+
+            match leaf_departs && holds {
+                true => self.held = self.active.pop(),
+                false => self.drop_leaf(),
+            }
         }
 
         Ok(())
@@ -88,7 +150,17 @@ impl Run<'_> {
     /// that is the target runs its initial transition as a new segment. A choice
     /// that is the target is no state: its containing states are entered, and
     /// then its function runs.
-    fn enter(&mut self, name: Name, depth: usize, data: Option<Data>) -> Result<Reached, Call> {
+    ///
+    /// If `history` is set, `name` is the composite state of a history target.
+    /// The composite state is entered like any other, and then the restoration
+    /// takes the place of its initial transition.
+    fn enter(
+        &mut self,
+        name: Name,
+        depth: usize,
+        data: Option<Data>,
+        history: bool,
+    ) -> Result<Reached, Call> {
         let description = self.description;
         let path = description.path(name);
         let kept: Vec<Name> = self.active.iter().map(|active| active.name).collect();
@@ -124,7 +196,7 @@ impl Run<'_> {
                 self.record(call)?;
             }
 
-            if is_target && vertex.kind == VertexKind::Composite {
+            if is_target && vertex.kind == VertexKind::Composite && !history {
                 let Some(initial) = vertex.initial else {
                     panic!(
                         "the composite state `{}` has no initial transition",
@@ -134,6 +206,12 @@ impl Run<'_> {
 
                 return self.segment(self.active.len(), &initial);
             }
+        }
+
+        // A local transition or a transition from below enters nothing before
+        // the restoration, because the composite state is active already.
+        if history {
+            return self.restore(name);
         }
 
         match is_choice {
@@ -178,6 +256,8 @@ impl Run<'_> {
 
     /// Drops the whole configuration, innermost first, without exit behaviors.
     pub(super) fn abandon(&mut self) {
+        self.release_held();
+
         while !self.active.is_empty() {
             self.drop_leaf();
         }

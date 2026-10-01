@@ -193,6 +193,12 @@ fn effects(description: &Description) -> BTreeSet<Name> {
             .chain(vertex.completion.iter().flatten());
 
         targets.extend(vertex.initial.as_ref());
+        targets.extend(
+            vertex
+                .history
+                .as_ref()
+                .and_then(|history| history.default.as_ref()),
+        );
         targets.extend(vertex.branches.iter().map(|branch| &branch.target));
         targets.extend(rules.filter_map(|rule| match &rule.answer {
             Answer::Transition(target) | Answer::LocalTransition(target) => Some(target),

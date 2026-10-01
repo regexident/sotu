@@ -38,10 +38,25 @@ pub enum Data {
 pub enum Destination {
     /// The vertex with this name.
     Vertex(Name),
+    /// The history of the composite state with this name. The history lies in
+    /// the region of that composite state.
+    History(Name),
     /// The exit point with this name.
     Exit(Name),
     /// The terminate pseudostate.
     Terminate,
+}
+
+impl Destination {
+    /// Returns the name of the vertex that the destination names, or `None` for
+    /// an exit point and for terminate. The name of a history destination is
+    /// the name of its composite state.
+    pub const fn named(self) -> Option<Name> {
+        match self {
+            Self::Vertex(name) | Self::History(name) => Some(name),
+            Self::Exit(_) | Self::Terminate => None,
+        }
+    }
 }
 
 /// A transition segment: a destination and the optional effect and data.
@@ -56,6 +71,12 @@ impl Target {
     /// Returns the target that names the vertex `name`.
     pub const fn vertex(name: Name) -> Self {
         Self::to(Destination::Vertex(name))
+    }
+
+    /// Returns the target that names the history of the composite state
+    /// `name`.
+    pub const fn history(name: Name) -> Self {
+        Self::to(Destination::History(name))
     }
 
     /// Returns the target that names the exit point `name`.

@@ -29,6 +29,10 @@ pub enum Inconsistency {
         composite: Name,
         target: Name,
     },
+    HistoryTargetWithoutHistory {
+        user: Name,
+        composite: Name,
+    },
     FinalStateWithBehavior(Name),
     ChoiceWithBehavior(Name),
     ChoiceWithoutBranches(Name),
@@ -81,6 +85,10 @@ impl fmt::Display for Inconsistency {
             Self::DefaultHistoryOutside { composite, target } => write!(
                 formatter,
                 "the default history target of `{composite}` is `{target}`, which is not inside it"
+            ),
+            Self::HistoryTargetWithoutHistory { user, composite } => write!(
+                formatter,
+                "{user} names the history of `{composite}`, which has no history"
             ),
             Self::FinalStateWithBehavior(name) => write!(
                 formatter,
