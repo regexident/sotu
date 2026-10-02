@@ -229,6 +229,10 @@ pub fn discard_drops() {
 /// target that the engine does not enter, for example after a failing exit
 /// behavior, drops its slot without an entry in the trace. The model creates the
 /// data when it enters the state, so it has no entry for such a slot.
+///
+/// A clone is a slot that is not entered. History keeps a clone of the data of
+/// the leaf that exited. The model has no entry for the drop of such a copy
+/// either, and the entry behavior of the restored state enters the copy.
 #[derive(Debug)]
 pub struct Slot {
     name: Name,
@@ -257,6 +261,12 @@ impl Slot {
     /// Marks the state as entered. The entry behavior calls this first.
     pub fn enter(&mut self) {
         self.entered = true;
+    }
+}
+
+impl Clone for Slot {
+    fn clone(&self) -> Self {
+        Self::new(self.name, self.value)
     }
 }
 
@@ -539,6 +549,39 @@ mod tests {
                 Call::effect("Taken"),
             ]
         );
+    }
+
+    #[test]
+    fn clone_of_an_entered_slot_keeps_the_value_and_drops_without_an_entry_call() {
+        discard_drops();
+
+        let mut log = Log::default();
+        let entered = Slot::entered("Counted", 4);
+        let copy = entered.clone();
+
+        assert_eq!(copy.value, 4);
+
+        drop(copy);
+
+        assert_eq!(log.finish(), []);
+
+        drop(entered);
+
+        assert_eq!(log.finish(), [Call::dropped("Counted", 4)]);
+    }
+
+    #[test]
+    fn clone_of_a_slot_records_its_drop_once_the_state_entered_it() {
+        discard_drops();
+
+        let mut log = Log::default();
+        let mut copy = Slot::entered("Counted", 4).clone();
+
+        discard_drops();
+        copy.enter();
+        drop(copy);
+
+        assert_eq!(log.finish(), [Call::dropped("Counted", 4)]);
     }
 
     #[test]
