@@ -29,6 +29,7 @@ mod flat;
 mod hierarchy;
 mod history;
 mod history_kinds;
+mod history_paths;
 mod lifecycle;
 mod recovery;
 mod selection;
