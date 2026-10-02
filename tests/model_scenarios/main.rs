@@ -28,6 +28,8 @@ mod failures;
 mod flat;
 mod hierarchy;
 mod history;
+mod history_choices;
+mod history_data;
 mod history_kinds;
 mod history_paths;
 mod lifecycle;
