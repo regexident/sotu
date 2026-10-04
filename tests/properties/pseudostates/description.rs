@@ -1,7 +1,7 @@
 //! The description of the `pseudostates` fixture for the model.
 
 use super::{
-    AGAIN, BACK, BEGIN, END, ENTER, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SPLIT, SWAP, WARM,
+    AGAIN, BACK, BEGIN, END, ENTER, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SHED, SPLIT, SWAP, WARM,
 };
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
 use crate::model::{
@@ -51,7 +51,24 @@ pub fn description() -> Description {
                     Condition::of_kind(RECALL).with_bits_set(GUARD_A),
                     recall("Warm"),
                 ))
-                .on(Rule::on_kind(RECALL, recall("Plant"))),
+                .on(Rule::if_met(
+                    Condition::of_kind(RECALL).with_bits_set(GUARD_B),
+                    recall("Shed"),
+                ))
+                .on(Rule::if_met(
+                    Condition::of_kind(RECALL).with_bits_set(GUARD_C),
+                    recall("Bin"),
+                ))
+                .on(Rule::on_kind(RECALL, recall("Plant")))
+                .on(Rule::if_met(
+                    Condition::of_kind(SHED).with_bits_set(GUARD_A),
+                    Answer::Transition(
+                        Target::vertex("Parcel")
+                            .with_data(Data::Payload)
+                            .with_effect("Taken"),
+                    ),
+                ))
+                .on(Rule::on_kind(SHED, go("Shed", "Taken"))),
         )
         .with(Vertex::final_state("Over"))
         .with(
@@ -138,6 +155,53 @@ pub fn description() -> Description {
                 .on(Rule::on_kind(SEAL, go_plain("Spent"))),
         )
         .with(Vertex::final_state("Spent").inside("Plant"))
+        .with(
+            Vertex::composite("Shed", Target::vertex("Bin").with_effect("ShedInitial"))
+                .with_history(HistoryKind::Deep, None)
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(PARK, go("Idle", "Taken")))
+                .on(Rule::on_kind(AGAIN, recall("Shed"))),
+        )
+        .with(
+            Vertex::composite("Bin", Target::vertex("Sack").with_effect("BinInitial"))
+                .inside("Shed")
+                .with_history(HistoryKind::Shallow, Some(Target::vertex("Sack")))
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(
+                    LOCAL,
+                    Answer::LocalTransition(Target::history("Bin").with_effect("Taken")),
+                )),
+        )
+        .with(
+            Vertex::simple("Parcel")
+                .inside("Bin")
+                .with_data()
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(SWAP, go("Sack", "Taken")))
+                .on(Rule::on_kind(HOLD, Answer::Handled).bumping(1))
+                .on(Rule::on_kind(SEAL, go_plain("Lid")))
+                .on(Rule::on_kind(BACK, recall("Bin"))),
+        )
+        .with(
+            Vertex::simple("Sack")
+                .inside("Bin")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(
+                    SWAP,
+                    Answer::Transition(
+                        Target::vertex("Parcel")
+                            .with_data(Data::Payload)
+                            .with_effect("Taken"),
+                    ),
+                ))
+                .on(Rule::on_kind(SEAL, go_plain("Lid")))
+                .on(Rule::on_kind(BACK, recall("Shed"))),
+        )
+        .with(Vertex::final_state("Lid").inside("Bin"))
         .with(Vertex::choice(
             "Route",
             [

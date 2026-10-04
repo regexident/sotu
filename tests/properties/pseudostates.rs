@@ -13,6 +13,11 @@
 //!   Spent (final)
 //!   choice Seed
 //!   choice Split
+//! Shed
+//!   Bin
+//!     Parcel (data)
+//!     Sack
+//!     Lid (final)
 //! choice Route
 //! ```
 //!
@@ -28,6 +33,13 @@
 //! transition from outside to that history. A transition from a state in
 //! `Plant` to the history of `Plant` would let the initial transition of `Plant`
 //! leave a composite state that was active before the step.
+//!
+//! `Shed` records deep history without a default history target, and `Bin`
+//! records shallow history with the default history target `Sack`. The initial
+//! transitions of `Shed` and `Bin` go to `Bin` and to `Sack`, each with an
+//! effect, so that a trace shows whether a history target took the initial
+//! transition or the default history target. `Shed` and `Bin` have no choices,
+//! so each of their history targets is also reachable from inside.
 //!
 //! The machine has a counter. The effect `Begin` clears it, and the effect
 //! `Tick` adds one. A choice picks its branch from the counter and from the
@@ -65,6 +77,8 @@ pub enum Effect {
     Taken,
     PlantInitial,
     WarmInitial,
+    ShedInitial,
+    BinInitial,
     Completed,
 }
 
@@ -77,6 +91,8 @@ impl Effect {
             Self::Taken => "Taken",
             Self::PlantInitial => "PlantInitial",
             Self::WarmInitial => "WarmInitial",
+            Self::ShedInitial => "ShedInitial",
+            Self::BinInitial => "BinInitial",
             Self::Completed => "Completed",
         }
     }
@@ -128,9 +144,14 @@ pub const END: u32 = 9;
 pub const SEAL: u32 = 10;
 /// An external transition of `Plant` to its own choice `Seed`.
 pub const AGAIN: u32 = 11;
-/// `Idle` goes to the history of `Warm` if the guard bit A is set, and to the
-/// history of `Plant` otherwise.
+/// `Idle` goes to the history of `Warm` if the guard bit A is set, to the
+/// history of `Shed` if the guard bit B is set, to the history of `Bin` if the
+/// guard bit C is set, and to the history of `Plant` otherwise.
 pub const RECALL: u32 = 12;
-/// `Heating` and `Cooling` go to the history of `Warm`, which is the composite
-/// state that contains them.
+/// `Heating` and `Cooling` go to the history of `Warm`, `Parcel` goes to the
+/// history of `Bin`, and `Sack` goes to the history of `Shed`. Each of them is in
+/// the composite state of the history.
 pub const BACK: u32 = 13;
+/// `Idle` goes to `Shed`, or to `Parcel` with the payload as data if the guard
+/// bit A is set.
+pub const SHED: u32 = 14;

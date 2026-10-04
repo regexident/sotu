@@ -9,8 +9,8 @@ use sotu::prelude::*;
 
 use super::description::description;
 use super::{
-    AGAIN, BACK, BEGIN, END, ENTER, Effect, Exit, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SPLIT,
-    SWAP, WARM,
+    AGAIN, BACK, BEGIN, END, ENTER, Effect, Exit, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SHED,
+    SPLIT, SWAP, WARM,
 };
 use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, Slot};
 use crate::model::{Call, Description, Name};
@@ -49,7 +49,20 @@ impl Pseudostates {
             RECALL if input.bits & GUARD_A != 0 => {
                 Transition(Target::history(CompositeState::Warm).with(Effect::Taken))
             }
+            RECALL if input.bits & GUARD_B != 0 => {
+                Transition(Target::history(CompositeState::Shed).with(Effect::Taken))
+            }
+            RECALL if input.bits & GUARD_C != 0 => {
+                Transition(Target::history(CompositeState::Bin).with(Effect::Taken))
+            }
             RECALL => Transition(Target::history(CompositeState::Plant).with(Effect::Taken)),
+            SHED if input.bits & GUARD_A != 0 => Transition(
+                Target::from(State::Parcel {
+                    slot: Slot::new("Parcel", input.bits),
+                })
+                .with(Effect::Taken),
+            ),
+            SHED => Transition(Target::from(CompositeState::Shed).with(Effect::Taken)),
             _ => Unhandled,
         })
     }
@@ -149,6 +162,76 @@ impl Pseudostates {
 
     #[final_state(parent = plant)]
     fn spent() {}
+
+    #[composite_state(
+        initial = Target::from(CompositeState::Bin).with(Effect::ShedInitial),
+        entry = enter_shed,
+        exit = leave_shed,
+        history = deep,
+    )]
+    async fn shed(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.composite_paused(Call::event("Shed")).await?;
+
+        Ok(match input.kind {
+            PARK => Transition(Target::from(State::Idle).with(Effect::Taken)),
+            AGAIN => Transition(Target::history(CompositeState::Shed).with(Effect::Taken)),
+            _ => Unhandled,
+        })
+    }
+
+    #[composite_state(
+        parent = shed,
+        initial = Target::from(State::Sack).with(Effect::BinInitial),
+        entry = enter_bin,
+        exit = leave_bin,
+        history = shallow(State::Sack),
+    )]
+    async fn bin(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.composite_paused(Call::event("Bin")).await?;
+
+        Ok(match input.kind {
+            LOCAL => LocalTransition(Target::history(CompositeState::Bin).with(Effect::Taken)),
+            _ => Unhandled,
+        })
+    }
+
+    #[state(parent = bin, entry = enter_parcel, exit = leave_parcel)]
+    async fn parcel(input: &Input, log: &mut Log, slot: &mut Slot) -> Result<Outcome<Self>, Fault> {
+        log.simple_paused(Call::event("Parcel").with_data(slot.value))
+            .await?;
+
+        Ok(match input.kind {
+            SWAP => Transition(Target::from(State::Sack).with(Effect::Taken)),
+            HOLD => {
+                slot.value += 1;
+
+                Handled
+            }
+            SEAL => Transition(Target::from(State::Lid)),
+            BACK => Transition(Target::history(CompositeState::Bin).with(Effect::Taken)),
+            _ => Unhandled,
+        })
+    }
+
+    #[state(parent = bin, entry = enter_sack, exit = leave_sack)]
+    async fn sack(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.simple_paused(Call::event("Sack")).await?;
+
+        Ok(match input.kind {
+            SWAP => Transition(
+                Target::from(State::Parcel {
+                    slot: Slot::new("Parcel", input.bits),
+                })
+                .with(Effect::Taken),
+            ),
+            SEAL => Transition(Target::from(State::Lid)),
+            BACK => Transition(Target::history(CompositeState::Shed).with(Effect::Taken)),
+            _ => Unhandled,
+        })
+    }
+
+    #[final_state(parent = bin)]
+    fn lid() {}
 
     #[final_state]
     fn over() {}
@@ -288,6 +371,42 @@ impl Pseudostates {
         log.simple_paused(Call::exit("Rest")).await
     }
 
+    async fn enter_shed(log: &mut Log) -> Result<(), Fault> {
+        log.composite_paused(Call::entry("Shed")).await
+    }
+
+    async fn leave_shed(log: &mut Log) -> Result<(), Fault> {
+        log.composite_paused(Call::exit("Shed")).await
+    }
+
+    async fn enter_bin(log: &mut Log) -> Result<(), Fault> {
+        log.composite_paused(Call::entry("Bin")).await
+    }
+
+    async fn leave_bin(log: &mut Log) -> Result<(), Fault> {
+        log.composite_paused(Call::exit("Bin")).await
+    }
+
+    async fn enter_parcel(log: &mut Log, slot: &mut Slot) -> Result<(), Fault> {
+        slot.enter();
+
+        log.simple_paused(Call::entry("Parcel").with_data(slot.value))
+            .await
+    }
+
+    async fn leave_parcel(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
+        log.simple_paused(Call::exit("Parcel").with_data(slot.value))
+            .await
+    }
+
+    async fn enter_sack(log: &mut Log) -> Result<(), Fault> {
+        log.simple_paused(Call::entry("Sack")).await
+    }
+
+    async fn leave_sack(log: &mut Log) -> Result<(), Fault> {
+        log.simple_paused(Call::exit("Sack")).await
+    }
+
     async fn complete_rest(log: &mut Log) -> Result<Outcome<Self>, Fault> {
         log.simple_paused(Call::completion("Rest")).await?;
 
@@ -304,7 +423,12 @@ impl Pseudostates {
         match effect {
             Effect::Begin => self.counter = 0,
             Effect::Tick => self.counter += 1,
-            Effect::Taken | Effect::PlantInitial | Effect::WarmInitial | Effect::Completed => {}
+            Effect::Taken
+            | Effect::PlantInitial
+            | Effect::WarmInitial
+            | Effect::ShedInitial
+            | Effect::BinInitial
+            | Effect::Completed => {}
         }
 
         Ok(())
@@ -312,7 +436,7 @@ impl Pseudostates {
 }
 
 impl Fixture for Pseudostates {
-    const KINDS: u32 = 14;
+    const KINDS: u32 = 15;
     const CHOICES: bool = true;
 
     fn new() -> Self {
@@ -331,6 +455,9 @@ impl Fixture for Pseudostates {
             State::Rest => ("Rest", None),
             State::Spent => ("Spent", None),
             State::Over => ("Over", None),
+            State::Parcel { slot } => ("Parcel", Some(slot.value)),
+            State::Sack => ("Sack", None),
+            State::Lid => ("Lid", None),
         }
     }
 
@@ -344,6 +471,11 @@ impl Fixture for Pseudostates {
             ("Rest", None) => State::Rest,
             ("Spent", None) => State::Spent,
             ("Over", None) => State::Over,
+            ("Parcel", Some(value)) => State::Parcel {
+                slot: Slot::entered("Parcel", value),
+            },
+            ("Sack", None) => State::Sack,
+            ("Lid", None) => State::Lid,
             _ => panic!("the fixture has no state `{leaf}` with the data {data:?}"),
         }
     }
