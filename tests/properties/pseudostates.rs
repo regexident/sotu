@@ -22,6 +22,13 @@
 //! to `Heating`. The machine leaves through the exit point `Out` and through
 //! terminate.
 //!
+//! `Plant` records shallow history without a default history target. `Warm`
+//! records deep history, and its default history target is `Heating` with the
+//! data 2. A transition from `Idle` to the history of `Plant` is the only
+//! transition from outside to that history. A transition from a state in
+//! `Plant` to the history of `Plant` would let the initial transition of `Plant`
+//! leave a composite state that was active before the step.
+//!
 //! The machine has a counter. The effect `Begin` clears it, and the effect
 //! `Tick` adds one. A choice picks its branch from the counter and from the
 //! guard bits of the event, so that a random sequence of events reaches every
@@ -121,3 +128,9 @@ pub const END: u32 = 9;
 pub const SEAL: u32 = 10;
 /// An external transition of `Plant` to its own choice `Seed`.
 pub const AGAIN: u32 = 11;
+/// `Idle` goes to the history of `Warm` if the guard bit A is set, and to the
+/// history of `Plant` otherwise.
+pub const RECALL: u32 = 12;
+/// `Heating` and `Cooling` go to the history of `Warm`, which is the composite
+/// state that contains them.
+pub const BACK: u32 = 13;

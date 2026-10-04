@@ -1,8 +1,12 @@
 //! The description of the `pseudostates` fixture for the model.
 
-use super::{AGAIN, BEGIN, END, ENTER, HOLD, LOCAL, MIX, PARK, SEAL, SPLIT, SWAP, WARM};
+use super::{
+    AGAIN, BACK, BEGIN, END, ENTER, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SPLIT, SWAP, WARM,
+};
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
-use crate::model::{Answer, Branch, Condition, Counting, Data, Description, Rule, Target, Vertex};
+use crate::model::{
+    Answer, Branch, Condition, Counting, Data, Description, HistoryKind, Rule, Target, Vertex,
+};
 
 fn go(name: &'static str, effect: &'static str) -> Answer {
     Answer::Transition(Target::vertex(name).with_effect(effect))
@@ -10,6 +14,12 @@ fn go(name: &'static str, effect: &'static str) -> Answer {
 
 fn go_plain(name: &'static str) -> Answer {
     Answer::Transition(Target::vertex(name))
+}
+
+/// The answer of a state that goes to the history of `composite` with the
+/// effect `Taken`.
+fn recall(composite: &'static str) -> Answer {
+    Answer::Transition(Target::history(composite).with_effect("Taken"))
 }
 
 fn with_guard(guard: u32) -> Condition {
@@ -36,11 +46,17 @@ pub fn description() -> Description {
                 ))
                 .on(Rule::on_kind(WARM, go("Warm", "Taken")))
                 .on(Rule::on_kind(HOLD, Answer::Defer))
-                .on(Rule::on_kind(END, go_plain("Over"))),
+                .on(Rule::on_kind(END, go_plain("Over")))
+                .on(Rule::if_met(
+                    Condition::of_kind(RECALL).with_bits_set(GUARD_A),
+                    recall("Warm"),
+                ))
+                .on(Rule::on_kind(RECALL, recall("Plant"))),
         )
         .with(Vertex::final_state("Over"))
         .with(
             Vertex::composite("Plant", Target::vertex("Seed").with_effect("PlantInitial"))
+                .with_history(HistoryKind::Shallow, None)
                 .with_entry()
                 .with_exit()
                 .with_completion([Rule::if_met(with_guard(GUARD_B), go("Idle", "Completed"))])
@@ -60,6 +76,14 @@ pub fn description() -> Description {
                     .with_effect("WarmInitial"),
             )
             .inside("Plant")
+            .with_history(
+                HistoryKind::Deep,
+                Some(
+                    Target::vertex("Heating")
+                        .with_data(Data::Fixed(2))
+                        .with_effect("Taken"),
+                ),
+            )
             .with_entry()
             .with_exit()
             .on(Rule::on_kind(PARK, Answer::Defer))
@@ -77,6 +101,7 @@ pub fn description() -> Description {
                 .on(Rule::on_kind(SWAP, go("Cooling", "Taken")))
                 .on(Rule::on_kind(SPLIT, go("Split", "Tick")))
                 .on(Rule::on_kind(PARK, Answer::Defer))
+                .on(Rule::on_kind(BACK, recall("Warm")))
                 .on(Rule::on_kind(
                     END,
                     Answer::Transition(Target::terminate().with_effect("Taken")),
@@ -96,6 +121,7 @@ pub fn description() -> Description {
                     ),
                 ))
                 .on(Rule::on_kind(MIX, go("Mix", "Tick")))
+                .on(Rule::on_kind(BACK, recall("Warm")))
                 .on(Rule::on_kind(HOLD, Answer::Handled))
                 .on(Rule::on_kind(
                     END,
@@ -550,5 +576,170 @@ mod tests {
             ]
         );
         assert!(model.is_poisoned());
+    }
+
+    // MARK: History
+
+    #[test]
+    fn recall_of_warm_that_never_exited_enters_its_default_history_target_with_data() {
+        let mut model = started();
+
+        let step = send(&mut model, RECALL, GUARD_A);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Plant"),
+                Call::entry("Warm"),
+                Call::effect("Taken"),
+                Call::entry("Heating").with_data(2),
+            ]
+        );
+    }
+
+    #[test]
+    fn recall_of_plant_that_never_exited_runs_its_initial_transition() {
+        let mut model = started();
+
+        let step = send(&mut model, RECALL, 0);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Plant"),
+                Call::effect("PlantInitial"),
+                Call::choice("Seed"),
+                Call::effect("Taken"),
+                Call::entry("Warm"),
+                Call::effect("WarmInitial"),
+                Call::entry("Heating").with_data(1),
+            ]
+        );
+    }
+
+    #[test]
+    fn recall_of_warm_restores_the_leaf_that_a_choice_chain_left() {
+        let mut model = started();
+
+        send(&mut model, ENTER, 0);
+        send(&mut model, SWAP, 0);
+
+        // `Cooling` goes through `Mix` and `Split` to `Idle`. Both composite
+        // states record `Cooling`, although they exit after the exit of the leaf.
+        let left = send(&mut model, MIX, GUARD_D);
+
+        assert_eq!(left.result, Ok(Response::Transitioned));
+        assert_eq!(
+            left.trace,
+            [
+                Call::event("Cooling"),
+                Call::exit("Cooling"),
+                Call::effect("Tick"),
+                Call::choice("Mix"),
+                Call::exit("Warm"),
+                Call::effect("Taken"),
+                Call::choice("Split"),
+                Call::exit("Plant"),
+                Call::effect("Taken"),
+                Call::entry("Idle"),
+            ]
+        );
+
+        let step = send(&mut model, RECALL, GUARD_A);
+
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Plant"),
+                Call::entry("Warm"),
+                Call::entry("Cooling"),
+            ]
+        );
+    }
+
+    #[test]
+    fn recall_of_warm_restores_the_data_of_the_leaf_and_the_drop_of_the_leaf_waits_for_the_choice()
+    {
+        let mut model = started();
+
+        send(&mut model, ENTER, 5);
+
+        // `Plant` has history, so the exited leaf stays alive while the choice
+        // `Split` lets `Plant` exit. The drop of its data comes after that
+        // exit.
+        let left = send(&mut model, SPLIT, GUARD_D);
+
+        assert_eq!(left.result, Ok(Response::Transitioned));
+        assert_eq!(
+            left.trace,
+            [
+                Call::event("Heating").with_data(5),
+                Call::exit("Heating").with_data(5),
+                Call::exit("Warm"),
+                Call::effect("Tick"),
+                Call::choice("Split"),
+                Call::exit("Plant"),
+                Call::dropped("Heating", 5),
+                Call::effect("Taken"),
+                Call::entry("Idle"),
+            ]
+        );
+
+        let step = send(&mut model, RECALL, GUARD_A);
+
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Plant"),
+                Call::entry("Warm"),
+                Call::entry("Heating").with_data(5),
+            ]
+        );
+    }
+
+    #[test]
+    fn back_from_cooling_enters_the_default_history_target_of_warm_while_it_is_active() {
+        let mut model = started();
+
+        send(&mut model, ENTER, 5);
+        send(&mut model, SWAP, 0);
+
+        let step = send(&mut model, BACK, 0);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Cooling"),
+                Call::exit("Cooling"),
+                Call::effect("Taken"),
+                Call::effect("Taken"),
+                Call::entry("Heating").with_data(2),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(Configuration {
+                active: vec![
+                    Active::new("Plant"),
+                    Active::new("Warm"),
+                    Active::new("Heating").with_data(2),
+                ],
+            })
+        );
     }
 }

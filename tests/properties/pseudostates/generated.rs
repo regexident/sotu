@@ -4,7 +4,8 @@ use sotu::prelude::*;
 
 use super::description::description;
 use super::{
-    AGAIN, BEGIN, END, ENTER, Effect, Exit, HOLD, LOCAL, MIX, PARK, SEAL, SPLIT, SWAP, WARM,
+    AGAIN, BACK, BEGIN, END, ENTER, Effect, Exit, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SPLIT,
+    SWAP, WARM,
 };
 use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, Slot};
 use crate::model::{Call, Description, Name};
@@ -40,6 +41,10 @@ impl Pseudostates {
             WARM => Transition(Target::from(CompositeState::Warm).with(Effect::Taken)),
             HOLD => Defer,
             END => Transition(Target::from(State::Over)),
+            RECALL if input.bits & GUARD_A != 0 => {
+                Transition(Target::history(CompositeState::Warm).with(Effect::Taken))
+            }
+            RECALL => Transition(Target::history(CompositeState::Plant).with(Effect::Taken)),
             _ => Unhandled,
         })
     }
@@ -49,6 +54,7 @@ impl Pseudostates {
         entry = enter_plant,
         exit = leave_plant,
         completion = complete_plant,
+        history = shallow,
     )]
     fn plant(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
         log.composite(Call::event("Plant"))?;
@@ -70,6 +76,12 @@ impl Pseudostates {
         .with(Effect::WarmInitial),
         entry = enter_warm,
         exit = leave_warm,
+        history = deep(
+            Target::from(State::Heating {
+                slot: Slot::new("Heating", 2),
+            })
+            .with(Effect::Taken)
+        ),
     )]
     fn warm(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
         log.composite(Call::event("Warm"))?;
@@ -89,6 +101,7 @@ impl Pseudostates {
             SWAP => Transition(Target::from(State::Cooling).with(Effect::Taken)),
             SPLIT => Transition(Choice::Split.into()).with(Effect::Tick),
             PARK => Defer,
+            BACK => Transition(Target::history(CompositeState::Warm).with(Effect::Taken)),
             END => Transition(Target::terminate().with(Effect::Taken)),
             _ => Unhandled,
         })
@@ -106,6 +119,7 @@ impl Pseudostates {
                 .with(Effect::Taken),
             ),
             MIX => Transition(Choice::Mix.into()).with(Effect::Tick),
+            BACK => Transition(Target::history(CompositeState::Warm).with(Effect::Taken)),
             HOLD => Handled,
             END => Transition(Target::exit(Exit::Out).with(Effect::Taken)),
             _ => Unhandled,
@@ -286,7 +300,7 @@ impl Pseudostates {
 }
 
 impl Fixture for Pseudostates {
-    const KINDS: u32 = 12;
+    const KINDS: u32 = 14;
     const CHOICES: bool = true;
 
     fn new() -> Self {
