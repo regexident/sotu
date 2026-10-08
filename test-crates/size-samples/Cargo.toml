@@ -21,6 +21,8 @@ flat = []
 flat_fallible = []
 hierarchy = []
 awaitable_hierarchy = []
+history = []
+history_none = []
 
 [dependencies]
 sotu = { path = "../.." }

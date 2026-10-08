@@ -26,7 +26,9 @@ use core::panic::PanicInfo;
     feature = "flat",
     feature = "flat_fallible",
     feature = "hierarchy",
-    feature = "awaitable_hierarchy"
+    feature = "awaitable_hierarchy",
+    feature = "history",
+    feature = "history_none"
 ))]
 macro_rules! export_size {
     ($name:ident, $type:ty) => {
@@ -45,7 +47,9 @@ macro_rules! export_size {
     feature = "flat",
     feature = "flat_fallible",
     feature = "hierarchy",
-    feature = "awaitable_hierarchy"
+    feature = "awaitable_hierarchy",
+    feature = "history",
+    feature = "history_none"
 ))]
 fn response_code<M: sotu::Machine>(result: Result<sotu::Response<M>, sotu::Failure<M>>) -> u8 {
     use sotu::Response;
@@ -92,6 +96,12 @@ pub mod hierarchy;
 
 #[cfg(feature = "awaitable_hierarchy")]
 pub mod awaitable_hierarchy;
+
+#[cfg(feature = "history")]
+pub mod history;
+
+#[cfg(feature = "history_none")]
+pub mod history_none;
 
 // A staticlib for a target without an operating system needs a panic handler.
 // The machines have no panic path, so the loop is only there to link.

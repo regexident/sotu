@@ -20,6 +20,10 @@
 # The difference of the two rows is the cost of the failure path, and the row
 # of flat shows that a machine with the error type `Never` does not pay it.
 #
+# The sample history is a machine whose composite state records deep history.
+# The sample history_none has the same states and transitions without history.
+# The difference of the two rows is the cost of history.
+#
 # For each sample, the script prints these values in bytes:
 #
 # - text: the code, which is the sum of the sections ".text*".
@@ -52,7 +56,7 @@ set -euo pipefail
 target="thumbv7em-none-eabihf"
 
 # The features of the crate "test-crates/size-samples", one for each sample.
-samples=(flat flat_fallible hierarchy awaitable_hierarchy)
+samples=(flat flat_fallible hierarchy awaitable_hierarchy history history_none)
 
 usage() {
     echo "Usage: bash scripts/size-report.sh"
