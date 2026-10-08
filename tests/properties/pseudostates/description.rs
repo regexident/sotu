@@ -776,6 +776,116 @@ mod tests {
     }
 
     #[test]
+    fn shed_that_never_exited_enters_bin_and_sack_by_their_initial_transitions() {
+        let mut model = started();
+
+        let step = send(&mut model, SHED, 0);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Shed"),
+                Call::effect("ShedInitial"),
+                Call::entry("Bin"),
+                Call::effect("BinInitial"),
+                Call::entry("Sack"),
+            ]
+        );
+    }
+
+    #[test]
+    fn recall_of_bin_restores_the_data_that_a_handler_changed_before_the_exit() {
+        let mut model = started();
+
+        send(&mut model, SHED, GUARD_A);
+        send(&mut model, HOLD, 0);
+
+        let left = send(&mut model, PARK, 0);
+
+        assert_eq!(
+            left.trace,
+            [
+                Call::event("Parcel").with_data(GUARD_A + 1),
+                Call::event("Bin"),
+                Call::event("Shed"),
+                Call::exit("Parcel").with_data(GUARD_A + 1),
+                Call::dropped("Parcel", GUARD_A + 1),
+                Call::exit("Bin"),
+                Call::exit("Shed"),
+                Call::effect("Taken"),
+                Call::entry("Idle"),
+            ]
+        );
+
+        let step = send(&mut model, RECALL, GUARD_C);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Shed"),
+                Call::entry("Bin"),
+                Call::entry("Parcel").with_data(GUARD_A + 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn recall_of_shed_restores_the_leaf_that_deep_history_recorded() {
+        let mut model = started();
+
+        send(&mut model, SHED, 0);
+        send(&mut model, SWAP, GUARD_D);
+        send(&mut model, PARK, 0);
+
+        let step = send(&mut model, RECALL, GUARD_B);
+
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Shed"),
+                Call::entry("Bin"),
+                Call::entry("Parcel").with_data(GUARD_D),
+            ]
+        );
+    }
+
+    #[test]
+    fn recall_of_bin_after_its_final_state_enters_the_default_history_target() {
+        let mut model = started();
+
+        send(&mut model, SHED, 0);
+        send(&mut model, SEAL, 0);
+        send(&mut model, PARK, 0);
+
+        let step = send(&mut model, RECALL, GUARD_C);
+
+        // The default history target `Sack` has no effect. The initial
+        // transition of `Bin` would run the effect `BinInitial`.
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Shed"),
+                Call::entry("Bin"),
+                Call::entry("Sack"),
+            ]
+        );
+    }
+
+    #[test]
     fn back_from_cooling_enters_the_default_history_target_of_warm_while_it_is_active() {
         let mut model = started();
 
