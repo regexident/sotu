@@ -454,11 +454,125 @@ mod choice {
     }
 }
 
+// MARK: History
+
+mod history {
+    use std::hint::black_box;
+
+    use criterion::Criterion;
+    use sotu::blocking::StateMachine;
+    use sotu::prelude::*;
+
+    use super::response_code;
+
+    /// The events of the machine.
+    #[derive(Copy, Clone)]
+    enum Signal {
+        /// Answered by `Idle`: a transition to the history of `Deck`.
+        Open,
+        /// Answered by `Ready` and `Verse`: a transition to the other leaf.
+        Swap,
+        /// Answered by `Deck`: a transition to `Idle`, which records the leaf in
+        /// the history of `Deck`.
+        Close,
+    }
+
+    /// A machine in which `Deck` records deep history. The leaf that a `Close`
+    /// leaves is the leaf that the next `Open` enters, so each `Open` after the
+    /// first restores a leaf and runs no initial transition.
+    ///
+    /// ```plain
+    /// Idle
+    /// Deck (deep history)
+    ///   Ready
+    ///   Track
+    ///     Verse
+    /// ```
+    struct Player;
+
+    #[state_machine(initial = State::Idle)]
+    impl Player {
+        #[state]
+        fn idle(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Open => Transition(Target::history(CompositeState::Deck)),
+                _ => Unhandled,
+            }
+        }
+
+        #[composite_state(initial = State::Ready, history = deep)]
+        fn deck(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Close => Transition(Target::from(State::Idle)),
+                _ => Unhandled,
+            }
+        }
+
+        #[state(parent = deck)]
+        fn ready(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Swap => Transition(Target::from(State::Verse)),
+                _ => Unhandled,
+            }
+        }
+
+        #[composite_state(parent = deck, initial = State::Verse)]
+        fn track() -> Outcome<Self> {
+            Unhandled
+        }
+
+        #[state(parent = track)]
+        fn verse(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Swap => Transition(Target::from(State::Ready)),
+                _ => Unhandled,
+            }
+        }
+    }
+
+    const EVENTS: [Signal; 6] = [
+        Signal::Open,
+        Signal::Swap,
+        Signal::Close,
+        Signal::Open,
+        Signal::Swap,
+        Signal::Close,
+    ];
+
+    /// The response codes that the engine returns for `EVENTS` in the state
+    /// `State::Idle`.
+    const RESPONSES: [u8; 6] = [2, 2, 2, 2, 2, 2];
+
+    /// Sends `events` to `machine` and returns the response code of each event.
+    #[inline(never)]
+    fn run(machine: &mut StateMachine<Player>, events: &[Signal; 6]) -> [u8; 6] {
+        let mut codes = [0; 6];
+
+        for (code, event) in codes.iter_mut().zip(events) {
+            *code = response_code(machine.handle(*event, &mut ()));
+        }
+
+        codes
+    }
+
+    pub(super) fn benchmark(criterion: &mut Criterion) {
+        let mut machine = Player.state_machine().init(&mut ());
+
+        assert_eq!(run(&mut machine, &EVENTS), RESPONSES);
+        assert!(matches!(machine.state(), Some(State::Idle)));
+
+        criterion.bench_function("history/6_events", |bencher| {
+            bencher.iter(|| black_box(run(black_box(&mut machine), black_box(&EVENTS))));
+        });
+    }
+}
+
 criterion_group!(
     scenarios,
     flat::benchmark,
     hierarchy::benchmark,
     completion::benchmark,
-    choice::benchmark
+    choice::benchmark,
+    history::benchmark
 );
 criterion_main!(scenarios);
