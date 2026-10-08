@@ -31,7 +31,7 @@
 use std::vec;
 use std::vec::Vec;
 
-use crate::planner::{Region, record_departed, record_exit, restore, retains_leaf};
+use crate::planner::{Region, record_step, restore, retains_leaf};
 use crate::target::Vertex;
 use crate::{
     CompositeNode, HistoryKind, HistoryStore, Machine, Never, StateKind, StateNode, Target,
@@ -178,14 +178,23 @@ impl CompositeNode<Tree> for TreeComposite {
     }
 }
 
-/// Records `leaf` for a segment that exits up to `boundary` and returns the
-/// slots of the store.
-fn recorded(leaf: &TreeState, boundary: Region<Tree>) -> Vec<(TreeComposite, TreeState)> {
+/// Records `leaf` for a step whose first segment exits up to `boundary` and
+/// goes to `target`, and returns the slots of the store.
+fn recorded_for(
+    leaf: &TreeState,
+    boundary: Region<Tree>,
+    target: &Vertex<Tree>,
+) -> Vec<(TreeComposite, TreeState)> {
     let mut slots = Slots::default();
 
-    record_exit::<Tree>(&mut slots, leaf, boundary);
+    record_step::<Tree>(&mut slots, leaf, boundary, target);
 
     slots.0
+}
+
+/// Records `leaf` for a step that goes to a state in the top region.
+fn recorded(leaf: &TreeState, boundary: Region<Tree>) -> Vec<(TreeComposite, TreeState)> {
+    recorded_for(leaf, boundary, &Vertex::State(Idle))
 }
 
 // MARK: Record at exit
@@ -249,6 +258,63 @@ fn exit_of_a_final_leaf_records_the_final_state() {
     );
 }
 
+// MARK: Record for a choice
+
+#[test]
+fn a_step_to_a_choice_records_the_leaf_in_a_composite_state_that_the_first_segment_keeps() {
+    let target = Vertex::<Tree>::Choice(TreeChoice::Pick);
+
+    // `Outer` stays active during the first segment, and the choice can leave
+    // it later.
+    let slots = recorded_for(&Deep, Some(Inner), &target);
+
+    assert_eq!(slots, vec![(Inner, Deep), (Outer, Deep)]);
+}
+
+#[test]
+fn a_step_to_a_choice_records_in_each_composite_state_with_history_that_contains_the_leaf() {
+    let target = Vertex::<Tree>::Choice(TreeChoice::Pick);
+
+    assert_eq!(
+        recorded_for(&Latch, Some(Gate), &target),
+        vec![(Vault, Latch)]
+    );
+    assert_eq!(
+        recorded_for(&TreeState::Near, Some(Outer), &target),
+        vec![(Outer, TreeState::Near)]
+    );
+}
+
+#[test]
+fn a_step_to_a_choice_records_nothing_in_a_composite_state_without_history() {
+    let target = Vertex::<Tree>::Choice(TreeChoice::Pick);
+
+    assert_eq!(recorded_for(&Only, Some(Plain), &target), vec![]);
+}
+
+#[test]
+fn a_step_to_a_choice_records_nothing_for_a_leaf_in_the_top_region() {
+    let target = Vertex::<Tree>::Choice(TreeChoice::Pick);
+
+    assert_eq!(recorded_for(&Idle, None, &target), vec![]);
+}
+
+#[test]
+fn a_vertex_that_is_no_choice_records_only_in_the_exited_composite_states() {
+    let state = Vertex::<Tree>::State(TreeState::Spare);
+    let composite = Vertex::<Tree>::Composite(Inner);
+
+    assert_eq!(
+        recorded_for(&Deep, Some(Inner), &state),
+        vec![],
+        "a state target keeps `Inner` and `Outer`"
+    );
+    assert_eq!(
+        recorded_for(&Deep, Some(Outer), &composite),
+        vec![(Inner, Deep)]
+    );
+}
+
 // MARK: Leaf kept for a choice
 
 #[test]
@@ -283,36 +349,6 @@ fn a_vertex_that_is_no_choice_drops_the_leaf() {
     assert!(!retains_leaf::<Tree>(Some(Inner), &composite));
     assert!(!retains_leaf::<Tree>(Some(Inner), &history));
     assert!(!retains_leaf::<Tree>(Some(Inner), &Vertex::Terminate));
-}
-
-// MARK: Record at the exit of a choice
-
-/// Offers `composite` to `record_departed` with the leaf `leaf` and returns the
-/// slots of the store.
-fn departed(leaf: &TreeState, composite: TreeComposite) -> Vec<(TreeComposite, TreeState)> {
-    let mut slots = Slots::default();
-
-    record_departed::<Tree>(&mut slots, leaf, composite);
-
-    slots.0
-}
-
-#[test]
-fn a_choice_records_the_leaf_in_a_composite_state_that_contains_it() {
-    assert_eq!(departed(&Deep, Inner), vec![(Inner, Deep)]);
-    assert_eq!(departed(&Deep, Outer), vec![(Outer, Deep)]);
-}
-
-#[test]
-fn a_choice_records_nothing_in_a_composite_state_that_does_not_contain_the_leaf() {
-    assert_eq!(departed(&Deep, Dock), vec![]);
-    assert_eq!(departed(&TreeState::Near, Inner), vec![]);
-}
-
-#[test]
-fn a_choice_records_nothing_in_a_composite_state_without_history() {
-    assert_eq!(departed(&Only, Plain), vec![]);
-    assert_eq!(departed(&Latch, Gate), vec![]);
 }
 
 // MARK: Restore

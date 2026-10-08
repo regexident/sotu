@@ -11,8 +11,8 @@
 use crate::blocking::Behavior;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Region, Selection, SelectionFailure, boundary,
-    choice_boundary, completion_target, entry_path, exit_path, record_departed, record_exit,
-    restore, retains_leaf, vertex_region,
+    choice_boundary, completion_target, entry_path, exit_path, record_step, restore, retains_leaf,
+    vertex_region,
 };
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
@@ -137,8 +137,8 @@ pub(crate) fn select<M: Behavior>(
 /// A transition to the terminate pseudostate exits no state. It runs its effect
 /// and returns [`Conclusion::Terminated`], and `leaf` stays as it was.
 ///
-/// Each composite state with history that the transition exits records the
-/// leaf that was active when the transition began. A transition to the
+/// The transition records the leaf that was active when it began in the history
+/// of the composite states that [`record_step`] names. A transition to the
 /// terminate pseudostate exits no state, so it records nothing.
 ///
 /// If a function returns an error, the engine calls no further function. The
@@ -180,14 +180,14 @@ pub(crate) fn execute<M: Behavior>(
 /// without a leaf has nothing to exit.
 ///
 /// Before it removes the leaf, the function records the leaf in the history of
-/// each composite state that it exits. The record holds the data as the exit
-/// behavior left it. A failing exit behavior of the leaf records nothing.
+/// the composite states that [`record_step`] names. The record holds the data
+/// as the exit behavior left it. A failing exit behavior of the leaf records
+/// nothing.
 ///
 /// If `target` is a choice and a composite state above `boundary` has history,
-/// the function keeps the exited leaf in `leaf`. The choice can leave that
-/// composite state later in the same transition, and it must record the leaf
-/// then. [`enter_segment`] removes the leaf when the choice has left its
-/// composite states. The data of the leaf lives until then.
+/// the function keeps the exited leaf in `leaf`. [`enter_segment`] removes the
+/// leaf when the choice has left its composite states. The data of the leaf
+/// lives until then.
 fn exit_below<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -205,7 +205,7 @@ fn exit_below<M: Behavior>(
         machine.state_exit(state, context)?;
     }
 
-    record_exit::<M>(history, state, boundary);
+    record_step::<M>(history, state, boundary, target);
 
     if !retains_leaf::<M>(boundary, target) {
         *leaf = None;
@@ -443,12 +443,6 @@ pub(crate) fn enter_segment<M: Behavior>(
                 boundary = choice_boundary::<M>(position, &target);
 
                 for composite in exit_path::<M>(position, boundary) {
-                    // The leaf is there if `exit_below` kept it for this
-                    // choice.
-                    if let Some(departed) = leaf.as_ref() {
-                        record_departed::<M>(history, departed, composite);
-                    }
-
                     machine.composite_exit(composite, context)?;
                 }
 

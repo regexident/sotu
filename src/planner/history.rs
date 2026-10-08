@@ -1,11 +1,11 @@
-//! The history of composite states: what a segment records when it exits them,
-//! and what a history target enters.
+//! The history of composite states: what a step records when its leaf has
+//! exited, and what a history target enters.
 //!
 //! A composite state that has a history kind owns one slot in the
 //! [`HistoryStore`] of the machine. The slot holds the leaf that was active
-//! when the composite state was exited. All slots on the exit path of one
-//! segment receive the same leaf, because the leaf is the active leaf of the
-//! configuration before the exit. The store makes a copy for each slot, so a
+//! when a step began, with its data as the exit behavior of the leaf left it.
+//! All slots that one step records receive the same leaf, because the leaf is
+//! the active leaf of the configuration before the step. The store makes a copy for each slot, so a
 //! machine needs `Clone` for its state data only where its store does. The
 //! functions of this module need no such bound.
 //!
@@ -22,23 +22,43 @@ use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
 // sotu[impl state.data]
-/// Records `leaf` in the slot of each composite state with history that a
-/// segment exits below `boundary`.
+/// Records `leaf` in the slot of each composite state with history that a step
+/// records.
 ///
-/// Call it with the active leaf when its exit behavior has returned, and
-/// before the engine drops it. The segment then exits the composite states of
-/// the exit path, innermost first, so each of them records the leaf that was
-/// active when the transition began. A composite state without history has no
-/// slot, so the function does not call the store for it.
-pub(crate) fn record_exit<M: Machine>(
+/// Call it with the active leaf when its exit behavior has returned, and before
+/// the engine drops it. Each slot receives the leaf with its data as the exit
+/// behavior left it. The step records these composite states, innermost first:
+///
+/// - The composite states that the first segment exits, which are the composite
+///   states that contain `leaf` below `boundary`.
+/// - If `target` is a choice, every composite state with history that contains
+///   `leaf`, also those above `boundary`. The choice function runs after the
+///   exits of the first segment, when the leaf no longer exists, so the later
+///   segments cannot record it. A composite state that the later segments do
+///   not leave records too.
+///
+/// A composite state without history has no slot, so the function does not
+/// call the store for it.
+pub(crate) fn record_step<M: Machine>(
     history: &mut M::History,
     leaf: &M::State,
     boundary: Region<M>,
+    target: &Vertex<M>,
 ) {
-    for composite in exit_path::<M>(leaf.parent(), boundary) {
-        if composite.history().is_some() {
-            history.record(composite, leaf);
-        }
+    let limit = match target {
+        Vertex::Choice(_) => None,
+        _ => boundary,
+    };
+
+    for composite in exit_path::<M>(leaf.parent(), limit) {
+        record_in::<M>(history, leaf, composite);
+    }
+}
+
+/// Records `leaf` in the slot of `composite` if `composite` has history.
+fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M::CompositeState) {
+    if composite.history().is_some() {
+        history.record(composite, leaf);
     }
 }
 
@@ -47,10 +67,9 @@ pub(crate) fn record_exit<M: Machine>(
 ///
 /// A segment that goes to a choice is not complete when it exits the states
 /// below `boundary`. The target that the choice function returns can leave the
-/// composite states that contain `boundary` too, and each of them that has
-/// history must then record the leaf that was active when the transition
-/// began. The engine drops the leaf at the end of the choice, and the
-/// function [`record_departed`] reads it until then.
+/// composite states that contain `boundary` too. The engine keeps the leaf
+/// while this can happen, so the data of the leaf lives until the choice has
+/// left its composite states.
 ///
 /// The function returns `false` for each other vertex, and for a choice that
 /// has no composite state with history above `boundary`. The engine then drops
@@ -71,23 +90,6 @@ pub(crate) fn retains_leaf<M: Machine>(boundary: Region<M>, target: &Vertex<M>) 
     }
 
     false
-}
-
-/// Records `leaf` in the slot of `composite` if `composite` has history and
-/// contains `leaf`.
-///
-/// The engine calls it for each composite state that a choice exits, with the
-/// leaf that [`retains_leaf`] kept. A composite state that the transition
-/// entered after the first exit does not contain the leaf. It was not active
-/// with the leaf in it, so its slot stays as it is.
-pub(crate) fn record_departed<M: Machine>(
-    history: &mut M::History,
-    leaf: &M::State,
-    composite: M::CompositeState,
-) {
-    if composite.history().is_some() && is_ancestor::<M>(leaf.parent(), Some(composite)) {
-        history.record(composite, leaf);
-    }
 }
 
 // uml[impl sm.pseudo.history-purpose]
@@ -123,9 +125,10 @@ pub(crate) fn record_departed<M: Machine>(
 ///   target is its composite state instead. The segment enters it by default,
 ///   so its initial transition runs.
 ///
-/// The record leaves the slot. The next exit of `composite` makes a new one. A
-/// transition that goes to the history of `composite` before `composite` was
-/// exited again finds the slot empty.
+/// The record leaves the slot. Nothing records in the slot again until a later
+/// step records it, which is a step that exits `composite` or a step to a
+/// choice while `composite` is active. A transition to the history of
+/// `composite` in any other step finds the slot empty.
 ///
 /// A recorded submachine state counts as a direct substate that the segment
 /// enters by default.

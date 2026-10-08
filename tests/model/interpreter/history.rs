@@ -1,77 +1,67 @@
 //! History: what an exit records and what a history target restores.
 //!
 //! A record is the list of the active states, from the outermost down to the
-//! leaf, at the time that the transition began. The restoration reads the part
+//! leaf, at the time that the step began. The restoration reads the part
 //! of the list below the composite state and turns it into a target. This
 //! target is an ordinary one, so the segment that runs it needs no other rule
 //! for the recorded states.
 
-use super::super::description::{Data, Name, Target};
+use super::super::description::{Data, Destination, Name, Target};
 use super::super::observation::{Active, Call};
 use super::super::vertex::{HistoryKind, VertexKind};
 use super::run::{Reached, Run};
 
 impl Run<'_> {
-    /// Records the active states in each composite state with history that the
-    /// segment exits, which are the active composite states from `depth` on.
+    /// Records the active states, from the outermost down to the leaf, in each
+    /// composite state with history that the step records. The records are made
+    /// when the exit behavior of the leaf has returned, and before the model
+    /// drops the data of the leaf.
     ///
-    /// The leaf has exited when this runs. It is still the last active state,
-    /// and its data is as the exit behavior left it. The list is also what a
-    /// later segment of the same transition records.
+    /// `depth` is the number of active states that stay active during the first
+    /// segment, and `destination` is the destination of this segment. The step
+    /// records:
     ///
-    /// A transition that entered composite states itself and then leaves them
-    /// through a choice has a composite state as its first exit. No leaf of the
-    /// machine exits then, so nothing records and no later segment records.
-    pub(super) fn depart(&mut self, depth: usize) {
-        let is_leaf = self
-            .active
-            .last()
-            .is_some_and(|last| self.description.vertex(last.name).kind != VertexKind::Composite);
-
-        if !is_leaf {
-            self.departed = Some(Vec::new());
-
-            return;
-        }
-
+    /// - the composite states that the first segment exits, which are the
+    ///   active composite states from `depth` on
+    /// - every active composite state, if the target is a choice, because the
+    ///   function of the choice runs when the leaf has exited and the later
+    ///   segments cannot record it
+    ///
+    /// A transition to terminate exits no state and records nothing. A choice
+    /// that the step reaches only after it entered a composite state makes no
+    /// further record.
+    pub(super) fn record_step(&mut self, depth: usize, destination: Destination) {
+        let from = match destination {
+            Destination::Terminate => return,
+            Destination::Vertex(name)
+                if self.description.vertex(name).kind == VertexKind::Choice =>
+            {
+                0
+            }
+            _ => depth,
+        };
         let departed = self.active.clone();
-        let composites = &departed[depth..departed.len() - 1];
+        let Some(composites) = departed.len().checked_sub(1).map(|leaf| &departed[..leaf]) else {
+            return;
+        };
 
-        for composite in composites {
+        for composite in composites.iter().skip(from) {
             if self.description.vertex(composite.name).history.is_some() {
                 self.history.insert(composite.name, departed.clone());
             }
         }
-
-        self.departed = Some(departed);
     }
 
     /// Returns `true` if a transition to a choice must keep its exited leaf
     /// alive, when the first segment keeps the first `depth` active states.
     ///
     /// A composite state with history among them can exit later in the same
-    /// transition, and then it records the leaf.
+    /// transition, and the data of the leaf then lives until the choice has
+    /// left it.
     pub(super) fn retains_leaf(&self, depth: usize) -> bool {
         self.active[..depth]
             .iter()
             .any(|active| self.description.vertex(active.name).history.is_some())
-    }
-
-    /// Records the states that were active when the transition began in the
-    /// composite state `name`, which a later segment of the transition exits.
-    ///
-    /// A composite state that the transition entered itself did not contain the
-    /// leaf, so it records nothing.
-    pub(super) fn record_departed(&mut self, name: Name) {
-        let Some(departed) = &self.departed else {
-            return;
-        };
-
-        if self.description.vertex(name).history.is_some()
-            && departed.iter().any(|active| active.name == name)
-        {
-            self.history.insert(name, departed.clone());
-        }
     }
 
     /// Restores the history of the composite state `composite`, which is

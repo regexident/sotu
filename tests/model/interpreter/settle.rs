@@ -31,7 +31,7 @@ impl Run<'_> {
                 CompletionEvent::Transition { source, target } => {
                     let depth = self.boundary_depth(source, false, &target);
 
-                    self.departed = None;
+                    self.step = Some(target.destination);
                     reached = self.segment(depth, &target);
                 }
             }

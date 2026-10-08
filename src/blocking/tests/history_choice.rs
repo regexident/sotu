@@ -2,9 +2,9 @@
 //! choice.
 //!
 //! The choice function runs after the exit of the leaf. The choice can leave
-//! further composite states after that. Each composite state that the
-//! transition leaves must record the leaf that was active when the transition
-//! began.
+//! further composite states after that. A step to a choice records the leaf
+//! that was active when the step began in each composite state with history
+//! that contains it, when the exit behavior of the leaf has returned.
 
 use std::vec;
 
@@ -124,7 +124,7 @@ fn a_choice_that_leaves_composite_states_after_the_exit_of_the_leaf_records_the_
 }
 
 #[test]
-fn a_transition_through_a_choice_records_nothing_in_a_composite_state_that_stays_active() {
+fn a_transition_through_a_choice_records_the_leaf_in_a_composite_state_that_stays_active() {
     let (mut machine, mut trace) = started_at::<ThroughChoice>(State::Beside);
 
     moved(
@@ -136,6 +136,14 @@ fn a_transition_through_a_choice_records_nothing_in_a_composite_state_that_stays
         &mut trace,
     );
 
+    // The choice returns `Shallow`, which lies in `Outer`, so `Outer` stays
+    // active. The step recorded it before the choice function ran.
     assert_eq!(machine.state(), Some(&State::Shallow));
-    assert_eq!(take_records(), vec![(Composite::Inner, State::Beside)]);
+    assert_eq!(
+        take_records(),
+        vec![
+            (Composite::Inner, State::Beside),
+            (Composite::Outer, State::Beside),
+        ]
+    );
 }

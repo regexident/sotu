@@ -103,28 +103,19 @@ impl Run<'_> {
     }
 
     /// Exits the active states below `depth`, innermost first. A state that
-    /// fails to exit stays in the configuration.
+    /// fails to exit stays in the configuration. When the exit behavior of a
+    /// state has returned, the state leaves the configuration and the model
+    /// drops its data. The first state of a step is its leaf. When its exit
+    /// behavior has returned, the step makes its records.
     ///
-    /// The first state that a transition exits is its leaf. When the exit
-    /// behavior of the leaf has returned, the transition records the active
-    /// states in each composite state with history that this segment exits, and
-    /// then the composite states exit. A later segment of the same transition
-    /// records in each composite state that it exits just before its exit
-    /// behavior, if the composite state was active when the transition began.
-    ///
-    /// If `holds` is set, the first exit of a transition keeps the data of its
-    /// leaf alive in `held` and does not drop it.
+    /// If `holds` is set, the first exit of a step keeps the data of its leaf
+    /// alive in `held` and does not drop it.
     fn exit_down_to(&mut self, depth: usize, holds: bool) -> Result<(), Call> {
         let description = self.description;
 
         while self.active.len() > depth {
             let index = self.active.len() - 1;
             let vertex = description.vertex(self.active[index].name);
-            let leaf_departs = self.departed.is_none();
-
-            if !leaf_departs {
-                self.record_departed(vertex.name);
-            }
 
             if vertex.exit {
                 let call = self.call_at(CallKind::Exit, index);
@@ -132,8 +123,10 @@ impl Run<'_> {
                 self.record(call)?;
             }
 
-            if leaf_departs {
-                self.depart(depth);
+            let leaf_departs = self.step.is_some();
+
+            if let Some(destination) = self.step.take() {
+                self.record_step(depth, destination);
             }
 
             match leaf_departs && holds {
@@ -257,6 +250,7 @@ impl Run<'_> {
     /// Drops the whole configuration, innermost first, without exit behaviors.
     pub(super) fn abandon(&mut self) {
         self.release_held();
+        self.step = None;
 
         while !self.active.is_empty() {
             self.drop_leaf();

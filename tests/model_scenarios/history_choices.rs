@@ -2,9 +2,9 @@
 //!
 //! The choice function runs after the exit of the leaf, and the segment that it
 //! returns can leave composite states that the first segment did not leave.
-//! Each composite state that the transition leaves records the leaf that was
-//! active when the transition began. A composite state that stays active
-//! records nothing.
+//! The step records the leaf that was active when it began in each composite
+//! state with history that contains the leaf, when the exit behavior of the
+//! leaf has returned. This includes a composite state that stays active.
 //!
 //! The hierarchy is that of [`crate::history`] with deep history in every
 //! composite state and no default history targets.
@@ -99,7 +99,7 @@ fn a_choice_that_leaves_composite_states_after_the_exit_of_the_leaf_records_the_
 }
 
 #[test]
-fn a_transition_through_a_choice_records_nothing_in_a_composite_state_that_stays_active() {
+fn a_transition_through_a_choice_records_the_leaf_in_a_composite_state_that_stays_active() {
     let mut rig = through_choices();
     let first = go(&mut rig, "Idle", "Shallow");
     let second = leave(&mut rig, "Shallow");
@@ -118,8 +118,8 @@ fn a_transition_through_a_choice_records_nothing_in_a_composite_state_that_stays
 
     assert_eq!(configuration(&model), active(&["Outer", "Shallow"]));
 
-    // `Outer` did not exit during the choice, so it still holds the record
-    // `Shallow` of the second event and not the leaf `Beside`.
+    // `Outer` did not exit during the choice, and it holds the leaf `Beside` of
+    // that step, not the record `Shallow` of the second event.
     let trace = moved(&mut model, restore);
 
     assert_eq!(
@@ -128,8 +128,9 @@ fn a_transition_through_a_choice_records_nothing_in_a_composite_state_that_stays
             event("Shallow"),
             exit("Shallow"),
             effect("Taken"),
-            entry("Shallow"),
+            entry("Inner"),
+            entry("Beside"),
         ]
     );
-    assert_eq!(configuration(&model), active(&["Outer", "Shallow"]));
+    assert_eq!(configuration(&model), active(&["Outer", "Inner", "Beside"]));
 }

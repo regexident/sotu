@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::super::description::{Answer, Counting, Event, Name, Rule, Target};
+use super::super::description::{Answer, Counting, Destination, Event, Name, Rule, Target};
 use super::super::observation::{
     Active, Call, CallKind, Configuration, Failure, Response, Termination,
 };
@@ -44,23 +44,21 @@ pub(super) struct Run<'model> {
     /// read.
     pub(super) counter: u32,
 
-    /// The records of the composite states with history, which the exits of
+    /// The records of the composite states with history, which the steps of
     /// the run add and the restorations remove. A record is the list of the
-    /// active states from the outermost down to the leaf at the time of the
-    /// exit.
+    /// active states from the outermost down to the leaf at the time that the
+    /// step began.
     pub(super) history: BTreeMap<Name, Vec<Active>>,
 
-    /// The active states at the start of the transition that runs now, taken
-    /// after the exit behavior of its leaf. It is `None` until that leaf has
-    /// exited. A composite state that a later segment of the same transition
-    /// exits records it if the composite state is in it, which is a composite
-    /// state that contained the leaf.
-    pub(super) departed: Option<Vec<Active>>,
+    /// The destination of the first segment of the step that runs now, until
+    /// the leaf of the step has exited and the step has made its records.
+    pub(super) step: Option<Destination>,
 
     /// The leaf that has exited but whose data is still alive. A transition
     /// that goes to a choice keeps its exited leaf until the choice has
     /// returned a target that is not a choice, if a composite state with history
-    /// that stays active during the first segment could still record it.
+    /// that stays active during the first segment could still leave with the
+    /// choice.
     pub(super) held: Option<Active>,
     pub(super) ended: Option<Termination>,
     pub(super) poisoned: bool,
@@ -87,7 +85,7 @@ impl<'model> Run<'model> {
             active,
             counter,
             history,
-            departed: None,
+            step: None,
             held: None,
             ended: None,
             poisoned: false,
@@ -223,7 +221,7 @@ impl<'model> Run<'model> {
         };
         let depth = self.boundary_depth(source, local, &target);
 
-        self.departed = None;
+        self.step = Some(target.destination);
 
         let reached = self.segment(depth, &target);
 
