@@ -7,7 +7,7 @@
 //! sends an event that goes to a history target.
 
 use crate::history::{configuration, go, hierarchy, leave, moved, to_history};
-use crate::model::{Answer, HistoryKind, Target};
+use crate::model::{Answer, Call, Failure, HistoryKind, Target};
 use crate::rig::{active, effect, entry, event, exit};
 
 use HistoryKind::Deep;
@@ -230,6 +230,55 @@ fn a_restoration_consumes_the_record_so_that_the_next_history_target_enters_by_d
 }
 
 // MARK: Life of a record
+
+#[test]
+fn a_failing_exit_behavior_of_the_leaf_keeps_the_record_that_the_step_made_before_it() {
+    let mut rig = hierarchy(Deep, false).recovering(Target::vertex("Idle"));
+    let first = go(&mut rig, "Idle", "Beside");
+    let second = leave(&mut rig, "Beside");
+    let restore = to_history(&mut rig, "Outer");
+    let mut model = rig.started();
+
+    moved(&mut model, first);
+    model.arm(exit("Beside"));
+
+    let failed = model.handle(second);
+
+    assert_eq!(
+        failed.result,
+        Err(Failure::Execution {
+            error: exit("Beside"),
+            recovered: true
+        })
+    );
+    assert_eq!(
+        failed.trace,
+        [
+            event("Beside"),
+            exit("Beside"),
+            Call::recovery(),
+            entry("Idle")
+        ]
+    );
+    model.disarm();
+
+    // The step recorded `Outer` and `Inner` before the exit behavior of the
+    // leaf ran, and the failure keeps the records.
+    let trace = moved(&mut model, restore);
+
+    assert_eq!(
+        trace,
+        [
+            event("Idle"),
+            exit("Idle"),
+            effect("Taken"),
+            entry("Outer"),
+            entry("Inner"),
+            entry("Beside"),
+        ]
+    );
+    assert_eq!(configuration(&model), active(&["Outer", "Inner", "Beside"]));
+}
 
 #[test]
 fn reset_empties_the_records_of_every_composite_state() {
