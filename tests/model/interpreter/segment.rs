@@ -82,8 +82,7 @@ impl Run<'_> {
     /// Exits the active states below `depth`, innermost first. A state that
     /// fails to exit stays in the configuration. When the exit behavior of a
     /// state has returned, the state leaves the configuration and the model
-    /// drops its data. The first state of a step is its leaf. When its exit
-    /// behavior has returned, the step makes its records.
+    /// drops its data.
     fn exit_down_to(&mut self, depth: usize) -> Result<(), Call> {
         let description = self.description;
 
@@ -95,10 +94,6 @@ impl Run<'_> {
                 let call = self.call_at(CallKind::Exit, index);
 
                 self.record(call)?;
-            }
-
-            if let Some(destination) = self.step.take() {
-                self.record_step(depth, destination);
             }
 
             self.drop_leaf();
@@ -218,8 +213,6 @@ impl Run<'_> {
 
     /// Drops the whole configuration, innermost first, without exit behaviors.
     pub(super) fn abandon(&mut self) {
-        self.step = None;
-
         while !self.active.is_empty() {
             self.drop_leaf();
         }

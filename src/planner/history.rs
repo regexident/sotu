@@ -1,11 +1,11 @@
-//! The history of composite states: what a step records when its leaf has
-//! exited, and what a history target enters.
+//! The history of composite states: what a step records before it exits
+//! anything, and what a history target enters.
 //!
 //! A composite state that has a history kind owns one slot in the
 //! [`HistoryStore`] of the machine. The slot holds the leaf that was active
-//! when a step began, with its data as the exit behavior of the leaf left it.
-//! All slots that one step records receive the same leaf, because the leaf is
-//! the active leaf of the configuration before the step. The store makes a copy for each slot, so a
+//! when a step began, with its data at that time. All slots that one step
+//! records receive the same leaf, because the leaf is the active leaf of the
+//! configuration before the step. The store makes a copy for each slot, so a
 //! machine needs `Clone` for its state data only where its store does. The
 //! functions of this module need no such bound.
 //!
@@ -25,9 +25,9 @@ use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateN
 /// Records `leaf` in the slot of each composite state with history that a step
 /// records.
 ///
-/// Call it with the active leaf when its exit behavior has returned, and before
-/// the engine drops it. Each slot receives the leaf with its data as the exit
-/// behavior left it. The step records these composite states, innermost first:
+/// Call it with the active leaf before the exit behavior of the leaf runs, so
+/// each slot receives the leaf, with its data, as it was when the step began.
+/// The step records these composite states, innermost first:
 ///
 /// - The composite states that the first segment exits, which are the composite
 ///   states that contain `leaf` below `boundary`.

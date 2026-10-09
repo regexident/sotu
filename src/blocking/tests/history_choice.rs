@@ -4,7 +4,7 @@
 //! The choice function runs after the exit of the leaf, so the leaf does not
 //! exist when the choice has left composite states. A step to a choice records
 //! the leaf that was active when the step began in each composite state with
-//! history that contains it, when the exit behavior of the leaf has returned.
+//! history that contains it, before the exit behavior of the leaf runs.
 
 use std::vec;
 

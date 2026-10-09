@@ -3,8 +3,8 @@
 //! The choice function runs after the exit of the leaf, and the segment that it
 //! returns can leave composite states that the first segment did not leave.
 //! The step records the leaf that was active when it began in each composite
-//! state with history that contains the leaf, when the exit behavior of the
-//! leaf has returned. This includes a composite state that stays active.
+//! state with history that contains the leaf, before the first exit behavior
+//! runs. This includes a composite state that stays active.
 //!
 //! The hierarchy is that of [`crate::history`] with deep history in every
 //! composite state and no default history targets.

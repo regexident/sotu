@@ -335,7 +335,9 @@ fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_see
 
 // sotu[verify state.data]
 #[test]
-fn the_record_holds_the_data_as_the_exit_behavior_left_it() {
+fn the_record_holds_the_data_as_it_was_before_the_exit_behavior() {
+    // The exit behavior adds 10 to the data, so the record shows whether the
+    // engine made it before or after this exit behavior.
     let (mut machine, log) = idle(10);
     transition(&mut machine, Input::Start(5));
     transition(&mut machine, Input::Stop);
@@ -343,8 +345,8 @@ fn the_record_holds_the_data_as_the_exit_behavior_left_it() {
 
     transition(&mut machine, Input::Resume);
 
-    assert_eq!(*log.borrow(), vec![Record::Entry(15)]);
-    assert_eq!(counter_value(&machine), Some(15));
+    assert_eq!(*log.borrow(), vec![Record::Entry(5)]);
+    assert_eq!(counter_value(&machine), Some(5));
 }
 
 // sotu[verify state.data]

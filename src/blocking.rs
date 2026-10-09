@@ -239,7 +239,8 @@
 //! A composite state with history records a leaf when it is exited. A
 //! transition that exits the composite state, whatever the kind of the
 //! transition, records the leaf that was active when the transition began, with
-//! the data of the leaf as its exit behavior left it. Each composite state with
+//! the data of the leaf as it was before its exit behavior ran. The engine makes
+//! the record before this exit behavior runs. Each composite state with
 //! history that the transition exits gets the same leaf. If a transition goes
 //! to a choice, each composite state with history that contains the leaf gets
 //! the leaf, also those that the segment after the choice does not leave. The

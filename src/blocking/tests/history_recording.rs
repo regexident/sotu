@@ -111,7 +111,7 @@ fn a_transition_to_terminate_exits_no_state_and_records_nothing() {
 }
 
 #[test]
-fn a_failing_exit_behavior_of_the_leaf_records_nothing() {
+fn a_failing_exit_behavior_of_the_leaf_keeps_the_records_that_the_step_made_before_it() {
     let call = Call::StateExit(State::Beside);
     let mut trace = Vec::new();
     let Ok(mut machine) =
@@ -129,5 +129,13 @@ fn a_failing_exit_behavior_of_the_leaf_records_nothing() {
     };
     assert_eq!(failed.error, Fault(call));
     assert_eq!(trace, vec![Call::StateEvent(State::Beside), call]);
-    assert_eq!(take_records(), vec![]);
+    // The records exist before the exit behavior of the leaf runs, and the
+    // failure does not undo them.
+    assert_eq!(
+        take_records(),
+        vec![
+            (Composite::Inner, State::Beside),
+            (Composite::Outer, State::Beside),
+        ]
+    );
 }

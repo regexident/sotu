@@ -14,12 +14,11 @@ use super::run::{Reached, Run};
 impl Run<'_> {
     /// Records the active states, from the outermost down to the leaf, in each
     /// composite state with history that the step records. The records are made
-    /// when the exit behavior of the leaf has returned, and before the model
-    /// drops the data of the leaf.
+    /// before any behavior of the step runs, so they hold the data of the leaf
+    /// as it was when the step began.
     ///
     /// `depth` is the number of active states that stay active during the first
-    /// segment, and `destination` is the destination of this segment. The step
-    /// records:
+    /// segment, and `target` is the target of this segment. The step records:
     ///
     /// - the composite states that the first segment exits, which are the
     ///   active composite states from `depth` on
@@ -30,8 +29,8 @@ impl Run<'_> {
     /// A transition to terminate exits no state and records nothing. A choice
     /// that the step reaches only after it entered a composite state makes no
     /// further record.
-    pub(super) fn record_step(&mut self, depth: usize, destination: Destination) {
-        let from = match destination {
+    pub(super) fn record_step(&mut self, depth: usize, target: &Target) {
+        let from = match target.destination {
             Destination::Terminate => return,
             Destination::Vertex(name)
                 if self.description.vertex(name).kind == VertexKind::Choice =>

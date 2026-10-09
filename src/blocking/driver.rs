@@ -137,9 +137,9 @@ pub(crate) fn select<M: Behavior>(
 /// and returns [`Conclusion::Terminated`], and `leaf` stays as it was.
 ///
 /// The transition records the leaf that was active when it began in the history
-/// of the composite states that [`record_step`] names, when the exit behavior of
-/// the leaf has returned. A transition to the terminate pseudostate exits no
-/// state, so it records nothing.
+/// of the composite states that [`record_step`] names, before any exit
+/// behavior runs. A transition to the terminate pseudostate exits no state, so
+/// it records nothing.
 ///
 /// If a function returns an error, the engine calls no further function. The
 /// leaf is then `None`, or it is the leaf that the engine wrote last, or it is
@@ -179,10 +179,10 @@ pub(crate) fn execute<M: Behavior>(
 /// the composite states and before the effect of the transition. A machine
 /// without a leaf has nothing to exit.
 ///
-/// Before it removes the leaf, the function records the leaf in the history of
-/// the composite states that [`record_step`] names. The record holds the data
-/// as the exit behavior left it. A failing exit behavior of the leaf records
-/// nothing.
+/// Before the exit behavior of the leaf runs, the function records the leaf in
+/// the history of the composite states that [`record_step`] names. The record
+/// holds the data as it was when the transition began. A failing exit behavior
+/// does not undo the records.
 fn exit_below<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -196,11 +196,11 @@ fn exit_below<M: Behavior>(
     };
     let active = state.parent();
 
+    record_step::<M>(history, state, boundary, target);
+
     if state.kind() != StateKind::Final {
         machine.state_exit(state, context)?;
     }
-
-    record_step::<M>(history, state, boundary, target);
 
     *leaf = None;
 

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::super::description::{Answer, Counting, Destination, Event, Name, Rule, Target};
+use super::super::description::{Answer, Counting, Event, Name, Rule, Target};
 use super::super::observation::{
     Active, Call, CallKind, Configuration, Failure, Response, Termination,
 };
@@ -50,9 +50,6 @@ pub(super) struct Run<'model> {
     /// step began.
     pub(super) history: BTreeMap<Name, Vec<Active>>,
 
-    /// The destination of the first segment of the step that runs now, until
-    /// the leaf of the step has exited and the step has made its records.
-    pub(super) step: Option<Destination>,
     pub(super) ended: Option<Termination>,
     pub(super) poisoned: bool,
 
@@ -78,7 +75,6 @@ impl<'model> Run<'model> {
             active,
             counter,
             history,
-            step: None,
             ended: None,
             poisoned: false,
             recovering: false,
@@ -213,7 +209,7 @@ impl<'model> Run<'model> {
         };
         let depth = self.boundary_depth(source, local, &target);
 
-        self.step = Some(target.destination);
+        self.record_step(depth, &target);
 
         let reached = self.segment(depth, &target);
 
