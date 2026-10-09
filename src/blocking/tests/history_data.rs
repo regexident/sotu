@@ -31,6 +31,9 @@ enum Record {
     Event(u32),
     Exit(u32),
     Dropped(u32),
+
+    /// The call of the choice function, which sees no counter.
+    Choice,
 }
 
 /// The data of the state `Counting`.
@@ -71,6 +74,10 @@ enum Phase {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 struct Shelf;
 
+/// The choice in `Shelf`, which goes to `Idle`.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+struct Leave;
+
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 enum Input {
     /// Moves `Idle` to `Counting` with a counter that starts at the value.
@@ -79,6 +86,8 @@ enum Input {
     Increment,
     /// Moves `Counting` to `Idle`.
     Stop,
+    /// Moves `Counting` to the choice `Leave`, which goes to `Idle`.
+    Through,
     /// Moves `Idle` to the history of `Shelf`.
     Resume,
 }
@@ -109,7 +118,7 @@ struct Ledger {
 impl Machine for Ledger {
     type State = Phase;
     type CompositeState = Shelf;
-    type Choice = Never;
+    type Choice = Leave;
     type SubmachineEntry = Never;
     type History = Shelves;
     type Event = Input;
@@ -127,8 +136,8 @@ impl Machine for Ledger {
         match entry_point {}
     }
 
-    fn choice_parent(choice: &Never) -> Option<Shelf> {
-        match *choice {}
+    fn choice_parent(_choice: &Leave) -> Option<Shelf> {
+        Some(Shelf)
     }
 }
 
@@ -185,6 +194,7 @@ impl Behavior for Ledger {
                         Outcome::Handled
                     }
                     Input::Stop => Outcome::Transition(Target::state(Phase::Idle)),
+                    Input::Through => Outcome::Transition(Target::choice(Leave)),
                     Input::Start(_) | Input::Resume => Outcome::Unhandled,
                 }
             }
@@ -224,8 +234,10 @@ impl Behavior for Ledger {
         match effect {}
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut ()) -> Result<Target<Self>, Never> {
-        match choice {}
+    fn choice(&mut self, _choice: Leave, _context: &mut ()) -> Result<Target<Self>, Never> {
+        self.log.borrow_mut().push(Record::Choice);
+
+        Ok(Target::state(Phase::Idle))
     }
 }
 
@@ -305,6 +317,35 @@ fn the_record_holds_the_data_as_the_exit_behavior_left_it() {
 
     assert_eq!(*log.borrow(), vec![Record::Entry(15)]);
     assert_eq!(counter_value(&machine), Some(15));
+}
+
+// sotu[verify state.data]
+#[test]
+fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_choice_function_runs() {
+    let (mut machine, log) = idle(0);
+    transition(&mut machine, Input::Start(5));
+    log.borrow_mut().clear();
+
+    // `Shelf` has history and stays active until the choice function has
+    // returned. The record made at the start of the step holds its own copy of
+    // the data, so the leaf drops right after its exit behavior.
+    transition(&mut machine, Input::Through);
+
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            Record::Event(5),
+            Record::Exit(5),
+            Record::Dropped(5),
+            Record::Choice,
+        ]
+    );
+    log.borrow_mut().clear();
+
+    transition(&mut machine, Input::Resume);
+
+    assert_eq!(*log.borrow(), vec![Record::Entry(5)]);
+    assert_eq!(counter_value(&machine), Some(5));
 }
 
 // sotu[verify state.data]
