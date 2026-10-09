@@ -53,13 +53,6 @@ pub(super) struct Run<'model> {
     /// The destination of the first segment of the step that runs now, until
     /// the leaf of the step has exited and the step has made its records.
     pub(super) step: Option<Destination>,
-
-    /// The leaf that has exited but whose data is still alive. A transition
-    /// that goes to a choice keeps its exited leaf until the choice has
-    /// returned a target that is not a choice, if a composite state with history
-    /// that stays active during the first segment could still leave with the
-    /// choice.
-    pub(super) held: Option<Active>,
     pub(super) ended: Option<Termination>,
     pub(super) poisoned: bool,
 
@@ -86,7 +79,6 @@ impl<'model> Run<'model> {
             counter,
             history,
             step: None,
-            held: None,
             ended: None,
             poisoned: false,
             recovering: false,

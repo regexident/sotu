@@ -62,36 +62,6 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
     }
 }
 
-/// Returns `true` if the engine must keep the exited leaf until the transition
-/// has left the composite states of a choice.
-///
-/// A segment that goes to a choice is not complete when it exits the states
-/// below `boundary`. The target that the choice function returns can leave the
-/// composite states that contain `boundary` too. The engine keeps the leaf
-/// while this can happen, so the data of the leaf lives until the choice has
-/// left its composite states.
-///
-/// The function returns `false` for each other vertex, and for a choice that
-/// has no composite state with history above `boundary`. The engine then drops
-/// the leaf right after its exit behavior.
-pub(crate) fn retains_leaf<M: Machine>(boundary: Region<M>, target: &Vertex<M>) -> bool {
-    if !matches!(target, Vertex::Choice(_)) {
-        return false;
-    }
-
-    let mut region = boundary;
-
-    while let Some(composite) = region {
-        if composite.history().is_some() {
-            return true;
-        }
-
-        region = composite.parent();
-    }
-
-    false
-}
-
 // uml[impl sm.pseudo.history-purpose]
 // uml[impl sm.pseudo.history-kinds]
 // uml[impl sm.pseudo.deep-history-restores]

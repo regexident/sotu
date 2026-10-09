@@ -243,10 +243,9 @@
 //! history that the transition exits gets the same leaf. If a transition goes
 //! to a choice, each composite state with history that contains the leaf gets
 //! the leaf, also those that the segment after the choice does not leave. The
-//! engine makes these records before the choice function runs, and it keeps the
-//! data of the leaf until the choice has left the composite states. A
-//! transition to the terminate pseudostate exits no state and records nothing.
-//! A failing exit behavior of the leaf
+//! choice function runs after the exit of the leaf, when the leaf does not
+//! exist, so the engine makes these records first. A transition to the
+//! terminate pseudostate exits no state and records nothing. A failing exit behavior of the leaf
 //! records nothing. [`StateMachine::try_reset`] and a new machine start with
 //! empty history, and [`Uninitialized::resume`] does too.
 //!

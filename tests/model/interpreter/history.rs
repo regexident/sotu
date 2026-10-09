@@ -52,18 +52,6 @@ impl Run<'_> {
         }
     }
 
-    /// Returns `true` if a transition to a choice must keep its exited leaf
-    /// alive, when the first segment keeps the first `depth` active states.
-    ///
-    /// A composite state with history among them can exit later in the same
-    /// transition, and the data of the leaf then lives until the choice has
-    /// left it.
-    pub(super) fn retains_leaf(&self, depth: usize) -> bool {
-        self.active[..depth]
-            .iter()
-            .any(|active| self.description.vertex(active.name).history.is_some())
-    }
-
     /// Restores the history of the composite state `composite`, which is
     /// active, as a new segment inside it.
     ///

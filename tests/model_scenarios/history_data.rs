@@ -128,7 +128,7 @@ fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_see
 }
 
 #[test]
-fn leaf_that_leaves_through_a_choice_drops_its_data_after_the_exit_of_the_composite_state() {
+fn leaf_that_leaves_through_a_choice_drops_its_data_before_the_choice_function_runs() {
     let mut model = shelf();
 
     for event in [input(START, 5), input(INCREMENT, 0)] {
@@ -137,18 +137,18 @@ fn leaf_that_leaves_through_a_choice_drops_its_data_after_the_exit_of_the_compos
 
     let step = model.handle(input(LEAVE, 0));
 
-    // `Shelf` has history and stays active during the first segment, so it can
-    // still record the leaf. The data of the leaf lives until `Shelf` has
-    // exited and the choice has returned its target.
+    // `Shelf` has history and stays active during the first segment. The step
+    // recorded the leaf before its exit behavior ran, so the data of the leaf
+    // drops after the exit behavior, as for each other target.
     assert_eq!(step.result, Ok(Response::Transitioned));
     assert_eq!(
         step.trace,
         [
             event("Counting").with_data(6),
             exit("Counting").with_data(6),
+            Call::dropped("Counting", 6),
             choice("Leave"),
             exit("Shelf"),
-            Call::dropped("Counting", 6),
             effect("Moved"),
         ]
     );

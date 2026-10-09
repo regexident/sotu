@@ -1,10 +1,10 @@
 //! Tests of the history that a transition records when it goes through a
 //! choice.
 //!
-//! The choice function runs after the exit of the leaf. The choice can leave
-//! further composite states after that. A step to a choice records the leaf
-//! that was active when the step began in each composite state with history
-//! that contains it, when the exit behavior of the leaf has returned.
+//! The choice function runs after the exit of the leaf, so the leaf does not
+//! exist when the choice has left composite states. A step to a choice records
+//! the leaf that was active when the step began in each composite state with
+//! history that contains it, when the exit behavior of the leaf has returned.
 
 use std::vec;
 

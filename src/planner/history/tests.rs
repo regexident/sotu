@@ -31,7 +31,7 @@
 use std::vec;
 use std::vec::Vec;
 
-use crate::planner::{Region, record_step, restore, retains_leaf};
+use crate::planner::{Region, record_step, restore};
 use crate::target::Vertex;
 use crate::{
     CompositeNode, HistoryKind, HistoryStore, Machine, Never, StateKind, StateNode, Target,
@@ -313,42 +313,6 @@ fn a_vertex_that_is_no_choice_records_only_in_the_exited_composite_states() {
         recorded_for(&Deep, Some(Outer), &composite),
         vec![(Inner, Deep)]
     );
-}
-
-// MARK: Leaf kept for a choice
-
-#[test]
-fn a_choice_keeps_the_leaf_if_the_boundary_has_history() {
-    let target = Vertex::<Tree>::Choice(TreeChoice::Pick);
-
-    assert!(retains_leaf::<Tree>(Some(Inner), &target));
-}
-
-#[test]
-fn a_choice_keeps_the_leaf_if_a_composite_state_above_the_boundary_has_history() {
-    let target = Vertex::<Tree>::Choice(TreeChoice::Pick);
-
-    assert!(retains_leaf::<Tree>(Some(Gate), &target));
-}
-
-#[test]
-fn a_choice_drops_the_leaf_if_no_composite_state_above_the_boundary_has_history() {
-    let target = Vertex::<Tree>::Choice(TreeChoice::Pick);
-
-    assert!(!retains_leaf::<Tree>(Some(Plain), &target));
-    assert!(!retains_leaf::<Tree>(None, &target));
-}
-
-#[test]
-fn a_vertex_that_is_no_choice_drops_the_leaf() {
-    let state = Vertex::<Tree>::State(Deep);
-    let composite = Vertex::<Tree>::Composite(Inner);
-    let history = Vertex::<Tree>::History(Inner);
-
-    assert!(!retains_leaf::<Tree>(Some(Inner), &state));
-    assert!(!retains_leaf::<Tree>(Some(Inner), &composite));
-    assert!(!retains_leaf::<Tree>(Some(Inner), &history));
-    assert!(!retains_leaf::<Tree>(Some(Inner), &Vertex::Terminate));
 }
 
 // MARK: Restore

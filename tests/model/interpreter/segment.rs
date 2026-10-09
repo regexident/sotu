@@ -54,51 +54,28 @@ impl Run<'_> {
     pub(super) fn segment(&mut self, depth: usize, target: &Target) -> Result<Reached, Call> {
         match target.destination {
             Destination::Terminate => {
-                self.release_held();
                 self.run_effect(target)?;
 
                 Ok(self.end(Termination::Terminated))
             }
             Destination::Exit(exit_point) => {
-                self.exit_down_to(0, false)?;
-                self.release_held();
+                self.exit_down_to(0)?;
                 self.run_effect(target)?;
 
                 Ok(self.end(Termination::Exited(exit_point)))
             }
             Destination::Vertex(name) => {
-                let is_choice = self.description.vertex(name).kind == VertexKind::Choice;
-                let holds = is_choice && self.retains_leaf(depth);
-
-                self.exit_down_to(depth, holds)?;
-
-                // The leaf stays alive for each further choice of the chain.
-                if !is_choice {
-                    self.release_held();
-                }
-
+                self.exit_down_to(depth)?;
                 self.run_effect(target)?;
 
                 self.enter(name, depth, target.data, false)
             }
             Destination::History(name) => {
-                self.exit_down_to(depth, false)?;
-                self.release_held();
+                self.exit_down_to(depth)?;
                 self.run_effect(target)?;
 
                 self.enter(name, depth, None, true)
             }
-        }
-    }
-
-    /// Drops the data of the leaf that a choice kept alive, if there is one.
-    pub(super) fn release_held(&mut self) {
-        let Some(held) = self.held.take() else {
-            return;
-        };
-
-        if let Some(value) = held.data {
-            self.trace.push(Call::dropped(held.name, value));
         }
     }
 
@@ -107,10 +84,7 @@ impl Run<'_> {
     /// state has returned, the state leaves the configuration and the model
     /// drops its data. The first state of a step is its leaf. When its exit
     /// behavior has returned, the step makes its records.
-    ///
-    /// If `holds` is set, the first exit of a step keeps the data of its leaf
-    /// alive in `held` and does not drop it.
-    fn exit_down_to(&mut self, depth: usize, holds: bool) -> Result<(), Call> {
+    fn exit_down_to(&mut self, depth: usize) -> Result<(), Call> {
         let description = self.description;
 
         while self.active.len() > depth {
@@ -123,16 +97,11 @@ impl Run<'_> {
                 self.record(call)?;
             }
 
-            let leaf_departs = self.step.is_some();
-
             if let Some(destination) = self.step.take() {
                 self.record_step(depth, destination);
             }
 
-            match leaf_departs && holds {
-                true => self.held = self.active.pop(),
-                false => self.drop_leaf(),
-            }
+            self.drop_leaf();
         }
 
         Ok(())
@@ -249,7 +218,6 @@ impl Run<'_> {
 
     /// Drops the whole configuration, innermost first, without exit behaviors.
     pub(super) fn abandon(&mut self) {
-        self.release_held();
         self.step = None;
 
         while !self.active.is_empty() {
