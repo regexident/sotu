@@ -10,7 +10,7 @@
 //! composite state and no default history targets.
 
 use crate::history::{configuration, go, hierarchy, leave, moved, to_history};
-use crate::model::{Answer, Branch, HistoryKind, Target, Vertex};
+use crate::model::{Answer, Branch, Call, Failure, HistoryKind, Target, Vertex};
 use crate::rig::{Rig, active, choice, effect, entry, event, exit, to};
 
 use HistoryKind::Deep;
@@ -128,6 +128,63 @@ fn a_transition_through_a_choice_records_the_leaf_in_a_composite_state_that_stay
             event("Shallow"),
             exit("Shallow"),
             effect("Taken"),
+            entry("Inner"),
+            entry("Beside"),
+        ]
+    );
+    assert_eq!(configuration(&model), active(&["Outer", "Inner", "Beside"]));
+}
+
+#[test]
+fn record_of_a_choice_that_stays_inside_the_composite_state_survives_a_failed_step() {
+    let mut rig = through_choices().recovering(Target::vertex("Idle"));
+    let first = go(&mut rig, "Idle", "Beside");
+    let through = rig.event(&[("Beside", to("InOuter"))]);
+    let restore = to_history(&mut rig, "Outer");
+    let mut model = rig.started();
+
+    moved(&mut model, first);
+    model.arm(effect("Chosen"));
+
+    // The choice `InOuter` returns `Shallow`, which lies in `Outer`, so `Outer`
+    // stays active. The effect of the returned target fails.
+    let failed = model.handle(through);
+
+    assert_eq!(
+        failed.result,
+        Err(Failure::Execution {
+            error: effect("Chosen"),
+            recovered: true
+        })
+    );
+    assert_eq!(
+        failed.trace,
+        [
+            event("Beside"),
+            exit("Beside"),
+            exit("Inner"),
+            effect("Taken"),
+            choice("InOuter"),
+            effect("Chosen"),
+            Call::recovery(),
+            entry("Idle"),
+        ]
+    );
+    assert_eq!(configuration(&model), active(&["Idle"]));
+
+    model.disarm();
+
+    // The step recorded `Outer` before the choice function ran. The failure
+    // keeps the record, and the history target restores it.
+    let trace = moved(&mut model, restore);
+
+    assert_eq!(
+        trace,
+        [
+            event("Idle"),
+            exit("Idle"),
+            effect("Taken"),
+            entry("Outer"),
             entry("Inner"),
             entry("Beside"),
         ]
