@@ -306,6 +306,7 @@ fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_see
 }
 
 // sotu[verify state.data]
+// sotu[verify history.record]
 #[test]
 fn the_record_holds_the_data_as_it_was_before_the_exit_behavior() {
     // The exit behavior adds 10 to the data, so the record shows whether the

@@ -12,7 +12,7 @@ use super::rig::{
     take_records,
 };
 use super::{StateMachine, Uninitialized};
-use crate::{Failure, HistoryKind, Response, Target};
+use crate::{Failure, HistoryKind, Never, Response, Target};
 
 const BESIDE: Node = Node::State(State::Beside);
 const SHALLOW: Node = Node::State(State::Shallow);
@@ -90,6 +90,7 @@ impl Scenario for Recovering {
     }
 }
 
+// sotu[verify history.record]
 #[test]
 fn a_restoration_consumes_the_record_and_nothing_records_it_again_before_the_next_exit() {
     let call = Call::Effect(Effect::Chosen);
@@ -163,6 +164,7 @@ fn a_restoration_consumes_the_record_and_nothing_records_it_again_before_the_nex
     assert_eq!(machine.state(), Some(&State::Deep));
 }
 
+// sotu[verify history.record]
 // sotu[verify lifecycle.reset]
 #[test]
 fn reset_empties_the_records_of_every_composite_state() {
@@ -170,6 +172,57 @@ fn reset_empties_the_records_of_every_composite_state() {
     moved(&mut machine, leave(BESIDE), &mut trace);
     machine.reset(&mut trace);
     trace.clear();
+
+    moved(&mut machine, history_of(Composite::Outer), &mut trace);
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Outer),
+            Call::Effect(Effect::OuterInitial),
+            Call::CompositeEntry(Composite::Inner),
+            Call::Effect(Effect::InnerInitial),
+            Call::StateEntry(State::Deep),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Deep));
+}
+
+// sotu[verify history.record]
+// sotu[verify lifecycle.reset]
+#[test]
+fn try_reset_empties_the_records_of_every_composite_state() {
+    let (mut machine, mut trace) = started_at::<DeepHistory>(State::Beside);
+    moved(&mut machine, leave(BESIDE), &mut trace);
+    assert_eq!(machine.try_reset(&mut trace), Ok(()));
+    trace.clear();
+
+    moved(&mut machine, history_of(Composite::Outer), &mut trace);
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Outer),
+            Call::Effect(Effect::OuterInitial),
+            Call::CompositeEntry(Composite::Inner),
+            Call::Effect(Effect::InnerInitial),
+            Call::StateEntry(State::Deep),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Deep));
+}
+
+// sotu[verify history.record]
+#[test]
+fn a_machine_that_resumes_at_a_state_has_empty_history() {
+    let mut machine = Uninitialized::new(Rig::<DeepHistory, Never>::new()).resume(State::Idle);
+    let mut trace = Vec::new();
 
     moved(&mut machine, history_of(Composite::Outer), &mut trace);
 

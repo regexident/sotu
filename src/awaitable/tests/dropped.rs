@@ -16,7 +16,7 @@ use std::vec::Vec;
 use super::pending::{block_on, poll_counting, set_suspensions};
 use super::rig::{
     Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, RigError, Scenario,
-    State, ToDeep, ToShallow,
+    State, ToDeep, ToShallow, take_records,
 };
 use crate::awaitable::{StateMachine, Uninitialized};
 use crate::{Failed, Failure, Never, Rejection, Response, Target};
@@ -136,6 +136,34 @@ fn dropping_handle_at_each_suspension_point_poisons_the_machine() {
         assert_eq!(
             trace,
             SHALLOW_TO_AUX_CALLS[..polls],
+            "the step dropped after {polls} polls"
+        );
+    }
+}
+
+// sotu[verify history.record]
+#[test]
+fn dropping_handle_keeps_the_records_that_the_step_made_before_the_drop() {
+    for polls in 1..=SHALLOW_TO_AUX_CALLS.len() {
+        let (mut machine, mut trace) = started_in_shallow();
+
+        drop(take_records());
+        set_suspensions(1);
+        drop_after(machine.handle(shallow_to_aux(), &mut trace), polls);
+
+        // The first poll ends in the handler, before the step exits a state.
+        // The record of `Outer` exists from the start of the exit of `Shallow`,
+        // so a drop in a later behavior call keeps it.
+        let expected = if polls == 1 {
+            vec![]
+        } else {
+            vec![(Composite::Outer, State::Shallow)]
+        };
+
+        assert_poisoned(&machine);
+        assert_eq!(
+            take_records(),
+            expected,
             "the step dropped after {polls} polls"
         );
     }

@@ -40,6 +40,7 @@ impl Scenario for ThroughChoice {
 }
 
 // uml[verify sm.pseudo.history-purpose]
+// sotu[verify history.record]
 #[test]
 fn a_transition_through_a_choice_records_the_leaf_in_each_composite_state_that_it_exits() {
     let (mut machine, mut trace) = started_at::<ThroughChoice>(State::Beside);
@@ -81,6 +82,7 @@ fn a_transition_through_a_choice_records_the_leaf_in_each_composite_state_that_i
 }
 
 // uml[verify sm.pseudo.history-purpose]
+// sotu[verify history.record]
 #[test]
 fn a_choice_that_leaves_composite_states_after_the_exit_of_the_leaf_records_the_leaf_in_each() {
     let (mut machine, mut trace) = started_at::<ThroughChoice>(State::Beside);
@@ -123,6 +125,7 @@ fn a_choice_that_leaves_composite_states_after_the_exit_of_the_leaf_records_the_
     assert_eq!(machine.state(), Some(&State::Beside));
 }
 
+// sotu[verify history.record]
 #[test]
 fn a_transition_through_a_choice_records_the_leaf_in_a_composite_state_that_stays_active() {
     let (mut machine, mut trace) = started_at::<ThroughChoice>(State::Beside);
