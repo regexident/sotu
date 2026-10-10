@@ -315,6 +315,50 @@ fn a_vertex_that_is_no_choice_records_only_in_the_exited_composite_states() {
     );
 }
 
+// MARK: Record for a history target
+
+#[test]
+fn a_history_target_of_the_boundary_records_the_boundary_with_the_leaf() {
+    let target = Vertex::<Tree>::History(Outer);
+
+    // The step exits `Inner` and keeps `Outer`. The restoration that follows
+    // reads the record of `Outer`.
+    assert_eq!(
+        recorded_for(&Deep, Some(Outer), &target),
+        vec![(Inner, Deep), (Outer, Deep)]
+    );
+}
+
+#[test]
+fn a_history_target_of_the_boundary_records_it_once_if_no_composite_state_exits() {
+    let target = Vertex::<Tree>::History(Inner);
+
+    assert_eq!(
+        recorded_for(&Deep, Some(Inner), &target),
+        vec![(Inner, Deep)]
+    );
+}
+
+#[test]
+fn a_history_target_of_the_boundary_records_nothing_in_a_composite_state_without_history() {
+    let target = Vertex::<Tree>::History(Gate);
+
+    assert_eq!(recorded_for(&Latch, Some(Gate), &target), vec![]);
+}
+
+#[test]
+fn a_history_target_of_a_composite_state_that_is_no_boundary_adds_no_record() {
+    let target = Vertex::<Tree>::History(Dock);
+
+    // `Outer` is the boundary and `Dock` is not, so the step does not keep
+    // `Dock` active.
+    assert_eq!(
+        recorded_for(&Deep, Some(Outer), &target),
+        vec![(Inner, Deep)]
+    );
+    assert_eq!(recorded_for(&Idle, None, &target), vec![]);
+}
+
 // MARK: Restore
 
 /// The vertex that a restored target names.

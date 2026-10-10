@@ -99,7 +99,7 @@ fn a_choice_that_leaves_composite_states_after_the_exit_of_the_leaf_records_the_
 }
 
 #[test]
-fn a_transition_through_a_choice_records_the_leaf_in_a_composite_state_that_stays_active() {
+fn a_history_target_after_a_choice_that_stays_active_restores_the_leaf_of_its_own_step() {
     let mut rig = through_choices();
     let first = go(&mut rig, "Idle", "Shallow");
     let second = leave(&mut rig, "Shallow");
@@ -118,8 +118,9 @@ fn a_transition_through_a_choice_records_the_leaf_in_a_composite_state_that_stay
 
     assert_eq!(configuration(&model), active(&["Outer", "Shallow"]));
 
-    // `Outer` did not exit during the choice, and it holds the leaf `Beside` of
-    // that step, not the record `Shallow` of the second event.
+    // `Outer` did not exit during the choice. The history target records it
+    // with the leaf `Shallow` that is active when this step begins, and the
+    // restoration enters this leaf.
     let trace = moved(&mut model, restore);
 
     assert_eq!(
@@ -128,11 +129,10 @@ fn a_transition_through_a_choice_records_the_leaf_in_a_composite_state_that_stay
             event("Shallow"),
             exit("Shallow"),
             effect("Taken"),
-            entry("Inner"),
-            entry("Beside"),
+            entry("Shallow"),
         ]
     );
-    assert_eq!(configuration(&model), active(&["Outer", "Inner", "Beside"]));
+    assert_eq!(configuration(&model), active(&["Outer", "Shallow"]));
 }
 
 #[test]

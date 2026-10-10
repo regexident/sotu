@@ -82,6 +82,7 @@ impl Pseudostates {
             PARK => Transition(Target::from(State::Idle).with(Effect::Taken)),
             LOCAL => LocalTransition(Target::from(Choice::Split).with(Effect::Tick)),
             AGAIN => Transition(Target::from(Choice::Seed).with(Effect::Tick)),
+            BACK => LocalTransition(Target::history(CompositeState::Plant).with(Effect::Taken)),
             _ => Unhandled,
         })
     }

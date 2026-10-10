@@ -37,6 +37,11 @@ use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateN
 ///   segments cannot record it. A composite state that the later segments do
 ///   not leave records too.
 ///
+/// - The composite state C if `target` is the history of C and C is
+///   `boundary`. C stays active, and the restoration that follows in the same
+///   step removes this record again. It restores the leaf that was active when
+///   the step began.
+///
 /// A composite state without history has no slot, so the function does not
 /// call the store for it.
 pub(crate) fn record_step<M: Machine>(
@@ -52,6 +57,12 @@ pub(crate) fn record_step<M: Machine>(
 
     for composite in exit_path::<M>(leaf.parent(), limit) {
         record_in::<M>(history, leaf, composite);
+    }
+
+    if let Vertex::History(composite) = target
+        && boundary == Some(*composite)
+    {
+        record_in::<M>(history, leaf, *composite);
     }
 }
 
@@ -96,9 +107,10 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 ///   so its initial transition runs.
 ///
 /// The record leaves the slot. Nothing records in the slot again until a later
-/// step records it, which is a step that exits `composite` or a step to a
-/// choice while `composite` is active. A transition to the history of
-/// `composite` in any other step finds the slot empty.
+/// step records it, which is a step that exits `composite`, a step to a choice
+/// while `composite` is active, or a step to the history of `composite` that
+/// has `composite` as its boundary. A transition to the history of `composite`
+/// in any other step finds the slot empty.
 ///
 /// A recorded submachine state counts as a direct substate that the segment
 /// enters by default.

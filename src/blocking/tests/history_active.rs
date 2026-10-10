@@ -2,7 +2,9 @@
 //!
 //! The target of the transition lies in the composite state. If the source
 //! lies inside the composite state too, the composite state neither exits nor
-//! enters. All tests use deep history.
+//! enters. The transition records the composite state first, so the
+//! restoration enters the leaf that was active when the transition began. All
+//! tests use deep history.
 
 use std::vec;
 
@@ -16,7 +18,7 @@ const OUTER: Node = Node::Composite(Composite::Outer);
 // uml[verify sm.pseudo.history-applies-to-region]
 // uml[verify sm.pseudo.history-purpose]
 #[test]
-fn local_transition_of_a_composite_state_to_its_own_history_restores_without_its_exit_or_entry() {
+fn local_transition_of_a_composite_state_to_its_own_history_restores_the_active_leaf() {
     let (mut machine, mut trace) = started_at::<DeepHistory>(State::Beside);
     moved(&mut machine, leave(BESIDE), &mut trace);
     moved(
@@ -42,8 +44,9 @@ fn local_transition_of_a_composite_state_to_its_own_history_restores_without_its
         &mut trace,
     );
 
-    // The exit of `Shallow` does not replace the record of `Outer`, because
-    // `Outer` does not exit.
+    // `Outer` does not exit, but the history target records it with the leaf
+    // `Shallow` that was active when the transition began. The restoration
+    // enters this leaf and not the record `Beside` of the last exit.
     assert_eq!(
         trace,
         vec![
@@ -51,17 +54,16 @@ fn local_transition_of_a_composite_state_to_its_own_history_restores_without_its
             Call::CompositeEvent(Composite::Outer),
             Call::StateExit(State::Shallow),
             Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Inner),
-            Call::StateEntry(State::Beside),
+            Call::StateEntry(State::Shallow),
         ]
     );
-    assert_eq!(take_records(), vec![]);
-    assert_eq!(machine.state(), Some(&State::Beside));
+    assert_eq!(take_records(), vec![(Composite::Outer, State::Shallow)]);
+    assert_eq!(machine.state(), Some(&State::Shallow));
 }
 
 // uml[verify sm.pseudo.history-applies-to-region]
 #[test]
-fn transition_of_a_descendant_to_the_history_of_an_active_composite_state_keeps_it_active() {
+fn transition_of_a_descendant_to_the_history_of_an_active_composite_state_restores_its_leaf() {
     let (mut machine, mut trace) = started_at::<DeepHistory>(State::Shallow);
     moved(&mut machine, leave(SHALLOW), &mut trace);
     moved(
@@ -81,6 +83,9 @@ fn transition_of_a_descendant_to_the_history_of_an_active_composite_state_keeps_
         &mut trace,
     );
 
+    // `Inner` exits and records the leaf `Beside`. `Outer` stays active, and
+    // the history target records it with the same leaf. The restoration enters
+    // `Beside` again, and not the record `Shallow` of the last exit of `Outer`.
     assert_eq!(
         trace,
         vec![
@@ -88,11 +93,18 @@ fn transition_of_a_descendant_to_the_history_of_an_active_composite_state_keeps_
             Call::StateExit(State::Beside),
             Call::CompositeExit(Composite::Inner),
             Call::Effect(Effect::Taken),
-            Call::StateEntry(State::Shallow),
+            Call::CompositeEntry(Composite::Inner),
+            Call::StateEntry(State::Beside),
         ]
     );
-    assert_eq!(take_records(), vec![(Composite::Inner, State::Beside)]);
-    assert_eq!(machine.state(), Some(&State::Shallow));
+    assert_eq!(
+        take_records(),
+        vec![
+            (Composite::Inner, State::Beside),
+            (Composite::Outer, State::Beside),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Beside));
 }
 
 #[test]

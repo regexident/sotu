@@ -4,13 +4,18 @@
 //! All tests use deep history.
 
 use std::vec;
+use std::vec::Vec;
 
-use super::history::{DeepHistory, go, history_of, leave, moved, started_at};
-use super::rig::{Answer, Call, Composite, Destination, Effect, Node, State, take_records};
+use super::history::{DeepHistory, IDLE, go, history_of, leave, moved, started_at};
+use super::rig::{
+    Answer, Call, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario, State,
+    take_records,
+};
+use super::{StateMachine, Uninitialized};
+use crate::{Failure, HistoryKind, Response, Target};
 
 const BESIDE: Node = Node::State(State::Beside);
 const SHALLOW: Node = Node::State(State::Shallow);
-const OUTER: Node = Node::Composite(Composite::Outer);
 
 // uml[verify sm.pseudo.history-applies-to-region]
 // uml[verify sm.pseudo.history-purpose]
@@ -66,32 +71,89 @@ fn the_history_of_each_nested_composite_state_restores_its_own_record() {
     assert_eq!(machine.state(), Some(&State::Beside));
 }
 
-#[test]
-fn a_restoration_consumes_the_record_so_that_the_next_history_target_enters_by_default() {
-    let (mut machine, mut trace) = started_at::<DeepHistory>(State::Beside);
-    moved(&mut machine, leave(BESIDE), &mut trace);
-    moved(&mut machine, history_of(Composite::Outer), &mut trace);
-    assert_eq!(machine.state(), Some(&State::Beside));
-    trace.clear();
+/// A scenario with deep history for every composite state and a recovery
+/// function that goes to `Idle`. A failing effect then leaves the active
+/// composite states without an exit.
+struct Recovering;
 
-    moved(
+impl Scenario for Recovering {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn recovery<E: RigError>() -> Option<Target<Rig<Self, E>>> {
+        Some(Target::state(State::Idle))
+    }
+
+    fn history(_composite: Composite) -> Option<HistoryKind> {
+        Some(HistoryKind::Deep)
+    }
+}
+
+#[test]
+fn a_restoration_consumes_the_record_and_nothing_records_it_again_before_the_next_exit() {
+    let call = Call::Effect(Effect::Chosen);
+    let mut trace = Vec::new();
+    let Ok(mut machine) =
+        Uninitialized::new(Rig::<Recovering, Fault>::failing_on(call)).try_init(&mut trace)
+    else {
+        panic!("the initial transition does not call {call:?}");
+    };
+    let mut step = |machine: &mut StateMachine<Rig<Recovering, Fault>>, script| {
+        trace.clear();
+
+        machine.handle(script, &mut trace)
+    };
+
+    for script in [
+        go(IDLE, Destination::State(State::Beside)),
+        leave(BESIDE),
+        history_of(Composite::Outer),
+    ] {
+        let response = step(&mut machine, script);
+
+        assert!(
+            matches!(response, Ok(Response::Transitioned)),
+            "{response:?}"
+        );
+    }
+
+    assert_eq!(machine.state(), Some(&State::Beside));
+    drop(take_records());
+
+    // The effect of this transition fails after `Beside` exited. The
+    // transition exits no composite state and the recovery function drops the
+    // others without an exit, so nothing records `Outer`. Its record is gone
+    // since the restoration.
+    let result = step(
         &mut machine,
         [(
-            OUTER,
-            Answer::LocalTransition(Destination::History(Composite::Outer), Some(Effect::Taken)),
+            BESIDE,
+            Answer::Transition(Destination::State(State::Deep), Some(Effect::Chosen)),
         )],
-        &mut trace,
     );
 
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("expected an execution failure, got {result:?}");
+    };
+    assert_eq!(failed.error, Fault(call));
+    assert!(failed.recovered);
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(take_records(), vec![]);
+
+    let response = step(&mut machine, history_of(Composite::Outer));
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
     assert_eq!(
         trace,
         vec![
-            Call::StateEvent(State::Beside),
-            Call::CompositeEvent(Composite::Inner),
-            Call::CompositeEvent(Composite::Outer),
-            Call::StateExit(State::Beside),
-            Call::CompositeExit(Composite::Inner),
+            Call::StateEvent(State::Idle),
+            Call::StateExit(State::Idle),
             Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Outer),
             Call::Effect(Effect::OuterInitial),
             Call::CompositeEntry(Composite::Inner),
             Call::Effect(Effect::InnerInitial),

@@ -25,6 +25,9 @@ impl Run<'_> {
     /// - every active composite state, if the target is a choice, because the
     ///   function of the choice runs when the leaf has exited and the later
     ///   segments cannot record it
+    /// - the composite state of a history target, if it is the last composite
+    ///   state that stays active, because the restoration that follows in the
+    ///   same step reads the record
     ///
     /// A transition to terminate exits no state and records nothing. A choice
     /// that the step reaches only after it entered a composite state makes no
@@ -48,6 +51,15 @@ impl Run<'_> {
             if self.description.vertex(composite.name).history.is_some() {
                 self.history.insert(composite.name, departed.clone());
             }
+        }
+
+        let Destination::History(name) = target.destination else {
+            return;
+        };
+        let stays_active = depth > 0 && departed[depth - 1].name == name;
+
+        if stays_active && self.description.vertex(name).history.is_some() {
+            self.history.insert(name, departed);
         }
     }
 

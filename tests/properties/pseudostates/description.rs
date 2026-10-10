@@ -83,7 +83,11 @@ pub fn description() -> Description {
                     LOCAL,
                     Answer::LocalTransition(Target::vertex("Split").with_effect("Tick")),
                 ))
-                .on(Rule::on_kind(AGAIN, go("Seed", "Tick"))),
+                .on(Rule::on_kind(AGAIN, go("Seed", "Tick")))
+                .on(Rule::on_kind(
+                    BACK,
+                    Answer::LocalTransition(Target::history("Plant").with_effect("Taken")),
+                )),
         )
         .with(
             Vertex::composite(
@@ -885,7 +889,7 @@ mod tests {
     }
 
     #[test]
-    fn back_from_cooling_enters_the_default_history_target_of_warm_while_it_is_active() {
+    fn back_from_cooling_restores_cooling_because_the_history_target_records_warm() {
         let mut model = started();
 
         send(&mut model, ENTER, 5);
@@ -893,6 +897,9 @@ mod tests {
 
         let step = send(&mut model, BACK, 0);
 
+        // `Warm` stays active, and the history target records it with the leaf
+        // `Cooling`. The restoration enters this leaf and not the default
+        // history target.
         assert_eq!(step.result, Ok(Response::Transitioned));
         assert_eq!(
             step.trace,
@@ -900,8 +907,7 @@ mod tests {
                 Call::event("Cooling"),
                 Call::exit("Cooling"),
                 Call::effect("Taken"),
-                Call::effect("Taken"),
-                Call::entry("Heating").with_data(2),
+                Call::entry("Cooling"),
             ]
         );
         assert_eq!(
@@ -910,7 +916,7 @@ mod tests {
                 active: vec![
                     Active::new("Plant"),
                     Active::new("Warm"),
-                    Active::new("Heating").with_data(2),
+                    Active::new("Cooling"),
                 ],
             })
         );
