@@ -57,7 +57,7 @@ pub struct StateMachine<M: Behavior> {
     machine: M,
     leaf: Option<M::State>,
 
-    /// The leaves that the exits of composite states recorded. Reset and a
+    /// The leaves that the steps recorded for composite states. Reset and a
     /// new machine start with an empty store.
     history: M::History,
 

@@ -91,10 +91,12 @@ impl<M: Machine> Target<M> {
     /// Returns a target that enters the composite state `composite` at its
     /// history.
     ///
-    /// The machine restores the configuration that `composite` had when it
-    /// was last exited. If `composite` has no history, the target is a logic
-    /// error. A debug build asserts this, and a release build enters
-    /// `composite` by default. The [module documentation](crate::blocking) of
+    /// The machine restores the leaf that the last record of `composite` holds.
+    /// A step records `composite` when it exits `composite`, when it goes to a
+    /// choice while `composite` contains the leaf, and when it goes to the
+    /// history of `composite` while `composite` stays active. If `composite` has
+    /// no history, the target is a logic error. A debug build asserts this, and
+    /// a release build enters `composite` by default. The [module documentation](crate::blocking) of
     /// the engine describes the entry for each kind of history.
     ///
     /// This is an associated function, which means that it is called as

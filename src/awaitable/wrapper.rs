@@ -57,9 +57,9 @@ pub struct StateMachine<M: Behavior> {
     machine: M,
     leaf: Option<M::State>,
 
-    /// The leaves that the exits of composite states recorded. Reset and a
+    /// The leaves that the steps recorded for composite states. Reset and a
     /// new machine start with an empty store. A dropped step keeps the records
-    /// that its completed exits made, because the store stays in the wrapper.
+    /// that it made before the drop, because the store stays in the wrapper.
     history: M::History,
 
     /// The way in which the machine ended. The machine has no leaf if this is

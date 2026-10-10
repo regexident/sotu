@@ -143,8 +143,8 @@ pub trait CompositeNode<M: Machine>: Copy + PartialEq {
 /// implements it as a store without slots, for a machine without history.
 /// A new store, from [`Default::default`], is empty.
 pub trait HistoryStore<M: Machine>: Default {
-    /// Records `state` as the leaf that was active when `composite` was
-    /// exited.
+    /// Records `state` as the leaf that was active when the current step began,
+    /// for `composite`.
     ///
     /// A store with no slot for `composite` ignores the call.
     fn record(&mut self, composite: M::CompositeState, state: &M::State);

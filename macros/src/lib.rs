@@ -184,19 +184,21 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 ///   `initial`, with the same rules. It has to be a state or a composite state
 ///   that the composite state contains.
 ///
-/// When the machine leaves a composite state with history, it keeps a copy of
-/// the leaf that was active, with the data of the leaf. A transition to
-/// `Target::history(CompositeState::Name)` enters the composite state and then
-/// restores the copy, and the restoration removes it. Shallow history restores
-/// the direct substate that contains the leaf. If this substate is a composite
-/// state, the machine enters it by default. Deep history restores the leaf and
-/// enters each composite state on the way to it without its initial
-/// transition.
+/// A composite state with history keeps a copy of a leaf, with the data of the
+/// leaf. The machine makes the copy of the leaf that was active when a step
+/// began, in these cases: the step exits the composite state, the step goes to
+/// a choice while the composite state contains the leaf, or the step goes to
+/// the history of the composite state and the composite state stays active. A
+/// transition to `Target::history(CompositeState::Name)` enters the composite
+/// state and then restores the copy, and the restoration removes it. Shallow
+/// history restores the direct substate that contains the leaf. If this
+/// substate is a composite state, the machine enters it by default. Deep
+/// history restores the leaf and enters each composite state on the way to it
+/// without its initial transition.
 ///
-/// The composite state has no copy if the machine never left it, and if the
-/// machine left it from a final state of its region. The machine then enters
-/// the default history target, or the composite state by default if it has no
-/// such target.
+/// The composite state has no usable copy if no step made one, or if the copy
+/// is a final state of its region. The machine then enters the default history
+/// target, or the composite state by default if it has no such target.
 ///
 /// A machine with history derives `Clone` for `State`, because the history
 /// keeps a copy of the leaf. The key `derive` does not need to list `Clone`.

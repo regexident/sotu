@@ -2,10 +2,10 @@
 //!
 //! A machine in which at least one composite state declares history gets the
 //! type `History`, with one slot for each such composite state. A slot holds
-//! the leaf that was active when its composite state was last exited, together
-//! with the data of the leaf, so that a slot has the type `Option<State>`. The
-//! engine records a leaf with a copy of the state, and so the type `State`
-//! implements `Clone` in such a machine.
+//! the leaf that the last step recorded for its composite state, together with
+//! the data of the leaf, so that a slot has the type `Option<State>`. The engine
+//! records a leaf with a copy of the state, and so the type `State` implements
+//! `Clone` in such a machine.
 //!
 //! A machine without history gets none of these items and uses `()` as its
 //! storage. The type `()` has no slot, so that the machine needs no code and no

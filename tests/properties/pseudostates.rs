@@ -30,9 +30,9 @@
 //! `Plant` records shallow history without a default history target. `Warm`
 //! records deep history, and its default history target is `Heating` with the
 //! data 2. A transition from `Idle` to the history of `Plant` is the only
-//! transition from outside to that history. A transition from a state in
-//! `Plant` to the history of `Plant` would let the initial transition of `Plant`
-//! leave a composite state that was active before the step.
+//! transition from outside to that history. A local transition of `Plant` to its
+//! own history records `Plant` with the leaf that was active when the step began,
+//! so the restoration enters this leaf and not the initial transition of `Plant`.
 //!
 //! `Shed` records deep history without a default history target, and `Bin`
 //! records shallow history with the default history target `Sack`. The initial
@@ -150,7 +150,8 @@ pub const AGAIN: u32 = 11;
 pub const RECALL: u32 = 12;
 /// `Heating` and `Cooling` go to the history of `Warm`, `Parcel` goes to the
 /// history of `Bin`, and `Sack` goes to the history of `Shed`. Each of them is in
-/// the composite state of the history.
+/// the composite state of the history. `Plant` goes to its own history with a
+/// local transition.
 pub const BACK: u32 = 13;
 /// `Idle` goes to `Shed`, or to `Parcel` with the payload as data if the guard
 /// bit A is set.

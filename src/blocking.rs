@@ -236,19 +236,30 @@
 //!
 //! # History
 //!
-//! A composite state with history records a leaf when it is exited. A
-//! transition that exits the composite state, whatever the kind of the
-//! transition, records the leaf that was active when the transition began, with
-//! the data of the leaf as it was before its exit behavior ran. The engine makes
-//! the record before this exit behavior runs. Each composite state with
-//! history that the transition exits gets the same leaf. If a transition goes
-//! to a choice, each composite state with history that contains the leaf gets
-//! the leaf, also those that the segment after the choice does not leave. The
-//! choice function runs after the exit of the leaf, when the leaf does not
-//! exist, so the engine makes these records first. A transition to the
-//! terminate pseudostate exits no state and records nothing. A failing exit behavior of the leaf
-//! records nothing. [`StateMachine::try_reset`] and a new machine start with
-//! empty history, and [`Uninitialized::resume`] does too.
+//! A composite state with history records a leaf. The engine makes a record in
+//! these cases:
+//!
+//! - A transition exits the composite state, whatever the kind of the
+//!   transition. The composite state records the leaf that was active when the
+//!   transition began, and the engine makes the record before the exit behavior
+//!   of the leaf runs. The record holds the data of the leaf as it was before
+//!   this exit behavior.
+//! - A transition goes to a choice. Each composite state with history that
+//!   contains the leaf records the leaf, also a composite state that the
+//!   segment after the choice does not leave. The choice function runs after the
+//!   exit of the leaf, when the leaf does not exist, so the engine makes these
+//!   records first. A choice that the transition reaches only after it enters a
+//!   composite state makes no further record.
+//! - A transition goes to the history of the composite state that is its
+//!   boundary. The composite state stays active, and it records the leaf that
+//!   was active when the transition began. The restoration that follows reads
+//!   this record.
+//!
+//! A transition to the terminate pseudostate exits no state and records
+//! nothing. The completion of the top region records nothing. If a step fails,
+//! or if a dropped future ends a step, the records that the step made before
+//! stay. [`StateMachine::try_reset`] and a new machine start with empty history,
+//! and [`Uninitialized::resume`] does too.
 //!
 //! A transition to [`Target::history`](crate::Target::history) of the composite state C enters C, which
 //! runs its entry behavior, and then:
@@ -267,15 +278,16 @@
 //!   below C, the engine enters that composite state by default, so its entry
 //!   behavior and its initial transition run.
 //!
-//! Restoration removes the record of C. A transition that goes to the history
-//! of C again, before the next exit of C, therefore finds C without a record.
+//! Restoration removes the record of C. Nothing records C again until a later
+//! step records it. A transition that goes to the history of C again before
+//! that step therefore finds C without a record.
 //!
 //! The history target belongs to the region of C. A transition from a state
 //! inside C to the history of C, and a local transition of C to it, has C as its
-//! boundary. C stays active and runs neither its exit nor its entry behavior,
-//! and the engine restores the record that the last exit of C made. A transition
-//! from C itself exits C and enters it again, and it restores the leaf that this
-//! exit recorded.
+//! boundary. C stays active and runs neither its exit nor its entry behavior.
+//! The transition records C with the leaf that was active when it began, so the
+//! restoration enters this leaf again. A transition from C itself exits C and
+//! enters it again, and it restores the leaf that this exit recorded.
 //!
 //! A history target of a composite state without history is a logic error. A
 //! debug build asserts this, and a release build enters the composite state by
