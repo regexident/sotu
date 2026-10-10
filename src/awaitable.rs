@@ -65,7 +65,7 @@
 //!
 //! The history of the composite states is not part of the leaf. It stays in the
 //! wrapper, so a dropped step keeps the records that it made before the drop.
-//! `reset` empties the history.
+//! `reset` and `try_reset` empty the history.
 //!
 //! # Futures
 //!

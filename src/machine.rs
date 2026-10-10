@@ -132,8 +132,9 @@ pub trait CompositeNode<M: Machine>: Copy + PartialEq {
     /// none.
     ///
     /// The machine enters the default history target if the history of this
-    /// state is empty. If it has none, the machine enters this state by
-    /// default.
+    /// state has no record, or if the record is a final state that is directly
+    /// in this state. If this state has no default history target, the machine
+    /// runs the initial transition of this state.
     fn history_default(self) -> Option<Target<M>>;
 }
 

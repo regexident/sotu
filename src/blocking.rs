@@ -236,66 +236,77 @@
 //!
 //! # History
 //!
-//! A composite state with history records a leaf. The engine makes a record in
-//! these cases:
+//! A composite state with history has one slot in the history store. The slot
+//! holds a record: a leaf with its data, or nothing. A transition to the
+//! history of the composite state reads the record and enters the composite
+//! state again at this leaf.
 //!
-//! - A transition exits the composite state, whatever the kind of the
-//!   transition. The composite state records the leaf that was active when the
-//!   transition began, and the engine makes the record before the exit behavior
-//!   of the leaf runs. The record holds the data of the leaf as it was before
-//!   this exit behavior.
+//! A record holds the leaf that was active when the transition began. The
+//! engine makes the record before the exit behavior of the leaf runs, because
+//! the leaf does not exist after its exit. The record therefore holds the data
+//! of the leaf as it was before this exit behavior. All composite states that
+//! one transition records receive the same leaf.
+//!
+//! The engine makes a record in these cases:
+//!
+//! - A transition exits the composite state. This holds for each kind of
+//!   transition.
 //! - A transition goes to a choice. Each composite state with history that
-//!   contains the leaf records the leaf, also a composite state that the
-//!   segment after the choice does not leave. The choice function runs after the
-//!   exit of the leaf, when the leaf does not exist, so the engine makes these
-//!   records first. A choice that the transition reaches only after it enters a
-//!   composite state makes no further record.
+//!   contains the leaf records it, also a composite state that the segment
+//!   after the choice does not leave. The choice function runs after the exit
+//!   of the leaf, so the engine makes these records first.
 //! - A transition goes to the history of the composite state that is its
-//!   boundary. The composite state stays active, and it records the leaf that
-//!   was active when the transition began. The restoration that follows reads
-//!   this record.
+//!   boundary. The composite state stays active, and it records the leaf. The
+//!   restoration that follows reads this record.
 //!
-//! A transition to the terminate pseudostate exits no state and records
-//! nothing. The completion of the top region records nothing. If a step fails,
-//! or if a dropped future ends a step, the records that the step made before
-//! stay. [`StateMachine::try_reset`] and a new machine start with empty history,
-//! and [`Uninitialized::resume`] does too.
+//! A choice that a transition reaches only after it entered a composite state
+//! makes no further record. A transition to the terminate pseudostate exits no
+//! state and makes no record. The completion of the top region makes no record.
 //!
-//! A transition to [`Target::history`](crate::Target::history) of the composite state C enters C, which
-//! runs its entry behavior, and then:
+//! If a step fails, or if the caller drops the future of a step, the step keeps
+//! the records that it made before. [`StateMachine::reset`],
+//! [`StateMachine::try_reset`] and [`Uninitialized::resume`] empty every slot.
+//! A new machine starts with empty slots.
 //!
-//! - If the record of C is empty, or it is a final state directly in C, the
-//!   engine enters the default history target of C. If C has none, it runs the
-//!   initial transition of C.
-//! - For shallow history, the engine enters the recorded leaf with its data if
-//!   it is directly in C. If the leaf is deeper, the engine enters the
-//!   composite state of C that contains it by default. The entry behavior and
-//!   the initial transition of that composite state run, so the record of the
-//!   deeper levels is not used.
+//! A transition to [`Target::history`](crate::Target::history) of the composite
+//! state C enters C, and the entry behavior of C runs. The engine then reads
+//! the record of C and empties the slot of C. These rules select the next
+//! target:
+//!
+//! - If the slot is empty, or if the record is a final state that is directly
+//!   in C, the engine enters the default history target of C. If C has no
+//!   default history target, the engine runs the initial transition of C.
+//! - For shallow history, if the recorded leaf is directly in C, the engine
+//!   enters the leaf with its data. If the leaf is deeper, the engine enters by
+//!   default the composite state that is directly in C and contains the leaf.
+//!   Its entry behavior and its initial transition run. The engine does not use
+//!   the record for the deeper levels. This holds also for a final state in a
+//!   composite state below C.
 //! - For deep history, the engine enters the composite states between C and the
-//!   recorded leaf, outermost first, and then the leaf with its data. No initial
-//!   transition runs. If the recorded leaf is a final state in a composite state
-//!   below C, the engine enters that composite state by default, so its entry
-//!   behavior and its initial transition run.
+//!   recorded leaf, outermost first, and then the leaf with its data. No
+//!   initial transition runs. If the recorded leaf is a final state in a
+//!   composite state below C, the engine enters this composite state by
+//!   default instead. Its entry behavior and its initial transition run.
 //!
-//! Restoration removes the record of C. Nothing records C again until a later
-//! step records it. A transition that goes to the history of C again before
-//! that step therefore finds C without a record.
+//! The slot of C stays empty until a later step records C again. A transition
+//! to the history of C in the meantime finds no record.
 //!
-//! The history target belongs to the region of C. A transition from a state
-//! inside C to the history of C, and a local transition of C to it, has C as its
-//! boundary. C stays active and runs neither its exit nor its entry behavior.
-//! The transition records C with the leaf that was active when it began, so the
-//! restoration enters this leaf again. A transition from C itself exits C and
-//! enters it again, and it restores the leaf that this exit recorded.
+//! The history target belongs to the region of C. Two kinds of transition to it
+//! have C as their boundary: a transition from a state inside C, and a local
+//! transition of C. In these cases C stays active, and it runs neither its exit
+//! behavior nor its entry behavior. The transition records C with the leaf that
+//! was active when the transition began, so the restoration enters this leaf
+//! again. A transition from C itself exits C and enters it again. It restores
+//! the leaf that this exit recorded.
 //!
 //! A history target of a composite state without history is a logic error. A
-//! debug build asserts this, and a release build enters the composite state by
+//! debug build asserts this. A release build enters the composite state by
 //! default.
 //!
-//! A machine that has history needs a [`HistoryStore`](crate::HistoryStore) that
-//! copies the leaf into each slot, so its state data needs `Clone`. A machine
-//! without history uses `()` as its store and needs no `Clone`.
+//! A machine that has history needs a
+//! [`HistoryStore`](crate::HistoryStore) that copies the leaf into each slot.
+//! The state data of such a machine therefore needs `Clone`. A machine without
+//! history uses `()` as its store and needs no `Clone`.
 //!
 //! # Targets that the engine cannot enter
 //!
