@@ -111,6 +111,25 @@ fn a_transition_to_terminate_exits_no_state_and_records_nothing() {
 }
 
 #[test]
+fn a_transition_to_a_final_state_of_the_top_region_records_only_its_own_exits() {
+    let (mut machine, mut trace) = started_at::<ShallowHistory>(State::Beside);
+
+    let response = machine.handle(go(BESIDE, Destination::State(State::Done)), &mut trace);
+
+    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
+    assert!(matches!(machine.termination(), Some(Termination::Completed)));
+    // The exits of `Inner` and `Outer` recorded the leaf. The final state of
+    // the top region has no composite state to record for.
+    assert_eq!(
+        take_records(),
+        vec![
+            (Composite::Inner, State::Beside),
+            (Composite::Outer, State::Beside),
+        ]
+    );
+}
+
+#[test]
 fn a_failing_exit_behavior_of_the_leaf_keeps_the_records_that_the_step_made_before_it() {
     let call = Call::StateExit(State::Beside);
     let mut trace = Vec::new();
