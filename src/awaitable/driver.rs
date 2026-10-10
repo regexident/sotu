@@ -175,6 +175,7 @@ pub(crate) async fn execute<M: Behavior>(
 // uml[impl sm.entry.composite-exit-order]
 // uml[impl sm.meta.final-state-no-exit-behavior]
 // uml[impl sm.entry.left-after-exit-behavior]
+// sotu[impl history.record]
 // sotu[impl state.data]
 /// Exits the active leaf and then the composite states below `boundary`,
 /// innermost first.

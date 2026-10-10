@@ -21,6 +21,7 @@ use super::{Region, entry_path, exit_path, is_ancestor};
 use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
+// sotu[impl history.record]
 // sotu[impl state.data]
 /// Records `leaf` in the slot of each composite state with history that a step
 /// records.
@@ -36,11 +37,10 @@ use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateN
 ///   exits of the first segment, when the leaf no longer exists, so the later
 ///   segments cannot record it. A composite state that the later segments do
 ///   not leave records too.
-///
 /// - The composite state C if `target` is the history of C and C is
 ///   `boundary`. C stays active, and the restoration that follows in the same
-///   step removes this record again. It restores the leaf that was active when
-///   the step began.
+///   step reads this record and empties the slot. It restores the leaf that was
+///   active when the step began.
 ///
 /// A composite state without history has no slot, so the function does not
 /// call the store for it.
@@ -85,6 +85,7 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 // uml[impl sm.entry.shallow-history-entry]
 // uml[impl sm.entry.deep-history-entry]
 // sotu[impl am.default-history]
+// sotu[impl history.record]
 // sotu[impl state.data]
 /// Returns the target of the segment that restores the history of `composite`,
 /// and removes the record of `composite` from `history`.

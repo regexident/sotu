@@ -118,6 +118,7 @@ sotu_table() {
         'state.data none' \
         'state.distinct-names source' \
         'history.kind source' \
+        'history.record none' \
         'submachine.field source' \
         'submachine.events none' \
         'submachine.context none' \
