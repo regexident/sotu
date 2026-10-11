@@ -20,6 +20,14 @@
 //!     Spin (composite, the initial target is Spin)
 //!     Ping (composite, the initial target is Pong)
 //!     Pong (composite, the initial target is Ping)
+//!     Cache (composite, shallow history, the initial target is the choice Pick)
+//!       Slot
+//!       Void (final)
+//!       Pocket (composite, the initial target is the choice Pick)
+//!         Lint
+//!     Tray (composite, deep history, default history target the choice Pick)
+//!       Tab
+//!       Gone (final)
 //!   Dock (composite, shallow history, default history target Dockside)
 //!     Dockside
 //!     Berth
@@ -65,6 +73,11 @@ enum TreeState {
     Locked,
     Only,
     Fresh,
+    Slot,
+    Void,
+    Lint,
+    Tab,
+    Gone,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -79,6 +92,9 @@ enum TreeComposite {
     Spin,
     Ping,
     Pong,
+    Cache,
+    Pocket,
+    Tray,
     Dock,
     Vault,
     Gate,
@@ -91,9 +107,10 @@ enum TreeChoice {
 }
 
 use TreeComposite::{
-    Burrow, Dock, Duct, Fork, Gate, Inner, Outer, Ping, Pipe, Plain, Pong, Relay, Spin, Vault,
+    Burrow, Cache, Dock, Duct, Fork, Gate, Inner, Outer, Ping, Pipe, Plain, Pocket, Pong, Relay,
+    Spin, Tray, Vault,
 };
-use TreeState::{Deep, Idle, Latch, Only};
+use TreeState::{Deep, Idle, Latch, Lint, Only, Slot, Tab, Void};
 
 #[derive(Default)]
 struct Slots(Vec<(TreeComposite, TreeState)>);
@@ -151,12 +168,21 @@ impl StateNode<Tree> for TreeState {
             Self::Latch | Self::Locked => Some(Gate),
             Self::Only => Some(Plain),
             Self::Fresh => Some(Duct),
+            Self::Slot | Self::Void => Some(Cache),
+            Self::Lint => Some(Pocket),
+            Self::Tab | Self::Gone => Some(Tray),
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
-            Self::Closed | Self::Stop | Self::Done | Self::Shut | Self::Locked => StateKind::Final,
+            Self::Closed
+            | Self::Stop
+            | Self::Done
+            | Self::Shut
+            | Self::Locked
+            | Self::Void
+            | Self::Gone => StateKind::Final,
             _ => StateKind::Simple,
         }
     }
@@ -166,7 +192,8 @@ impl CompositeNode<Tree> for TreeComposite {
     fn parent(self) -> Option<Self> {
         match self {
             Outer | Dock | Vault | Plain => None,
-            Inner | Fork | Relay | Pipe | Spin | Ping | Pong => Some(Outer),
+            Inner | Fork | Relay | Pipe | Spin | Ping | Pong | Cache | Tray => Some(Outer),
+            Pocket => Some(Cache),
             Burrow => Some(Relay),
             Duct => Some(Pipe),
             Gate => Some(Vault),
@@ -181,7 +208,8 @@ impl CompositeNode<Tree> for TreeComposite {
             Vault => Target::state(TreeState::Cell),
             Gate => Target::state(Latch),
             Plain => Target::state(Only),
-            Fork | Burrow => Target::choice(TreeChoice::Pick),
+            Fork | Burrow | Cache | Pocket => Target::choice(TreeChoice::Pick),
+            Tray => Target::state(Tab),
             Relay => Target::composite(Burrow),
             Pipe => Target::composite(Duct),
             Duct => Target::state(TreeState::Fresh),
@@ -193,9 +221,11 @@ impl CompositeNode<Tree> for TreeComposite {
 
     fn history(self) -> Option<HistoryKind> {
         match self {
-            Outer | Dock => Some(HistoryKind::Shallow),
-            Inner | Vault => Some(HistoryKind::Deep),
-            Gate | Plain | Fork | Relay | Burrow | Pipe | Duct | Spin | Ping | Pong => None,
+            Outer | Dock | Cache => Some(HistoryKind::Shallow),
+            Inner | Vault | Tray => Some(HistoryKind::Deep),
+            Gate | Plain | Fork | Relay | Burrow | Pipe | Duct | Spin | Ping | Pong | Pocket => {
+                None
+            }
         }
     }
 
@@ -203,6 +233,7 @@ impl CompositeNode<Tree> for TreeComposite {
         match self {
             Dock => Some(Target::state(TreeState::Dockside)),
             Vault => Some(Target::state(Latch)),
+            Tray => Some(Target::choice(TreeChoice::Pick)),
             _ => None,
         }
     }
@@ -320,6 +351,22 @@ fn a_step_to_a_choice_records_nothing_in_a_composite_state_without_history() {
     let target = Vertex::<Tree>::Choice(TreeChoice::Pick);
 
     assert_eq!(recorded_for(&Only, Some(Plain), &target), vec![]);
+}
+
+#[test]
+fn no_target_records_anything_if_no_composite_state_that_contains_the_leaf_has_history() {
+    let targets = [
+        Vertex::<Tree>::Choice(TreeChoice::Pick),
+        Vertex::<Tree>::History(Plain),
+        Vertex::<Tree>::History(Dock),
+        Vertex::<Tree>::Composite(Fork),
+        Vertex::<Tree>::State(Idle),
+    ];
+
+    for target in &targets {
+        assert_eq!(recorded_for(&Only, Some(Plain), target), vec![]);
+        assert_eq!(recorded_for(&Only, None, target), vec![]);
+    }
 }
 
 #[test]
@@ -446,6 +493,76 @@ fn initial_targets_that_name_each_other_end_the_walk_and_record_all() {
     assert_eq!(
         recorded_for(&Deep, Some(Outer), &target),
         vec![(Inner, Deep), (Outer, Deep)]
+    );
+}
+
+// MARK: Record for a history target that reaches a choice
+
+#[test]
+fn a_history_target_whose_restoration_takes_an_initial_choice_records_the_composite_states_that_stay()
+ {
+    let target = Vertex::<Tree>::History(Cache);
+
+    // The leaf is a final state directly in `Cache`, so the restoration enters
+    // the initial target of `Cache`, which is a choice.
+    assert_eq!(
+        recorded_for(&Void, Some(Cache), &target),
+        vec![(Cache, Void), (Outer, Void)]
+    );
+}
+
+#[test]
+fn a_history_target_whose_restoration_takes_a_default_history_choice_records_the_composite_states_that_stay()
+ {
+    let target = Vertex::<Tree>::History(Tray);
+
+    assert_eq!(
+        recorded_for(&TreeState::Gone, Some(Tray), &target),
+        vec![(Tray, TreeState::Gone), (Outer, TreeState::Gone)]
+    );
+}
+
+#[test]
+fn a_history_target_whose_restoration_enters_a_composite_state_with_an_initial_choice_records_all()
+{
+    let target = Vertex::<Tree>::History(Cache);
+
+    // Shallow history enters `Pocket` by default, and its initial target is a
+    // choice.
+    assert_eq!(
+        recorded_for(&Lint, Some(Cache), &target),
+        vec![(Cache, Lint), (Outer, Lint)]
+    );
+}
+
+#[test]
+fn a_history_target_whose_restoration_enters_the_leaf_records_only_the_boundary() {
+    // The initial target of `Cache` and the default history target of `Tray`
+    // are choices, but the restoration enters the recorded leaf and does not
+    // use them.
+    assert_eq!(
+        recorded_for(&Slot, Some(Cache), &Vertex::<Tree>::History(Cache)),
+        vec![(Cache, Slot)]
+    );
+    assert_eq!(
+        recorded_for(&Tab, Some(Tray), &Vertex::<Tree>::History(Tray)),
+        vec![(Tray, Tab)]
+    );
+}
+
+#[test]
+fn a_history_target_of_a_composite_state_that_the_step_exits_reads_the_record_of_the_exit() {
+    let target = Vertex::<Tree>::History(Cache);
+
+    // `Cache` is no boundary. The first segment exits it and records the leaf,
+    // and the restoration reads this record.
+    assert_eq!(
+        recorded_for(&Slot, Some(Outer), &target),
+        vec![(Cache, Slot)]
+    );
+    assert_eq!(
+        recorded_for(&Void, Some(Outer), &target),
+        vec![(Cache, Void), (Outer, Void)]
     );
 }
 
