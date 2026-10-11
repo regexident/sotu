@@ -196,9 +196,16 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// history restores the leaf and enters each composite state on the way to it
 /// without its initial transition.
 ///
-/// The composite state has no usable copy if no step made one, or if the copy
-/// is a final state of its region. The machine then enters the default history
-/// target, or the composite state by default if it has no such target.
+/// The machine enters the default history target of the composite state in
+/// two cases. The first case is that no step made a copy. The second case is
+/// that the copy is a final state directly in the composite state. If the
+/// composite state has no default history target, the machine runs its initial
+/// transition.
+///
+/// If the copy is a final state in a composite state below, the machine enters
+/// a composite state by default and uses no default history target. For deep
+/// history this is the composite state that holds the final state. For shallow
+/// history this is the direct substate that contains the final state.
 ///
 /// A machine with history derives `Clone` for `State`, because the history
 /// keeps a copy of the leaf. The key `derive` does not need to list `Clone`.

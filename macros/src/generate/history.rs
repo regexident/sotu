@@ -1,15 +1,15 @@
 //! The storage of the history of the composite states.
 //!
 //! A machine in which at least one composite state declares history gets the
-//! type `History`, with one slot for each such composite state. A slot holds
-//! the leaf that the last step recorded for its composite state, together with
-//! the data of the leaf, so that a slot has the type `Option<State>`. The engine
-//! records a leaf with a copy of the state, and so the type `State` implements
-//! `Clone` in such a machine.
+//! type `History`. It has one slot for each such composite state. A slot holds
+//! the leaf that the last step recorded for its composite state, with the data
+//! of the leaf. A slot has the type `Option<State>`. The engine records a leaf
+//! as a copy of the state, so the type `State` implements `Clone` in such a
+//! machine.
 //!
 //! A machine without history gets none of these items and uses `()` as its
-//! storage. The type `()` has no slot, so that the machine needs no code and no
-//! memory for history, and its data need not implement `Clone`.
+//! storage. The type `()` has no slot. The machine therefore needs no code and
+//! no memory for history, and its data need not implement `Clone`.
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
@@ -29,9 +29,9 @@ pub(super) fn declares_history(model: &Model) -> bool {
 /// Returns the attribute that derives `Clone` for `State`, or `None` if the
 /// machine declares no history or the key `derive` lists `Clone` already.
 ///
-/// A second derive of `Clone` is an error of the compiler. The compiler
-/// reports a field whose type is not `Clone` at the type of the field, because
-/// `state_type` gives the name of each field the span of its type.
+/// A second derive of `Clone` is a compiler error. The compiler reports a
+/// field whose type is not `Clone` at the type of the field, because
+/// `state_type` gives each field name the span of its type.
 pub(super) fn clone_derive(model: &Model) -> Option<TokenStream> {
     let listed = model.derives.iter().any(is_clone);
 
