@@ -32,37 +32,143 @@ use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateN
 ///
 /// - The composite states that the first segment exits, which are the composite
 ///   states that contain `leaf` below `boundary`.
-/// - If `target` is a choice, every composite state with history that contains
-///   `leaf`, also those above `boundary`. The choice function runs after the
-///   exits of the first segment, when the leaf no longer exists, so the later
-///   segments cannot record it. A composite state that the later segments do
-///   not leave records too.
+/// - Every composite state with history that contains `leaf`, also those above
+///   `boundary`, if the entry that follows `target` can reach a choice. The
+///   choice function runs after the exits of the first segment, when the leaf
+///   no longer exists, so the later segments cannot record it. A composite
+///   state above `boundary` stays active in the first segment, and a segment
+///   after the choice can leave it. A composite state that the later segments
+///   do not leave records too.
 /// - The composite state C if `target` is the history of C and C is
 ///   `boundary`. C stays active, and the restoration that follows in the same
 ///   step reads this record and empties the slot. It restores the leaf that was
 ///   active when the step began.
 ///
+/// The entry can reach a choice if `target` is a choice. It can also reach a
+/// choice if the initial target of a composite state is a choice, or if the
+/// default history target of a composite state is one. The function follows
+/// these targets down the hierarchy. It does not decide which choice the
+/// choice function returns, so it can record a composite state that the step
+/// does not exit. A history target of a composite state that does not contain
+/// `leaf` can restore a record of an earlier step. The function does not know
+/// this record, so it takes such a target as one that can reach a choice.
+///
 /// A composite state without history has no slot, so the function does not
-/// call the store for it.
+/// call the store for it. If no composite state that contains `leaf` has
+/// history, the function returns at once and follows no target.
 pub(crate) fn record_step<M: Machine>(
     history: &mut M::History,
     leaf: &M::State,
     boundary: Region<M>,
     target: &Vertex<M>,
 ) {
-    let limit = match target {
-        Vertex::Choice(_) => None,
-        _ => boundary,
+    // The step records only composite states that contain `leaf`. If none of
+    // them has history, nothing records, and the walk below is not needed.
+    if !exit_path::<M>(leaf.parent(), None).any(|composite| composite.history().is_some()) {
+        return;
+    }
+
+    let limit = match reaches_choice::<M>(target, leaf) {
+        true => None,
+        false => boundary,
     };
 
     for composite in exit_path::<M>(leaf.parent(), limit) {
         record_in::<M>(history, leaf, composite);
     }
 
-    if let Vertex::History(composite) = target
+    // With no limit, the loop above recorded the composite state already.
+    if limit.is_some()
+        && let Vertex::History(composite) = target
         && boundary == Some(*composite)
     {
         record_in::<M>(history, leaf, *composite);
+    }
+}
+
+/// What the entry that follows a vertex does next.
+enum Entry<M: Machine> {
+    /// The entry ends. `choice` is `true` if it ends at a choice, or if it can
+    /// reach one.
+    Ends { choice: bool },
+
+    /// The entry enters `composite`, and then runs `target` as a segment inside
+    /// it.
+    Enters {
+        composite: M::CompositeState,
+        target: Target<M>,
+    },
+}
+
+/// Returns `true` if the entry that follows `vertex` can reach a choice.
+///
+/// The entry of a composite state runs its initial target as the next segment,
+/// and the entry of a history target runs the target that [`restore`] gives.
+/// The function follows these targets until the entry ends. Each composite
+/// state that the entry enters lies properly inside the one before. A target
+/// that breaks this rule, such as an initial target that names its own
+/// composite state, is a logic error of the machine. The function takes it as a
+/// target that can reach a choice. Each step of the walk goes deeper in the
+/// hierarchy, so the walk always ends, and it needs no buffer.
+fn reaches_choice<M: Machine>(vertex: &Vertex<M>, leaf: &M::State) -> bool {
+    let mut entry = follow::<M>(vertex, leaf);
+    let mut outer: Region<M> = None;
+
+    loop {
+        let (composite, target) = match entry {
+            Entry::Ends { choice } => return choice,
+            Entry::Enters { composite, target } => (composite, target),
+        };
+
+        if outer.is_some()
+            && (outer == Some(composite) || !is_ancestor::<M>(Some(composite), outer))
+        {
+            return true;
+        }
+
+        outer = Some(composite);
+        entry = follow::<M>(target.vertex(), leaf);
+    }
+}
+
+/// Returns what the entry does after it reached `vertex`.
+///
+/// A history target of a composite state that contains `leaf` reads the record
+/// that the step makes before it restores, so the function gives the entry
+/// that [`restore`] gives for `leaf`. A history target of another composite
+/// state can read any record, and the function takes it as an entry that
+/// reaches a choice.
+fn follow<M: Machine>(vertex: &Vertex<M>, leaf: &M::State) -> Entry<M> {
+    match vertex {
+        Vertex::Choice(_) => Entry::Ends { choice: true },
+        Vertex::State(_) | Vertex::Submachine(_) | Vertex::Exit(_) | Vertex::Terminate => {
+            Entry::Ends { choice: false }
+        }
+        Vertex::Composite(composite) => Entry::Enters {
+            composite: *composite,
+            target: composite.initial(),
+        },
+        Vertex::History(composite) => {
+            let Some(kind) = composite.history() else {
+                return Entry::Enters {
+                    composite: *composite,
+                    target: composite.initial(),
+                };
+            };
+
+            match restoration::<M>(*composite, kind, leaf) {
+                None => Entry::Ends { choice: true },
+                Some(Restoration::Default) => Entry::Enters {
+                    composite: *composite,
+                    target: default_entry::<M>(*composite),
+                },
+                Some(Restoration::Substate(substate)) => Entry::Enters {
+                    composite: *composite,
+                    target: Target::composite(substate),
+                },
+                Some(Restoration::Leaf) => Entry::Ends { choice: false },
+            }
+        }
     }
 }
 
@@ -108,10 +214,8 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 ///   so its initial transition runs.
 ///
 /// The record leaves the slot. Nothing records in the slot again until a later
-/// step records it, which is a step that exits `composite`, a step to a choice
-/// while `composite` is active, or a step to the history of `composite` that
-/// has `composite` as its boundary. A transition to the history of `composite`
-/// in any other step finds the slot empty.
+/// step records it. [`record_step`] says which steps do. A transition to the
+/// history of `composite` in any other step finds the slot empty.
 ///
 /// A recorded submachine state counts as a direct substate that the segment
 /// enters by default.

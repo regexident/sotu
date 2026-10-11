@@ -11,6 +11,15 @@
 //!       Deep
 //!       Spare
 //!       Done (final)
+//!     Fork (composite, the initial target is the choice Pick)
+//!     Relay (composite, the initial target is Burrow)
+//!       Burrow (composite, the initial target is the choice Pick)
+//!     Pipe (composite, the initial target is Duct)
+//!       Duct (composite, the initial target is Fresh)
+//!         Fresh
+//!     Spin (composite, the initial target is Spin)
+//!     Ping (composite, the initial target is Pong)
+//!     Pong (composite, the initial target is Ping)
 //!   Dock (composite, shallow history, default history target Dockside)
 //!     Dockside
 //!     Berth
@@ -55,12 +64,21 @@ enum TreeState {
     Latch,
     Locked,
     Only,
+    Fresh,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 enum TreeComposite {
     Outer,
     Inner,
+    Fork,
+    Relay,
+    Burrow,
+    Pipe,
+    Duct,
+    Spin,
+    Ping,
+    Pong,
     Dock,
     Vault,
     Gate,
@@ -72,7 +90,9 @@ enum TreeChoice {
     Pick,
 }
 
-use TreeComposite::{Dock, Gate, Inner, Outer, Plain, Vault};
+use TreeComposite::{
+    Burrow, Dock, Duct, Fork, Gate, Inner, Outer, Ping, Pipe, Plain, Pong, Relay, Spin, Vault,
+};
 use TreeState::{Deep, Idle, Latch, Only};
 
 #[derive(Default)]
@@ -130,6 +150,7 @@ impl StateNode<Tree> for TreeState {
             Self::Cell => Some(Vault),
             Self::Latch | Self::Locked => Some(Gate),
             Self::Only => Some(Plain),
+            Self::Fresh => Some(Duct),
         }
     }
 
@@ -145,7 +166,9 @@ impl CompositeNode<Tree> for TreeComposite {
     fn parent(self) -> Option<Self> {
         match self {
             Outer | Dock | Vault | Plain => None,
-            Inner => Some(Outer),
+            Inner | Fork | Relay | Pipe | Spin | Ping | Pong => Some(Outer),
+            Burrow => Some(Relay),
+            Duct => Some(Pipe),
             Gate => Some(Vault),
         }
     }
@@ -158,6 +181,13 @@ impl CompositeNode<Tree> for TreeComposite {
             Vault => Target::state(TreeState::Cell),
             Gate => Target::state(Latch),
             Plain => Target::state(Only),
+            Fork | Burrow => Target::choice(TreeChoice::Pick),
+            Relay => Target::composite(Burrow),
+            Pipe => Target::composite(Duct),
+            Duct => Target::state(TreeState::Fresh),
+            Spin => Target::composite(Spin),
+            Ping => Target::composite(Pong),
+            Pong => Target::composite(Ping),
         }
     }
 
@@ -165,7 +195,7 @@ impl CompositeNode<Tree> for TreeComposite {
         match self {
             Outer | Dock => Some(HistoryKind::Shallow),
             Inner | Vault => Some(HistoryKind::Deep),
-            Gate | Plain => None,
+            Gate | Plain | Fork | Relay | Burrow | Pipe | Duct | Spin | Ping | Pong => None,
         }
     }
 
@@ -347,16 +377,76 @@ fn a_history_target_of_the_boundary_records_nothing_in_a_composite_state_without
 }
 
 #[test]
-fn a_history_target_of_a_composite_state_that_is_no_boundary_adds_no_record() {
+fn a_history_target_of_a_composite_state_that_is_no_boundary_records_nothing_in_that_state() {
     let target = Vertex::<Tree>::History(Dock);
 
-    // `Outer` is the boundary and `Dock` is not, so the step does not keep
-    // `Dock` active.
+    // `Dock` does not contain the leaf, so the step does not record it. It can
+    // restore the record of an earlier step, and the step cannot know whether
+    // the entry that follows reaches a choice. `Outer` stays active in the
+    // first segment, and a choice can leave it later, so it records the leaf.
+    assert_eq!(
+        recorded_for(&Deep, Some(Outer), &target),
+        vec![(Inner, Deep), (Outer, Deep)]
+    );
+    assert_eq!(recorded_for(&Idle, None, &target), vec![]);
+}
+
+// MARK: Record for an entry that reaches a choice
+
+#[test]
+fn a_composite_state_whose_initial_target_is_a_choice_records_the_composite_states_that_stay() {
+    let target = Vertex::<Tree>::Composite(Fork);
+
+    // The first segment keeps `Outer`, and the choice that the entry of `Fork`
+    // reaches can leave it.
+    assert_eq!(
+        recorded_for(&Deep, Some(Outer), &target),
+        vec![(Inner, Deep), (Outer, Deep)]
+    );
+    assert_eq!(recorded_for(&Idle, None, &target), vec![]);
+}
+
+#[test]
+fn a_chain_of_initial_targets_that_ends_at_a_choice_records_the_composite_states_that_stay() {
+    // `Relay` enters `Burrow`, and the initial target of `Burrow` is a choice.
+    let target = Vertex::<Tree>::Composite(Relay);
+
+    assert_eq!(
+        recorded_for(&Deep, Some(Outer), &target),
+        vec![(Inner, Deep), (Outer, Deep)]
+    );
+}
+
+#[test]
+fn a_chain_of_initial_targets_that_ends_at_a_state_records_only_the_exited_composite_states() {
+    // `Pipe` enters `Duct`, and the initial target of `Duct` is a state.
+    let target = Vertex::<Tree>::Composite(Pipe);
+
     assert_eq!(
         recorded_for(&Deep, Some(Outer), &target),
         vec![(Inner, Deep)]
     );
-    assert_eq!(recorded_for(&Idle, None, &target), vec![]);
+}
+
+#[test]
+fn an_initial_target_that_names_its_own_composite_state_ends_the_walk_and_records_all() {
+    let target = Vertex::<Tree>::Composite(Spin);
+
+    assert_eq!(
+        recorded_for(&Deep, Some(Outer), &target),
+        vec![(Inner, Deep), (Outer, Deep)]
+    );
+}
+
+#[test]
+fn initial_targets_that_name_each_other_end_the_walk_and_record_all() {
+    // `Ping` enters `Pong`, which is not inside `Ping`, and `Pong` enters `Ping`.
+    let target = Vertex::<Tree>::Composite(Ping);
+
+    assert_eq!(
+        recorded_for(&Deep, Some(Outer), &target),
+        vec![(Inner, Deep), (Outer, Deep)]
+    );
 }
 
 // MARK: Restore
