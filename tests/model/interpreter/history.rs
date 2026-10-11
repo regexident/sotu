@@ -66,8 +66,11 @@ impl Run<'_> {
     /// Restores the history of the composite state `composite`, which is
     /// active, as a new segment inside it.
     ///
-    /// The restoration removes the record. A second restoration before the
-    /// next exit of the composite state enters it by default.
+    /// The restoration removes the record. A second restoration finds no
+    /// record and takes the default target of the composite state, unless a
+    /// step records it in the meantime. A step records it if the step exits it,
+    /// if the step goes to a choice while it is active, or if the step goes to
+    /// a history target that has it as its boundary.
     pub(super) fn restore(&mut self, composite: Name) -> Result<Reached, Call> {
         let target = match self.history.remove(composite) {
             Some(record) => self.recorded_target(composite, &record),
