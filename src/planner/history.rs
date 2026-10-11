@@ -136,34 +136,63 @@ pub(crate) fn restore<M: Machine>(
     let Some(leaf) = history.take(composite) else {
         return default_entry::<M>(composite);
     };
+
+    match restoration::<M>(composite, kind, &leaf) {
+        Some(Restoration::Default) => default_entry::<M>(composite),
+        Some(Restoration::Substate(substate)) => Target::composite(substate),
+        Some(Restoration::Leaf) => Target::state(leaf),
+        None => {
+            debug_assert!(
+                false,
+                "the history of a composite state records a leaf that it contains"
+            );
+
+            default_entry::<M>(composite)
+        }
+    }
+}
+
+/// What the segment of a restoration enters.
+enum Restoration<M: Machine> {
+    /// The default history target of the composite state, or its initial
+    /// target.
+    Default,
+
+    /// The given composite state, which the segment enters by default.
+    Substate(M::CompositeState),
+
+    /// The recorded leaf, with its data.
+    Leaf,
+}
+
+/// Returns what the restoration of `composite`, with the history kind `kind`,
+/// enters if the record is `leaf`, or `None` if `composite` does not contain
+/// `leaf`.
+fn restoration<M: Machine>(
+    composite: M::CompositeState,
+    kind: HistoryKind,
+    leaf: &M::State,
+) -> Option<Restoration<M>> {
     let region = leaf.parent();
-
-    let Some(inner) = region.filter(|_| is_ancestor::<M>(region, Some(composite))) else {
-        debug_assert!(
-            false,
-            "the history of a composite state records a leaf that it contains"
-        );
-
-        return default_entry::<M>(composite);
-    };
+    let inner = region.filter(|_| is_ancestor::<M>(region, Some(composite)))?;
 
     if inner == composite {
-        return match leaf.kind() {
-            StateKind::Final => default_entry::<M>(composite),
-            StateKind::Simple | StateKind::Submachine => Target::state(leaf),
-        };
+        return Some(match leaf.kind() {
+            StateKind::Final => Restoration::Default,
+            StateKind::Simple | StateKind::Submachine => Restoration::Leaf,
+        });
     }
 
-    match kind {
+    Some(match kind {
         HistoryKind::Shallow => match entry_path::<M>(Some(composite), region).next() {
-            Some(substate) => Target::composite(substate),
-            None => default_entry::<M>(composite),
+            Some(substate) => Restoration::Substate(substate),
+            None => Restoration::Default,
         },
         HistoryKind::Deep => match leaf.kind() {
-            StateKind::Final => Target::composite(inner),
-            StateKind::Simple | StateKind::Submachine => Target::state(leaf),
+            StateKind::Final => Restoration::Substate(inner),
+            StateKind::Simple | StateKind::Submachine => Restoration::Leaf,
         },
-    }
+    })
 }
 
 /// Returns the target that a history target of `composite` takes if there is
