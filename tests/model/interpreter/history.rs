@@ -22,29 +22,28 @@ impl Run<'_> {
     ///
     /// - the composite states that the first segment exits, which are the
     ///   active composite states from `depth` on
-    /// - every active composite state, if the target is a choice, because the
-    ///   function of the choice runs when the leaf has exited and the later
-    ///   segments cannot record it
+    /// - every active composite state, if the entry that follows the target
+    ///   reaches a choice, because the function of the choice runs when the
+    ///   leaf has exited and the later segments cannot record it
     /// - the composite state of a history target, if it is the last composite
     ///   state that stays active, because the restoration that follows in the
     ///   same step reads the record
     ///
-    /// A transition to terminate exits no state and records nothing. A choice
-    /// that the step reaches only after it entered a composite state makes no
-    /// further record.
+    /// The entry reaches a choice if the target is a choice, or if an initial
+    /// target or a default history target on the way is one. A transition to
+    /// terminate exits no state and records nothing.
     pub(super) fn record_step(&mut self, depth: usize, target: &Target) {
-        let from = match target.destination {
-            Destination::Terminate => return,
-            Destination::Vertex(name)
-                if self.description.vertex(name).kind == VertexKind::Choice =>
-            {
-                0
-            }
-            _ => depth,
-        };
+        if target.destination == Destination::Terminate {
+            return;
+        }
+
         let departed = self.active.clone();
         let Some(composites) = departed.len().checked_sub(1).map(|leaf| &departed[..leaf]) else {
             return;
+        };
+        let from = match self.reaches_choice(target, &departed) {
+            true => 0,
+            false => depth,
         };
 
         for composite in composites.iter().skip(from) {
@@ -63,14 +62,61 @@ impl Run<'_> {
         }
     }
 
+    /// Returns `true` if the entry that follows `target` reaches a choice.
+    ///
+    /// The entry of a composite state runs its initial transition. The entry
+    /// of a history target runs the target of the restoration. If the active
+    /// states `departed` hold the composite state of the history target, this
+    /// target is the one that its record makes, and the record is the list
+    /// `departed`. Another composite state can hold the record of an earlier
+    /// step, and the description does not tell which, so the entry counts as
+    /// one that reaches a choice.
+    ///
+    /// The validation of the description makes each initial target and each
+    /// default history target lie properly inside its composite state. Each
+    /// step of the walk goes deeper, so the walk ends.
+    fn reaches_choice(&self, target: &Target, departed: &[Active]) -> bool {
+        let mut target = *target;
+
+        loop {
+            let name = match target.destination {
+                Destination::Exit(_) | Destination::Terminate => return false,
+                Destination::Vertex(name) => name,
+                Destination::History(name) => {
+                    if !departed.iter().any(|active| active.name == name) {
+                        return true;
+                    }
+
+                    target = self.recorded_target(name, departed);
+
+                    continue;
+                }
+            };
+            let vertex = self.description.vertex(name);
+
+            match vertex.kind {
+                VertexKind::Choice => return true,
+                VertexKind::Simple | VertexKind::Final => return false,
+                VertexKind::Composite => {
+                    let Some(initial) = vertex.initial else {
+                        panic!("the composite state `{name}` has no initial transition");
+                    };
+
+                    target = initial;
+                }
+            }
+        }
+    }
+
     /// Restores the history of the composite state `composite`, which is
     /// active, as a new segment inside it.
     ///
     /// The restoration removes the record. A second restoration finds no
     /// record and takes the default target of the composite state, unless a
     /// step records it in the meantime. A step records it if the step exits it,
-    /// if the step goes to a choice while it is active, or if the step goes to
-    /// a history target that has it as its boundary.
+    /// if the entry that follows the target of the step reaches a choice while
+    /// it is active, or if the step goes to a history target that has it as its
+    /// boundary.
     pub(super) fn restore(&mut self, composite: Name) -> Result<Reached, Call> {
         let target = match self.history.remove(composite) {
             Some(record) => self.recorded_target(composite, &record),
