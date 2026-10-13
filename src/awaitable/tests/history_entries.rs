@@ -1,0 +1,183 @@
+//! Tests of the history that a transition records when the entry that follows
+//! its target reaches a choice.
+//!
+//! The target of the first segment can be a composite state or a history
+//! target. The initial target of a composite state, or the default history
+//! target of one, can be a choice. The choice function runs after the exit of
+//! the leaf, and the segment that it returns can leave a composite state that
+//! the first segment kept. The step records the leaf that was active when it
+//! began in each composite state with history that contains it, so that this
+//! composite state has a record when it exits.
+
+use std::vec;
+
+use super::history::{history_of, moved, started_at};
+use super::rig::{
+    Answer, Call, Choice, Composite, Destination, Effect, Node, Rig, RigError, Scenario, State,
+    take_records,
+};
+use crate::{HistoryKind, Target};
+
+const BESIDE: Node = Node::State(State::Beside);
+const INNER: Node = Node::Composite(Composite::Inner);
+
+/// A scenario with deep history for every composite state. Each choice goes to
+/// `Idle` with the effect `Chosen`.
+///
+/// With `INITIAL`, the initial target of `Inner` is the choice `InInner`. With
+/// `DEFAULT`, the default history target of `Inner` is this choice.
+struct Entry<const INITIAL: bool, const DEFAULT: bool>;
+
+type InitialChoice = Entry<true, false>;
+type DefaultChoice = Entry<false, true>;
+
+impl<const INITIAL: bool, const DEFAULT: bool> Scenario for Entry<INITIAL, DEFAULT> {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn composite_initial<E: RigError>(composite: Composite) -> Option<Target<Rig<Self, E>>> {
+        match (INITIAL, composite) {
+            (true, Composite::Inner) => Some(Target::choice(Choice::InInner)),
+            _ => None,
+        }
+    }
+
+    fn history(_composite: Composite) -> Option<HistoryKind> {
+        Some(HistoryKind::Deep)
+    }
+
+    fn history_default<E: RigError>(composite: Composite) -> Option<Target<Rig<Self, E>>> {
+        match (DEFAULT, composite) {
+            (true, Composite::Inner) => Some(Target::choice(Choice::InInner)),
+            _ => None,
+        }
+    }
+
+    fn choice<E: RigError>(_choice: Choice, _performed: Option<Effect>) -> Target<Rig<Self, E>> {
+        Target::state(State::Idle).with(Effect::Chosen)
+    }
+}
+
+// uml[verify sm.pseudo.history-purpose]
+// sotu[verify history.record]
+#[test]
+fn a_composite_state_whose_initial_target_is_a_choice_records_the_leaf_in_a_composite_state_that_stays()
+ {
+    let (mut machine, mut trace) = started_at::<InitialChoice>(State::Beside);
+
+    moved(
+        &mut machine,
+        [(
+            BESIDE,
+            Answer::Transition(
+                Destination::Composite(Composite::Inner),
+                Some(Effect::Taken),
+            ),
+        )],
+        &mut trace,
+    );
+
+    // The first segment exits `Inner` and keeps `Outer`. The initial target of
+    // `Inner` is a choice that leaves both. The leaf is exited when the choice
+    // function runs.
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Beside),
+            Call::StateExit(State::Beside),
+            Call::CompositeExit(Composite::Inner),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Inner),
+            Call::Choice(Choice::InInner),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::Chosen),
+            Call::StateEntry(State::Idle),
+        ]
+    );
+    assert_eq!(
+        take_records(),
+        vec![
+            (Composite::Inner, State::Beside),
+            (Composite::Outer, State::Beside),
+        ]
+    );
+    trace.clear();
+
+    moved(&mut machine, history_of(Composite::Outer), &mut trace);
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Outer),
+            Call::CompositeEntry(Composite::Inner),
+            Call::StateEntry(State::Beside),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Beside));
+}
+
+// uml[verify sm.pseudo.history-purpose]
+// sotu[verify history.record]
+#[test]
+fn a_history_target_whose_default_history_target_is_a_choice_records_the_leaf_in_a_composite_state_that_stays()
+ {
+    let (mut machine, mut trace) = started_at::<DefaultChoice>(State::Over);
+
+    moved(
+        &mut machine,
+        [(
+            INNER,
+            Answer::Transition(Destination::History(Composite::Inner), Some(Effect::Taken)),
+        )],
+        &mut trace,
+    );
+
+    // The leaf is a final state directly in `Inner`, so the restoration enters
+    // the default history target, which is the choice. The first segment keeps
+    // `Outer`, and the choice leaves it.
+    assert_eq!(
+        trace,
+        vec![
+            Call::CompositeEvent(Composite::Inner),
+            Call::CompositeExit(Composite::Inner),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Inner),
+            Call::Choice(Choice::InInner),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::Chosen),
+            Call::StateEntry(State::Idle),
+        ]
+    );
+    assert_eq!(
+        take_records(),
+        vec![
+            (Composite::Inner, State::Over),
+            (Composite::Outer, State::Over),
+        ]
+    );
+    trace.clear();
+
+    moved(&mut machine, history_of(Composite::Outer), &mut trace);
+
+    // Deep history enters the composite state of a recorded final state below
+    // `Outer` by default.
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Outer),
+            Call::CompositeEntry(Composite::Inner),
+            Call::Effect(Effect::InnerInitial),
+            Call::StateEntry(State::Deep),
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Deep));
+}

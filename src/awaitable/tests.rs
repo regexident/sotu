@@ -65,6 +65,8 @@ macro_rules! paced {
             mod history_data;
             #[path = "history_deep.rs"]
             mod history_deep;
+            #[path = "history_entries.rs"]
+            mod history_entries;
             #[path = "history_final.rs"]
             mod history_final;
             #[path = "history_nested.rs"]
