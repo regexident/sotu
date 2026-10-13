@@ -19,6 +19,7 @@ mod history_active;
 mod history_choice;
 mod history_data;
 mod history_deep;
+mod history_entries;
 mod history_final;
 mod history_nested;
 mod history_recording;
