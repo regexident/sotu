@@ -251,17 +251,29 @@
 //!
 //! - A transition exits the composite state. This holds for each kind of
 //!   transition.
-//! - A transition goes to a choice. Each composite state with history that
-//!   contains the leaf records it, also a composite state that the segment
-//!   after the choice does not leave. The choice function runs after the exit
-//!   of the leaf, so the engine makes these records first.
+//! - A transition goes to a choice, or to a target whose entry can reach a
+//!   choice. Each composite state with history that contains the leaf records
+//!   it, also a composite state that the segment after the choice does not
+//!   leave. The choice function runs after the exit of the leaf, so the engine
+//!   makes these records first.
 //! - A transition goes to the history of the composite state that is its
 //!   boundary. The composite state stays active, and it records the leaf. The
 //!   restoration that follows reads this record.
 //!
-//! A choice that a transition reaches only after it entered a composite state
-//! makes no further record. A transition to the terminate pseudostate exits no
-//! state and makes no record. The completion of the top region makes no record.
+//! The entry of a composite state runs its initial transition, and the entry of
+//! a history target runs the default history target, the initial transition or
+//! the recorded leaf. The initial transition and the default history target can
+//! go to a choice. The engine follows these targets before the transition exits
+//! a state. It cannot know which target the choice function returns, so it can
+//! record a composite state that the transition does not leave.
+//!
+//! The engine knows the record that a history target reads only if the
+//! composite state of the target contains the leaf. A history target of another
+//! composite state can read the record of an earlier transition. The engine
+//! then takes the entry as one that can reach a choice.
+//!
+//! A transition to the terminate pseudostate exits no state and makes no
+//! record. The completion of the top region makes no record.
 //!
 //! If a step fails, or if the caller drops the future of a step, the step keeps
 //! the records that it made before. [`StateMachine::reset`],

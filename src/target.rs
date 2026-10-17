@@ -92,11 +92,11 @@ impl<M: Machine> Target<M> {
     /// history.
     ///
     /// The machine restores the leaf that the last record of `composite` holds.
-    /// A step records `composite` when it exits `composite`, when it goes to a
-    /// choice while `composite` contains the leaf, and when it goes to the
-    /// history of `composite` while `composite` stays active. If `composite` has
-    /// no history, the target is a logic error. A debug build asserts this, and
-    /// a release build enters `composite` by default. The
+    /// A step records `composite` when it exits `composite`, when its entry
+    /// can reach a choice while `composite` contains the leaf, and when it goes
+    /// to the history of `composite` while `composite` stays active. If
+    /// `composite` has no history, the target is a logic error. A debug build
+    /// asserts this, and a release build enters `composite` by default. The
     /// [module documentation](crate::blocking) of the engine describes the
     /// entry for each kind of history.
     ///

@@ -186,15 +186,16 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// A composite state with history keeps a copy of a leaf, with the data of the
 /// leaf. The machine makes the copy of the leaf that was active when a step
-/// began, in these cases: the step exits the composite state, the step goes to
-/// a choice while the composite state contains the leaf, or the step goes to
-/// the history of the composite state and the composite state stays active. A
-/// transition to `Target::history(CompositeState::Name)` enters the composite
-/// state and then restores the copy, and the restoration removes it. Shallow
-/// history restores the direct substate that contains the leaf. If this
-/// substate is a composite state, the machine enters it by default. Deep
-/// history restores the leaf and enters each composite state on the way to it
-/// without its initial transition.
+/// began, in these cases: the step exits the composite state, the entry that
+/// follows the target of the step can reach a choice while the composite state
+/// contains the leaf, or the step goes to the history of the composite state
+/// and the composite state stays active. A transition to
+/// `Target::history(CompositeState::Name)` enters the composite state and then
+/// restores the copy, and the restoration removes it. Shallow history restores
+/// the direct substate that contains the leaf. If this substate is a composite
+/// state, the machine enters it by default. Deep history restores the leaf and
+/// enters each composite state on the way to it without its initial
+/// transition.
 ///
 /// The machine enters the default history target of the composite state in
 /// two cases. The first case is that no step made a copy. The second case is
