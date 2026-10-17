@@ -311,12 +311,14 @@ pub fn effect(_attribute: TokenStream, item: TokenStream) -> TokenStream {
     machine::expand_marker("effect", item.into()).into()
 }
 
-/// Derives `From` and `Carries` for each type that an event enum holds.
+/// Derives `From`, `Carries` and `SubEvent` for an event enum.
 ///
 /// The derive applies to an enum in which each variant has exactly one unnamed
 /// field, and no two variants have the same field type. For each field type
 /// `T`, the derive writes `From<T>` for the enum and `Carries<T>` for the
-/// enum. The enum can have generic parameters, and it can have no variant.
+/// enum. It also writes `SubEvent<P>` for the enum, for every type `P` that
+/// implements `Carries<T>` for each of these field types `T`. The enum can
+/// have generic parameters, and it can have no variant.
 ///
 /// The derive reports each of these problems at the item that causes it:
 ///

@@ -8,7 +8,7 @@
 use quote::quote;
 use syn::Error;
 
-use super::{Analysis, analyze, expand};
+use super::{Analysis, analyze, expand, generate};
 
 const NOT_AN_ENUM: &str = "Only an enum can derive `Event`. Change this item to an enum.";
 const WRONG_FIELDS: &str = "A variant of an event enum has exactly one unnamed field. \
@@ -56,23 +56,89 @@ fn enum_with_distinct_single_field_variants_carries_each_field() {
 }
 
 #[test]
-fn enum_without_variants_is_accepted_and_generates_nothing() {
+fn enum_without_variants_is_accepted_and_generates_only_the_sub_event_impl() {
     let analysis = analyze_source("enum Silent {}");
-    let input = quote! { enum Silent {} };
+    let output = expand(quote! { enum Silent {} });
+    let expected = quote! {
+        #[automatically_derived]
+        impl<__SotuParent> ::sotu::__private::SubEvent<__SotuParent> for Silent {
+            fn project(event: __SotuParent) -> ::core::result::Result<Self, __SotuParent> {
+                ::core::result::Result::Err(event)
+            }
+
+            fn embed(self) -> __SotuParent {
+                match self {}
+            }
+        }
+    };
 
     assert!(analysis.errors.is_empty());
     assert!(analysis.model.carried.is_empty());
-    assert!(expand(input).is_empty());
+    assert_eq!(output.to_string(), expected.to_string());
 }
 
 #[test]
-fn generic_enum_repeats_its_generics_on_each_impl() {
+fn sub_event_impl_probes_each_type_in_order_and_adds_the_bounds_to_the_generics() {
     let output = expand(quote! {
         enum Batch<'a, T: Clone> where T: Copy {
             Many(Vec<T>),
             Name(&'a str),
         }
-    });
+    })
+    .to_string();
+    // The payload types are interpolated, so that the tokens next to a `>` have
+    // the same spacing as in the generated code.
+    let many = quote!(Vec<T>);
+    let name = quote!(&'a str);
+    let expected = quote! {
+        #[automatically_derived]
+        impl<'a, T: Clone, __SotuParent> ::sotu::__private::SubEvent<__SotuParent>
+            for Batch<'a, T>
+        where
+            T: Copy,
+            __SotuParent: ::sotu::__private::Carries<#many>,
+            __SotuParent: ::sotu::__private::Carries<#name>
+        {
+            fn project(event: __SotuParent) -> ::core::result::Result<Self, __SotuParent> {
+                let event = match <__SotuParent as ::sotu::__private::Carries<#many>>::extract(event) {
+                    ::core::result::Result::Ok(payload) => {
+                        return ::core::result::Result::Ok(Self::Many(payload));
+                    }
+                    ::core::result::Result::Err(event) => event,
+                };
+                let event = match <__SotuParent as ::sotu::__private::Carries<#name>>::extract(event) {
+                    ::core::result::Result::Ok(payload) => {
+                        return ::core::result::Result::Ok(Self::Name(payload));
+                    }
+                    ::core::result::Result::Err(event) => event,
+                };
+
+                ::core::result::Result::Err(event)
+            }
+
+            fn embed(self) -> __SotuParent {
+                match self {
+                    Self::Many(payload) => {
+                        <__SotuParent as ::core::convert::From<#many>>::from(payload)
+                    }
+                    Self::Name(payload) => {
+                        <__SotuParent as ::core::convert::From<#name>>::from(payload)
+                    }
+                }
+            }
+        }
+    }
+    .to_string();
+
+    assert!(output.ends_with(&expected));
+}
+
+#[test]
+fn generic_enum_repeats_its_generics_on_each_impl() {
+    let output = generate(
+        &analyze_source("enum Batch<'a, T: Clone> where T: Copy { Many(Vec<T>), Name(&'a str) }")
+            .model,
+    );
 
     let expected = quote! {
         #[automatically_derived]
@@ -284,4 +350,5 @@ fn expansion_of_an_enum_with_an_error_holds_the_valid_impls_and_the_error() {
 
     assert!(output.starts_with(&impls));
     assert!(output.ends_with(&format!("compile_error ! {{ {WRONG_FIELDS:?} }}")));
+    assert!(!output.contains("SubEvent"));
 }
