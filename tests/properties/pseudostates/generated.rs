@@ -4,7 +4,7 @@ use sotu::prelude::*;
 
 use super::description::description;
 use super::{
-    AGAIN, BACK, BEGIN, END, ENTER, Effect, Exit, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SHED,
+    AGAIN, BACK, BEGIN, DIG, END, ENTER, Effect, Exit, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SHED,
     SPLIT, SWAP, WARM,
 };
 use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, Slot};
@@ -147,12 +147,38 @@ impl Pseudostates {
         Ok(match input.kind {
             SPLIT => Transition(Choice::Split.into()).with(Effect::Tick),
             SEAL => Transition(Target::from(State::Spent)),
+            DIG => Transition(Target::from(CompositeState::Pit).with(Effect::Taken)),
             _ => Unhandled,
         })
     }
 
     #[final_state(parent = plant)]
     fn spent() {}
+
+    #[composite_state(
+        parent = plant,
+        initial = Target::from(Choice::Fork),
+        entry = enter_pit,
+        exit = leave_pit,
+    )]
+    fn pit(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.composite(Call::event("Pit"))?;
+
+        Ok(match input.kind {
+            DIG => Transition(Target::from(State::Rest).with(Effect::Taken)),
+            _ => Unhandled,
+        })
+    }
+
+    #[state(parent = pit, entry = enter_hole, exit = leave_hole)]
+    fn hole(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.simple(Call::event("Hole"))?;
+
+        Ok(match input.kind {
+            SPLIT => Transition(Choice::Split.into()).with(Effect::Tick),
+            _ => Unhandled,
+        })
+    }
 
     #[composite_state(
         initial = Target::from(CompositeState::Bin).with(Effect::ShedInitial),
@@ -261,6 +287,21 @@ impl Pseudostates {
         })
     }
 
+    #[choice(parent = pit)]
+    fn fork(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
+        log.simple(Call::choice("Fork"))?;
+
+        let bits = log.event.bits;
+
+        Ok(if bits & GUARD_A != 0 {
+            Target::from(State::Idle).with(Effect::Taken)
+        } else if bits & GUARD_B != 0 {
+            Target::from(State::Rest).with(Effect::Tick)
+        } else {
+            Target::from(State::Hole).with(Effect::Taken)
+        })
+    }
+
     #[choice(parent = warm)]
     fn mix(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
         log.simple(Call::choice("Mix"))?;
@@ -359,6 +400,22 @@ impl Pseudostates {
         log.simple(Call::exit("Rest"))
     }
 
+    fn enter_pit(log: &mut Log) -> Result<(), Fault> {
+        log.composite(Call::entry("Pit"))
+    }
+
+    fn leave_pit(log: &mut Log) -> Result<(), Fault> {
+        log.composite(Call::exit("Pit"))
+    }
+
+    fn enter_hole(log: &mut Log) -> Result<(), Fault> {
+        log.simple(Call::entry("Hole"))
+    }
+
+    fn leave_hole(log: &mut Log) -> Result<(), Fault> {
+        log.simple(Call::exit("Hole"))
+    }
+
     fn enter_shed(log: &mut Log) -> Result<(), Fault> {
         log.composite(Call::entry("Shed"))
     }
@@ -422,7 +479,7 @@ impl Pseudostates {
 }
 
 impl Fixture for Pseudostates {
-    const KINDS: u32 = 15;
+    const KINDS: u32 = 16;
     const CHOICES: bool = true;
 
     fn new() -> Self {
@@ -440,6 +497,7 @@ impl Fixture for Pseudostates {
             State::Cooling => ("Cooling", None),
             State::Rest => ("Rest", None),
             State::Spent => ("Spent", None),
+            State::Hole => ("Hole", None),
             State::Over => ("Over", None),
             State::Parcel { slot } => ("Parcel", Some(slot.value)),
             State::Sack => ("Sack", None),
@@ -456,6 +514,7 @@ impl Fixture for Pseudostates {
             ("Cooling", None) => State::Cooling,
             ("Rest", None) => State::Rest,
             ("Spent", None) => State::Spent,
+            ("Hole", None) => State::Hole,
             ("Over", None) => State::Over,
             ("Parcel", Some(value)) => State::Parcel {
                 slot: Slot::entered("Parcel", value),

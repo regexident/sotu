@@ -1,7 +1,8 @@
 //! The description of the `pseudostates` fixture for the model.
 
 use super::{
-    AGAIN, BACK, BEGIN, END, ENTER, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SHED, SPLIT, SWAP, WARM,
+    AGAIN, BACK, BEGIN, DIG, END, ENTER, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SHED, SPLIT, SWAP,
+    WARM,
 };
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
 use crate::model::{
@@ -156,9 +157,24 @@ pub fn description() -> Description {
                 .with_exit()
                 .with_completion([Rule::if_met(with_guard(GUARD_D), go("Split", "Tick"))])
                 .on(Rule::on_kind(SPLIT, go("Split", "Tick")))
-                .on(Rule::on_kind(SEAL, go_plain("Spent"))),
+                .on(Rule::on_kind(SEAL, go_plain("Spent")))
+                .on(Rule::on_kind(DIG, go("Pit", "Taken"))),
         )
         .with(Vertex::final_state("Spent").inside("Plant"))
+        .with(
+            Vertex::composite("Pit", Target::vertex("Fork"))
+                .inside("Plant")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(DIG, go("Rest", "Taken"))),
+        )
+        .with(
+            Vertex::simple("Hole")
+                .inside("Pit")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(SPLIT, go("Split", "Tick"))),
+        )
         .with(
             Vertex::composite("Shed", Target::vertex("Bin").with_effect("ShedInitial"))
                 .with_history(HistoryKind::Deep, None)
@@ -231,6 +247,19 @@ pub fn description() -> Description {
                 ],
             )
             .inside("Plant"),
+        )
+        .with(
+            Vertex::choice(
+                "Fork",
+                [
+                    Branch::to(Target::vertex("Idle").with_effect("Taken"))
+                        .if_met(with_guard(GUARD_A)),
+                    Branch::to(Target::vertex("Rest").with_effect("Tick"))
+                        .if_met(with_guard(GUARD_B)),
+                    Branch::to(Target::vertex("Hole").with_effect("Taken")),
+                ],
+            )
+            .inside("Pit"),
         )
         .with(
             Vertex::choice(
@@ -884,6 +913,85 @@ mod tests {
                 Call::entry("Shed"),
                 Call::entry("Bin"),
                 Call::entry("Sack"),
+            ]
+        );
+    }
+
+    #[test]
+    fn dig_records_plant_before_the_fork_leaves_it_and_recall_restores_rest() {
+        let mut model = started();
+
+        send(&mut model, BEGIN, 0);
+
+        let step = send(&mut model, DIG, GUARD_A);
+
+        // `Plant` stays active while `Rest` exits and `Pit` enters. The choice
+        // `Fork` then leaves `Pit` and `Plant`, after the leaf is gone.
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Rest"),
+                Call::exit("Rest"),
+                Call::effect("Taken"),
+                Call::entry("Pit"),
+                Call::choice("Fork"),
+                Call::exit("Pit"),
+                Call::exit("Plant"),
+                Call::effect("Taken"),
+                Call::entry("Idle"),
+            ]
+        );
+
+        let step = send(&mut model, RECALL, 0);
+
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Plant"),
+                Call::entry("Rest"),
+                Call::completion("Rest"),
+            ]
+        );
+    }
+
+    #[test]
+    fn fork_without_a_guard_enters_hole_and_pit_sends_dig_back_to_rest() {
+        let mut model = started();
+
+        send(&mut model, BEGIN, 0);
+
+        let step = send(&mut model, DIG, 0);
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Rest"),
+                Call::exit("Rest"),
+                Call::effect("Taken"),
+                Call::entry("Pit"),
+                Call::choice("Fork"),
+                Call::effect("Taken"),
+                Call::entry("Hole"),
+            ]
+        );
+
+        let step = send(&mut model, DIG, 0);
+
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Hole"),
+                Call::event("Pit"),
+                Call::exit("Hole"),
+                Call::exit("Pit"),
+                Call::effect("Taken"),
+                Call::entry("Rest"),
+                Call::completion("Rest"),
             ]
         );
     }

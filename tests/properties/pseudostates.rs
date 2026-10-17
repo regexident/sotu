@@ -11,6 +11,9 @@
 //!     choice Mix
 //!   Rest
 //!   Spent (final)
+//!   Pit
+//!     Hole
+//!     choice Fork
 //!   choice Seed
 //!   choice Split
 //! Shed
@@ -33,6 +36,10 @@
 //! transition from outside to that history. A local transition of `Plant` to its
 //! own history records `Plant` with the leaf that was active when the step began,
 //! so the restoration enters this leaf and not the initial transition of `Plant`.
+//! The initial transition of `Pit` goes to the choice `Fork`, which can leave
+//! both `Pit` and `Plant`. A transition from `Rest` to `Pit` keeps `Plant`
+//! active in its first segment, so `Plant` records the leaf `Rest` before the
+//! choice runs.
 //!
 //! `Shed` records deep history without a default history target, and `Bin`
 //! records shallow history with the default history target `Sack`. The initial
@@ -156,3 +163,5 @@ pub const BACK: u32 = 13;
 /// `Idle` goes to `Shed`, or to `Parcel` with the payload as data if the guard
 /// bit A is set.
 pub const SHED: u32 = 14;
+/// `Rest` goes to `Pit`, and `Pit` goes to `Rest`.
+pub const DIG: u32 = 15;
