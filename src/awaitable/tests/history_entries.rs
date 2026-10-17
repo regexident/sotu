@@ -19,6 +19,7 @@ use super::rig::{
 use crate::{HistoryKind, Target};
 
 const BESIDE: Node = Node::State(State::Beside);
+const SHALLOW: Node = Node::State(State::Shallow);
 const INNER: Node = Node::Composite(Composite::Inner);
 
 /// A scenario with deep history for every composite state. Each choice goes to
@@ -30,6 +31,7 @@ struct Entry<const INITIAL: bool, const DEFAULT: bool>;
 
 type InitialChoice = Entry<true, false>;
 type DefaultChoice = Entry<false, true>;
+type NoChoice = Entry<false, false>;
 
 impl<const INITIAL: bool, const DEFAULT: bool> Scenario for Entry<INITIAL, DEFAULT> {
     fn initial<E: RigError>() -> Target<Rig<Self, E>> {
@@ -180,4 +182,92 @@ fn a_history_target_whose_default_history_target_is_a_choice_records_the_leaf_in
         ]
     );
     assert_eq!(machine.state(), Some(&State::Deep));
+}
+
+// sotu[verify history.record]
+#[test]
+fn a_history_target_of_a_composite_state_that_does_not_contain_the_leaf_records_the_leaf() {
+    let (mut machine, mut trace) = started_at::<DefaultChoice>(State::Shallow);
+
+    moved(
+        &mut machine,
+        [(
+            SHALLOW,
+            Answer::Transition(Destination::History(Composite::Inner), Some(Effect::Taken)),
+        )],
+        &mut trace,
+    );
+
+    // `Inner` has no record that the step could read, and the step cannot know
+    // what an earlier step recorded, so `Outer` records the leaf before the
+    // choice leaves it.
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::StateExit(State::Shallow),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Inner),
+            Call::Choice(Choice::InInner),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+            Call::Effect(Effect::Chosen),
+            Call::StateEntry(State::Idle),
+        ]
+    );
+    assert_eq!(take_records(), vec![(Composite::Outer, State::Shallow)]);
+    trace.clear();
+
+    moved(&mut machine, history_of(Composite::Outer), &mut trace);
+
+    assert_eq!(machine.state(), Some(&State::Shallow));
+}
+
+#[test]
+fn a_composite_state_whose_entry_reaches_no_choice_records_only_the_composite_states_that_exit() {
+    let (mut machine, mut trace) = started_at::<NoChoice>(State::Beside);
+
+    moved(
+        &mut machine,
+        [(
+            BESIDE,
+            Answer::Transition(
+                Destination::Composite(Composite::Inner),
+                Some(Effect::Taken),
+            ),
+        )],
+        &mut trace,
+    );
+
+    // `Outer` stays active, and no choice follows, so it makes no record.
+    assert_eq!(machine.state(), Some(&State::Deep));
+    assert_eq!(take_records(), vec![(Composite::Inner, State::Beside)]);
+}
+
+#[test]
+fn a_history_target_that_restores_the_leaf_records_only_the_boundary_whatever_its_default_is() {
+    let (mut machine, mut trace) = started_at::<DefaultChoice>(State::Beside);
+
+    moved(
+        &mut machine,
+        [(
+            BESIDE,
+            Answer::Transition(Destination::History(Composite::Inner), Some(Effect::Taken)),
+        )],
+        &mut trace,
+    );
+
+    // The default history target of `Inner` is a choice, but the restoration
+    // enters the recorded leaf and does not use it.
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Beside),
+            Call::StateExit(State::Beside),
+            Call::Effect(Effect::Taken),
+            Call::StateEntry(State::Beside),
+        ]
+    );
+    assert_eq!(take_records(), vec![(Composite::Inner, State::Beside)]);
+    assert_eq!(machine.state(), Some(&State::Beside));
 }
