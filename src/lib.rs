@@ -30,6 +30,7 @@ extern crate std;
 pub mod awaitable;
 pub mod blocking;
 mod carries;
+mod event_map;
 mod failure;
 mod machine;
 mod never;
@@ -40,6 +41,7 @@ mod response;
 mod target;
 
 pub use carries::Carries;
+pub use event_map::{EventMap, Probe, SubEvent};
 pub use failure::{Failed, Failure};
 pub use machine::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode};
 pub use never::Never;
@@ -59,7 +61,7 @@ pub use sotu_macros::{Event, choice, composite_state, effect, final_state, state
 pub mod __private {
     pub use crate::{
         Carries, CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, StateKind,
-        StateNode, Target,
+        StateNode, SubEvent, Target,
     };
 
     /// The items of the awaitable engine.
