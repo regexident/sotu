@@ -37,4 +37,40 @@ impl ::sotu::__private::Carries<Stop> for Command {
         }
     }
 }
+#[automatically_derived]
+impl<__SotuParent> ::sotu::__private::SubEvent<__SotuParent> for Command
+where
+    __SotuParent: ::sotu::__private::Carries<Start>,
+    __SotuParent: ::sotu::__private::Carries<Stop>,
+{
+    fn project(event: __SotuParent) -> ::core::result::Result<Self, __SotuParent> {
+        let event = match <__SotuParent as ::sotu::__private::Carries<
+            Start,
+        >>::extract(event) {
+            ::core::result::Result::Ok(payload) => {
+                return ::core::result::Result::Ok(Self::Start(payload));
+            }
+            ::core::result::Result::Err(event) => event,
+        };
+        let event = match <__SotuParent as ::sotu::__private::Carries<
+            Stop,
+        >>::extract(event) {
+            ::core::result::Result::Ok(payload) => {
+                return ::core::result::Result::Ok(Self::Stop(payload));
+            }
+            ::core::result::Result::Err(event) => event,
+        };
+        ::core::result::Result::Err(event)
+    }
+    fn embed(self) -> __SotuParent {
+        match self {
+            Self::Start(payload) => {
+                <__SotuParent as ::core::convert::From<Start>>::from(payload)
+            }
+            Self::Stop(payload) => {
+                <__SotuParent as ::core::convert::From<Stop>>::from(payload)
+            }
+        }
+    }
+}
 fn main() {}
