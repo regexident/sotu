@@ -10,8 +10,9 @@
 
 use crate::blocking::Behavior;
 use crate::planner::{
-    Answerer, Conclusion, Interruption, Kind, Region, Selection, SelectionFailure, boundary,
-    choice_boundary, completion_target, entry_path, exit_path, record_step, restore, vertex_region,
+    Answerer, Conclusion, Interruption, Kind, Recovery, Region, Selection, SelectionFailure,
+    boundary, choice_boundary, completion_target, entry_path, exit_path, record_step, restore,
+    vertex_region,
 };
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
@@ -330,6 +331,63 @@ pub(crate) fn complete<M: Behavior>(
         // machine has no leaf that could complete.
         if !matches!(conclusion, Conclusion::Settled) {
             return Ok(conclusion);
+        }
+    }
+}
+
+// sotu[impl error.recovery]
+/// Deals with the failure `error` of a behavior during a transition.
+///
+/// The function asks [`Behavior::recovery`] for a target. Without one, the
+/// machine has no configuration and is poisoned. With one, the function drops
+/// what is left of the configuration, which drops its data and runs no exit
+/// behavior, and then enters the target from the top region. Entry behaviors
+/// and the effect of the target run as in an initial transition, and the
+/// completion events follow.
+///
+/// The machine stays without a configuration while the target is entered. A
+/// failure of a behavior in this transition therefore leaves the machine
+/// poisoned, and the failure that it reports is the error of that behavior.
+/// A failing completion function leaves the machine active in the leaf that
+/// the engine entered, and the function returns its error as `Err`.
+///
+/// A recovery target that ends the machine returns [`Recovery::Ended`]. The
+/// leaf stays as the conclusion left it, and the caller removes it if the
+/// conclusion ends a root machine.
+pub(crate) fn recover<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    error: M::Error,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Recovery<M>, M::Error> {
+    let target = machine.recovery(&error, context);
+
+    // sotu[impl error.execution]
+    // A failed step leaves no configuration, also if the failing function was
+    // the entry behavior of the new leaf. This drops the data of the leaf.
+    *leaf = None;
+
+    let Some(target) = target else {
+        return Ok(Recovery::Poisoned(error));
+    };
+
+    let result = enter_segment(machine, leaf, history, None, target, context)
+        .and_then(|conclusion| settle(machine, leaf, history, conclusion, context));
+
+    match result {
+        // A transition that ended at a vertex that the driver cannot enter
+        // leaves no leaf.
+        Ok(Conclusion::Settled) => Ok(match leaf.is_some() {
+            true => Recovery::Recovered(error),
+            false => Recovery::Poisoned(error),
+        }),
+        Ok(conclusion) => Ok(Recovery::Ended(error, conclusion)),
+        Err(Interruption::Completion(error)) => Err(error),
+        Err(Interruption::Execution(error)) => {
+            *leaf = None;
+
+            Ok(Recovery::Poisoned(error))
         }
     }
 }
