@@ -104,6 +104,36 @@ pub(crate) enum Reported<E> {
     Completion(E),
 }
 
+/// The result of one step of a machine that did not fail.
+pub(crate) enum Stepped<M: Machine> {
+    /// No state answered. The event returns to the caller.
+    Discarded(M::Event),
+
+    /// A state ran an internal transition.
+    Consumed,
+
+    /// A state deferred the event. The event returns to the caller.
+    Deferred(M::Event),
+
+    /// A state selected a transition and the machine ran it, with the
+    /// completion events that it caused. The conclusion tells how it ended.
+    Concluded(Conclusion<M>),
+}
+
+/// The failure of one step of a machine.
+pub(crate) enum StepFailure<M: Machine> {
+    /// A handler failed during selection. The configuration did not change.
+    Selection(SelectionFailure<M>),
+
+    /// A completion function failed. The machine is active in the state that it
+    /// entered last.
+    Completion(M::Error),
+
+    /// A behavior failed during a transition, and the machine tried to
+    /// recover.
+    Execution(Recovery<M>),
+}
+
 /// How a machine stands after a behavior failed during a transition and the
 /// machine tried to recover.
 ///

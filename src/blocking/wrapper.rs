@@ -1,7 +1,7 @@
 use core::ops::{Deref, DerefMut};
 
 use crate::blocking::{Behavior, driver};
-use crate::planner::{Interruption, Recovery, Reported, Selection};
+use crate::planner::{Interruption, Recovery, Reported, StepFailure, Stepped};
 use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
 use crate::{Machine, Outcome};
@@ -463,7 +463,7 @@ impl<M: Behavior> StateMachine<M> {
     ) -> Result<Response<M>, Failure<M>> {
         let event = event.into();
 
-        let Some(leaf) = self.leaf.as_mut() else {
+        if self.leaf.is_none() {
             // sotu[impl lifecycle.rejection]
             // The termination tells the two kinds of machine without a leaf
             // apart.
@@ -473,61 +473,34 @@ impl<M: Behavior> StateMachine<M> {
             };
 
             return Err(Failure::Rejected { event, reason });
-        };
+        }
 
-        match driver::select(&mut self.machine, leaf, event, context) {
-            Ok(Selection::Discarded(_)) => Ok(Response::Discarded),
-            Ok(Selection::Consumed) => Ok(Response::Consumed),
-            Ok(Selection::Deferred(event)) => Ok(Response::Deferred(event)),
-            Ok(Selection::Transition {
-                answerer,
-                kind,
-                target,
-            }) => {
-                let result = driver::execute(
-                    &mut self.machine,
-                    &mut self.leaf,
-                    &mut self.history,
-                    answerer,
-                    kind,
-                    target,
-                    context,
-                )
-                .and_then(|conclusion| {
-                    driver::settle(
-                        &mut self.machine,
-                        &mut self.leaf,
-                        &mut self.history,
-                        conclusion,
-                        context,
-                    )
-                });
+        let stepped = driver::step(
+            &mut self.machine,
+            &mut self.leaf,
+            &mut self.history,
+            event,
+            context,
+        );
 
-                match result {
-                    Ok(conclusion) => match conclusion.into_termination() {
-                        None => Ok(Response::Transitioned),
-                        Some(termination) => {
-                            self.terminate(termination);
+        match stepped {
+            Ok(Stepped::Discarded(_)) => Ok(Response::Discarded),
+            Ok(Stepped::Consumed) => Ok(Response::Consumed),
+            Ok(Stepped::Deferred(event)) => Ok(Response::Deferred(event)),
+            Ok(Stepped::Concluded(conclusion)) => match conclusion.into_termination() {
+                None => Ok(Response::Transitioned),
+                Some(termination) => {
+                    self.terminate(termination);
 
-                            Ok(Response::Terminated)
-                        }
-                    },
-                    // sotu[impl error.completion]
-                    // The completion event is consumed and the leaf is the
-                    // state that the engine entered last.
-                    Err(Interruption::Completion(error)) => Err(Failure::Completion { error }),
-                    Err(Interruption::Execution(error)) => {
-                        Err(match self.recover(error, context) {
-                            Reported::Execution(failed) => Failure::Execution(failed),
-                            Reported::Completion(error) => Failure::Completion { error },
-                        })
-                    }
+                    Ok(Response::Terminated)
                 }
-            }
-            Err(failure) => Err(Failure::Selection {
+            },
+            Err(StepFailure::Selection(failure)) => Err(Failure::Selection {
                 error: failure.error,
                 event: failure.event,
             }),
+            Err(StepFailure::Completion(error)) => Err(Failure::Completion { error }),
+            Err(StepFailure::Execution(recovery)) => Err(Failure::Execution(self.report(recovery))),
         }
     }
 

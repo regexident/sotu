@@ -39,7 +39,7 @@ use crate::{CompositeNode, Machine, StateNode};
 pub(crate) use history::{record_step, restore};
 pub(crate) use step::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Reported, Selection, SelectionFailure,
-    boundary, choice_boundary, completion_target,
+    StepFailure, Stepped, boundary, choice_boundary, completion_target,
 };
 
 /// A region of a machine: the region of a composite state, or `None` for the
