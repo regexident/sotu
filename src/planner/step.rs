@@ -12,7 +12,10 @@ use crate::{CompositeNode, Failed, Machine, Outcome, Target, Termination};
 /// The result of a selection that did not fail.
 pub(crate) enum Selection<M: Machine> {
     /// No state answered, so the event is discarded.
-    Discarded,
+    ///
+    /// The event returns by value. A submachine gives it back to its parent,
+    /// which offers it to the next state.
+    Discarded(M::Event),
 
     /// A state ran an internal transition.
     Consumed,

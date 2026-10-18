@@ -476,7 +476,7 @@ impl<M: Behavior> StateMachine<M> {
         };
 
         match driver::select(&mut self.machine, leaf, event, context) {
-            Ok(Selection::Discarded) => Ok(Response::Discarded),
+            Ok(Selection::Discarded(_)) => Ok(Response::Discarded),
             Ok(Selection::Consumed) => Ok(Response::Consumed),
             Ok(Selection::Deferred(event)) => Ok(Response::Deferred(event)),
             Ok(Selection::Transition {

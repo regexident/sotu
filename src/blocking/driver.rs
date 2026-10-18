@@ -37,7 +37,8 @@ use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
 /// composite states. The first answer other than [`Outcome::Unhandled`] ends
 /// the selection, so a state has a higher priority than each state that
 /// contains it. The function calls no behavior other than the handlers, and it
-/// does not change the configuration.
+/// does not change the configuration. If no state answers, the function gives
+/// the event back in [`Selection::Discarded`].
 ///
 /// A final state has no outgoing transition, so the function does not call
 /// [`Behavior::state_event`] if `leaf` is a final state. The offer then starts
@@ -103,7 +104,7 @@ pub(crate) fn select<M: Behavior>(
 
         let Some(composite) = answerer.region() else {
             // uml[impl sm.evt.discard-unmatched-event]
-            return Ok(Selection::Discarded);
+            return Ok(Selection::Discarded(event));
         };
 
         answerer = Answerer::Composite(composite);
