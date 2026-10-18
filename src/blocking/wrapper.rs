@@ -493,7 +493,6 @@ impl<M: Behavior> StateMachine<M> {
                     target,
                     context,
                 )
-                .map_err(Interruption::Execution)
                 .and_then(|conclusion| {
                     driver::settle(
                         &mut self.machine,
@@ -610,7 +609,6 @@ impl<M: Behavior> StateMachine<M> {
             &mut self.history,
             context,
         )
-        .map_err(Interruption::Execution)
         .and_then(|conclusion| {
             driver::settle(
                 &mut self.machine,
@@ -687,7 +685,6 @@ impl<M: Behavior> StateMachine<M> {
             target,
             context,
         )
-        .map_err(Interruption::Execution)
         .and_then(|conclusion| {
             driver::settle(
                 &mut self.machine,

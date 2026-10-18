@@ -84,6 +84,14 @@ pub(crate) enum Interruption<E> {
     Execution(E),
 }
 
+impl<E> From<E> for Interruption<E> {
+    /// Takes the error of a behavior as an execution failure, so that `?`
+    /// converts it.
+    fn from(error: E) -> Self {
+        Self::Execution(error)
+    }
+}
+
 /// The failure that a step reports after the machine tried to recover from a
 /// failed transition.
 pub(crate) enum Reported<E> {

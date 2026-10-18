@@ -144,7 +144,8 @@ pub(crate) fn select<M: Behavior>(
 ///
 /// If a function returns an error, the engine calls no further function. The
 /// leaf is then `None`, or it is the leaf that the engine wrote last, or it is
-/// the leaf whose exit behavior failed. The caller removes it.
+/// the leaf whose exit behavior failed. The caller removes it. The function
+/// returns the error as [`Interruption::Execution`].
 pub(crate) fn execute<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -153,7 +154,7 @@ pub(crate) fn execute<M: Behavior>(
     kind: Kind,
     target: Target<M>,
     context: &mut M::Context<'_, '_>,
-) -> Result<Conclusion<M>, M::Error> {
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
     let boundary = boundary::<M>(&answerer, kind, vertex_region::<M>(target.vertex()));
 
     // uml[impl sm.pseudo.terminate-ends-machine]
@@ -323,8 +324,7 @@ pub(crate) fn complete<M: Behavior>(
             Kind::External,
             target,
             context,
-        )
-        .map_err(Interruption::Execution)?;
+        )?;
 
         // A transition that leaves the machine ends the chain, because the
         // machine has no leaf that could complete.
@@ -345,7 +345,7 @@ pub(crate) fn initialize<M: Behavior>(
     leaf: &mut Option<M::State>,
     history: &mut M::History,
     context: &mut M::Context<'_, '_>,
-) -> Result<Conclusion<M>, M::Error> {
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
     enter_segment(machine, leaf, history, None, M::initial(), context)
 }
 
@@ -386,7 +386,7 @@ pub(crate) fn enter_segment<M: Behavior>(
     mut boundary: Region<M>,
     mut target: Target<M>,
     context: &mut M::Context<'_, '_>,
-) -> Result<Conclusion<M>, M::Error> {
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
     loop {
         // sotu[impl root.exit-point]
         // uml[impl sm.core.transitive-vertices]
@@ -491,7 +491,7 @@ fn enter_state<M: Behavior>(
     boundary: Region<M>,
     state: M::State,
     context: &mut M::Context<'_, '_>,
-) -> Result<Conclusion<M>, M::Error> {
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
     match state.kind() {
         StateKind::Simple => {
             enter_path(machine, boundary, state.parent(), context)?;
@@ -516,7 +516,9 @@ fn enter_state<M: Behavior>(
 ///
 /// A debug build asserts that this does not happen. A release build removes
 /// the active leaf, so that the machine has no configuration.
-fn leave_unconfigured<M: Machine>(leaf: &mut Option<M::State>) -> Result<Conclusion<M>, M::Error> {
+fn leave_unconfigured<M: Machine>(
+    leaf: &mut Option<M::State>,
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
     debug_assert!(false, "the driver cannot enter this kind of vertex");
 
     *leaf = None;
