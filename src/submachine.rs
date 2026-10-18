@@ -7,6 +7,8 @@
 //! event to the child, enters the child, exits the child, and asks whether the
 //! child completed. Each operation is a function that takes a binding type.
 //! The binding names the child and the other things that the parent supplies.
+//! The module [`blocking`] has the operations and the binding trait for a
+//! parent and a child that do not suspend.
 //!
 //! The types of this module are the results of the operations. They do not
 //! depend on the way that a machine runs.
@@ -51,6 +53,8 @@
 //! failure is a failure of the parent. A failure while the parent enters or
 //! exits the child is always a failure of the parent, also if the child has a
 //! recovery function.
+
+pub mod blocking;
 
 use crate::Machine;
 

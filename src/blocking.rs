@@ -332,7 +332,7 @@
 //! target restores it.
 
 mod behavior;
-mod driver;
+pub(crate) mod driver;
 mod wrapper;
 
 #[cfg(doc)]
