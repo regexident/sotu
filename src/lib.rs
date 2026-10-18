@@ -38,6 +38,7 @@ mod outcome;
 mod planner;
 pub mod prelude;
 mod response;
+pub mod submachine;
 mod target;
 
 pub use carries::Carries;
