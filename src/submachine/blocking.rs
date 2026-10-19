@@ -3,7 +3,10 @@
 //! A parent that implements [`Behavior`] has one binding type for each of its
 //! submachine states. The binding implements [`Binding`], and it is a unit type
 //! in most cases. The functions of [`Behavior`] for a submachine state each call
-//! one operation of this module with the binding as a type argument.
+//! one operation of this module with the binding as a type argument. The
+//! functions are `submachine_dispatch`, `submachine_enter`, `submachine_exit`
+//! and `submachine_completed`, and the operations are [`dispatch`], [`enter`],
+//! [`exit`] and [`completed`], in this order.
 //!
 //! Each operation runs the functions of the engine of the child, on the field,
 //! the configuration and the history that the parent lends. The child does not
@@ -15,8 +18,8 @@
 //! leave through an exit point.
 
 use crate::blocking::{Behavior, driver};
-use crate::planner::{Conclusion, Recovery, StepFailure, Stepped};
-use crate::submachine::{DispatchFailure, Dispatched};
+use crate::planner::{Conclusion, Interruption, Recovery, StepFailure, Stepped};
+use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
 use crate::{EventMap, Machine, Never};
 
 // uml[impl sm.core.submachine-state]
@@ -77,7 +80,7 @@ pub trait Binding<P: Behavior> {
 
     /// Runs the entry behavior of the submachine state.
     ///
-    /// The operation `enter` calls this function before it enters the child.
+    /// The operation [`enter`] calls this function before it enters the child.
     /// The default entry behavior does nothing.
     fn entry(_parent: &mut P, _context: &mut P::Context<'_, '_>) -> Result<(), P::Error> {
         Ok(())
@@ -85,7 +88,7 @@ pub trait Binding<P: Behavior> {
 
     /// Runs the exit behavior of the submachine state.
     ///
-    /// The operation `exit` calls this function after it exited the child.
+    /// The operation [`exit`] calls this function after it exited the child.
     /// The default exit behavior does nothing.
     fn exit(_parent: &mut P, _context: &mut P::Context<'_, '_>) -> Result<(), P::Error> {
         Ok(())
@@ -212,6 +215,103 @@ where
             Recovery::Ended(_, Conclusion::Exited(exit_point)) => match exit_point {},
         }),
     }
+}
+
+// uml[impl sm.sub.entry-via-initial]
+/// Enters the child of a submachine state by default.
+///
+/// The function runs the entry behavior of the submachine state. It then runs
+/// the initial compound transition of the child and raises the completion
+/// events of the child, as the initial transition of a root machine does. The
+/// function returns the variant of the submachine state that holds the active
+/// leaf of the child.
+///
+/// A child in a final state of its top region is active. The parent then raises
+/// the completion event of the submachine state. If the initial transition of
+/// the child goes to the terminate pseudostate, the function returns
+/// [`Entered::Terminated`].
+///
+/// The child enters by default each time. The data of the field stays as it
+/// was, and the history of the child is the history that earlier exits
+/// recorded.
+///
+/// # Errors
+///
+/// Returns [`EnterFailure::Execution`] if the entry behavior of the submachine
+/// state or a behavior of the initial transition fails. The child does not
+/// recover from this failure, also if it has a recovery function. The failure
+/// is a failure of the transition of the parent.
+///
+/// Returns [`EnterFailure::Completion`] if a completion function of the child
+/// fails. The error is in the error type of the parent.
+pub fn enter<B, P>(
+    parent: &mut P,
+    history: &mut P::History,
+    context: &mut P::Context<'_, '_>,
+) -> Result<Entered<P>, EnterFailure<P>>
+where
+    P: Behavior,
+    B: Binding<P>,
+    P::Error: From<<B::Child as Machine>::Error>,
+{
+    B::entry(parent, context).map_err(EnterFailure::Execution)?;
+
+    let mut leaf = None;
+    let child = B::machine(parent);
+    let child_history = B::history(history);
+    let child_context = B::context(context);
+
+    let result =
+        driver::initialize(child, &mut leaf, child_history, child_context).and_then(|conclusion| {
+            driver::settle(child, &mut leaf, child_history, conclusion, child_context)
+        });
+
+    match result {
+        Ok(Conclusion::Settled | Conclusion::Completed) => Ok(Entered::State(B::state(leaf))),
+        Ok(Conclusion::Terminated) => Ok(Entered::Terminated),
+        Ok(Conclusion::Exited(exit_point)) => match exit_point {},
+        Err(Interruption::Completion(error)) => Err(EnterFailure::Completion {
+            state: B::state(leaf),
+            error: error.into(),
+        }),
+        Err(Interruption::Execution(error)) => Err(EnterFailure::Execution(error.into())),
+    }
+}
+
+/// Exits the child of a submachine state.
+///
+/// The function exits the active states of the child, innermost first. It then
+/// runs the exit behavior of the submachine state. The field keeps its data.
+/// The composite states of the child that have history record the leaf that was
+/// active.
+///
+/// `leaf` is the configuration of the child in the variant of the submachine
+/// state. The function removes it. A child without a leaf has no state to exit.
+///
+/// # Errors
+///
+/// Returns the error of a behavior that fails, in the error type of the parent.
+/// The child does not recover from this failure, also if it has a recovery
+/// function. The failure is a failure of the transition of the parent.
+pub fn exit<B, P>(
+    parent: &mut P,
+    leaf: &mut Option<<B::Child as Machine>::State>,
+    history: &mut P::History,
+    context: &mut P::Context<'_, '_>,
+) -> Result<(), P::Error>
+where
+    P: Behavior,
+    B: Binding<P>,
+    P::Error: From<<B::Child as Machine>::Error>,
+{
+    driver::exit_all(
+        B::machine(parent),
+        leaf,
+        B::history(history),
+        B::context(context),
+    )?;
+
+    B::exit(parent, context)
 }
 
 /// Returns `true` if the child is in a final state of its top region.

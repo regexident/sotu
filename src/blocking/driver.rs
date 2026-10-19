@@ -12,7 +12,7 @@ use crate::blocking::Behavior;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Region, Selection, SelectionFailure,
     StepFailure, Stepped, boundary, choice_boundary, completion_target, entry_path, exit_path,
-    record_step, restore, vertex_region,
+    record_exit, record_step, restore, vertex_region,
 };
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
@@ -167,13 +167,7 @@ pub(crate) fn execute<M: Behavior>(
 }
 
 // uml[impl sm.trans.external-group-transition]
-// uml[impl sm.entry.state-exit-behavior]
-// uml[impl sm.entry.exit-behavior-last]
-// uml[impl sm.entry.composite-exit-order]
-// uml[impl sm.meta.final-state-no-exit-behavior]
-// uml[impl sm.entry.left-after-exit-behavior]
 // sotu[impl history.record]
-// sotu[impl state.data]
 /// Exits the active leaf and then the composite states below `boundary`,
 /// innermost first.
 ///
@@ -195,12 +189,56 @@ fn exit_below<M: Behavior>(
     target: &Vertex<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<(), M::Error> {
+    let Some(state) = leaf.as_ref() else {
+        return Ok(());
+    };
+
+    record_step::<M>(history, state, boundary, target);
+
+    exit_leaf(machine, leaf, boundary, context)
+}
+
+/// Exits every active state of the machine, innermost first.
+///
+/// A parent calls the function for the child of a submachine state that it
+/// leaves. The function records the leaf in the history of each composite
+/// state with history that contains it, as [`record_exit`] says, and then exits
+/// the leaf and each composite state that contains it, as [`exit_below`] does
+/// for a boundary that is the top region. A machine without a leaf has nothing
+/// to exit.
+pub(crate) fn exit_all<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    context: &mut M::Context<'_, '_>,
+) -> Result<(), M::Error> {
+    let Some(state) = leaf.as_ref() else {
+        return Ok(());
+    };
+
+    record_exit::<M>(history, state);
+
+    exit_leaf(machine, leaf, None, context)
+}
+
+// uml[impl sm.entry.state-exit-behavior]
+// uml[impl sm.entry.exit-behavior-last]
+// uml[impl sm.entry.composite-exit-order]
+// uml[impl sm.meta.final-state-no-exit-behavior]
+// uml[impl sm.entry.left-after-exit-behavior]
+// sotu[impl state.data]
+/// Exits the active leaf and then the composite states below `boundary`,
+/// innermost first, after the history recorded the leaf.
+fn exit_leaf<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    boundary: Region<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<(), M::Error> {
     let Some(state) = leaf.as_mut() else {
         return Ok(());
     };
     let active = state.parent();
-
-    record_step::<M>(history, state, boundary, target);
 
     if state.kind() != StateKind::Final {
         machine.state_exit(state, context)?;

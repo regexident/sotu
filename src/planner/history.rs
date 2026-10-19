@@ -86,6 +86,21 @@ pub(crate) fn record_step<M: Machine>(
     }
 }
 
+// sotu[impl history.record]
+// sotu[impl state.data]
+/// Records `leaf` in the slot of each composite state with history that
+/// contains it, for a step that exits every state of the machine.
+///
+/// A parent that exits its submachine state exits every state of the child.
+/// The child records its history as it does for a transition to an exit point,
+/// and nothing follows that could reach a choice. Call the function with the
+/// active leaf before the exit behavior of the leaf runs.
+pub(crate) fn record_exit<M: Machine>(history: &mut M::History, leaf: &M::State) {
+    for composite in exit_path::<M>(leaf.parent(), None) {
+        record_in::<M>(history, leaf, composite);
+    }
+}
+
 /// What the entry that follows a vertex does next.
 enum Entry<M: Machine> {
     /// The entry ends. `choice` is `true` if it ends at a choice, or if it can
