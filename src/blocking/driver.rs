@@ -8,13 +8,15 @@
 //! Selection finishes before execution starts. Selection calls only the
 //! handlers of the states, and it changes no configuration.
 
+use core::ops::ControlFlow;
+
 use crate::blocking::Behavior;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Region, Selection, SelectionFailure,
     StepFailure, Stepped, boundary, choice_boundary, completion_target, entry_path, exit_path,
     record_exit, record_step, restore, vertex_region,
 };
-use crate::submachine::{EnterFailure, Entered};
+use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
 
@@ -474,10 +476,11 @@ fn finish_recovery<M: Machine>(
 /// Handles `event` and returns when the machine is in a stable configuration
 /// again.
 ///
-/// The step selects a transition, runs it, and raises the completion events
-/// that it causes, as [`select`], [`execute`] and [`settle`] define. If the
-/// transition fails, the step applies [`recover`]. The machine has a leaf when
-/// the caller calls the function.
+/// If the active leaf is a submachine state, the child of the state handles the
+/// event first, as [`offer`] says. The step then selects a transition, runs it,
+/// and raises the completion events that it causes, as [`select`], [`execute`]
+/// and [`settle`] define. If the transition fails, the step applies
+/// [`recover`]. The machine has a leaf when the caller calls the function.
 ///
 /// The step does not end a machine. The caller reads the conclusion of a
 /// transition and ends a root machine.
@@ -488,6 +491,11 @@ pub(crate) fn step<M: Behavior>(
     event: M::Event,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Stepped<M>, StepFailure<M>> {
+    let event = match offer(machine, leaf, history, event, context) {
+        ControlFlow::Continue(event) => event,
+        ControlFlow::Break(result) => return result,
+    };
+
     let Some(state) = leaf.as_mut() else {
         debug_assert!(false, "a step needs a machine that has a leaf");
 
@@ -509,6 +517,79 @@ pub(crate) fn step<M: Behavior>(
             conclude(machine, leaf, history, result, context)
         }
         Err(failure) => Err(StepFailure::Selection(failure)),
+    }
+}
+
+// sotu[impl error.submachine]
+/// Offers `event` to the child of the active submachine state, if the active
+/// leaf is a submachine state.
+///
+/// The child selects before the submachine state and the composite states that
+/// contain it, because a state of the child is nearer to the active leaf. The
+/// function returns [`ControlFlow::Continue`] with the event if the child leaves
+/// it unhandled, and the step goes on with the handler of the submachine state.
+/// In each other case the function returns the result of the step.
+///
+/// The child runs its own transition and the completion events that it causes.
+/// If the child reached a final state of its top region, the function raises
+/// the completion event of the submachine state. A failure that the child
+/// reports is a failure of a handler of this machine, of a completion function
+/// of this machine, or of a transition of this machine. The last one makes this
+/// machine recover. If the child recovered, it is active in its recovery target,
+/// and the submachine state stays active.
+fn offer<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    event: M::Event,
+    context: &mut M::Context<'_, '_>,
+) -> ControlFlow<Result<Stepped<M>, StepFailure<M>>, M::Event> {
+    let Some(state) = leaf
+        .as_mut()
+        .filter(|state| state.kind() == StateKind::Submachine)
+    else {
+        return ControlFlow::Continue(event);
+    };
+
+    match machine.submachine_dispatch(state, history, event, context) {
+        Ok(Dispatched::Unhandled(event)) => ControlFlow::Continue(event),
+        Ok(Dispatched::Consumed) => ControlFlow::Break(Ok(Stepped::Consumed)),
+        Ok(Dispatched::Deferred(event)) => ControlFlow::Break(Ok(Stepped::Deferred(event))),
+        Ok(Dispatched::Transitioned) => {
+            ControlFlow::Break(Ok(Stepped::Concluded(Conclusion::Settled)))
+        }
+        Ok(Dispatched::Completed) => {
+            let result = settle(machine, leaf, history, Conclusion::Settled, context);
+
+            ControlFlow::Break(conclude(machine, leaf, history, result, context))
+        }
+        Ok(Dispatched::Terminated) => {
+            ControlFlow::Break(Ok(Stepped::Concluded(Conclusion::Terminated)))
+        }
+        Err(DispatchFailure::Selection { error, event }) => {
+            ControlFlow::Break(Err(StepFailure::Selection(SelectionFailure {
+                error,
+                event,
+            })))
+        }
+        Err(DispatchFailure::Completion(error)) => {
+            ControlFlow::Break(Err(StepFailure::Completion(error)))
+        }
+        Err(DispatchFailure::Execution(error)) => {
+            let recovery = recover(machine, leaf, history, error, context);
+
+            ControlFlow::Break(Err(failed(recovery)))
+        }
+        Err(DispatchFailure::Recovered(error)) => {
+            // The recovery target of the child can be a final state of its top
+            // region, which completes the submachine state.
+            let result = settle(machine, leaf, history, Conclusion::Settled, context);
+
+            ControlFlow::Break(Err(failed(finish_recovery(leaf, error, result))))
+        }
+        Err(DispatchFailure::Terminated(error)) => ControlFlow::Break(Err(StepFailure::Execution(
+            Recovery::Ended(error, Conclusion::Terminated),
+        ))),
     }
 }
 

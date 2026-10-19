@@ -332,11 +332,16 @@
 //!
 //! # Submachine states
 //!
-//! The functions [`Behavior::submachine_enter`], [`Behavior::submachine_exit`]
-//! and [`Behavior::submachine_completed`] do the operations of a submachine
-//! state. A machine that has a submachine state implements them with the
-//! operations of [`submachine::blocking`](crate::submachine::blocking), and
-//! the module [`submachine`](crate::submachine) describes the results.
+//! If the active leaf is a submachine state, the engine calls
+//! [`Behavior::submachine_dispatch`] before it selects a transition, so the
+//! child of the state selects first. Only if the child does not handle the
+//! event, the engine offers it to the handler of the submachine state and then
+//! to the composite states that contain it. The functions
+//! [`Behavior::submachine_enter`], [`Behavior::submachine_exit`] and
+//! [`Behavior::submachine_completed`] do the other operations of a submachine
+//! state. A machine that has a submachine state implements the four functions
+//! with the operations of [`submachine::blocking`](crate::submachine::blocking),
+//! and the module [`submachine`](crate::submachine) describes the results.
 //!
 //! A target that names a submachine state enters the child by default, also if
 //! a history restores the state.

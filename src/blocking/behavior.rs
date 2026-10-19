@@ -1,4 +1,4 @@
-use crate::submachine::{EnterFailure, Entered};
+use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
 use crate::{Machine, Outcome, Target};
 
 /// The functions of a machine that the blocking engine calls.
@@ -214,6 +214,40 @@ pub trait Behavior: Machine {
         _context: &mut Self::Context<'_, '_>,
     ) -> Option<Target<Self>> {
         None
+    }
+
+    /// Offers `event` to the child of the submachine state `state`.
+    ///
+    /// The engine calls this function before it selects a transition, if the
+    /// active leaf is a submachine state, so the child selects first. If the
+    /// child does not handle the event, the function returns
+    /// [`Dispatched::Unhandled`] with the event. The engine then calls
+    /// [`Behavior::state_event`] for `state`, and the handlers of the composite
+    /// states that contain it. The module [`crate::submachine`] describes what
+    /// each result means.
+    ///
+    /// Match `state` on its variants. The function of a submachine state calls
+    /// [`dispatch`](crate::submachine::blocking::dispatch) with the binding of
+    /// the state, and with the configuration of the child that the variant
+    /// holds. The function of each other variant returns
+    /// [`Dispatched::Unhandled`] with the event.
+    ///
+    /// A machine without submachine states uses the default function, which
+    /// the engine never calls. A debug build asserts if the engine calls it. A
+    /// release build returns [`Dispatched::Unhandled`].
+    fn submachine_dispatch(
+        &mut self,
+        _state: &mut Self::State,
+        _history: &mut Self::History,
+        event: Self::Event,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
+        debug_assert!(
+            false,
+            "a submachine state needs the function `submachine_dispatch`"
+        );
+
+        Ok(Dispatched::Unhandled(event))
     }
 
     /// Enters the submachine state that `state` names, and returns its variant
