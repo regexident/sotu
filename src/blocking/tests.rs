@@ -31,13 +31,14 @@ mod local;
 mod recovery;
 mod rig;
 mod selection;
+mod submachine_defaults;
 mod termination;
 mod transitions;
 mod unsupported;
 
 use rig::{
-    Call, Choice, Composite, Effect, Fault, Rig, Scenario, State, ToChoice, ToDeep, ToDocked,
-    ToDone, ToIdle, ToOuter, take_records,
+    Call, Choice, Composite, Effect, Fault, Rig, Scenario, State, ToChoice, ToDeep, ToDone,
+    ToEntryPoint, ToIdle, ToOuter, take_records,
 };
 
 /// Initializes a machine that cannot fail and returns it with its trace.
@@ -291,8 +292,8 @@ macro_rules! unsupported_vertex {
 }
 
 unsupported_vertex!(
-    submachine_state_target,
-    ToDocked,
+    submachine_entry_point_target,
+    ToEntryPoint,
     vec![Call::Effect(Effect::Start)],
     None
 );

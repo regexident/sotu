@@ -323,13 +323,23 @@
 //! # Targets that the engine cannot enter
 //!
 //! The engine enters a target that names a simple state, a final state, a
-//! composite state, a history or a choice. A target that names a submachine
-//! state is a logic error. A debug build asserts this. A release build runs
-//! the exit behaviors and the effect of the transition, and then ends the
-//! transition at once. An initial transition has no exit behaviors. The
-//! machine has then no configuration, and [`StateMachine::is_poisoned`]
-//! returns `true`. A recorded submachine state is such a target when a history
-//! target restores it.
+//! composite state, a submachine state, a history or a choice. A target that
+//! names an entry point of a submachine state is a logic error. A debug build
+//! asserts this. A release build runs the exit behaviors and the effect of the
+//! transition, and then ends the transition at once. An initial transition has
+//! no exit behaviors. The machine has then no configuration, and
+//! [`StateMachine::is_poisoned`] returns `true`.
+//!
+//! # Submachine states
+//!
+//! The functions [`Behavior::submachine_enter`], [`Behavior::submachine_exit`]
+//! and [`Behavior::submachine_completed`] do the operations of a submachine
+//! state. A machine that has a submachine state implements them with the
+//! operations of [`submachine::blocking`](crate::submachine::blocking), and
+//! the module [`submachine`](crate::submachine) describes the results.
+//!
+//! A target that names a submachine state enters the child by default, also if
+//! a history restores the state.
 
 mod behavior;
 pub(crate) mod driver;

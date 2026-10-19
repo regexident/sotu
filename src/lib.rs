@@ -18,6 +18,8 @@
 //!
 //! The module [`blocking`] runs a machine that has no `async` function. The
 //! module [`awaitable`] runs a machine that has at least one `async` function.
+//! The module [`submachine`] has what a parent machine needs to run a child
+//! machine in one of its states.
 
 // sotu[impl platform.no-std]
 #![no_std]

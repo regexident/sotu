@@ -122,6 +122,7 @@ pub(super) enum Destination {
     Choice(Choice),
     Exit,
     Terminate,
+    EntryPoint,
 }
 
 /// The answer of a state to an event.
@@ -194,6 +195,7 @@ impl Destination {
             Self::Choice(choice) => Target::choice(choice),
             Self::Exit => Target::exit(ExitPoint::Leave),
             Self::Terminate => Target::terminate(),
+            Self::EntryPoint => Target::submachine(()),
         }
     }
 }
@@ -642,6 +644,15 @@ pub(super) struct ToDocked;
 impl Scenario for ToDocked {
     fn initial<E: RigError>() -> Target<Rig<Self, E>> {
         Target::state(State::Docked).with(Effect::Start)
+    }
+}
+
+/// The initial target is an entry point of a submachine state.
+pub(super) struct ToEntryPoint;
+
+impl Scenario for ToEntryPoint {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::submachine(()).with(Effect::Start)
     }
 }
 
