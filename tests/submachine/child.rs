@@ -43,6 +43,8 @@ pub enum Input {
     Wait(u32),
     /// The handler of `Leaf` fails.
     Boom,
+    /// `Leaf` goes to `Side`, and the effect fails.
+    Break,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -175,6 +177,7 @@ impl Behavior for Child {
                     Input::Stop => Transition(Target::terminate().with("child.stop")),
                     Input::Wait(_) => Defer,
                     Input::Boom => return Err(Error::Handler),
+                    Input::Break => Transition(Target::state(State::Side).with("fail")),
                     Input::Winner(_) => Unhandled,
                 }
             }

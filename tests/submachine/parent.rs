@@ -112,6 +112,10 @@ pub struct History {
 pub struct Parent {
     pub dock_a: Child,
     pub dock_b: Child,
+    /// The parent has a recovery function that enters `Idle`.
+    pub recoverable: bool,
+    /// The error that the recovery function received.
+    pub seen: Option<Error>,
 }
 
 impl Machine for Parent {
@@ -409,6 +413,17 @@ impl Behavior for Parent {
         _context: &mut Vec<&'static str>,
     ) -> Result<Target<Self>, Error> {
         match choice {}
+    }
+
+    fn recovery(&mut self, error: &Error, context: &mut Vec<&'static str>) -> Option<Target<Self>> {
+        if !self.recoverable {
+            return None;
+        }
+
+        context.push("parent.recovery");
+        self.seen = Some(*error);
+
+        Some(Target::state(State::Idle))
     }
 
     fn submachine_dispatch(

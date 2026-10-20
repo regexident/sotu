@@ -8,6 +8,7 @@
 mod child;
 mod completion;
 mod dispatch;
+mod failures;
 mod lifecycle;
 mod parent;
 
