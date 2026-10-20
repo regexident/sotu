@@ -35,6 +35,8 @@ pub enum Input {
     Winner(Who),
     /// `Leaf` goes to `Side`.
     Step,
+    /// `Leaf` goes to `Done`.
+    Finish,
     /// `Leaf` goes to the terminate pseudostate.
     Stop,
     /// `Leaf` defers the event.
@@ -169,6 +171,7 @@ impl Behavior for Child {
                 match event {
                     Input::Common | Input::Winner(Who::Leaf) => Handled,
                     Input::Step => Transition(Target::state(State::Side).with("child.step")),
+                    Input::Finish => Transition(Target::state(State::Done).with("child.finish")),
                     Input::Stop => Transition(Target::terminate().with("child.stop")),
                     Input::Wait(_) => Defer,
                     Input::Boom => return Err(Error::Handler),

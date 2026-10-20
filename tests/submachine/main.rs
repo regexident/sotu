@@ -6,6 +6,7 @@
 //! test compares the complete trace of a step.
 
 mod child;
+mod completion;
 mod dispatch;
 mod lifecycle;
 mod parent;
