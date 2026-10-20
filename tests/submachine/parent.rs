@@ -8,16 +8,19 @@
 //!   Held
 //!   DockA (submachine state of Child, completes into Idle)
 //! Idle
+//! DockB (submachine state of Child, has no completion function)
 //! ```
 //!
-//! `DockA` uses the `Probe` event map. Every behavior writes its name to the
-//! context.
+//! `DockA` uses the `Probe` event map and `DockB` uses an event map that the
+//! fixture implements. Every behavior writes its name to the context.
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
-use sotu::{CompositeNode, HistoryKind, HistoryStore, Probe, StateKind, StateNode, SubEvent};
+use sotu::{
+    CompositeNode, EventMap, HistoryKind, HistoryStore, Probe, StateKind, StateNode, SubEvent,
+};
 
 use super::child::{self, Child};
 
@@ -25,6 +28,8 @@ use super::child::{self, Child};
 pub enum Input {
     /// An event for the child of `DockA`.
     A(child::Input),
+    /// An event for the child of `DockB`.
+    B(child::Input),
     /// Handled by the handler of the active submachine state.
     DockOnly,
     /// Handled by `Group`.
@@ -33,6 +38,10 @@ pub enum Input {
     Leave,
     /// Every state except `Group` goes to `DockA`.
     ToA,
+    /// Every state except `Group` goes to `DockB`.
+    ToB,
+    /// Every state except `Group` goes to the history of `Group`.
+    ToGroupHistory,
     /// Handled by no state.
     Stray,
 }
@@ -47,6 +56,23 @@ impl SubEvent<Input> for child::Input {
 
     fn embed(self) -> Input {
         Input::A(self)
+    }
+}
+
+/// The event map of `DockB`, which a hand-written parent can implement in place
+/// of `Probe`.
+pub struct MapB;
+
+impl EventMap<Input, child::Input> for MapB {
+    fn project(event: Input) -> Result<child::Input, Input> {
+        match event {
+            Input::B(event) => Ok(event),
+            event => Err(event),
+        }
+    }
+
+    fn embed(event: child::Input) -> Input {
+        Input::B(event)
     }
 }
 
@@ -66,6 +92,7 @@ pub enum State {
     Idle,
     Held,
     DockA(Option<child::State>),
+    DockB(Option<child::State>),
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -77,12 +104,14 @@ pub enum Composite {
 pub struct History {
     pub group: Option<State>,
     pub dock_a: child::History,
+    pub dock_b: child::History,
 }
 
 /// The parent. It owns one child for each submachine state.
 #[derive(Default, Debug)]
 pub struct Parent {
     pub dock_a: Child,
+    pub dock_b: Child,
 }
 
 impl Machine for Parent {
@@ -115,14 +144,14 @@ impl StateNode<Parent> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Held | Self::DockA(_) => Some(Composite::Group),
-            Self::Idle => None,
+            Self::Idle | Self::DockB(_) => None,
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
             Self::Idle | Self::Held => StateKind::Simple,
-            Self::DockA(_) => StateKind::Submachine,
+            Self::DockA(_) | Self::DockB(_) => StateKind::Submachine,
         }
     }
 }
@@ -194,12 +223,51 @@ impl Binding<Parent> for DockA {
     }
 }
 
+pub struct DockB;
+
+impl Binding<Parent> for DockB {
+    type Child = Child;
+    type Events = MapB;
+
+    fn machine(parent: &mut Parent) -> &mut Child {
+        &mut parent.dock_b
+    }
+
+    fn history(history: &mut History) -> &mut child::History {
+        &mut history.dock_b
+    }
+
+    fn context<'a, 'ctx, 'data: 'ctx>(
+        context: &'a mut Vec<&'static str>,
+    ) -> &'a mut Vec<&'static str> {
+        context
+    }
+
+    fn state(leaf: Option<child::State>) -> State {
+        State::DockB(leaf)
+    }
+
+    fn entry(_parent: &mut Parent, context: &mut Vec<&'static str>) -> Result<(), Error> {
+        context.push("b.entry");
+
+        Ok(())
+    }
+
+    fn exit(_parent: &mut Parent, context: &mut Vec<&'static str>) -> Result<(), Error> {
+        context.push("b.exit");
+
+        Ok(())
+    }
+}
+
 // MARK: Behavior
 
 /// The transitions that each state except `Group` takes for the `To` events.
 fn route(event: &Input) -> Outcome<Parent> {
     match event {
         Input::ToA => Transition(Target::state(State::DockA(None)).with("to_a")),
+        Input::ToB => Transition(Target::state(State::DockB(None)).with("to_b")),
+        Input::ToGroupHistory => Transition(Target::history(Composite::Group).with("to_group")),
         _ => Unhandled,
     }
 }
@@ -232,6 +300,16 @@ impl Behavior for Parent {
                     _ => route(event),
                 }
             }
+            State::DockB(_) => {
+                context.push("b.event");
+
+                match event {
+                    Input::DockOnly
+                    | Input::B(child::Input::Common | child::Input::Step)
+                    | Input::B(child::Input::Winner(child::Who::Dock)) => Handled,
+                    _ => route(event),
+                }
+            }
         })
     }
 
@@ -260,7 +338,7 @@ impl Behavior for Parent {
         match state {
             State::Idle => context.push("idle.entry"),
             State::Held => context.push("held.entry"),
-            State::DockA(_) => {}
+            State::DockA(_) | State::DockB(_) => {}
         }
 
         Ok(())
@@ -284,7 +362,7 @@ impl Behavior for Parent {
         match state {
             State::Idle => context.push("idle.exit"),
             State::Held => context.push("held.exit"),
-            State::DockA(_) => {}
+            State::DockA(_) | State::DockB(_) => {}
         }
 
         Ok(())
@@ -344,6 +422,9 @@ impl Behavior for Parent {
             State::DockA(leaf) => {
                 blocking::dispatch::<DockA, _>(self, leaf, history, event, context)
             }
+            State::DockB(leaf) => {
+                blocking::dispatch::<DockB, _>(self, leaf, history, event, context)
+            }
             State::Idle | State::Held => Ok(Dispatched::Unhandled(event)),
         }
     }
@@ -356,6 +437,7 @@ impl Behavior for Parent {
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match state {
             State::DockA(_) => blocking::enter::<DockA, _>(self, history, context),
+            State::DockB(_) => blocking::enter::<DockB, _>(self, history, context),
             State::Idle | State::Held => Ok(Entered::State(state)),
         }
     }
@@ -368,6 +450,7 @@ impl Behavior for Parent {
     ) -> Result<(), Error> {
         match state {
             State::DockA(leaf) => blocking::exit::<DockA, _>(self, leaf, history, context),
+            State::DockB(leaf) => blocking::exit::<DockB, _>(self, leaf, history, context),
             State::Idle | State::Held => Ok(()),
         }
     }
@@ -375,6 +458,7 @@ impl Behavior for Parent {
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
             State::DockA(leaf) => blocking::completed::<DockA, Self>(leaf),
+            State::DockB(leaf) => blocking::completed::<DockB, Self>(leaf),
             State::Idle | State::Held => false,
         }
     }

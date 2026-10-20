@@ -7,6 +7,7 @@
 
 mod child;
 mod dispatch;
+mod lifecycle;
 mod parent;
 
 use sotu::blocking::{StateMachine, Uninitialized};
