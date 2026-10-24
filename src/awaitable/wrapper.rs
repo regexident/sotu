@@ -486,7 +486,7 @@ impl<M: Behavior> StateMachine<M> {
                         )
                         .await
                     }
-                    Err(error) => Err(Interruption::Execution(error)),
+                    Err(interruption) => Err(interruption),
                 };
 
                 match result {
@@ -621,7 +621,7 @@ impl<M: Behavior> StateMachine<M> {
                 )
                 .await
             }
-            Err(error) => Err(Interruption::Execution(error)),
+            Err(interruption) => Err(interruption),
         };
 
         let outcome = match result {
@@ -713,7 +713,7 @@ impl<M: Behavior> StateMachine<M> {
                 )
                 .await
             }
-            Err(error) => Err(Interruption::Execution(error)),
+            Err(interruption) => Err(interruption),
         };
 
         match result {
