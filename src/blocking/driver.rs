@@ -14,7 +14,7 @@ use crate::blocking::Behavior;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Region, Selection, SelectionFailure,
     StepFailure, Stepped, boundary, choice_boundary, completion_target, entry_path, exit_path,
-    record_exit, record_step, restore, vertex_region,
+    failed, finish_recovery, record_exit, record_step, restore, vertex_region,
 };
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
 use crate::target::Vertex;
@@ -438,32 +438,6 @@ pub(crate) fn recover<M: Behavior>(
     finish_recovery(leaf, error, result)
 }
 
-/// Returns the outcome of a recovery whose transition into the recovery target
-/// ran as `result`.
-///
-/// `error` is the failure that made the machine recover.
-fn finish_recovery<M: Machine>(
-    leaf: &mut Option<M::State>,
-    error: M::Error,
-    result: Result<Conclusion<M>, Interruption<M::Error>>,
-) -> Result<Recovery<M>, M::Error> {
-    match result {
-        // A transition that ended at a vertex that the driver cannot enter
-        // leaves no leaf.
-        Ok(Conclusion::Settled) => Ok(match leaf.is_some() {
-            true => Recovery::Recovered(error),
-            false => Recovery::Poisoned(error),
-        }),
-        Ok(conclusion) => Ok(Recovery::Ended(error, conclusion)),
-        Err(Interruption::Completion(error)) => Err(error),
-        Err(Interruption::Execution(error)) => {
-            *leaf = None;
-
-            Ok(Recovery::Poisoned(error))
-        }
-    }
-}
-
 /// Handles `event` and returns when the machine is in a stable configuration
 /// again.
 ///
@@ -603,17 +577,6 @@ fn conclude<M: Behavior>(
         Err(Interruption::Execution(error)) => {
             Err(failed(recover(machine, leaf, history, error, context)))
         }
-    }
-}
-
-/// Returns the failure of a step that applied [`recover`].
-///
-/// A completion function that failed while the machine entered the recovery
-/// target is a failure of a completion function.
-fn failed<M: Machine>(recovery: Result<Recovery<M>, M::Error>) -> StepFailure<M> {
-    match recovery {
-        Ok(recovery) => StepFailure::Execution(recovery),
-        Err(error) => StepFailure::Completion(error),
     }
 }
 

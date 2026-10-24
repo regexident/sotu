@@ -156,6 +156,44 @@ pub(crate) enum Recovery<M: Machine> {
     Ended(M::Error, Conclusion<M>),
 }
 
+/// Returns the outcome of a recovery whose transition into the recovery target
+/// ran as `result`.
+///
+/// `error` is the failure that made the machine recover. `leaf` is the leaf that
+/// the transition left. A failing function of the transition removes it.
+pub(crate) fn finish_recovery<M: Machine>(
+    leaf: &mut Option<M::State>,
+    error: M::Error,
+    result: Result<Conclusion<M>, Interruption<M::Error>>,
+) -> Result<Recovery<M>, M::Error> {
+    match result {
+        // A transition that ended at a vertex that the driver cannot enter
+        // leaves no leaf.
+        Ok(Conclusion::Settled) => Ok(match leaf.is_some() {
+            true => Recovery::Recovered(error),
+            false => Recovery::Poisoned(error),
+        }),
+        Ok(conclusion) => Ok(Recovery::Ended(error, conclusion)),
+        Err(Interruption::Completion(error)) => Err(error),
+        Err(Interruption::Execution(error)) => {
+            *leaf = None;
+
+            Ok(Recovery::Poisoned(error))
+        }
+    }
+}
+
+/// Returns the failure of a step that applied the recovery of the machine.
+///
+/// A completion function that failed while the machine entered the recovery
+/// target is a failure of a completion function.
+pub(crate) fn failed<M: Machine>(recovery: Result<Recovery<M>, M::Error>) -> StepFailure<M> {
+    match recovery {
+        Ok(recovery) => StepFailure::Execution(recovery),
+        Err(error) => StepFailure::Completion(error),
+    }
+}
+
 /// How a transition or a chain of completion transitions ended.
 pub(crate) enum Conclusion<M: Machine> {
     /// The machine is in an active leaf and waits for the next event, or it has
