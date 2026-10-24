@@ -10,6 +10,7 @@ mod completion;
 mod dispatch;
 mod failures;
 mod lifecycle;
+mod nested;
 mod parent;
 
 use sotu::blocking::{StateMachine, Uninitialized};

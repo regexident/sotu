@@ -1,0 +1,301 @@
+//! Tests of a submachine state whose child has a submachine state of its own.
+//!
+//! ```plain
+//! Top:  Frame (composite)
+//!         Hosted (submachine state of Middle)
+//! Middle: Nested (submachine state of Inner)
+//! Inner:  Run
+//! ```
+//!
+//! Every machine writes the name of each behavior to the context. An event
+//! that goes down to `Inner` is wrapped once for each level.
+
+mod inner;
+mod middle;
+
+use sotu::blocking::{Behavior, StateMachine, Uninitialized};
+use sotu::prelude::*;
+use sotu::submachine::blocking::{self, Binding};
+use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use sotu::{CompositeNode, HistoryKind, Probe, StateKind, StateNode, SubEvent, Termination};
+
+type Log = Vec<&'static str>;
+
+// MARK: Top
+
+#[derive(Debug)]
+enum Input {
+    Down(middle::Input),
+}
+
+impl SubEvent<Input> for middle::Input {
+    fn project(event: Input) -> Result<Self, Input> {
+        let Input::Down(event) = event;
+
+        Ok(event)
+    }
+
+    fn embed(self) -> Input {
+        Input::Down(self)
+    }
+}
+
+#[derive(Clone, Eq, PartialEq, Debug)]
+enum State {
+    Hosted(Option<middle::State>),
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+enum Frame {
+    Frame,
+}
+
+#[derive(Default)]
+struct Top {
+    middle: middle::Middle,
+}
+
+struct Hosted;
+
+impl Binding<Top> for Hosted {
+    type Child = middle::Middle;
+    type Events = Probe;
+
+    fn machine(parent: &mut Top) -> &mut middle::Middle {
+        &mut parent.middle
+    }
+
+    fn history(history: &mut ()) -> &mut () {
+        history
+    }
+
+    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
+        context
+    }
+
+    fn state(leaf: Option<middle::State>) -> State {
+        State::Hosted(leaf)
+    }
+
+    fn entry(_parent: &mut Top, context: &mut Log) -> Result<(), Never> {
+        context.push("hosted.entry");
+
+        Ok(())
+    }
+
+    fn exit(_parent: &mut Top, context: &mut Log) -> Result<(), Never> {
+        context.push("hosted.exit");
+
+        Ok(())
+    }
+}
+
+impl Machine for Top {
+    type State = State;
+    type CompositeState = Frame;
+    type Choice = Never;
+    type SubmachineEntry = Never;
+    type History = ();
+    type Event = Input;
+    type Context<'ctx, 'data: 'ctx> = Log;
+    type Effect = &'static str;
+    type Error = Never;
+    type EntryPoint = Never;
+    type ExitPoint = Never;
+
+    fn initial() -> Target<Self> {
+        Target::state(State::Hosted(None))
+    }
+
+    fn entry_point(entry_point: Never) -> Target<Self> {
+        match entry_point {}
+    }
+
+    fn choice_parent(choice: &Never) -> Option<Frame> {
+        match *choice {}
+    }
+}
+
+impl StateNode<Top> for State {
+    fn parent(&self) -> Option<Frame> {
+        Some(Frame::Frame)
+    }
+
+    fn kind(&self) -> StateKind {
+        StateKind::Submachine
+    }
+}
+
+impl CompositeNode<Top> for Frame {
+    fn parent(self) -> Option<Self> {
+        None
+    }
+
+    fn initial(self) -> Target<Top> {
+        Target::state(State::Hosted(None))
+    }
+
+    fn history(self) -> Option<HistoryKind> {
+        None
+    }
+
+    fn history_default(self) -> Option<Target<Top>> {
+        None
+    }
+}
+
+impl Behavior for Top {
+    fn state_event(
+        &mut self,
+        _state: &mut State,
+        _event: &Input,
+        context: &mut Log,
+    ) -> Result<Outcome<Self>, Never> {
+        context.push("hosted.event");
+
+        Ok(Unhandled)
+    }
+
+    fn composite_event(
+        &mut self,
+        _composite: Frame,
+        _event: &Input,
+        context: &mut Log,
+    ) -> Result<Outcome<Self>, Never> {
+        context.push("frame.event");
+
+        Ok(Unhandled)
+    }
+
+    fn composite_entry(&mut self, _composite: Frame, context: &mut Log) -> Result<(), Never> {
+        context.push("frame.entry");
+
+        Ok(())
+    }
+
+    fn composite_exit(&mut self, _composite: Frame, context: &mut Log) -> Result<(), Never> {
+        context.push("frame.exit");
+
+        Ok(())
+    }
+
+    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Never> {
+        context.push(effect);
+
+        Ok(())
+    }
+
+    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Never> {
+        match choice {}
+    }
+
+    fn submachine_dispatch(
+        &mut self,
+        state: &mut State,
+        history: &mut (),
+        event: Input,
+        context: &mut Log,
+    ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
+        let State::Hosted(leaf) = state;
+
+        blocking::dispatch::<Hosted, _>(self, leaf, history, event, context)
+    }
+
+    fn submachine_enter(
+        &mut self,
+        _state: State,
+        history: &mut (),
+        context: &mut Log,
+    ) -> Result<Entered<Self>, EnterFailure<Self>> {
+        blocking::enter::<Hosted, _>(self, history, context)
+    }
+
+    fn submachine_exit(
+        &mut self,
+        state: &mut State,
+        history: &mut (),
+        context: &mut Log,
+    ) -> Result<(), Never> {
+        let State::Hosted(leaf) = state;
+
+        blocking::exit::<Hosted, _>(self, leaf, history, context)
+    }
+
+    fn submachine_completed(&self, state: &State) -> bool {
+        let State::Hosted(leaf) = state;
+
+        blocking::completed::<Hosted, Self>(leaf)
+    }
+}
+
+// MARK: Tests
+
+fn started() -> (StateMachine<Top>, Log) {
+    let mut trace = Vec::new();
+    let machine = Uninitialized::new(Top::default()).init(&mut trace);
+
+    (machine, trace)
+}
+
+#[test]
+fn entering_the_outer_submachine_state_enters_each_level_in_order() {
+    let (machine, trace) = started();
+
+    assert_eq!(
+        trace,
+        ["frame.entry", "hosted.entry", "nested.entry", "run.entry"]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::Hosted(Some(middle::State::Nested(Some(
+            inner::State::Run
+        )))))
+    );
+}
+
+#[test]
+fn an_event_goes_down_through_each_level_and_comes_back_up_if_nothing_handles_it() {
+    let (mut machine, _) = started();
+    let mut ping = Vec::new();
+    let mut own = Vec::new();
+
+    let ping_response = machine.handle(
+        Input::Down(middle::Input::Down(inner::Input::Ping)),
+        &mut ping,
+    );
+    let own_response = machine.handle(Input::Down(middle::Input::Own), &mut own);
+
+    assert!(
+        matches!(ping_response, Ok(Response::Consumed)),
+        "{ping_response:?}"
+    );
+    assert_eq!(ping, ["run.event"]);
+    // `Inner` does not see `Own`, so the submachine state of `Middle` handles it.
+    assert!(
+        matches!(own_response, Ok(Response::Consumed)),
+        "{own_response:?}"
+    );
+    assert_eq!(own, ["middle.event"]);
+}
+
+// sotu[verify root.terminate]
+#[test]
+fn terminate_at_the_second_level_ends_the_root_without_any_exit_behavior() {
+    let (mut machine, _) = started();
+    let mut trace = Vec::new();
+
+    let response = machine.handle(
+        Input::Down(middle::Input::Down(inner::Input::Stop)),
+        &mut trace,
+    );
+
+    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
+    // No exit behavior of `Inner`, `Middle` or `Top` runs.
+    assert_eq!(trace, ["run.event", "inner.stop"]);
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Terminated)
+    ));
+}
