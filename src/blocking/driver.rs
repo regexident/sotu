@@ -395,15 +395,6 @@ pub(crate) fn complete<M: Behavior>(
     }
 }
 
-/// Returns `true` if the leaf is a final state in the top region.
-///
-/// A parent asks this for the child of a submachine state. The child completes
-/// the submachine state when it stays in such a final state.
-pub(crate) fn completed<M: Machine>(leaf: &Option<M::State>) -> bool {
-    leaf.as_ref()
-        .is_some_and(|state| state.kind() == StateKind::Final && state.parent().is_none())
-}
-
 // sotu[impl error.recovery]
 /// Deals with the failure `error` of a behavior during a transition.
 ///

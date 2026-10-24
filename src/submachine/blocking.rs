@@ -18,7 +18,9 @@
 //! leave through an exit point.
 
 use crate::blocking::{Behavior, driver};
-use crate::planner::{Conclusion, Interruption, Recovery, StepFailure, Stepped};
+use crate::planner::{
+    Conclusion, Interruption, Recovery, StepFailure, Stepped, completed as completed_leaf,
+};
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
 use crate::{EventMap, Machine, Never};
 
@@ -323,5 +325,5 @@ where
     P: Behavior,
     B: Binding<P>,
 {
-    driver::completed::<B::Child>(leaf)
+    completed_leaf::<B::Child>(leaf)
 }
