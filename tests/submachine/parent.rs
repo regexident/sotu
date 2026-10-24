@@ -42,6 +42,8 @@ pub enum Input {
     ToB,
     /// Every state except `Group` goes to the history of `Group`.
     ToGroupHistory,
+    /// Every state except `Group` answers with a local transition to `Idle`.
+    Local,
     /// Handled by no state.
     Stray,
 }
@@ -272,6 +274,7 @@ fn route(event: &Input) -> Outcome<Parent> {
         Input::ToA => Transition(Target::state(State::DockA(None)).with("to_a")),
         Input::ToB => Transition(Target::state(State::DockB(None)).with("to_b")),
         Input::ToGroupHistory => Transition(Target::history(Composite::Group).with("to_group")),
+        Input::Local => LocalTransition(Target::state(State::Idle).with("local")),
         _ => Unhandled,
     }
 }
