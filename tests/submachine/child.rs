@@ -33,6 +33,8 @@ pub enum Input {
     Common,
     /// Handled by the node that `Who` names.
     Winner(Who),
+    /// Answered with a transition by `Leaf` and by `Region`.
+    Conflict,
     /// `Leaf` goes to `Side`.
     Step,
     /// `Leaf` goes to `Done`.
@@ -174,6 +176,9 @@ impl Behavior for Child {
 
                 match event {
                     Input::Common | Input::Winner(Who::Leaf) => Handled,
+                    Input::Conflict => {
+                        Transition(Target::state(State::Side).with("child.conflict"))
+                    }
                     Input::Step => Transition(Target::state(State::Side).with("child.step")),
                     Input::Finish => Transition(Target::state(State::Done).with("child.finish")),
                     Input::Stop => Transition(Target::terminate().with("child.stop")),
@@ -207,6 +212,7 @@ impl Behavior for Child {
 
         Ok(match event {
             Input::Common | Input::Winner(Who::Region) => Handled,
+            Input::Conflict => Transition(Target::state(State::Idle).with("region.conflict")),
             _ => Unhandled,
         })
     }

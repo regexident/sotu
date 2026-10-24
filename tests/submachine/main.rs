@@ -13,6 +13,7 @@ mod ill_formed;
 mod lifecycle;
 mod nested;
 mod parent;
+mod priority;
 
 use sotu::blocking::{StateMachine, Uninitialized};
 use sotu::{Failure, Response};

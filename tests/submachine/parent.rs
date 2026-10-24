@@ -304,6 +304,9 @@ impl Behavior for Parent {
                     Input::DockOnly
                     | Input::A(child::Input::Common | child::Input::Step)
                     | Input::A(child::Input::Winner(child::Who::Dock)) => Handled,
+                    Input::A(child::Input::Conflict) => {
+                        Transition(Target::state(State::Idle).with("a.conflict"))
+                    }
                     _ => route(event),
                 }
             }
@@ -333,6 +336,9 @@ impl Behavior for Parent {
             | Input::A(child::Input::Common)
             | Input::A(child::Input::Winner(child::Who::Group)) => Handled,
             Input::Leave => Transition(Target::state(State::Idle).with("leave")),
+            Input::A(child::Input::Conflict) => {
+                Transition(Target::state(State::Idle).with("group.conflict"))
+            }
             _ => Unhandled,
         })
     }
