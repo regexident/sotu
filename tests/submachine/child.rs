@@ -81,6 +81,8 @@ pub struct Child {
     pub quick: bool,
     /// The child has a recovery function that enters `Idle`.
     pub recoverable: bool,
+    /// The recovery function enters `Done` in place of `Idle`.
+    pub recover_to_done: bool,
     /// The entry behavior of `Leaf` fails.
     pub fail_entry: bool,
     /// The exit behavior of `Leaf` fails.
@@ -318,6 +320,9 @@ impl Behavior for Child {
 
         context.push("child.recovery");
 
-        Some(Target::state(State::Idle))
+        Some(Target::state(match self.recover_to_done {
+            true => State::Done,
+            false => State::Idle,
+        }))
     }
 }

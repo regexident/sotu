@@ -65,6 +65,37 @@ fn a_child_with_a_recovery_function_recovers_from_a_failure_in_its_own_transitio
 
 // sotu[verify error.submachine]
 #[test]
+fn a_child_that_recovers_into_a_final_state_completes_the_submachine_state() {
+    let mut parent = Parent::default();
+    parent.dock_a.recoverable = true;
+    parent.dock_a.recover_to_done = true;
+    let mut machine = in_dock_a(parent);
+
+    let (result, trace) = send(&mut machine, Input::A(ChildInput::Break));
+
+    let failed = execution_failure(result);
+
+    assert_eq!(failed.error, Error::Child(child::Error::Effect));
+    assert!(failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "leaf.event",
+            "leaf.exit",
+            "fail",
+            "child.recovery",
+            "a.completion",
+            "a.exit",
+            "group.exit",
+            "a.completed",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+}
+
+// sotu[verify error.submachine]
+#[test]
 fn a_parent_recovers_from_a_failure_in_a_transition_of_a_child_without_recovery() {
     let parent = Parent {
         recoverable: true,
