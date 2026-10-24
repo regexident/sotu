@@ -14,9 +14,10 @@
 /// The `Event` derive of this crate implements `SubEvent<P>` for every parent
 /// type `P` that implements [`Carries`](crate::Carries) for each field type of
 /// the child enum. A child crate can offer this implementation without any
-/// knowledge of its parents. The implementation covers every such `P`, so a
-/// different crate cannot add its own implementation for the child enum. A
-/// parent that needs a different conversion writes an [`EventMap`] instead.
+/// knowledge of its parents. A parent type that carries each field type of the
+/// child enum cannot add its own `SubEvent` implementation for the child enum,
+/// because it would overlap with the generated one. A parent that needs a
+/// different conversion writes an [`EventMap`] instead.
 pub trait SubEvent<P>: Sized {
     /// Returns the child event that the parent event `event` holds.
     ///
@@ -30,8 +31,9 @@ pub trait SubEvent<P>: Sized {
 // sotu[related submachine.events]
 /// The conversion of events between a parent type `P` and a child type `C`.
 ///
-/// A parent names an event map for each of its submachine states. The map has
-/// the same two functions as [`SubEvent`], but it is a separate type, so the
+/// A parent names an event map for each of its submachine states, as the type
+/// [`Binding::Events`](crate::submachine::blocking::Binding::Events). The map
+/// has the same two functions as [`SubEvent`], but it is a separate type, so the
 /// parent crate can write it for a child enum that the parent crate does not
 /// own. [`Probe`] is the map that uses the [`SubEvent`] implementation of the
 /// child.
@@ -96,9 +98,10 @@ pub trait EventMap<P, C> {
 // sotu[related submachine.events]
 /// The event map that uses the [`SubEvent`] implementation of the child.
 ///
-/// A submachine state that names no other event map uses `Probe`. For a child
-/// that derives `Event`, `Probe` tries each field type of the child enum in
-/// turn, so its cost grows with the number of variants of the child.
+/// A parent that names `Probe` as the event map of a submachine state converts
+/// events with the `SubEvent` implementation of the child. For a child that
+/// derives `Event`, `Probe` tries each field type of the child enum in turn, so
+/// its cost grows with the number of variants of the child.
 #[derive(Default, Copy, Clone, Eq, PartialEq, Hash, Debug)]
 pub struct Probe;
 

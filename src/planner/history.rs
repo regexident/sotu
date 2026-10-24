@@ -232,8 +232,9 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 /// step records it. [`record_step`] says which steps do. A transition to the
 /// history of `composite` in any other step finds the slot empty.
 ///
-/// A recorded submachine state counts as a direct substate that the segment
-/// enters by default.
+/// A recorded submachine state is a leaf like any other, and the target
+/// carries it. The entry of a submachine state ignores the configuration that
+/// the target carries, so the segment enters the child of the state by default.
 ///
 /// A composite state without history is a logic error. A debug build asserts
 /// it, and a release build runs the initial transition of `composite`. A
