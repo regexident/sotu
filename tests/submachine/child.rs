@@ -55,6 +55,7 @@ pub enum Error {
     Effect,
     Entry,
     Exit,
+    Completion,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -85,6 +86,12 @@ pub struct Child {
     pub recoverable: bool,
     /// The recovery function enters `Done` in place of `Idle`.
     pub recover_to_done: bool,
+    /// The recovery function enters the terminate pseudostate.
+    pub recover_to_terminate: bool,
+    /// The completion function of `Leaf` goes to the terminate pseudostate.
+    pub stop_on_completion: bool,
+    /// The completion function of this state fails.
+    pub fail_completion: Option<State>,
     /// The entry behavior of `Leaf` fails.
     pub fail_entry: bool,
     /// The exit behavior of `Leaf` fails.
@@ -285,13 +292,25 @@ impl Behavior for Child {
         state: &mut State,
         context: &mut Vec<&'static str>,
     ) -> Result<Outcome<Self>, Error> {
-        if *state != State::Leaf || !self.quick {
+        if self.fail_completion == Some(*state) {
+            context.push(match state {
+                State::Leaf => "leaf.completion",
+                _ => "side.completion",
+            });
+
+            return Err(Error::Completion);
+        }
+
+        if *state != State::Leaf || !(self.quick || self.stop_on_completion) {
             return Ok(Unhandled);
         }
 
         context.push("leaf.completion");
 
-        Ok(Transition(Target::state(State::Done).with("child.finish")))
+        Ok(Transition(match self.stop_on_completion {
+            true => Target::terminate().with("child.stop"),
+            false => Target::state(State::Done).with("child.finish"),
+        }))
     }
 
     fn effect(
@@ -325,6 +344,10 @@ impl Behavior for Child {
         }
 
         context.push("child.recovery");
+
+        if self.recover_to_terminate {
+            return Some(Target::terminate());
+        }
 
         Some(Target::state(match self.recover_to_done {
             true => State::Done,
