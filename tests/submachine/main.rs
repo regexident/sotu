@@ -15,6 +15,7 @@ mod lifecycle;
 mod nested;
 mod parent;
 mod priority;
+mod termination;
 
 use sotu::blocking::{StateMachine, Uninitialized};
 use sotu::{Failure, Response};
