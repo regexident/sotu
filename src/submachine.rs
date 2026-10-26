@@ -55,6 +55,7 @@
 //! recovery function.
 
 pub mod blocking;
+mod report;
 
 use crate::Machine;
 

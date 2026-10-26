@@ -18,10 +18,8 @@
 //! leave through an exit point.
 
 use crate::blocking::{Behavior, driver};
-use crate::planner::{
-    Conclusion, Interruption, Recovery, StepFailure, Stepped, completed as completed_leaf,
-};
-use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use crate::planner::completed as completed_leaf;
+use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, report};
 use crate::{EventMap, Machine, Never};
 
 // uml[impl sm.core.submachine-state]
@@ -187,36 +185,7 @@ where
         B::context(context),
     );
 
-    match stepped {
-        Ok(Stepped::Discarded(event)) => Ok(Dispatched::Unhandled(embed::<B, P>(event))),
-        Ok(Stepped::Consumed) => Ok(Dispatched::Consumed),
-        Ok(Stepped::Deferred(event)) => Ok(Dispatched::Deferred(embed::<B, P>(event))),
-        Ok(Stepped::Concluded(conclusion)) => match conclusion {
-            Conclusion::Settled => Ok(Dispatched::Transitioned),
-            Conclusion::Completed => Ok(Dispatched::Completed),
-            Conclusion::Terminated => Ok(Dispatched::Terminated),
-            Conclusion::Exited(exit_point) => match exit_point {},
-        },
-        Err(StepFailure::Selection(failure)) => Err(DispatchFailure::Selection {
-            error: failure.error.into(),
-            event: embed::<B, P>(failure.event),
-        }),
-        Err(StepFailure::Completion(error)) => Err(DispatchFailure::Completion(error.into())),
-        Err(StepFailure::Execution(recovery)) => Err(match recovery {
-            Recovery::Recovered(error) => DispatchFailure::Recovered(error.into()),
-            Recovery::Poisoned(error) => DispatchFailure::Execution(error.into()),
-            Recovery::Ended(error, Conclusion::Terminated) => {
-                DispatchFailure::Terminated(error.into())
-            }
-            // The recovery target is a final state of the top region of the
-            // child, so the child is active in it and completes the submachine
-            // state. The parent raises the completion event.
-            Recovery::Ended(error, Conclusion::Completed | Conclusion::Settled) => {
-                DispatchFailure::Recovered(error.into())
-            }
-            Recovery::Ended(_, Conclusion::Exited(exit_point)) => match exit_point {},
-        }),
-    }
+    report::dispatched::<P, B::Child>(stepped, embed::<B, P>)
 }
 
 // uml[impl sm.sub.entry-via-initial]
@@ -268,16 +237,7 @@ where
             driver::settle(child, &mut leaf, child_history, conclusion, child_context)
         });
 
-    match result {
-        Ok(Conclusion::Settled | Conclusion::Completed) => Ok(Entered::State(B::state(leaf))),
-        Ok(Conclusion::Terminated) => Ok(Entered::Terminated),
-        Ok(Conclusion::Exited(exit_point)) => match exit_point {},
-        Err(Interruption::Completion(error)) => Err(EnterFailure::Completion {
-            state: B::state(leaf),
-            error: error.into(),
-        }),
-        Err(Interruption::Execution(error)) => Err(EnterFailure::Execution(error.into())),
-    }
+    report::entered::<P, B::Child>(result, leaf, B::state)
 }
 
 /// Exits the child of a submachine state.
