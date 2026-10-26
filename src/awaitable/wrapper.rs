@@ -1,7 +1,7 @@
 use core::ops::{Deref, DerefMut};
 
 use crate::awaitable::{Behavior, driver};
-use crate::planner::{Interruption, Reported, Selection};
+use crate::planner::{Interruption, Recovery, Reported, Selection};
 use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
 use crate::{Machine, Outcome};
@@ -654,87 +654,45 @@ impl<M: Behavior> StateMachine<M> {
         outcome
     }
 
-    // sotu[impl error.recovery]
     /// Deals with the failure `error` of a behavior during a transition.
     ///
-    /// The function asks [`Behavior::recovery`] for a target. Without one, the
-    /// machine has no configuration and is poisoned. With one, the function
-    /// drops what is left of the configuration, which drops its data and runs
-    /// no exit behavior, and then enters the target from the top region.
-    /// Entry behaviors and the effect of the target run as in an initial
-    /// transition, and the completion events follow.
-    ///
-    /// The machine stays without a configuration while the target is entered.
-    /// A failure of a behavior in this transition therefore leaves the machine
-    /// poisoned, and the failure that it reports is the error of that behavior.
-    /// A failing completion function leaves the machine active in the leaf
-    /// that the engine entered.
-    ///
-    /// A recovery target that ends the machine leaves it terminated. The
-    /// machine is not active then, so the report says `recovered` is `false`.
+    /// The driver applies [`Behavior::recovery`]. The function then ends the
+    /// machine if the recovery target ended it, and it tells the caller whether
+    /// the machine is active.
     async fn recover(
         &mut self,
         error: M::Error,
         leaf: &mut Option<M::State>,
         context: &mut M::Context<'_, '_>,
     ) -> Reported<M::Error> {
-        let target = self.machine.recovery(&error, context).await;
+        match driver::recover(&mut self.machine, leaf, &mut self.history, error, context).await {
+            Ok(recovery) => Reported::Execution(self.report(leaf, recovery)),
+            Err(error) => Reported::Completion(error),
+        }
+    }
 
-        // sotu[impl error.execution]
-        // A failed step leaves no configuration, also if the failing function
-        // was the entry behavior of the new leaf. This drops the data of the
-        // leaf.
-        *leaf = None;
-
-        let Some(target) = target else {
-            return Reported::Execution(Failed {
+    /// Returns the failure that a call reports after the machine tried to
+    /// recover, and ends the machine if the recovery target ended it.
+    fn report(&mut self, leaf: &mut Option<M::State>, recovery: Recovery<M>) -> Failed<M::Error> {
+        match recovery {
+            Recovery::Recovered(error) => Failed {
+                error,
+                recovered: true,
+            },
+            Recovery::Poisoned(error) => Failed {
                 error,
                 recovered: false,
-            });
-        };
-
-        let result = match driver::enter_segment(
-            &mut self.machine,
-            leaf,
-            &mut self.history,
-            None,
-            target,
-            context,
-        )
-        .await
-        {
-            Ok(conclusion) => {
-                driver::settle(
-                    &mut self.machine,
-                    leaf,
-                    &mut self.history,
-                    conclusion,
-                    context,
-                )
-                .await
-            }
-            Err(interruption) => Err(interruption),
-        };
-
-        match result {
-            Ok(conclusion) => {
+            },
+            // The machine is not active, so `recovered` is `false`.
+            Recovery::Ended(error, conclusion) => {
                 if let Some(termination) = conclusion.into_termination() {
                     self.terminate(leaf, termination);
                 }
 
-                Reported::Execution(Failed {
-                    error,
-                    recovered: leaf.is_some(),
-                })
-            }
-            Err(Interruption::Completion(error)) => Reported::Completion(error),
-            Err(Interruption::Execution(error)) => {
-                *leaf = None;
-
-                Reported::Execution(Failed {
+                Failed {
                     error,
                     recovered: false,
-                })
+                }
             }
         }
     }
