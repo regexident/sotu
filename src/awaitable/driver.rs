@@ -17,8 +17,8 @@
 use crate::awaitable::Behavior;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Region, Selection, SelectionFailure,
-    boundary, choice_boundary, completion_target, entry_path, exit_path, finish_recovery,
-    record_step, restore, vertex_region,
+    StepFailure, Stepped, boundary, choice_boundary, completion_target, entry_path, exit_path,
+    failed, finish_recovery, record_step, restore, vertex_region,
 };
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
@@ -387,6 +387,72 @@ pub(crate) async fn recover<M: Behavior>(
     };
 
     finish_recovery(leaf, error, result)
+}
+
+/// Handles `event` and returns when the machine is in a stable configuration
+/// again.
+///
+/// The step selects a transition, runs it, and raises the completion events that
+/// it causes, as [`select`], [`execute`] and [`settle`] define. If the
+/// transition fails, the step applies [`recover`]. The machine has a leaf when
+/// the caller calls the function.
+///
+/// The step does not end a machine. The caller reads the conclusion of a
+/// transition and ends a root machine.
+pub(crate) async fn step<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    event: M::Event,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Stepped<M>, StepFailure<M>> {
+    let Some(state) = leaf.as_mut() else {
+        debug_assert!(false, "a step needs a machine that has a leaf");
+
+        return Ok(Stepped::Discarded(event));
+    };
+
+    match select(machine, state, event, context).await {
+        Ok(Selection::Discarded(event)) => Ok(Stepped::Discarded(event)),
+        Ok(Selection::Consumed) => Ok(Stepped::Consumed),
+        Ok(Selection::Deferred(event)) => Ok(Stepped::Deferred(event)),
+        Ok(Selection::Transition {
+            answerer,
+            kind,
+            target,
+        }) => {
+            let result =
+                match execute(machine, leaf, history, answerer, kind, target, context).await {
+                    Ok(conclusion) => settle(machine, leaf, history, conclusion, context).await,
+                    Err(interruption) => Err(interruption),
+                };
+
+            conclude(machine, leaf, history, result, context).await
+        }
+        Err(failure) => Err(StepFailure::Selection(failure)),
+    }
+}
+
+/// Returns the result of a step whose transition ran as `result`.
+///
+/// A failing behavior of the transition makes the machine recover.
+async fn conclude<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    result: Result<Conclusion<M>, Interruption<M::Error>>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Stepped<M>, StepFailure<M>> {
+    match result {
+        Ok(conclusion) => Ok(Stepped::Concluded(conclusion)),
+        // sotu[impl error.completion]
+        // The completion event is consumed and the leaf is the state that the
+        // engine entered last.
+        Err(Interruption::Completion(error)) => Err(StepFailure::Completion(error)),
+        Err(Interruption::Execution(error)) => Err(failed(
+            recover(machine, leaf, history, error, context).await,
+        )),
+    }
 }
 
 // uml[impl sm.trans.initial-transition-root]

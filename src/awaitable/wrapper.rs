@@ -1,7 +1,7 @@
 use core::ops::{Deref, DerefMut};
 
 use crate::awaitable::{Behavior, driver};
-use crate::planner::{Interruption, Recovery, Reported, Selection};
+use crate::planner::{Interruption, Recovery, Reported, StepFailure, Stepped};
 use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
 use crate::{Machine, Outcome};
@@ -418,33 +418,7 @@ impl<M: Behavior> StateMachine<M> {
     ) -> Result<Response<M>, Failure<M>> {
         let event = event.into();
 
-        // sotu[impl lifecycle.poison]
-        // The future owns the leaf while the step runs. If the caller drops the
-        // future before the step ends, the leaf drops with it, and the machine
-        // has no leaf and no termination, which is the poisoned status. A step
-        // that ends gives the leaf back, so this status exists only for a step
-        // that did not finish. The leaf moves out inside the future, so a
-        // future that nobody polled leaves the machine as it was.
-        let mut leaf = self.leaf.take();
-        let result = self.step(&mut leaf, event, context).await;
-
-        self.leaf = leaf;
-
-        result
-    }
-
-    /// Runs the step of `handle` on the leaf that the step owns.
-    ///
-    /// The function leaves `leaf` as the configuration that the machine has
-    /// after the step: the active leaf, or `None` if the machine has no
-    /// configuration.
-    async fn step(
-        &mut self,
-        leaf: &mut Option<M::State>,
-        event: M::Event,
-        context: &mut M::Context<'_, '_>,
-    ) -> Result<Response<M>, Failure<M>> {
-        let Some(active) = leaf.as_mut() else {
+        if self.leaf.is_none() {
             // sotu[impl lifecycle.rejection]
             // The termination tells the two kinds of machine without a leaf
             // apart.
@@ -454,67 +428,52 @@ impl<M: Behavior> StateMachine<M> {
             };
 
             return Err(Failure::Rejected { event, reason });
-        };
+        }
 
-        match driver::select(&mut self.machine, active, event, context).await {
-            Ok(Selection::Discarded(_)) => Ok(Response::Discarded),
-            Ok(Selection::Consumed) => Ok(Response::Consumed),
-            Ok(Selection::Deferred(event)) => Ok(Response::Deferred(event)),
-            Ok(Selection::Transition {
-                answerer,
-                kind,
-                target,
-            }) => {
-                let result = match driver::execute(
-                    &mut self.machine,
-                    leaf,
-                    &mut self.history,
-                    answerer,
-                    kind,
-                    target,
-                    context,
-                )
-                .await
-                {
-                    Ok(conclusion) => {
-                        driver::settle(
-                            &mut self.machine,
-                            leaf,
-                            &mut self.history,
-                            conclusion,
-                            context,
-                        )
-                        .await
-                    }
-                    Err(interruption) => Err(interruption),
-                };
+        // sotu[impl lifecycle.poison]
+        // The future owns the leaf while the step runs. If the caller drops the
+        // future before the step ends, the leaf drops with it, and the machine
+        // has no leaf and no termination, which is the poisoned status. A step
+        // that ends gives the leaf back, so this status exists only for a step
+        // that did not finish. The leaf moves out inside the future, so a
+        // future that nobody polled leaves the machine as it was.
+        let mut leaf = self.leaf.take();
+        let stepped = driver::step(
+            &mut self.machine,
+            &mut leaf,
+            &mut self.history,
+            event,
+            context,
+        )
+        .await;
 
-                match result {
-                    Ok(conclusion) => match conclusion.into_termination() {
-                        None => Ok(Response::Transitioned),
-                        Some(termination) => {
-                            self.terminate(leaf, termination);
+        // The reports below suspend nowhere, so the step ends with the leaf
+        // that they leave.
+        let result = match stepped {
+            Ok(Stepped::Discarded(_)) => Ok(Response::Discarded),
+            Ok(Stepped::Consumed) => Ok(Response::Consumed),
+            Ok(Stepped::Deferred(event)) => Ok(Response::Deferred(event)),
+            Ok(Stepped::Concluded(conclusion)) => match conclusion.into_termination() {
+                None => Ok(Response::Transitioned),
+                Some(termination) => {
+                    self.terminate(&mut leaf, termination);
 
-                            Ok(Response::Terminated)
-                        }
-                    },
-                    // sotu[impl error.completion]
-                    // The completion event is consumed and the leaf is the
-                    // state that the engine entered last.
-                    Err(Interruption::Completion(error)) => Err(Failure::Completion { error }),
-                    Err(Interruption::Execution(error)) => {
-                        Err(match self.recover(error, leaf, context).await {
-                            Reported::Execution(failed) => Failure::Execution(failed),
-                            Reported::Completion(error) => Failure::Completion { error },
-                        })
-                    }
+                    Ok(Response::Terminated)
                 }
-            }
-            Err(failure) => Err(Failure::Selection {
+            },
+            Err(StepFailure::Selection(failure)) => Err(Failure::Selection {
                 error: failure.error,
                 event: failure.event,
             }),
-        }
+            Err(StepFailure::Completion(error)) => Err(Failure::Completion { error }),
+            Err(StepFailure::Execution(recovery)) => {
+                Err(Failure::Execution(self.report(&mut leaf, recovery)))
+            }
+        };
+
+        self.leaf = leaf;
+
+        result
     }
 
     /// Returns the active leaf state, or `None` if the machine has no
