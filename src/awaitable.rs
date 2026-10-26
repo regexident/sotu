@@ -75,7 +75,7 @@
 //! concrete machine is `Send`.
 
 mod behavior;
-mod driver;
+pub(crate) mod driver;
 mod wrapper;
 
 pub use behavior::Behavior;

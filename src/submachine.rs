@@ -8,7 +8,8 @@
 //! child completed. Each operation is a function that takes a binding type.
 //! The binding names the child and the other things that the parent supplies.
 //! The module [`blocking`] has the operations and the binding trait for a
-//! parent and a child that do not suspend.
+//! parent and a child that do not suspend. The module [`awaitable`] has them for
+//! a parent that can suspend.
 //!
 //! The types of this module are the results of the operations. They do not
 //! depend on the way that a machine runs.
@@ -44,6 +45,24 @@
 //!
 //! The child receives the context of the parent.
 //!
+//! # Modes
+//!
+//! A machine is a blocking machine or an awaitable machine, and it implements
+//! one of [`blocking::Behavior`](crate::blocking::Behavior) and
+//! [`awaitable::Behavior`](crate::awaitable::Behavior), not both. The mode of a
+//! child is the trait that the child implements.
+//!
+//! - A blocking parent has a blocking child. The module [`blocking`] has its
+//!   operations.
+//! - An awaitable parent has a blocking child or an awaitable child. The module
+//!   [`awaitable`] has its operations. The operations run the functions of a
+//!   blocking child in place, and they await the functions of an awaitable
+//!   child. The operation finds the mode of the child from the child, so the
+//!   parent does not name it.
+//!
+//! A blocking parent cannot have an awaitable child, because a blocking child is
+//! the only one that a blocking binding accepts.
+//!
 //! # Failures
 //!
 //! A failure during the selection of the child is a failure of the selection of
@@ -54,6 +73,7 @@
 //! exits the child is always a failure of the parent, also if the child has a
 //! recovery function.
 
+pub mod awaitable;
 pub mod blocking;
 mod report;
 

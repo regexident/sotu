@@ -4,6 +4,11 @@
 //! The drivers of both modes call a behavior of the machine at the points where
 //! UML runs it. Everything that the drivers decide without such a call is in
 //! this module, so that it exists once.
+//!
+//! The values that the engine of a child returns to an operation of a submachine
+//! state are `pub` items of this private module. A public trait of
+//! [`submachine`](crate::submachine) names them in its signatures. No path
+//! reaches them from outside the crate.
 
 use super::{Region, common_region, local_boundary, vertex_region};
 use crate::target::Vertex;
@@ -65,7 +70,7 @@ pub(crate) enum Kind {
 
 /// The failure of a handler during selection, with the event that the engine
 /// was selecting for.
-pub(crate) struct SelectionFailure<M: Machine> {
+pub struct SelectionFailure<M: Machine> {
     pub(crate) error: M::Error,
     pub(crate) event: M::Event,
 }
@@ -76,7 +81,7 @@ pub(crate) struct SelectionFailure<M: Machine> {
 /// leaves the machine in the leaf that it entered, and a failing function of
 /// the transition that a completion function selected leaves the machine
 /// without a configuration.
-pub(crate) enum Interruption<E> {
+pub enum Interruption<E> {
     /// A completion function returned the error.
     Completion(E),
 
@@ -105,7 +110,7 @@ pub(crate) enum Reported<E> {
 }
 
 /// The result of one step of a machine that did not fail.
-pub(crate) enum Stepped<M: Machine> {
+pub enum Stepped<M: Machine> {
     /// No state answered. The event returns to the caller.
     Discarded(M::Event),
 
@@ -121,7 +126,7 @@ pub(crate) enum Stepped<M: Machine> {
 }
 
 /// The failure of one step of a machine.
-pub(crate) enum StepFailure<M: Machine> {
+pub enum StepFailure<M: Machine> {
     /// A handler failed during selection. The configuration did not change.
     Selection(SelectionFailure<M>),
 
@@ -140,7 +145,7 @@ pub(crate) enum StepFailure<M: Machine> {
 /// A completion function that fails while the machine enters the recovery
 /// target is no value of this type, because the machine stays active and the
 /// error of the completion function replaces the first error.
-pub(crate) enum Recovery<M: Machine> {
+pub enum Recovery<M: Machine> {
     /// The machine entered the recovery target and is active. The error is the
     /// error of the behavior that failed first.
     Recovered(M::Error),
@@ -195,7 +200,7 @@ pub(crate) fn failed<M: Machine>(recovery: Result<Recovery<M>, M::Error>) -> Ste
 }
 
 /// How a transition or a chain of completion transitions ended.
-pub(crate) enum Conclusion<M: Machine> {
+pub enum Conclusion<M: Machine> {
     /// The machine is in an active leaf and waits for the next event, or it has
     /// no configuration because a transition ended at a vertex that the driver
     /// cannot enter.
