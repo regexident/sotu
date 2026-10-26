@@ -61,7 +61,109 @@
 //!   parent does not name it.
 //!
 //! A blocking parent cannot have an awaitable child, because a blocking child is
-//! the only one that a blocking binding accepts.
+//! the only one that a blocking binding accepts. The compiler rejects a binding
+//! of a blocking parent that names an awaitable child with an unsatisfied
+//! bound:
+//!
+//! ```compile_fail,E0277
+//! use core::marker::PhantomData;
+//!
+//! use sotu::submachine::blocking::Binding;
+//! use sotu::{EventMap, Never, awaitable, blocking};
+//!
+//! struct Map;
+//!
+//! impl<P, C> EventMap<P, C> for Map {
+//! #   fn project(event: P) -> Result<C, P> {
+//! #       Err(event)
+//! #   }
+//! #
+//! #   fn embed(_event: C) -> P {
+//! #       loop {}
+//! #   }
+//! }
+//!
+//! struct Dock<P, C>(PhantomData<(P, C)>);
+//!
+//! // The parent is blocking, and the child is awaitable.
+//! impl<P, C> Binding<P> for Dock<P, C>
+//! where
+//!     P: blocking::Behavior,
+//!     C: awaitable::Behavior<ExitPoint = Never>,
+//! {
+//!     type Child = C;
+//! #   type Events = Map;
+//! #
+//! #   fn machine(_parent: &mut P) -> &mut C {
+//! #       loop {}
+//! #   }
+//! #
+//! #   fn history(_history: &mut P::History) -> &mut C::History {
+//! #       loop {}
+//! #   }
+//! #
+//! #   fn context<'a, 'ctx, 'data: 'ctx>(
+//! #       _context: &'a mut P::Context<'ctx, 'data>,
+//! #   ) -> &'a mut C::Context<'ctx, 'data> {
+//! #       loop {}
+//! #   }
+//! #
+//! #   fn state(_leaf: Option<C::State>) -> P::State {
+//! #       loop {}
+//! #   }
+//! }
+//! ```
+//!
+//! The same binding compiles if the child is a blocking machine:
+//!
+//! ```
+//! use core::marker::PhantomData;
+//!
+//! use sotu::submachine::blocking::Binding;
+//! use sotu::{EventMap, Never, blocking};
+//!
+//! struct Map;
+//!
+//! impl<P, C> EventMap<P, C> for Map {
+//! #   fn project(event: P) -> Result<C, P> {
+//! #       Err(event)
+//! #   }
+//! #
+//! #   fn embed(_event: C) -> P {
+//! #       loop {}
+//! #   }
+//! }
+//!
+//! struct Dock<P, C>(PhantomData<(P, C)>);
+//!
+//! // The parent and the child are blocking.
+//! impl<P, C> Binding<P> for Dock<P, C>
+//! where
+//!     P: blocking::Behavior,
+//!     C: blocking::Behavior<ExitPoint = Never>,
+//! {
+//!     type Child = C;
+//! #   type Events = Map;
+//! #
+//! #   fn machine(_parent: &mut P) -> &mut C {
+//! #       loop {}
+//! #   }
+//! #
+//! #   fn history(_history: &mut P::History) -> &mut C::History {
+//! #       loop {}
+//! #   }
+//! #
+//! #   fn context<'a, 'ctx, 'data: 'ctx>(
+//! #       _context: &'a mut P::Context<'ctx, 'data>,
+//! #   ) -> &'a mut C::Context<'ctx, 'data> {
+//! #       loop {}
+//! #   }
+//! #
+//! #   fn state(_leaf: Option<C::State>) -> P::State {
+//! #       loop {}
+//! #   }
+//! }
+//! ```
 //!
 //! # Failures
 //!
