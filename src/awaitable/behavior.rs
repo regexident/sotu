@@ -1,3 +1,4 @@
+use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
 use crate::{Machine, Outcome, Target};
 
 // uml[impl sm.trans.traversal-duration]
@@ -245,5 +246,124 @@ pub trait Behavior: Machine {
         _context: &mut Self::Context<'_, '_>,
     ) -> Option<Target<Self>> {
         None
+    }
+
+    /// Offers `event` to the child of the submachine state `state`.
+    ///
+    /// The engine calls this function before it selects a transition, if the
+    /// active leaf is a submachine state, so the child selects first. If the
+    /// child does not handle the event, the function returns
+    /// [`Dispatched::Unhandled`] with the event. The engine then calls
+    /// [`Behavior::state_event`] for `state`, and the handlers of the composite
+    /// states that contain it. The module [`crate::submachine`] describes what
+    /// each result means.
+    ///
+    /// Match `state` on its variants. The function of a submachine state calls
+    /// [`dispatch`](crate::submachine::awaitable::dispatch) with the binding of
+    /// the state, and with the configuration of the child that the variant
+    /// holds. The function of each other variant returns
+    /// [`Dispatched::Unhandled`] with the event.
+    ///
+    /// A machine without submachine states uses the default function, which
+    /// the engine never calls. A debug build asserts if the engine calls it. A
+    /// release build returns [`Dispatched::Unhandled`].
+    async fn submachine_dispatch(
+        &mut self,
+        _state: &mut Self::State,
+        _history: &mut Self::History,
+        event: Self::Event,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
+        debug_assert!(
+            false,
+            "a submachine state needs the function `submachine_dispatch`"
+        );
+
+        Ok(Dispatched::Unhandled(event))
+    }
+
+    /// Enters the submachine state that `state` names, and returns its variant
+    /// with the active leaf of the child.
+    ///
+    /// The engine calls this function when a transition enters a submachine
+    /// state, also if the target is a recorded leaf of a history. The value
+    /// `state` names the submachine state. Its configuration is not used,
+    /// because the child is always entered by default.
+    ///
+    /// The function of a submachine state calls
+    /// [`enter`](crate::submachine::awaitable::enter) with the binding of the
+    /// state. The engine makes the returned value the active leaf. It does not
+    /// call [`Behavior::state_entry`] for it, because the binding holds the
+    /// entry behavior of the submachine state.
+    ///
+    /// A machine without submachine states uses the default function, which
+    /// the engine never calls. A debug build asserts if the engine calls it. A
+    /// release build enters `state` as a state without behavior.
+    async fn submachine_enter(
+        &mut self,
+        state: Self::State,
+        _history: &mut Self::History,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Result<Entered<Self>, EnterFailure<Self>> {
+        debug_assert!(
+            false,
+            "a submachine state needs the function `submachine_enter`"
+        );
+
+        Ok(Entered::State(state))
+    }
+
+    /// Exits the child of the submachine state `state` and then the
+    /// submachine state itself.
+    ///
+    /// The engine calls this function in place of [`Behavior::state_exit`] if
+    /// the active leaf is a submachine state. It removes `state` after this
+    /// function returns.
+    ///
+    /// The function of a submachine state calls
+    /// [`exit`](crate::submachine::awaitable::exit) with the binding of the
+    /// state, and with the configuration of the child that the variant holds.
+    ///
+    /// A machine without submachine states uses the default function, which
+    /// the engine never calls. A debug build asserts if the engine calls it. A
+    /// release build runs no behavior.
+    async fn submachine_exit(
+        &mut self,
+        _state: &mut Self::State,
+        _history: &mut Self::History,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Result<(), Self::Error> {
+        debug_assert!(
+            false,
+            "a submachine state needs the function `submachine_exit`"
+        );
+
+        Ok(())
+    }
+
+    /// Returns `true` if the child of the submachine state `state` is in a final
+    /// state of its top region.
+    ///
+    /// The engine calls this function for the active leaf if it is a submachine
+    /// state, after a transition entered it. If it returns `true`, the engine
+    /// raises the completion event of the submachine state and calls
+    /// [`Behavior::state_completion`]. The function is not `async`, because it
+    /// runs no behavior.
+    ///
+    /// The function of a submachine state calls
+    /// [`completed`](crate::submachine::awaitable::completed) with the binding of
+    /// the state, and with the configuration of the child that the variant
+    /// holds.
+    ///
+    /// A machine without submachine states uses the default function, which
+    /// the engine never calls. A debug build asserts if the engine calls it. A
+    /// release build returns `false`.
+    fn submachine_completed(&self, _state: &Self::State) -> bool {
+        debug_assert!(
+            false,
+            "a submachine state needs the function `submachine_completed`"
+        );
+
+        false
     }
 }

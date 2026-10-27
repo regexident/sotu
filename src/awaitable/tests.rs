@@ -89,6 +89,8 @@ macro_rules! paced {
             mod recovery;
             #[path = "selection.rs"]
             mod selection;
+            #[path = "submachine_defaults.rs"]
+            mod submachine_defaults;
             #[path = "termination.rs"]
             mod termination;
             #[path = "transitions.rs"]

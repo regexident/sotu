@@ -67,6 +67,18 @@
 //! wrapper, so a dropped step keeps the records that it made before the drop.
 //! `reset` and `try_reset` empty the history.
 //!
+//! # Submachine states
+//!
+//! The functions [`Behavior::submachine_dispatch`],
+//! [`Behavior::submachine_enter`], [`Behavior::submachine_exit`] and
+//! [`Behavior::submachine_completed`] do the operations of a submachine state.
+//! A machine that has a submachine state implements them with the operations of
+//! [`submachine::awaitable`](crate::submachine::awaitable), and the module
+//! [`submachine`](crate::submachine) describes the results. The child of the
+//! submachine state is a blocking machine or an awaitable machine. A step that
+//! the caller drops while a function of the child waits poisons the root
+//! machine, because the leaf of the child is a part of the leaf of the parent.
+//!
 //! # Futures
 //!
 //! The engine allocates nothing and boxes no future. The future of a step holds

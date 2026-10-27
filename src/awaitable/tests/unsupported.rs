@@ -56,10 +56,10 @@ macro_rules! unsupported_vertex {
 const IDLE: Node = Node::State(State::Idle);
 
 unsupported_vertex!(
-    submachine_state,
+    submachine_entry_point,
     ToIdle,
     IDLE,
-    Destination::State(State::Docked),
+    Destination::EntryPoint,
     vec![
         Call::StateEvent(State::Idle),
         Call::StateExit(State::Idle),

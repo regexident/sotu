@@ -20,6 +20,7 @@ use crate::planner::{
     StepFailure, Stepped, boundary, choice_boundary, completion_target, entry_path, exit_path,
     failed, finish_recovery, record_exit, record_step, restore, vertex_region,
 };
+use crate::submachine::{EnterFailure, Entered};
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
 
@@ -201,7 +202,7 @@ async fn exit_below<M: Behavior>(
 
     record_step::<M>(history, state, boundary, target);
 
-    exit_leaf(machine, leaf, boundary, context).await
+    exit_leaf(machine, leaf, history, boundary, context).await
 }
 
 /// Exits every active state of the machine, innermost first.
@@ -224,7 +225,7 @@ pub(crate) async fn exit_all<M: Behavior>(
 
     record_exit::<M>(history, state);
 
-    exit_leaf(machine, leaf, None, context).await
+    exit_leaf(machine, leaf, history, None, context).await
 }
 
 // uml[impl sm.entry.state-exit-behavior]
@@ -235,9 +236,13 @@ pub(crate) async fn exit_all<M: Behavior>(
 // sotu[impl state.data]
 /// Exits the active leaf and then the composite states below `boundary`,
 /// innermost first, after the history recorded the leaf.
+///
+/// The exit of a submachine state is [`Behavior::submachine_exit`], which exits
+/// the child first.
 async fn exit_leaf<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
+    history: &mut M::History,
     boundary: Region<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<(), M::Error> {
@@ -246,8 +251,10 @@ async fn exit_leaf<M: Behavior>(
     };
     let active = state.parent();
 
-    if state.kind() != StateKind::Final {
-        machine.state_exit(state, context).await?;
+    match state.kind() {
+        StateKind::Simple => machine.state_exit(state, context).await?,
+        StateKind::Submachine => machine.submachine_exit(state, history, context).await?,
+        StateKind::Final => {}
     }
 
     *leaf = None;
@@ -299,6 +306,11 @@ pub(crate) async fn settle<M: Behavior>(
 /// - A simple state has a completion event right after its entry behavior. The
 ///   function asks [`Behavior::state_completion`]. A returned transition has
 ///   the state as its source.
+/// - A submachine state has a completion event when its child is in a final
+///   state of its top region, which [`Behavior::submachine_completed`] tells.
+///   The function then asks [`Behavior::state_completion`], as for a simple
+///   state. The child raised its own completion events before, when it entered
+///   the final state.
 /// - A final state in the region of a composite state completes this region.
 ///   The function asks [`Behavior::composite_completion`]. A returned
 ///   transition has the composite state as its source, so it exits the final
@@ -331,8 +343,17 @@ pub(crate) async fn complete<M: Behavior>(
             return Ok(Conclusion::Settled);
         };
 
-        let (answerer, outcome) = match state.kind() {
-            StateKind::Simple => {
+        let kind = state.kind();
+
+        // uml[impl sm.trans.completion-submachine-state]
+        // A submachine state completes only when its child is in a final state
+        // of its top region. The child raised its own completion events before.
+        if kind == StateKind::Submachine && !machine.submachine_completed(state) {
+            return Ok(Conclusion::Settled);
+        }
+
+        let (answerer, outcome) = match kind {
+            StateKind::Simple | StateKind::Submachine => {
                 let region = state.parent();
                 let outcome = machine
                     .state_completion(state, context)
@@ -356,7 +377,6 @@ pub(crate) async fn complete<M: Behavior>(
 
                 (Answerer::Composite(composite), outcome)
             }
-            StateKind::Submachine => return Ok(Conclusion::Settled),
         };
 
         let Some(target) = completion_target(outcome) else {
@@ -566,7 +586,7 @@ pub(crate) async fn enter_segment<M: Behavior>(
 
         let composite = match vertex {
             Vertex::State(state) => {
-                return enter_state(machine, leaf, boundary, state, context).await;
+                return enter_state(machine, leaf, history, boundary, state, context).await;
             }
             Vertex::Composite(composite) => composite,
             // A history target enters its composite state and then runs the
@@ -644,9 +664,18 @@ async fn enter_path<M: Behavior>(
 /// so the entry behavior and each later function of the state receive it.
 ///
 /// A final state has no behavior, so its entry runs no function.
+///
+/// A submachine state enters its child by default, as
+/// [`Behavior::submachine_enter`] does, and the configuration that `state`
+/// holds is not used. The variant that holds the active leaf of the child
+/// exists only after the child entered. The function writes it then. It does so
+/// also if a completion function of the child failed, because the child is
+/// active in this case. If the child ends the machine, the leaf stays as it
+/// is.
 async fn enter_state<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
+    history: &mut M::History,
     boundary: Region<M>,
     state: M::State,
     context: &mut M::Context<'_, '_>,
@@ -667,7 +696,24 @@ async fn enter_state<M: Behavior>(
 
             Ok(Conclusion::Settled)
         }
-        StateKind::Submachine => leave_unconfigured::<M>(leaf),
+        StateKind::Submachine => {
+            enter_path(machine, boundary, state.parent(), context).await?;
+
+            match machine.submachine_enter(state, history, context).await {
+                Ok(Entered::State(state)) => {
+                    *leaf = Some(state);
+
+                    Ok(Conclusion::Settled)
+                }
+                Ok(Entered::Terminated) => Ok(Conclusion::Terminated),
+                Err(EnterFailure::Execution(error)) => Err(Interruption::Execution(error)),
+                Err(EnterFailure::Completion { state, error }) => {
+                    *leaf = Some(state);
+
+                    Err(Interruption::Completion(error))
+                }
+            }
+        }
     }
 }
 
