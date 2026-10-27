@@ -27,8 +27,8 @@
 
 use crate::awaitable::{Behavior, driver};
 use crate::blocking;
-use crate::planner::{StepFailure, Stepped, completed as completed_leaf};
-use crate::submachine::{DispatchFailure, Dispatched, report};
+use crate::planner::{Conclusion, Interruption, StepFailure, Stepped, completed as completed_leaf};
+use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, report};
 use crate::{EventMap, Machine, Never};
 
 // uml[impl sm.core.submachine-state]
@@ -145,6 +145,23 @@ pub trait Engine<Mode>: Machine {
         event: Self::Event,
         context: &mut Self::Context<'_, '_>,
     ) -> Result<Stepped<Self>, StepFailure<Self>>;
+
+    /// Runs the initial transition of the machine and the completion events
+    /// that it causes.
+    async fn enter(
+        machine: &mut Self,
+        leaf: &mut Option<Self::State>,
+        history: &mut Self::History,
+        context: &mut Self::Context<'_, '_>,
+    ) -> Result<Conclusion<Self>, Interruption<Self::Error>>;
+
+    /// Exits every active state of the machine, innermost first.
+    async fn exit(
+        machine: &mut Self,
+        leaf: &mut Option<Self::State>,
+        history: &mut Self::History,
+        context: &mut Self::Context<'_, '_>,
+    ) -> Result<(), Self::Error>;
 }
 
 impl<C: blocking::Behavior> Engine<Blocking> for C {
@@ -157,6 +174,26 @@ impl<C: blocking::Behavior> Engine<Blocking> for C {
     ) -> Result<Stepped<Self>, StepFailure<Self>> {
         blocking::driver::step(machine, leaf, history, event, context)
     }
+
+    async fn enter<'ctx, 'data: 'ctx>(
+        machine: &mut Self,
+        leaf: &mut Option<Self::State>,
+        history: &mut Self::History,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<Conclusion<Self>, Interruption<Self::Error>> {
+        blocking::driver::initialize(machine, leaf, history, context).and_then(|conclusion| {
+            blocking::driver::settle(machine, leaf, history, conclusion, context)
+        })
+    }
+
+    async fn exit<'ctx, 'data: 'ctx>(
+        machine: &mut Self,
+        leaf: &mut Option<Self::State>,
+        history: &mut Self::History,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<(), Self::Error> {
+        blocking::driver::exit_all(machine, leaf, history, context)
+    }
 }
 
 impl<C: Behavior> Engine<Awaitable> for C {
@@ -168,6 +205,27 @@ impl<C: Behavior> Engine<Awaitable> for C {
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Stepped<Self>, StepFailure<Self>> {
         driver::step(machine, leaf, history, event, context).await
+    }
+
+    async fn enter<'ctx, 'data: 'ctx>(
+        machine: &mut Self,
+        leaf: &mut Option<Self::State>,
+        history: &mut Self::History,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<Conclusion<Self>, Interruption<Self::Error>> {
+        match driver::initialize(machine, leaf, history, context).await {
+            Ok(conclusion) => driver::settle(machine, leaf, history, conclusion, context).await,
+            Err(interruption) => Err(interruption),
+        }
+    }
+
+    async fn exit<'ctx, 'data: 'ctx>(
+        machine: &mut Self,
+        leaf: &mut Option<Self::State>,
+        history: &mut Self::History,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<(), Self::Error> {
+        driver::exit_all(machine, leaf, history, context).await
     }
 }
 
@@ -265,6 +323,102 @@ where
     .await;
 
     report::dispatched::<P, B::Child>(stepped, embed::<B, P>)
+}
+
+// uml[impl sm.sub.entry-via-initial]
+/// Enters the child of a submachine state by default.
+///
+/// The operation is [`enter`](crate::submachine::blocking::enter) of a parent
+/// that can suspend, and it has the same results and the same errors. The
+/// function runs the entry behavior of the submachine state. It then runs the
+/// initial compound transition of the child and raises the completion events of
+/// the child, as the initial transition of a root machine does. The function
+/// returns the variant of the submachine state that holds the active leaf of the
+/// child.
+///
+/// A child in a final state of its top region is active. The parent then raises
+/// the completion event of the submachine state. If the initial transition of
+/// the child goes to the terminate pseudostate, the function returns
+/// [`Entered::Terminated`].
+///
+/// The child enters by default each time. The data of the field stays as it
+/// was, and the history of the child is the history that earlier exits
+/// recorded.
+///
+/// # Errors
+///
+/// Returns [`EnterFailure::Execution`] if the entry behavior of the submachine
+/// state or a behavior of the initial transition fails. The child does not
+/// recover from this failure, also if it has a recovery function. The failure
+/// is a failure of the transition of the parent.
+///
+/// Returns [`EnterFailure::Completion`] if a completion function of the child
+/// fails. The error is in the error type of the parent.
+pub async fn enter<B, P, Mode>(
+    parent: &mut P,
+    history: &mut P::History,
+    context: &mut P::Context<'_, '_>,
+) -> Result<Entered<P>, EnterFailure<P>>
+where
+    P: Behavior,
+    B: Binding<P>,
+    B::Child: Engine<Mode>,
+    P::Error: From<<B::Child as Machine>::Error>,
+{
+    B::entry(parent, context)
+        .await
+        .map_err(EnterFailure::Execution)?;
+
+    let mut leaf = None;
+
+    let result = <B::Child as Engine<Mode>>::enter(
+        B::machine(parent),
+        &mut leaf,
+        B::history(history),
+        B::context(context),
+    )
+    .await;
+
+    report::entered::<P, B::Child>(result, leaf, B::state)
+}
+
+/// Exits the child of a submachine state.
+///
+/// The operation is [`exit`](crate::submachine::blocking::exit) of a parent that
+/// can suspend, and it has the same errors. The function exits the active states
+/// of the child, innermost first. It then runs the exit behavior of the
+/// submachine state. The field keeps its data. The composite states of the child
+/// that have history record the leaf that was active.
+///
+/// `leaf` is the configuration of the child in the variant of the submachine
+/// state. The function removes it. A child without a leaf has no state to exit.
+///
+/// # Errors
+///
+/// Returns the error of a behavior that fails, in the error type of the parent.
+/// The child does not recover from this failure, also if it has a recovery
+/// function. The failure is a failure of the transition of the parent.
+pub async fn exit<B, P, Mode>(
+    parent: &mut P,
+    leaf: &mut Option<<B::Child as Machine>::State>,
+    history: &mut P::History,
+    context: &mut P::Context<'_, '_>,
+) -> Result<(), P::Error>
+where
+    P: Behavior,
+    B: Binding<P>,
+    B::Child: Engine<Mode>,
+    P::Error: From<<B::Child as Machine>::Error>,
+{
+    <B::Child as Engine<Mode>>::exit(
+        B::machine(parent),
+        leaf,
+        B::history(history),
+        B::context(context),
+    )
+    .await?;
+
+    B::exit(parent, context).await
 }
 
 /// Returns `true` if the child is in a final state of its top region.
