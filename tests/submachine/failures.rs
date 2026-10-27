@@ -5,12 +5,11 @@
 //! failure while the parent enters or exits the child is a failure of the
 //! parent, also if the child has a recovery function.
 
-use sotu::blocking::StateMachine;
 use sotu::{Failed, Failure, Response};
 
 use super::child::{self, Input as ChildInput};
 use super::parent::{Error, Input, Parent, State};
-use super::{init, run, send};
+use super::{StateMachine, init, run, send};
 
 /// Returns a machine whose `DockA` is active, with the child in `Leaf`.
 fn in_dock_a(parent: Parent) -> StateMachine<Parent> {

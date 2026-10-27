@@ -1,12 +1,11 @@
 //! Tests of the entry of a submachine state and of the events that its child
 //! selects first.
 
-use sotu::blocking::StateMachine;
 use sotu::{Failure, Response, Termination};
 
 use super::child::{self, Input as ChildInput, Who};
 use super::parent::{Error, Input, Parent, State};
-use super::{init, run, send};
+use super::{StateMachine, init, run, send};
 
 /// Returns a machine whose `DockA` is active, with the child in `Leaf`.
 fn in_dock_a() -> StateMachine<Parent> {

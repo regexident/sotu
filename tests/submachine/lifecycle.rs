@@ -2,11 +2,10 @@
 //! event maps that a parent names.
 
 use sotu::Response;
-use sotu::blocking::StateMachine;
 
 use super::child::{self, Input as ChildInput, Who};
 use super::parent::{Input, Parent, State};
-use super::{init, run, send};
+use super::{StateMachine, init, run, send};
 
 fn started() -> StateMachine<Parent> {
     init(Parent::default()).0
