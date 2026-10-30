@@ -73,4 +73,9 @@ mod with_blocking_child {
 #[path = "."]
 mod with_awaitable_child {
     combination!(awaitable_child);
+
+    // Only the behaviors of an awaitable child suspend, so only this combination
+    // can drop a step inside a behavior of the child.
+    #[path = "dropped.rs"]
+    mod dropped;
 }
