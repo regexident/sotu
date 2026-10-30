@@ -12,6 +12,7 @@
 //! compares the complete trace of a step. The suspensions do not show in it.
 
 mod awaitable_child;
+mod blocking_levels;
 mod pending;
 
 /// The blocking child of the blocking fixture. The awaitable child shares its
@@ -78,4 +79,17 @@ mod with_awaitable_child {
     // can drop a step inside a behavior of the child.
     #[path = "dropped.rs"]
     mod dropped;
+}
+
+// The nested scenarios run with the lower levels of the blocking fixture.
+#[allow(
+    clippy::duplicate_mod,
+    reason = "each combination includes the same scenario file"
+)]
+#[path = "."]
+mod nested_over_blocking_levels {
+    use crate::blocking_levels as levels;
+
+    #[path = "nested.rs"]
+    mod nested;
 }
