@@ -1,17 +1,22 @@
 //! Tests of an awaitable parent machine that runs a child machine in submachine
 //! states.
 //!
-//! The parent is written by hand with the public items of the library. The
-//! scenario files of the blocking parent in `tests/submachine` run here, with
-//! the same steps and the same expected traces, for an awaitable parent and the
-//! blocking child of the blocking fixture.
+//! The parent and the children are written by hand with the public items of the
+//! library. The scenario files of the blocking parent in `tests/submachine` run
+//! here for two combinations, with the same steps and the same expected traces:
+//!
+//! - an awaitable parent and the blocking child of the blocking fixture
+//! - an awaitable parent and an awaitable child, whose behaviors suspend
 //!
 //! Every behavior of the machines writes its name to the context, so each test
 //! compares the complete trace of a step. The suspensions do not show in it.
 
+mod awaitable_child;
 mod pending;
 
-/// The blocking child of the blocking fixture.
+/// The blocking child of the blocking fixture. The awaitable child shares its
+/// types, and a combination of an awaitable parent and a blocking child runs
+/// it.
 #[path = "../submachine/child.rs"]
 mod blocking_child;
 
@@ -59,4 +64,13 @@ macro_rules! combination {
 #[path = "."]
 mod with_blocking_child {
     combination!(blocking_child);
+}
+
+#[allow(
+    clippy::duplicate_mod,
+    reason = "each combination includes the same scenario files"
+)]
+#[path = "."]
+mod with_awaitable_child {
+    combination!(awaitable_child);
 }
