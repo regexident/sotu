@@ -313,6 +313,32 @@ pub trait Behavior: Machine {
         Ok(Entered::State(state))
     }
 
+    /// Enters the submachine state that `entry` names, and returns its variant
+    /// with the active leaf of the child.
+    ///
+    /// The engine calls this function when a transition has a target that was
+    /// made with [`Target::submachine`]. The function does what
+    /// [`Behavior::submachine_enter`] does for the submachine state that
+    /// `entry` names. The engine enters the composite states that contain the
+    /// submachine state first, as [`Machine::submachine_parent`] says.
+    ///
+    /// A machine without submachine states uses the default function, which
+    /// the engine never calls. A debug build asserts if the engine calls it. A
+    /// release build ends the machine.
+    async fn submachine_enter_entry(
+        &mut self,
+        _entry: Self::SubmachineEntry,
+        _history: &mut Self::History,
+        _context: &mut Self::Context<'_, '_>,
+    ) -> Result<Entered<Self>, EnterFailure<Self>> {
+        debug_assert!(
+            false,
+            "a submachine state needs the function `submachine_enter_entry`"
+        );
+
+        Ok(Entered::Terminated)
+    }
+
     /// Exits the child of the active submachine state and then the submachine
     /// state itself.
     ///

@@ -261,39 +261,25 @@ fn failing_entry_of_the_initial_leaf_returns_the_error_and_a_poisoned_machine() 
     assert!(failure.machine.is_poisoned());
 }
 
-// MARK: Vertices that the engine cannot enter
+// MARK: Initial target that the machine cannot enter
 
-/// Defines the debug and the release test of a scenario whose initial target
-/// the engine cannot enter.
-macro_rules! unsupported_vertex {
-    ($name:ident, $scenario:ty, $release_trace:expr, $release_state:expr) => {
-        mod $name {
-            use super::*;
-
-            #[cfg(debug_assertions)]
-            #[test]
-            #[should_panic(expected = "cannot enter")]
-            fn init_asserts_in_a_debug_build() {
-                init::<$scenario>();
-            }
-
-            #[cfg(not(debug_assertions))]
-            #[test]
-            fn init_ends_the_transition_in_a_release_build() {
-                let expected: Option<&State> = $release_state;
-                let (machine, trace) = init::<$scenario>();
-
-                assert_eq!(trace, $release_trace);
-                assert_eq!(machine.state(), expected);
-                assert_eq!(machine.is_poisoned(), expected.is_none());
-            }
-        }
-    };
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "a submachine state needs the function `submachine_enter_entry`")]
+fn init_through_an_entry_asserts_in_a_debug_build() {
+    init::<ToEntryPoint>();
 }
 
-unsupported_vertex!(
-    submachine_entry_point_target,
-    ToEntryPoint,
-    vec![Call::Effect(Effect::Start)],
-    None
-);
+#[cfg(not(debug_assertions))]
+#[test]
+fn init_through_an_entry_ends_the_machine_in_a_release_build() {
+    let (machine, trace) = init::<ToEntryPoint>();
+
+    assert_eq!(trace, vec![Call::Effect(Effect::Start)]);
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Terminated)
+    ));
+}

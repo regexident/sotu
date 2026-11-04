@@ -590,8 +590,8 @@ fn conclude<M: Behavior>(
 /// Runs the initial compound transition of the machine.
 ///
 /// The transition starts in the top region and leaves the active leaf in
-/// `leaf`. If it ends at a vertex that the driver cannot enter, or at an exit
-/// point, `leaf` is `None`.
+/// `leaf`. If it ends at an exit point or at the terminate pseudostate, `leaf` is
+/// `None`.
 pub(crate) fn initialize<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -695,7 +695,9 @@ pub(crate) fn enter_segment<M: Behavior>(
 
                 continue;
             }
-            Vertex::Submachine(_) => return leave_unconfigured::<M>(leaf),
+            Vertex::Submachine(entry) => {
+                return enter_entry(machine, leaf, history, boundary, entry, context);
+            }
         };
 
         enter_path(machine, boundary, composite.parent(), context)?;
@@ -772,34 +774,57 @@ fn enter_state<M: Behavior>(
         StateKind::Submachine => {
             enter_path(machine, boundary, state.parent(), context)?;
 
-            match machine.submachine_enter(state, history, context) {
-                Ok(Entered::State(state)) => {
-                    *leaf = Some(state);
+            let entered = machine.submachine_enter(state, history, context);
 
-                    Ok(Conclusion::Settled)
-                }
-                Ok(Entered::Terminated) => Ok(Conclusion::Terminated),
-                Err(EnterFailure::Execution(error)) => Err(Interruption::Execution(error)),
-                Err(EnterFailure::Completion { state, error }) => {
-                    *leaf = Some(state);
-
-                    Err(Interruption::Completion(error))
-                }
-            }
+            activate(leaf, entered)
         }
     }
 }
 
-/// Ends a transition at a vertex that the driver cannot enter.
+/// Makes the submachine state that `entry` names the active leaf after the
+/// entry of the composite states between `boundary` and the submachine state.
 ///
-/// A debug build asserts that this does not happen. A release build removes
-/// the active leaf, so that the machine has no configuration.
-fn leave_unconfigured<M: Machine>(
+/// The submachine state is entered as [`Behavior::submachine_enter_entry`]
+/// does it. The function writes the leaf as [`enter_state`] does for a state
+/// value.
+fn enter_entry<M: Behavior>(
+    machine: &mut M,
     leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    boundary: Region<M>,
+    entry: M::SubmachineEntry,
+    context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    debug_assert!(false, "the driver cannot enter this kind of vertex");
+    enter_path(machine, boundary, M::submachine_parent(&entry), context)?;
 
-    *leaf = None;
+    let entered = machine.submachine_enter_entry(entry, history, context);
 
-    Ok(Conclusion::Settled)
+    activate(leaf, entered)
+}
+
+/// Turns the result of the entry of a submachine state into the result of the
+/// transition, and writes the variant that holds the active leaf of the child.
+///
+/// The variant exists only after the child entered. The function writes it
+/// also if a completion function of the child failed, because the child is
+/// active in this case. If the child ends the machine, the leaf stays as it
+/// is.
+fn activate<M: Machine>(
+    leaf: &mut Option<M::State>,
+    entered: Result<Entered<M>, EnterFailure<M>>,
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
+    match entered {
+        Ok(Entered::State(state)) => {
+            *leaf = Some(state);
+
+            Ok(Conclusion::Settled)
+        }
+        Ok(Entered::Terminated) => Ok(Conclusion::Terminated),
+        Err(EnterFailure::Execution(error)) => Err(Interruption::Execution(error)),
+        Err(EnterFailure::Completion { state, error }) => {
+            *leaf = Some(state);
+
+            Err(Interruption::Completion(error))
+        }
+    }
 }
