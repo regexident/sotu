@@ -220,9 +220,11 @@ impl<M: Behavior> Uninitialized<M> {
     /// # Panics
     ///
     /// Panics in a debug build if the initial transition, or the initial
-    /// transition of a composite state, ends at a vertex that the engine
-    /// cannot enter. The [module documentation](crate::blocking) lists these
-    /// vertices and the behavior of a release build.
+    /// transition of a composite state, has a target made with
+    /// [`Target::submachine`](crate::Target::submachine), and the machine does
+    /// not implement [`Behavior::submachine_enter_entry`]. The
+    /// [module documentation](crate::blocking) gives the behavior of a release
+    /// build.
     ///
     /// Panics in a debug build if a completion function answers
     /// [`Outcome::Handled`], [`Outcome::Defer`] or [`Outcome::LocalTransition`].
@@ -447,9 +449,11 @@ impl<M: Behavior> StateMachine<M> {
     ///
     /// # Panics
     ///
-    /// Panics in a debug build if the target of a transition is a vertex that
-    /// the engine cannot enter. The [module documentation](crate::blocking)
-    /// lists these vertices and the behavior of a release build.
+    /// Panics in a debug build if the target of a transition was made with
+    /// [`Target::submachine`](crate::Target::submachine), and the machine does
+    /// not implement [`Behavior::submachine_enter_entry`]. The
+    /// [module documentation](crate::blocking) gives the behavior of a release
+    /// build.
     ///
     /// Panics in a debug build if a local transition is ill-formed.
     ///
@@ -524,8 +528,7 @@ impl<M: Behavior> StateMachine<M> {
     /// Returns `true` if the machine has no configuration and did not end.
     ///
     /// A machine has no configuration after a failed step that the machine
-    /// did not recover from, and after a transition that ends at a vertex that
-    /// the engine cannot enter. A terminated machine is not poisoned.
+    /// did not recover from. A terminated machine is not poisoned.
     pub fn is_poisoned(&self) -> bool {
         self.leaf.is_none() && self.termination.is_none()
     }

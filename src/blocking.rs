@@ -320,16 +320,6 @@
 //! The state data of such a machine therefore needs `Clone`. A machine without
 //! history uses `()` as its store and needs no `Clone`.
 //!
-//! # Targets that the engine cannot enter
-//!
-//! The engine enters a target that names a simple state, a final state, a
-//! composite state, a submachine state, a history or a choice. A target that
-//! names an entry point of a submachine state is a logic error. A debug build
-//! asserts this. A release build runs the exit behaviors and the effect of the
-//! transition, and then ends the transition at once. An initial transition has
-//! no exit behaviors. The machine has then no configuration, and
-//! [`StateMachine::is_poisoned`] returns `true`.
-//!
 //! # Submachine states
 //!
 //! If the active leaf is a submachine state, the engine calls
@@ -344,7 +334,12 @@
 //! and the module [`submachine`](crate::submachine) describes the results.
 //!
 //! A target that names a submachine state enters the child by default, also if
-//! a history restores the state.
+//! a history restores the state. A target that
+//! [`Target::submachine`](crate::Target::submachine) made
+//! enters the submachine state with [`Behavior::submachine_enter_entry`]. A
+//! machine that has no submachine state does not implement this function. A
+//! debug build asserts if such a machine has a target of this kind. A release
+//! build ends the machine.
 
 mod behavior;
 pub(crate) mod driver;
