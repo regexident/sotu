@@ -11,6 +11,9 @@
 //!   [`Machine::choice_parent`](crate::Machine::choice_parent) names
 //! - a history target of a composite state belongs to the region of that
 //!   composite state
+//! - a target made with [`Target::submachine`](crate::Target::submachine)
+//!   belongs to the region of the parent that
+//!   [`Machine::submachine_parent`](crate::Machine::submachine_parent) names
 //!
 //! The boundary of a segment is the innermost region that contains the source
 //! vertex and the target vertex of the segment. The composite states below the
@@ -90,7 +93,8 @@ pub(crate) fn vertex_region<M: Machine>(vertex: &Vertex<M>) -> Region<M> {
         Vertex::Composite(composite) => composite.parent(),
         Vertex::History(composite) => Some(*composite),
         Vertex::Choice(choice) => M::choice_parent(choice),
-        Vertex::Submachine(_) | Vertex::Exit(_) | Vertex::Terminate => None,
+        Vertex::Submachine(entry) => M::submachine_parent(entry),
+        Vertex::Exit(_) | Vertex::Terminate => None,
     }
 }
 

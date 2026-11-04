@@ -73,6 +73,19 @@ pub trait Machine: Sized {
     /// Returns the composite state that contains `choice`, or `None` if the
     /// choice is in the top region.
     fn choice_parent(choice: &Self::Choice) -> Option<Self::CompositeState>;
+
+    /// Returns the composite state that contains the submachine state that
+    /// `entry` names, or `None` if the submachine state is in the top region.
+    ///
+    /// The engine calls the function for a target made with
+    /// [`Target::submachine`], to find the region that the target belongs to.
+    /// The default answer is `None`. A machine that has a submachine state in a
+    /// composite state has to give the composite state.
+    fn submachine_parent(entry: &Self::SubmachineEntry) -> Option<Self::CompositeState> {
+        let _ = entry;
+
+        None
+    }
 }
 
 /// The kind of a state that is a leaf of the machine.
