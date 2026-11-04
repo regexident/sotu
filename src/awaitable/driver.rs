@@ -467,9 +467,18 @@ pub(crate) async fn step<M: Behavior>(
     event: M::Event,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Stepped<M>, StepFailure<M>> {
-    let event = match offer(machine, leaf, history, event, context).await {
-        ControlFlow::Continue(event) => event,
-        ControlFlow::Break(result) => return result,
+    // The check is here and not in `offer`, so that a machine without a
+    // submachine state does not contain the call.
+    let event = if leaf
+        .as_ref()
+        .is_some_and(|state| state.kind() == StateKind::Submachine)
+    {
+        match offer(machine, leaf, history, event, context).await {
+            ControlFlow::Continue(event) => event,
+            ControlFlow::Break(result) => return result,
+        }
+    } else {
+        event
     };
 
     let Some(state) = leaf.as_mut() else {
@@ -500,8 +509,8 @@ pub(crate) async fn step<M: Behavior>(
 }
 
 // sotu[impl error.submachine]
-/// Offers `event` to the child of the active submachine state, if the active
-/// leaf is a submachine state.
+/// Offers `event` to the child of the active submachine state. The caller calls
+/// the function only if the active leaf is a submachine state.
 ///
 /// The child selects before the submachine state and the composite states that
 /// contain it, because a state of the child is nearer to the active leaf. The
@@ -523,10 +532,7 @@ async fn offer<M: Behavior>(
     event: M::Event,
     context: &mut M::Context<'_, '_>,
 ) -> ControlFlow<Result<Stepped<M>, StepFailure<M>>, M::Event> {
-    let Some(state) = leaf
-        .as_mut()
-        .filter(|state| state.kind() == StateKind::Submachine)
-    else {
+    let Some(state) = leaf.as_mut() else {
         return ControlFlow::Continue(event);
     };
 
