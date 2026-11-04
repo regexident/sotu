@@ -73,8 +73,14 @@ impl Binding<Top> for Hosted {
         context
     }
 
-    fn state(leaf: Option<middle::State>) -> State {
-        State::Hosted(leaf)
+    fn state(leaf: middle::State) -> State {
+        State::Hosted(Some(leaf))
+    }
+
+    fn leaf(state: State) -> Option<middle::State> {
+        let State::Hosted(leaf) = state;
+
+        leaf
     }
 
     fn entry(_parent: &mut Top, context: &mut Log) -> Result<(), Never> {
@@ -191,13 +197,11 @@ impl Behavior for Top {
 
     fn submachine_dispatch(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut (),
         event: Input,
         context: &mut Log,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        let State::Hosted(leaf) = state;
-
         blocking::dispatch::<Hosted, _>(self, leaf, history, event, context)
     }
 
@@ -212,19 +216,18 @@ impl Behavior for Top {
 
     fn submachine_exit(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut (),
         context: &mut Log,
     ) -> Result<(), Never> {
-        let State::Hosted(leaf) = state;
-
         blocking::exit::<Hosted, _>(self, leaf, history, context)
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         let State::Hosted(leaf) = state;
 
-        blocking::completed::<Hosted, Self>(leaf)
+        leaf.as_ref()
+            .is_some_and(blocking::completed::<Hosted, Self>)
     }
 }
 

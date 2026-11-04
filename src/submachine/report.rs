@@ -59,10 +59,15 @@ where
 /// `leaf` is the leaf that the entry left, and `state` makes the variant of the
 /// submachine state that holds it. The function converts each error of the child
 /// with [`From`].
+///
+/// An entry that settles or completes always leaves a leaf. If it left none, a
+/// debug build asserts, and a release build reports [`Entered::Terminated`], so
+/// that the parent has no variant that holds a child without a leaf. A
+/// completion failure without a leaf is an execution failure.
 pub(crate) fn entered<P, C>(
     result: Result<Conclusion<C>, Interruption<C::Error>>,
     leaf: Option<C::State>,
-    state: impl FnOnce(Option<C::State>) -> P::State,
+    state: impl FnOnce(C::State) -> P::State,
 ) -> Result<Entered<P>, EnterFailure<P>>
 where
     P: Machine,
@@ -70,12 +75,26 @@ where
     P::Error: From<C::Error>,
 {
     match result {
-        Ok(Conclusion::Settled | Conclusion::Completed) => Ok(Entered::State(state(leaf))),
+        Ok(Conclusion::Settled | Conclusion::Completed) => match leaf {
+            Some(leaf) => Ok(Entered::State(state(leaf))),
+            None => {
+                debug_assert!(false, "an entry that settles leaves a leaf of the child");
+
+                Ok(Entered::Terminated)
+            }
+        },
         Ok(Conclusion::Terminated) => Ok(Entered::Terminated),
         Ok(Conclusion::Exited(exit_point)) => match exit_point {},
-        Err(Interruption::Completion(error)) => Err(EnterFailure::Completion {
-            state: state(leaf),
-            error: error.into(),
+        Err(Interruption::Completion(error)) => Err(match leaf {
+            Some(leaf) => EnterFailure::Completion {
+                state: state(leaf),
+                error: error.into(),
+            },
+            None => {
+                debug_assert!(false, "a completion failure leaves a leaf of the child");
+
+                EnterFailure::Execution(error.into())
+            }
         }),
         Err(Interruption::Execution(error)) => Err(EnterFailure::Execution(error.into())),
     }

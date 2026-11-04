@@ -22,9 +22,11 @@
 //! - The data of the child is a field of the parent. The field lives as long as
 //!   the parent, so it keeps its data while the child is not active.
 //! - The configuration of the child is in the variant of the submachine state.
-//!   The variant holds an `Option` of the leaf of the child. A transition to a
-//!   submachine state always enters the child by default, so a variant that
-//!   serves as a target holds `None`.
+//!   The variant holds the leaf of the child, or an `Option` of it if the
+//!   parent wants a variant for a target that holds no leaf. A transition to a
+//!   submachine state always enters the child by default, and it ignores the
+//!   leaf that the variant holds. The binding turns the variant into the leaf
+//!   of the child and back.
 //! - The history of the child is a part of the history store of the parent.
 //!
 //! Two submachine states of one parent have separate fields, configurations
@@ -108,7 +110,11 @@
 //! #       loop {}
 //! #   }
 //! #
-//! #   fn state(_leaf: Option<C::State>) -> P::State {
+//! #   fn state(_leaf: C::State) -> P::State {
+//! #       loop {}
+//! #   }
+//! #
+//! #   fn leaf(_state: P::State) -> Option<C::State> {
 //! #       loop {}
 //! #   }
 //! }
@@ -159,7 +165,11 @@
 //! #       loop {}
 //! #   }
 //! #
-//! #   fn state(_leaf: Option<C::State>) -> P::State {
+//! #   fn state(_leaf: C::State) -> P::State {
+//! #       loop {}
+//! #   }
+//! #
+//! #   fn leaf(_state: P::State) -> Option<C::State> {
 //! #       loop {}
 //! #   }
 //! }

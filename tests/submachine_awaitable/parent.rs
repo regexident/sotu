@@ -412,19 +412,19 @@ impl Behavior for Parent {
 
     async fn submachine_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut History,
         event: Input,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match state {
-            State::DockA(leaf) => {
+        match leaf {
+            Some(State::DockA(_)) => {
                 awaitable::dispatch::<DockA, _, _>(self, leaf, history, event, context).await
             }
-            State::DockB(leaf) => {
+            Some(State::DockB(_)) => {
                 awaitable::dispatch::<DockB, _, _>(self, leaf, history, event, context).await
             }
-            State::Idle | State::Held => Ok(Dispatched::Unhandled(event)),
+            Some(State::Idle | State::Held) | None => Ok(Dispatched::Unhandled(event)),
         }
     }
 
@@ -443,25 +443,29 @@ impl Behavior for Parent {
 
     async fn submachine_exit<'ctx, 'data: 'ctx>(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut History,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), Error> {
-        match state {
-            State::DockA(leaf) => {
+        match leaf {
+            Some(State::DockA(_)) => {
                 awaitable::exit::<DockA, _, _>(self, leaf, history, context).await
             }
-            State::DockB(leaf) => {
+            Some(State::DockB(_)) => {
                 awaitable::exit::<DockB, _, _>(self, leaf, history, context).await
             }
-            State::Idle | State::Held => Ok(()),
+            Some(State::Idle | State::Held) | None => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::DockA(leaf) => awaitable::completed::<DockA, Self>(leaf),
-            State::DockB(leaf) => awaitable::completed::<DockB, Self>(leaf),
+            State::DockA(leaf) => leaf
+                .as_ref()
+                .is_some_and(awaitable::completed::<DockA, Self>),
+            State::DockB(leaf) => leaf
+                .as_ref()
+                .is_some_and(awaitable::completed::<DockB, Self>),
             State::Idle | State::Held => false,
         }
     }

@@ -248,20 +248,20 @@ pub trait Behavior: Machine {
         None
     }
 
-    /// Offers `event` to the child of the submachine state `state`.
+    /// Offers `event` to the child of the active submachine state.
     ///
     /// The engine calls this function before it selects a transition, if the
-    /// active leaf is a submachine state, so the child selects first. If the
-    /// child does not handle the event, the function returns
+    /// active leaf is a submachine state, so the child selects first. `leaf` is
+    /// the active leaf of the machine, and it holds the submachine state. If
+    /// the child does not handle the event, the function returns
     /// [`Dispatched::Unhandled`] with the event. The engine then calls
-    /// [`Behavior::state_event`] for `state`, and the handlers of the composite
+    /// [`Behavior::state_event`] for the leaf, and the handlers of the composite
     /// states that contain it. The module [`crate::submachine`] describes what
     /// each result means.
     ///
-    /// Match `state` on its variants. The function of a submachine state calls
+    /// Match the leaf on its variants. The function of a submachine state calls
     /// [`dispatch`](crate::submachine::awaitable::dispatch) with the binding of
-    /// the state, and with the configuration of the child that the variant
-    /// holds. The function of each other variant returns
+    /// the state and with `leaf`. The function of each other variant returns
     /// [`Dispatched::Unhandled`] with the event.
     ///
     /// A machine without submachine states uses the default function, which
@@ -269,7 +269,7 @@ pub trait Behavior: Machine {
     /// release build returns [`Dispatched::Unhandled`].
     async fn submachine_dispatch(
         &mut self,
-        _state: &mut Self::State,
+        _leaf: &mut Option<Self::State>,
         _history: &mut Self::History,
         event: Self::Event,
         _context: &mut Self::Context<'_, '_>,
@@ -313,23 +313,24 @@ pub trait Behavior: Machine {
         Ok(Entered::State(state))
     }
 
-    /// Exits the child of the submachine state `state` and then the
-    /// submachine state itself.
+    /// Exits the child of the active submachine state and then the submachine
+    /// state itself.
     ///
     /// The engine calls this function in place of [`Behavior::state_exit`] if
-    /// the active leaf is a submachine state. It removes `state` after this
-    /// function returns.
+    /// the active leaf is a submachine state. `leaf` is the active leaf of the
+    /// machine, and it holds the submachine state. The engine removes the leaf
+    /// after this function returns.
     ///
     /// The function of a submachine state calls
     /// [`exit`](crate::submachine::awaitable::exit) with the binding of the
-    /// state, and with the configuration of the child that the variant holds.
+    /// state and with `leaf`.
     ///
     /// A machine without submachine states uses the default function, which
     /// the engine never calls. A debug build asserts if the engine calls it. A
     /// release build runs no behavior.
     async fn submachine_exit(
         &mut self,
-        _state: &mut Self::State,
+        _leaf: &mut Option<Self::State>,
         _history: &mut Self::History,
         _context: &mut Self::Context<'_, '_>,
     ) -> Result<(), Self::Error> {

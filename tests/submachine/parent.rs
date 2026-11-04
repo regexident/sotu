@@ -212,8 +212,15 @@ impl Binding<Parent> for DockA {
         context
     }
 
-    fn state(leaf: Option<child::State>) -> State {
-        State::DockA(leaf)
+    fn state(leaf: child::State) -> State {
+        State::DockA(Some(leaf))
+    }
+
+    fn leaf(state: State) -> Option<child::State> {
+        match state {
+            State::DockA(leaf) => leaf,
+            State::Idle | State::Held | State::DockB(_) => None,
+        }
     }
 
     fn entry(_parent: &mut Parent, context: &mut Vec<&'static str>) -> Result<(), Error> {
@@ -249,8 +256,15 @@ impl Binding<Parent> for DockB {
         context
     }
 
-    fn state(leaf: Option<child::State>) -> State {
-        State::DockB(leaf)
+    fn state(leaf: child::State) -> State {
+        State::DockB(Some(leaf))
+    }
+
+    fn leaf(state: State) -> Option<child::State> {
+        match state {
+            State::DockB(leaf) => leaf,
+            State::Idle | State::Held | State::DockA(_) => None,
+        }
     }
 
     fn entry(_parent: &mut Parent, context: &mut Vec<&'static str>) -> Result<(), Error> {
@@ -437,19 +451,19 @@ impl Behavior for Parent {
 
     fn submachine_dispatch(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut History,
         event: Input,
         context: &mut Vec<&'static str>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match state {
-            State::DockA(leaf) => {
+        match leaf {
+            Some(State::DockA(_)) => {
                 blocking::dispatch::<DockA, _>(self, leaf, history, event, context)
             }
-            State::DockB(leaf) => {
+            Some(State::DockB(_)) => {
                 blocking::dispatch::<DockB, _>(self, leaf, history, event, context)
             }
-            State::Idle | State::Held => Ok(Dispatched::Unhandled(event)),
+            Some(State::Idle | State::Held) | None => Ok(Dispatched::Unhandled(event)),
         }
     }
 
@@ -468,21 +482,25 @@ impl Behavior for Parent {
 
     fn submachine_exit(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut History,
         context: &mut Vec<&'static str>,
     ) -> Result<(), Error> {
-        match state {
-            State::DockA(leaf) => blocking::exit::<DockA, _>(self, leaf, history, context),
-            State::DockB(leaf) => blocking::exit::<DockB, _>(self, leaf, history, context),
-            State::Idle | State::Held => Ok(()),
+        match leaf {
+            Some(State::DockA(_)) => blocking::exit::<DockA, _>(self, leaf, history, context),
+            Some(State::DockB(_)) => blocking::exit::<DockB, _>(self, leaf, history, context),
+            Some(State::Idle | State::Held) | None => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::DockA(leaf) => blocking::completed::<DockA, Self>(leaf),
-            State::DockB(leaf) => blocking::completed::<DockB, Self>(leaf),
+            State::DockA(leaf) => leaf
+                .as_ref()
+                .is_some_and(blocking::completed::<DockA, Self>),
+            State::DockB(leaf) => leaf
+                .as_ref()
+                .is_some_and(blocking::completed::<DockB, Self>),
             State::Idle | State::Held => false,
         }
     }

@@ -249,7 +249,7 @@ fn exit_leaf<M: Behavior>(
 
     match state.kind() {
         StateKind::Simple => machine.state_exit(state, context)?,
-        StateKind::Submachine => machine.submachine_exit(state, history, context)?,
+        StateKind::Submachine => machine.submachine_exit(leaf, history, context)?,
         StateKind::Final => {}
     }
 
@@ -518,11 +518,11 @@ fn offer<M: Behavior>(
     event: M::Event,
     context: &mut M::Context<'_, '_>,
 ) -> ControlFlow<Result<Stepped<M>, StepFailure<M>>, M::Event> {
-    let Some(state) = leaf.as_mut() else {
+    if leaf.is_none() {
         return ControlFlow::Continue(event);
-    };
+    }
 
-    match machine.submachine_dispatch(state, history, event, context) {
+    match machine.submachine_dispatch(leaf, history, event, context) {
         Ok(Dispatched::Unhandled(event)) => ControlFlow::Continue(event),
         Ok(Dispatched::Consumed) => ControlFlow::Break(Ok(Stepped::Consumed)),
         Ok(Dispatched::Deferred(event)) => ControlFlow::Break(Ok(Stepped::Deferred(event))),

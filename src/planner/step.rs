@@ -294,9 +294,8 @@ pub(crate) fn choice_boundary<M: Machine>(position: Region<M>, target: &Target<M
 ///
 /// A parent asks this for the child of a submachine state. The child completes
 /// the submachine state when it stays in such a final state.
-pub(crate) fn completed<M: Machine>(leaf: &Option<M::State>) -> bool {
-    leaf.as_ref()
-        .is_some_and(|state| state.kind() == StateKind::Final && state.parent().is_none())
+pub(crate) fn completed<M: Machine>(leaf: &M::State) -> bool {
+    leaf.kind() == StateKind::Final && leaf.parent().is_none()
 }
 
 // sotu[impl illformed.outcome]

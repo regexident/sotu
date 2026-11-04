@@ -30,8 +30,15 @@ impl Binding<Parent> for DockA {
         context
     }
 
-    fn state(leaf: Option<child::State>) -> State {
-        State::DockA(leaf)
+    fn state(leaf: child::State) -> State {
+        State::DockA(Some(leaf))
+    }
+
+    fn leaf(state: State) -> Option<child::State> {
+        match state {
+            State::DockA(leaf) => leaf,
+            State::Idle | State::Held | State::DockB(_) => None,
+        }
     }
 
     async fn entry<'ctx, 'data: 'ctx>(
@@ -73,8 +80,15 @@ impl Binding<Parent> for DockB {
         context
     }
 
-    fn state(leaf: Option<child::State>) -> State {
-        State::DockB(leaf)
+    fn state(leaf: child::State) -> State {
+        State::DockB(Some(leaf))
+    }
+
+    fn leaf(state: State) -> Option<child::State> {
+        match state {
+            State::DockB(leaf) => leaf,
+            State::Idle | State::Held | State::DockA(_) => None,
+        }
     }
 
     async fn entry<'ctx, 'data: 'ctx>(

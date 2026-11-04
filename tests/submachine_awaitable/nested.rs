@@ -75,8 +75,14 @@ impl Binding<Top> for Hosted {
         context
     }
 
-    fn state(leaf: Option<middle::State>) -> State {
-        State::Hosted(leaf)
+    fn state(leaf: middle::State) -> State {
+        State::Hosted(Some(leaf))
+    }
+
+    fn leaf(state: State) -> Option<middle::State> {
+        let State::Hosted(leaf) = state;
+
+        leaf
     }
 
     async fn entry<'ctx, 'data: 'ctx>(
@@ -222,13 +228,11 @@ impl Behavior for Top {
 
     async fn submachine_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut (),
         event: Input,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        let State::Hosted(leaf) = state;
-
         awaitable::dispatch::<Hosted, _, _>(self, leaf, history, event, context).await
     }
 
@@ -243,19 +247,18 @@ impl Behavior for Top {
 
     async fn submachine_exit<'ctx, 'data: 'ctx>(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut (),
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), Never> {
-        let State::Hosted(leaf) = state;
-
         awaitable::exit::<Hosted, _, _>(self, leaf, history, context).await
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         let State::Hosted(leaf) = state;
 
-        awaitable::completed::<Hosted, Self>(leaf)
+        leaf.as_ref()
+            .is_some_and(awaitable::completed::<Hosted, Self>)
     }
 }
 

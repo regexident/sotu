@@ -78,9 +78,16 @@ pub trait Binding<P: Behavior> {
 
     /// Returns the variant of the submachine state that holds `leaf`.
     ///
-    /// `leaf` is the active leaf of the child. A variant that is the target of
-    /// a transition holds `None`.
-    fn state(leaf: Option<<Self::Child as Machine>::State>) -> P::State;
+    /// `leaf` is the active leaf of the child.
+    fn state(leaf: <Self::Child as Machine>::State) -> P::State;
+
+    /// Returns the active leaf of the child that `state` holds.
+    ///
+    /// The operations call the function with the variant of the submachine
+    /// state of this binding. A variant that holds no leaf, as the variant of a
+    /// target can, answers `None`. A value of any other variant is a logic
+    /// error that the function answers with `None`.
+    fn leaf(state: P::State) -> Option<<Self::Child as Machine>::State>;
 
     /// Runs the entry behavior of the submachine state.
     ///
@@ -141,8 +148,10 @@ where
 ///   reached a final state of its top region, or [`Dispatched::Terminated`] if
 ///   the transition went to the terminate pseudostate.
 ///
-/// `leaf` is the configuration of the child in the variant of the submachine
-/// state.
+/// `leaf` is the active leaf of the parent. It holds the variant of the
+/// submachine state. The function lends the configuration of the child to the
+/// child and writes the variant back with the leaf that the child has after the
+/// step. If the child has no leaf after a failure, `leaf` is `None`.
 ///
 /// # Errors
 ///
@@ -162,11 +171,11 @@ where
 ///
 /// # Panics
 ///
-/// Panics in a debug build if `leaf` is `None`. A child that is active has a
-/// leaf. A release build returns [`Dispatched::Unhandled`].
+/// Panics in a debug build if `leaf` holds no leaf of the child. A child that
+/// is active has a leaf. A release build returns [`Dispatched::Unhandled`].
 pub fn dispatch<B, P>(
     parent: &mut P,
-    leaf: &mut Option<<B::Child as Machine>::State>,
+    leaf: &mut Option<P::State>,
     history: &mut P::History,
     event: P::Event,
     context: &mut P::Context<'_, '_>,
@@ -181,13 +190,16 @@ where
         Err(event) => return Ok(Dispatched::Unhandled(event)),
     };
 
+    let mut child = leaf.take().and_then(B::leaf);
     let stepped = driver::step(
         B::machine(parent),
-        leaf,
+        &mut child,
         B::history(history),
         event,
         B::context(context),
     );
+
+    *leaf = child.map(B::state);
 
     report::dispatched::<P, B::Child>(stepped, embed::<B, P>)
 }
@@ -251,8 +263,9 @@ where
 /// The composite states of the child that have history record the leaf that was
 /// active.
 ///
-/// `leaf` is the configuration of the child in the variant of the submachine
-/// state. The function removes it. A child without a leaf has no state to exit.
+/// `leaf` is the active leaf of the parent. It holds the variant of the
+/// submachine state. The function removes it. A child without a leaf has no
+/// state to exit.
 ///
 /// # Errors
 ///
@@ -261,7 +274,7 @@ where
 /// function. The failure is a failure of the transition of the parent.
 pub fn exit<B, P>(
     parent: &mut P,
-    leaf: &mut Option<<B::Child as Machine>::State>,
+    leaf: &mut Option<P::State>,
     history: &mut P::History,
     context: &mut P::Context<'_, '_>,
 ) -> Result<(), P::Error>
@@ -270,9 +283,11 @@ where
     B: Binding<P>,
     P::Error: From<<B::Child as Machine>::Error>,
 {
+    let mut child = leaf.take().and_then(B::leaf);
+
     driver::exit_all(
         B::machine(parent),
-        leaf,
+        &mut child,
         B::history(history),
         B::context(context),
     )?;
@@ -284,7 +299,7 @@ where
 ///
 /// The completion event of a submachine state exists only while its child is in
 /// such a final state.
-pub fn completed<B, P>(leaf: &Option<<B::Child as Machine>::State>) -> bool
+pub fn completed<B, P>(leaf: &<B::Child as Machine>::State) -> bool
 where
     P: Behavior,
     B: Binding<P>,

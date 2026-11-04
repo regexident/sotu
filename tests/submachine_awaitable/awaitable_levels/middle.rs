@@ -57,8 +57,14 @@ impl Binding<Middle> for Nested {
         context
     }
 
-    fn state(leaf: Option<inner::State>) -> State {
-        State::Nested(leaf)
+    fn state(leaf: inner::State) -> State {
+        State::Nested(Some(leaf))
+    }
+
+    fn leaf(state: State) -> Option<inner::State> {
+        let State::Nested(leaf) = state;
+
+        leaf
     }
 
     async fn entry<'ctx, 'data: 'ctx>(
@@ -164,13 +170,11 @@ impl Behavior for Middle {
 
     async fn submachine_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut (),
         event: Input,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        let State::Nested(leaf) = state;
-
         awaitable::dispatch::<Nested, _, _>(self, leaf, history, event, context).await
     }
 
@@ -185,18 +189,17 @@ impl Behavior for Middle {
 
     async fn submachine_exit<'ctx, 'data: 'ctx>(
         &mut self,
-        state: &mut State,
+        leaf: &mut Option<State>,
         history: &mut (),
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), Never> {
-        let State::Nested(leaf) = state;
-
         awaitable::exit::<Nested, _, _>(self, leaf, history, context).await
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         let State::Nested(leaf) = state;
 
-        awaitable::completed::<Nested, Self>(leaf)
+        leaf.as_ref()
+            .is_some_and(awaitable::completed::<Nested, Self>)
     }
 }
