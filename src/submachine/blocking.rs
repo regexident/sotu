@@ -42,6 +42,10 @@ pub trait Binding<P: Behavior> {
     ///
     /// The child has no exit point, because an exit point needs a continuation
     /// of the parent.
+    ///
+    /// The child is a blocking machine. An awaitable machine does not satisfy
+    /// the bound, so a blocking parent cannot name it.
+    // sotu[impl submachine.modes]
     type Child: Behavior<ExitPoint = Never>;
 
     // sotu[impl submachine.events]

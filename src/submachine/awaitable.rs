@@ -164,6 +164,7 @@ pub trait Engine<Mode>: Machine {
     ) -> Result<(), Self::Error>;
 }
 
+// sotu[impl submachine.modes]
 impl<C: blocking::Behavior> Engine<Blocking> for C {
     async fn step<'ctx, 'data: 'ctx>(
         machine: &mut Self,
