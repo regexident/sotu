@@ -97,6 +97,91 @@ fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 2));
 }
 
+// MARK: Entry through an entry value
+
+// uml[verify sm.sub.entry-via-initial]
+#[test]
+fn an_entry_target_enters_the_composite_states_and_the_child_at_its_initial_leaf() {
+    let mut machine = started();
+
+    let (result, trace) = send(&mut machine, Input::EntryA);
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "entry_a",
+            "group.entry",
+            "a.entry",
+            "child.initial",
+            "region.entry",
+            "leaf.entry",
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::DockA(Some(child::State::Leaf)))
+    );
+    assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 0));
+}
+
+#[test]
+fn an_entry_target_of_a_submachine_state_outside_any_composite_state_enters_only_the_child() {
+    let mut machine = started();
+
+    let (result, trace) = send(&mut machine, Input::EntryB);
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "entry_b",
+            "b.entry",
+            "child.initial",
+            "region.entry",
+            "leaf.entry",
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::DockB(Some(child::State::Leaf)))
+    );
+}
+
+#[test]
+fn an_entry_target_runs_the_initial_transition_of_the_child_with_its_own_history() {
+    let mut machine = started();
+
+    run(&mut machine, Input::ToA);
+    run(&mut machine, Input::A(ChildInput::Step));
+    run(&mut machine, Input::Leave);
+    let trace = run(&mut machine, Input::EntryA);
+
+    // The history of the child holds `Side`, so its initial transition resumes
+    // there, as it does for a target that names the state `DockA(None)`.
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "entry_a",
+            "group.entry",
+            "a.entry",
+            "child.initial",
+            "region.entry",
+            "side.entry",
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::DockA(Some(child::State::Side)))
+    );
+}
+
 // MARK: History of the parent
 
 #[test]

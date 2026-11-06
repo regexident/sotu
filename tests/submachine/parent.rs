@@ -40,6 +40,10 @@ pub enum Input {
     ToA,
     /// Every state except `Group` goes to `DockB`.
     ToB,
+    /// Every state except `Group` goes to `DockA` with `Target::submachine`.
+    EntryA,
+    /// Every state except `Group` goes to `DockB` with `Target::submachine`.
+    EntryB,
     /// Every state except `Group` goes to the history of `Group`.
     ToGroupHistory,
     /// Every state except `Group` answers with a local transition to `Idle`.
@@ -89,6 +93,14 @@ impl From<child::Error> for Error {
     }
 }
 
+/// The targets that enter a submachine state without naming a configuration of
+/// its child.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Entry {
+    DockA,
+    DockB,
+}
+
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub enum State {
     Idle,
@@ -124,7 +136,7 @@ impl Machine for Parent {
     type State = State;
     type CompositeState = Composite;
     type Choice = Never;
-    type SubmachineEntry = Never;
+    type SubmachineEntry = Entry;
     type History = History;
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Vec<&'static str>;
@@ -143,6 +155,13 @@ impl Machine for Parent {
 
     fn choice_parent(choice: &Never) -> Option<Composite> {
         match *choice {}
+    }
+
+    fn submachine_parent(entry: &Entry) -> Option<Composite> {
+        match entry {
+            Entry::DockA => Some(Composite::Group),
+            Entry::DockB => None,
+        }
     }
 }
 
@@ -287,6 +306,8 @@ fn route(event: &Input) -> Outcome<Parent> {
     match event {
         Input::ToA => Transition(Target::state(State::DockA(None)).with("to_a")),
         Input::ToB => Transition(Target::state(State::DockB(None)).with("to_b")),
+        Input::EntryA => Transition(Target::submachine(Entry::DockA).with("entry_a")),
+        Input::EntryB => Transition(Target::submachine(Entry::DockB).with("entry_b")),
         Input::ToGroupHistory => Transition(Target::history(Composite::Group).with("to_group")),
         Input::Local => LocalTransition(Target::state(State::Idle).with("local")),
         _ => Unhandled,
@@ -477,6 +498,18 @@ impl Behavior for Parent {
             State::DockA(_) => blocking::enter::<DockA, _>(self, history, context),
             State::DockB(_) => blocking::enter::<DockB, _>(self, history, context),
             State::Idle | State::Held => Ok(Entered::State(state)),
+        }
+    }
+
+    fn submachine_enter_entry(
+        &mut self,
+        entry: Entry,
+        history: &mut History,
+        context: &mut Vec<&'static str>,
+    ) -> Result<Entered<Self>, EnterFailure<Self>> {
+        match entry {
+            Entry::DockA => blocking::enter::<DockA, _>(self, history, context),
+            Entry::DockB => blocking::enter::<DockB, _>(self, history, context),
         }
     }
 
