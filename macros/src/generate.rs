@@ -47,6 +47,8 @@ pub(crate) fn generate(model: &Model) -> TokenStream {
     tokens.extend(composite::composite_type(model));
     tokens.extend(choice::choice_type(model));
     tokens.extend(history::history_type(model));
+    tokens.extend(submachine::entry_type(model));
+    tokens.extend(submachine::entry_functions(model));
     tokens.extend(state_conversion(model));
     tokens.extend(composite::composite_conversion(model));
     tokens.extend(choice::choice_conversion(model));
@@ -325,6 +327,8 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
     let choice = choice::choice_path(model);
     let history = history::history_path(model);
     let choice_parent = choice::choice_parent(model);
+    let submachine_entry = submachine::entry_path(model);
+    let submachine_parent = submachine::entry_parent(model);
     let effect = model
         .effect
         .as_ref()
@@ -346,7 +350,7 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
             type State = #state;
             type CompositeState = #composite;
             type Choice = #choice;
-            type SubmachineEntry = ::sotu::__private::Never;
+            type SubmachineEntry = #submachine_entry;
             type History = #history;
             type Event = #event;
             type Context<'ctx, 'data: 'ctx> = #context;
@@ -366,6 +370,8 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
             }
 
             #choice_parent
+
+            #submachine_parent
         }
     }
 }

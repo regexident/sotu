@@ -15,7 +15,7 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Ident, Path};
 
-use super::state_path;
+use super::{composite_path, state_path, submachine};
 use crate::analyze::Model;
 
 /// Returns whether a composite state of the machine declares history.
@@ -57,10 +57,17 @@ fn is_clone(path: &Path) -> bool {
         .all(|segment| segment.arguments.is_none())
 }
 
+/// Returns whether the machine has the type `History`. A machine has it if a
+/// composite state declares history, or if it has a submachine state that holds
+/// the history of its child there.
+fn has_storage(model: &Model) -> bool {
+    declares_history(model) || submachine::any(model)
+}
+
 /// Returns the type of the history storage: the generated `History`, or `()`
 /// for a machine without history.
 pub(super) fn history_path(model: &Model) -> TokenStream {
-    if !declares_history(model) {
+    if !has_storage(model) {
         return quote!(());
     }
 
@@ -98,8 +105,13 @@ fn slots(model: &Model) -> Vec<(&Ident, Ident)> {
 /// documentation, because the user never names it. The `Default` impl is
 /// written out, because a derived impl would require `Default` of each generic
 /// parameter. A new storage has an empty slot for each composite state.
+///
+/// A submachine state with a child adds a field that holds the history of its
+/// child, and a new storage has the default history of the child there. A
+/// machine that has such a field but no slot has no use of the generic
+/// parameters in a field. A marker field uses them, so that the type is valid.
 pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
-    if !declares_history(model) {
+    if !has_storage(model) {
         return None;
     }
 
@@ -108,12 +120,19 @@ pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
     let visibility = &model.visibility;
     let generics = &model.generics;
     let (impl_generics, arguments, where_clause) = generics.split_for_impl();
+    let needs_marker = !declares_history(model) && !generics.params.is_empty();
+    let marker = needs_marker.then(|| quote!(marker: ::core::marker::PhantomData<fn() -> #state>));
+    let marker_value = needs_marker.then(|| quote!(marker: ::core::marker::PhantomData));
     let fields = slots
         .iter()
-        .map(|(_, field)| quote!(#field: ::core::option::Option<#state>));
+        .map(|(_, field)| quote!(#field: ::core::option::Option<#state>))
+        .chain(submachine::history_fields(model))
+        .chain(marker);
     let empty = slots
         .iter()
-        .map(|(_, field)| quote!(#field: ::core::option::Option::None));
+        .map(|(_, field)| quote!(#field: ::core::option::Option::None))
+        .chain(submachine::history_defaults(model))
+        .chain(marker_value);
 
     Some(quote! {
         #[doc(hidden)]
@@ -144,7 +163,7 @@ pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
 /// compiler warns about an arm that no value reaches.
 pub(super) fn history_store(model: &Model) -> Option<TokenStream> {
     if !declares_history(model) {
-        return None;
+        return submachine_store(model);
     }
 
     let self_type = &model.item.self_ty;
@@ -183,6 +202,38 @@ pub(super) fn history_store(model: &Model) -> Option<TokenStream> {
                     #(#takes,)*
                     #absent
                 }
+            }
+        }
+    })
+}
+
+/// Generates the impl of `HistoryStore` for the `History` of a machine in which
+/// no composite state declares history but a submachine state has a child, or
+/// `None` for any other machine.
+///
+/// The type `History` of such a machine exists to hold the history of the
+/// children. It has no slot for a composite state, so that `record` ignores
+/// each composite state and `take` answers `None`.
+fn submachine_store(model: &Model) -> Option<TokenStream> {
+    if !submachine::any(model) {
+        return None;
+    }
+
+    let self_type = &model.item.self_ty;
+    let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
+    let state = state_path(model);
+    let history = history_path(model);
+    let composite = composite_path(model);
+
+    Some(quote! {
+        #[automatically_derived]
+        impl #impl_generics ::sotu::__private::HistoryStore<#self_type> for #history
+            #where_clause
+        {
+            fn record(&mut self, _composite: #composite, _state: &#state) {}
+
+            fn take(&mut self, _composite: #composite) -> ::core::option::Option<#state> {
+                ::core::option::Option::None
             }
         }
     })
