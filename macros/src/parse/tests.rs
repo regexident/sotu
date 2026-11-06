@@ -152,7 +152,12 @@ fn state_keys(syntax: &Syntax) -> Vec<(String, Keys)> {
                         name(&state.exit),
                         name(&state.completion),
                     ]),
-                    Some(Vertex::Composite(_) | Vertex::Final { .. } | Vertex::Choice { .. })
+                    Some(
+                        Vertex::Composite(_)
+                        | Vertex::Submachine(_)
+                        | Vertex::Final { .. }
+                        | Vertex::Choice { .. },
+                    )
                     | None => None,
                 },
             )

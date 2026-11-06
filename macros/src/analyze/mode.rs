@@ -3,7 +3,8 @@
 //! A machine is awaitable if a function that it uses is an `async fn`. The
 //! machine uses a function if the engine can call it:
 //!
-//! - the function of a state or of a composite state, which is a handler
+//! - the function of a state, of a composite state or of a submachine state,
+//!   which is a handler
 //! - a function that the key `entry`, `exit` or `completion` of a state names
 //! - a function with the attribute `#[choice]`
 //! - the function with the attribute `#[effect]`
@@ -40,6 +41,7 @@ pub(super) fn of(functions: &[Function], recovery: Option<&Ident>) -> Mode {
         let keys = match &function.vertex {
             Some(Vertex::State(keys)) => keys,
             Some(Vertex::Composite(composite)) => &composite.keys,
+            Some(Vertex::Submachine(submachine)) => &submachine.keys,
             // A choice function has no keys that name further functions.
             Some(Vertex::Choice { .. }) => {
                 used.push(function);

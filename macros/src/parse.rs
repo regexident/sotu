@@ -102,8 +102,9 @@ enum EffectSetting {}
 /// The keys that `#[effect(...)]` accepts.
 const EFFECT_KEYS: &[Key<EffectSetting>] = &[];
 
-/// The value of a key of `#[state(...)]` or `#[composite_state(...)]`. Each
-/// key but `initial` and `history` names a function of the block.
+/// The value of a key of `#[state(...)]`, `#[composite_state(...)]` or
+/// `#[submachine_state(...)]`. Each key but `initial`, `history`, `machine` and
+/// `field` names a function of the block.
 enum NodeSetting {
     Parent(Ident),
     Entry(Ident),
@@ -113,6 +114,11 @@ enum NodeSetting {
     Initial(Box<Expr>),
     /// The value is boxed because it can hold an expression.
     History(Box<History>),
+    /// The type of the child machine of a submachine state. The type is boxed
+    /// because it is much larger than a name.
+    Machine(Box<Type>),
+    /// The field of the parent that holds the child machine.
+    Field(Ident),
 }
 
 /// The kind of history that a composite state records.
@@ -136,6 +142,23 @@ pub(crate) struct History {
 
 /// The keys that `#[state(...)]` accepts.
 const STATE_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY, ENTRY_KEY, EXIT_KEY, COMPLETION_KEY];
+
+/// The keys that `#[submachine_state(...)]` accepts. The keys `machine` and
+/// `field` are the ones that only a submachine state has.
+const SUBMACHINE_KEYS: &[Key<NodeSetting>] = &[
+    PARENT_KEY,
+    ENTRY_KEY,
+    EXIT_KEY,
+    COMPLETION_KEY,
+    Key {
+        name: "machine",
+        parse: |input| Ok(NodeSetting::Machine(Box::new(equals_then(input)?))),
+    },
+    Key {
+        name: "field",
+        parse: |input| Ok(NodeSetting::Field(equals_then(input)?)),
+    },
+];
 
 /// The keys that `#[final_state(...)]` accepts. A final state has no behavior,
 /// so that it can only be placed in a region.
@@ -475,6 +498,10 @@ pub(crate) enum Vertex {
     /// because it is much larger than the keys of a simple state.
     Composite(Box<CompositeAttribute>),
 
+    /// A submachine state, from `#[submachine_state]`. The attribute is boxed
+    /// because it is much larger than the keys of a simple state.
+    Submachine(Box<SubmachineAttribute>),
+
     /// A final state, from `#[final_state]`.
     Final {
         /// The composite state that contains the final state.
@@ -517,6 +544,29 @@ pub(crate) struct CompositeAttribute {
     /// value that is not valid is reported by the stage, and the state then has
     /// no history.
     pub(crate) history: Option<History>,
+}
+
+/// The attribute `#[submachine_state(...)]`.
+pub(crate) struct SubmachineAttribute {
+    /// The attribute as a whole, for the errors that belong to it.
+    pub(crate) attribute: Attribute,
+    pub(crate) keys: NodeKeys,
+
+    /// The value of the key `machine`, if the attribute has a valid one.
+    pub(crate) machine: Option<Type>,
+
+    /// The value of the key `field`, if the attribute has a valid one.
+    pub(crate) field: Option<Ident>,
+
+    /// Whether the key `machine` has a value that is not valid. The stage has
+    /// reported the value, and the analysis does not report the key again as
+    /// missing.
+    pub(crate) machine_malformed: bool,
+
+    /// Whether the key `field` has a value that is not valid. The stage has
+    /// reported the value, and the analysis does not report the key again as
+    /// missing.
+    pub(crate) field_malformed: bool,
 }
 
 // MARK: Parse
@@ -585,6 +635,23 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
                     initial_malformed: read.initial_malformed,
                     history: read.history,
                 }))
+            } else if attribute.path().is_ident("submachine_state") {
+                let read = read_node_keys(
+                    attribute,
+                    "submachine_state",
+                    SUBMACHINE_KEYS,
+                    None,
+                    &mut errors,
+                );
+
+                Vertex::Submachine(Box::new(SubmachineAttribute {
+                    attribute: attribute.clone(),
+                    keys: read.keys,
+                    machine: read.machine,
+                    field: read.field,
+                    machine_malformed: read.machine_malformed,
+                    field_malformed: read.field_malformed,
+                }))
             } else if attribute.path().is_ident("final_state") {
                 Vertex::Final {
                     parent: read_node_keys(
@@ -652,6 +719,20 @@ struct NodeRead {
     /// The value of the key `history`. Only the table of a composite state
     /// accepts the key.
     history: Option<History>,
+
+    /// The value of the key `machine`. Only the table of a submachine state
+    /// accepts the key.
+    machine: Option<Type>,
+
+    /// The value of the key `field`. Only the table of a submachine state
+    /// accepts the key.
+    field: Option<Ident>,
+
+    /// Whether the key `machine` has a value that is not valid.
+    machine_malformed: bool,
+
+    /// Whether the key `field` has a value that is not valid.
+    field_malformed: bool,
 }
 
 /// Reads the keys of the attribute of a state.
@@ -667,11 +748,17 @@ fn read_node_keys(
         initial: None,
         initial_malformed: false,
         history: None,
+        machine: None,
+        field: None,
+        machine_malformed: false,
+        field_malformed: false,
     };
 
     for entry in read_attribute(attribute, name, keys, refusal, errors) {
         let Some(setting) = entry.setting else {
             read.initial_malformed |= entry.key == "initial";
+            read.machine_malformed |= entry.key == "machine";
+            read.field_malformed |= entry.key == "field";
 
             continue;
         };
@@ -683,6 +770,8 @@ fn read_node_keys(
             NodeSetting::Completion(function) => read.keys.completion = Some(function),
             NodeSetting::Initial(expression) => read.initial = Some(*expression),
             NodeSetting::History(history) => read.history = Some(*history),
+            NodeSetting::Machine(machine) => read.machine = Some(*machine),
+            NodeSetting::Field(field) => read.field = Some(field),
         }
     }
 

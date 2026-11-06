@@ -22,8 +22,10 @@ mod final_state;
 mod generics;
 mod hierarchy;
 mod mode;
+mod submachine;
 
 use call::{Role, analyze_call};
+pub(crate) use submachine::Submachine;
 
 // MARK: Model
 
@@ -114,6 +116,10 @@ pub(crate) enum StateKind {
     /// A state with a handler, from `#[state]`.
     Simple,
 
+    /// A state with a handler that runs a child machine, from
+    /// `#[submachine_state]`.
+    Submachine,
+
     /// A state without behavior and without a handler, from `#[final_state]`.
     Final,
 }
@@ -150,6 +156,11 @@ pub(crate) struct State {
     /// The call of the completion function, if the state names a valid
     /// function.
     pub(crate) completion: Option<Call>,
+
+    /// The child machine of a submachine state. The value is `None` for every
+    /// other kind of state, and for a submachine state whose attribute lacks
+    /// the key `machine` or the key `field`.
+    pub(crate) submachine: Option<Submachine>,
 }
 
 /// A composite state that a function of the `impl` block defines.
@@ -305,6 +316,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         let keys = match vertex {
             Vertex::State(keys) => keys,
             Vertex::Composite(composite) => &composite.keys,
+            Vertex::Submachine(submachine) => &submachine.keys,
             Vertex::Final { parent } => {
                 let parent = resolve_parent(parent.as_ref(), &functions, &mut errors);
 
@@ -320,6 +332,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     entry: None,
                     exit: None,
                     completion: None,
+                    submachine: None,
                 });
 
                 push_unique(
@@ -362,7 +375,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         };
         let mut fields = Vec::new();
         // Only a simple state carries data.
-        let carries_data = !matches!(vertex, Vertex::Composite(_));
+        let carries_data = matches!(vertex, Vertex::State(_));
         let handler = analyze_call(
             &function.signature,
             Role::Handler,
@@ -402,6 +415,45 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                     entry,
                     exit,
                     completion,
+                    submachine: None,
+                });
+
+                let known = states.len();
+
+                push_unique(
+                    &mut states,
+                    state,
+                    |state| &state.variant,
+                    "state",
+                    &mut errors,
+                );
+
+                if let Some(state) = states.get(known) {
+                    report_region_clash(
+                        &state.variant,
+                        state.parent.as_ref(),
+                        composites
+                            .iter()
+                            .map(|other| (&other.variant, other.parent.as_ref())),
+                        &mut errors,
+                    );
+                }
+            }
+            // The functions of a submachine state take no data parameter. The
+            // data of the state is the configuration of its child.
+            Vertex::Submachine(attribute) => {
+                let submachine = submachine::child_of(attribute, &mut errors);
+                let state = node_variant(function, "state").map(|variant| State {
+                    variant,
+                    function: function.signature.ident.clone(),
+                    kind: StateKind::Submachine,
+                    parent,
+                    fields,
+                    handler,
+                    entry,
+                    exit,
+                    completion,
+                    submachine,
                 });
 
                 let known = states.len();
@@ -707,11 +759,13 @@ fn duplicate_name(name: &Ident, noun: &str) -> Error {
     )
 }
 
+// uml[impl sm.meta.submachine-no-regions]
 /// Returns the variant name of the composite state that the key `parent`
 /// names, or `None` if the key is absent or names no composite state.
 ///
 /// The value of the key has to be a function of the block that carries
-/// `#[composite_state]`. The check reads the attributes of the functions and
+/// `#[composite_state]`. A submachine state owns no region of the parent, so
+/// that no state can name it. The check reads the attributes of the functions and
 /// does not follow the `parent` keys of the composite states, so that a cycle
 /// of parents does not stop it.
 fn resolve_parent(
@@ -726,7 +780,9 @@ fn resolve_parent(
 
     match named.and_then(|function| function.vertex.as_ref()) {
         Some(Vertex::Composite(_)) => variant_name(name),
-        Some(Vertex::State(_) | Vertex::Final { .. } | Vertex::Choice { .. }) => {
+        Some(
+            Vertex::State(_) | Vertex::Submachine(_) | Vertex::Final { .. } | Vertex::Choice { .. },
+        ) => {
             errors.push(Error::new(
                 name.span(),
                 format!(

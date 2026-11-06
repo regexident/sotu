@@ -32,6 +32,7 @@ mod choice;
 mod composite;
 mod history;
 mod mode;
+mod submachine;
 
 /// Generates the `impl` block of the user and the items of the machine.
 pub(crate) fn generate(model: &Model) -> TokenStream {
@@ -89,7 +90,11 @@ fn state_type(model: &Model) -> TokenStream {
     let variants = model.states.iter().map(|state| {
         let variant = &state.variant;
 
-        if state.fields.is_empty() {
+        if state.kind == StateKind::Submachine {
+            let fields = submachine::variant_fields(state);
+
+            quote!(#variant #fields)
+        } else if state.fields.is_empty() {
             quote!(#variant)
         } else {
             let fields = state.fields.iter().map(|field| {
@@ -144,6 +149,10 @@ fn state_path(model: &Model) -> TokenStream {
 /// and covers the fields that the call does not take.
 fn state_pattern(state: &State, call: Option<&Call>) -> TokenStream {
     let variant = &state.variant;
+
+    if state.kind == StateKind::Submachine {
+        return submachine::variant_pattern(state);
+    }
 
     if state.fields.is_empty() {
         return quote!(State::#variant);
@@ -264,23 +273,31 @@ fn state_node(model: &Model) -> TokenStream {
 /// `match`. If every state is final, the arm `_` would be unreachable, and the
 /// body leaves it out.
 fn kind_body(model: &Model) -> TokenStream {
-    let finals: Vec<_> = model
+    let special: Vec<_> = model
         .states
         .iter()
-        .filter(|state| state.kind == StateKind::Final)
-        .map(|state| state_pattern(state, None))
+        .filter_map(|state| {
+            let kind = match state.kind {
+                StateKind::Simple => return None,
+                StateKind::Final => quote!(Final),
+                StateKind::Submachine => quote!(Submachine),
+            };
+            let pattern = state_pattern(state, None);
+
+            Some(quote!(#pattern => ::sotu::__private::StateKind::#kind))
+        })
         .collect();
 
-    if finals.is_empty() {
+    if special.is_empty() {
         return quote!(::sotu::__private::StateKind::Simple);
     }
 
-    let fallback = (finals.len() < model.states.len())
+    let fallback = (special.len() < model.states.len())
         .then(|| quote!(_ => ::sotu::__private::StateKind::Simple,));
 
     quote! {
         match self {
-            #(#finals => ::sotu::__private::StateKind::Final,)*
+            #(#special,)*
             #fallback
         }
     }
@@ -418,7 +435,7 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
                     #unhandled
                 })
             }
-            (None, StateKind::Simple) => quote!(#pattern => #unhandled),
+            (None, StateKind::Simple | StateKind::Submachine) => quote!(#pattern => #unhandled),
         }
     });
     // A `match` on a reference to an enum without variants is not exhaustive.
