@@ -1412,3 +1412,181 @@ fn state_attribute_after_a_choice_attribute_is_reported_at_the_state_attribute()
         Some(Vertex::Choice { parent: None })
     ));
 }
+
+// MARK: Submachine states
+
+#[test]
+fn submachine_attribute_reads_its_six_keys_and_is_removed_from_the_block() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer {
+            #[submachine_state(
+                parent = cycle,
+                entry = lock,
+                exit = unlock,
+                completion = done,
+                machine = door::Door<Plain>,
+                field = door,
+            )]
+            #[inline]
+            fn loading() {}
+        }",
+    );
+
+    assert!(syntax.errors.is_empty());
+
+    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
+        panic!("the function declares a submachine state");
+    };
+    let name = |name: &Option<syn::Ident>| name.as_ref().map(ToString::to_string);
+
+    assert_eq!(
+        [
+            name(&submachine.keys.parent),
+            name(&submachine.keys.entry),
+            name(&submachine.keys.exit),
+            name(&submachine.keys.completion),
+            name(&submachine.field),
+        ],
+        [
+            Some("cycle".to_owned()),
+            Some("lock".to_owned()),
+            Some("unlock".to_owned()),
+            Some("done".to_owned()),
+            Some("door".to_owned()),
+        ]
+    );
+    assert_eq!(
+        submachine.machine.clone().map(normalized).as_deref(),
+        Some("door :: Door < Plain >")
+    );
+    assert!(!submachine.machine_malformed);
+    assert!(!submachine.field_malformed);
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens("impl Washer { #[inline] fn loading() {} }"))
+    );
+}
+
+#[test]
+fn submachine_attribute_without_keys_reads_none_and_marks_none_malformed() {
+    let syntax = syntax_of("", "impl Washer { #[submachine_state] fn loading() {} }");
+
+    assert!(syntax.errors.is_empty());
+
+    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
+        panic!("the function declares a submachine state");
+    };
+
+    assert!(submachine.machine.is_none() && submachine.field.is_none());
+    assert!(!submachine.machine_malformed && !submachine.field_malformed);
+}
+
+#[test]
+fn unknown_key_of_a_submachine_attribute_lists_the_accepted_keys_with_machine_and_field() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer { #[submachine_state(initial = State::Off)] fn loading() {} }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Unknown key `initial`. The accepted keys are \
+             `parent`, `entry`, `exit`, `completion`, `machine`, `field`."
+                .to_owned(),
+            Some("initial".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn only_a_submachine_attribute_accepts_the_keys_machine_and_field() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer {
+            #[state(machine = Door)]
+            fn idle() {}
+
+            #[composite_state(field = door)]
+            fn cycle() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax
+            .errors
+            .iter()
+            .map(|error| error.span().source_text())
+            .collect::<Vec<_>>(),
+        [Some("machine".to_owned()), Some("field".to_owned())]
+    );
+}
+
+#[test]
+fn value_of_a_submachine_key_that_is_not_valid_is_reported_once_and_marked() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer { #[submachine_state(machine = 3, field = 4)] fn loading() {} }",
+    );
+
+    assert_eq!(syntax.errors.len(), 2);
+
+    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
+        panic!("the function declares a submachine state");
+    };
+
+    assert!(submachine.machine.is_none() && submachine.field.is_none());
+    assert!(submachine.machine_malformed && submachine.field_malformed);
+}
+
+#[test]
+fn repeated_key_machine_is_reported_at_the_second_key_and_the_first_value_stays() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer { #[submachine_state(machine = First, machine = Second)] fn loading() {} }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate key `machine`. Give each key one value only.".to_owned(),
+            Some("machine".to_owned())
+        )]
+    );
+
+    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
+        panic!("the function declares a submachine state");
+    };
+
+    assert_eq!(
+        submachine.machine.clone().map(normalized).as_deref(),
+        Some("First")
+    );
+}
+
+#[test]
+fn second_vertex_attribute_after_a_submachine_attribute_is_reported_at_the_second_attribute() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer {
+            #[submachine_state(machine = Door, field = door)]
+            #[state]
+            fn loading() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "A function declares one vertex. \
+             Remove this attribute, or move it to another function."
+                .to_owned(),
+            Some("#[state]".to_owned())
+        )]
+    );
+    assert!(matches!(
+        vertex_of(&syntax, "loading"),
+        Some(Vertex::Submachine(_))
+    ));
+}
