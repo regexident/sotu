@@ -2659,3 +2659,371 @@ fn state_type_derives_clone_if_the_key_derive_lists_another_trait_of_that_name()
         ]
     );
 }
+
+// MARK: Submachine states
+
+const SUBMACHINE: &str = "impl Washer {
+    #[composite_state(initial = State::Idle)]
+    fn cycle(event: &Input) -> Outcome<Self> { Handled }
+
+    #[state(parent = cycle)]
+    fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+    #[submachine_state(parent = cycle, machine = door::Door, field = front)]
+    fn loading(event: &Input) -> Outcome<Self> { Handled }
+
+    #[submachine_state(machine = door::Door, field = rear)]
+    fn unloading(event: &Input) -> Outcome<Self> { Handled }
+}";
+
+const DOOR_STATE: &str = "< door :: Door as :: sotu :: __private :: Machine > :: State";
+
+/// Returns the inherent impl blocks of the output, which the block of the user
+/// comes first among.
+fn inherent_impls(file: &File) -> Vec<&ItemImpl> {
+    file.items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Impl(item) if item.trait_.is_none() => Some(item),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn submachine_state_is_a_variant_that_holds_the_state_of_its_child() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let state = enum_named(&file, "State").expect("the output has the `State` type");
+
+    assert_eq!(
+        state
+            .variants
+            .iter()
+            .map(|variant| (
+                variant.ident.to_string(),
+                variant.fields.to_token_stream().to_string()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("Idle".to_owned(), String::new()),
+            ("Loading".to_owned(), format!("({DOOR_STATE})")),
+            ("Unloading".to_owned(), format!("({DOOR_STATE})")),
+        ]
+    );
+}
+
+#[test]
+fn state_structure_answers_the_kind_submachine_for_each_submachine_state() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let structure = impl_of(&file, ":: sotu :: __private :: StateNode < Washer >");
+
+    assert_eq!(
+        function_bodies(structure),
+        [
+            (
+                "parent".to_owned(),
+                "{ match self { State :: Idle => \
+                 :: core :: option :: Option :: Some (CompositeState :: Cycle) , \
+                 State :: Loading (_) => \
+                 :: core :: option :: Option :: Some (CompositeState :: Cycle) , \
+                 _ => :: core :: option :: Option :: None , } }"
+                    .to_owned()
+            ),
+            (
+                "kind".to_owned(),
+                "{ match self { \
+                 State :: Loading (_) => :: sotu :: __private :: StateKind :: Submachine , \
+                 State :: Unloading (_) => :: sotu :: __private :: StateKind :: Submachine , \
+                 _ => :: sotu :: __private :: StateKind :: Simple , } }"
+                    .to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn state_event_calls_the_handler_of_a_submachine_state_like_the_one_of_a_simple_state() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let behavior = impl_of(&file, ":: sotu :: __private :: blocking :: Behavior");
+    let body = body_text(behavior, "state_event");
+
+    assert!(body.contains("State :: Loading (_) => :: core :: result :: Result :: Ok"));
+    assert!(body.contains("State :: Unloading (_) => :: core :: result :: Result :: Ok"));
+}
+
+#[test]
+fn submachine_entry_type_has_one_hidden_variant_for_each_submachine_state() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let entry = enum_named(&file, "SubmachineEntry").expect("the output has the entry type");
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+    let associated = machine
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Type(item) if item.ident == "SubmachineEntry" => {
+                Some(item.ty.to_token_stream().to_string())
+            }
+            _ => None,
+        })
+        .expect("the impl of `Machine` has the type `SubmachineEntry`");
+
+    assert_eq!(
+        entry
+            .attrs
+            .iter()
+            .map(|attribute| attribute.to_token_stream().to_string())
+            .collect::<Vec<_>>(),
+        ["# [doc (hidden)]"]
+    );
+    assert_eq!(entry.vis.to_token_stream().to_string(), "pub");
+    assert_eq!(
+        entry
+            .variants
+            .iter()
+            .map(|variant| (
+                variant.ident.to_string(),
+                variant.fields.to_token_stream().to_string()
+            ))
+            .collect::<Vec<_>>(),
+        ["Loading", "Unloading"].map(|name| (
+            name.to_owned(),
+            "(:: core :: option :: Option < < door :: Door as \
+             :: sotu :: __private :: Machine > :: EntryPoint >)"
+                .to_owned()
+        ))
+    );
+    assert_eq!(associated, "SubmachineEntry");
+}
+
+#[test]
+fn machine_without_submachine_states_has_no_entry_type_and_names_never() {
+    for source in [FLAT, HIERARCHY] {
+        let file = generate_with("initial = State::Idle", source);
+        let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+
+        assert!(enum_named(&file, "SubmachineEntry").is_none());
+        assert!(machine.items.iter().any(|item| matches!(
+            item,
+            ImplItem::Type(item)
+                if item.ident == "SubmachineEntry"
+                    && item.ty.to_token_stream().to_string() == ":: sotu :: __private :: Never"
+        )));
+        assert!(
+            methods_of(&file, ":: sotu :: __private :: Machine")
+                .iter()
+                .all(|method| method.sig.ident != "submachine_parent")
+        );
+    }
+}
+
+#[test]
+fn submachine_parent_answers_the_composite_state_of_each_state_in_one() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+
+    assert_eq!(
+        body_text(machine, "submachine_parent"),
+        "{ match * entry { \
+         SubmachineEntry :: Loading (_) => \
+         :: core :: option :: Option :: Some (CompositeState :: Cycle) , \
+         _ => :: core :: option :: Option :: None , } }"
+    );
+}
+
+#[test]
+fn machine_with_submachine_states_only_in_the_top_region_keeps_the_default_parent_method() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(machine = door::Door, field = front)]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+
+    assert!(enum_named(&file, "SubmachineEntry").is_some());
+    assert!(
+        methods_of(&file, ":: sotu :: __private :: Machine")
+            .iter()
+            .all(|method| method.sig.ident != "submachine_parent")
+    );
+}
+
+#[test]
+fn state_has_one_function_for_each_submachine_state_that_returns_its_default_entry() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let constructors = inherent_impls(&file)
+        .into_iter()
+        .find(|block| block.self_ty.to_token_stream().to_string() == "State")
+        .expect("the output has an inherent impl of `State`");
+
+    assert_eq!(
+        function_bodies(constructors),
+        ["Loading", "Unloading"].map(|variant| (
+            variant.to_lowercase(),
+            format!(
+                "{{ :: sotu :: __private :: Target :: submachine \
+                 (SubmachineEntry :: {variant} (:: core :: option :: Option :: None) ,) }}"
+            )
+        ))
+    );
+    assert!(constructors.items.iter().all(|item| matches!(
+        item,
+        ImplItem::Fn(item)
+            if item.vis.to_token_stream().to_string() == "pub"
+                && item.sig.output.to_token_stream().to_string()
+                    == "-> :: sotu :: __private :: Target < Washer >"
+                && item.attrs.iter().any(|attribute| attribute.path().is_ident("doc"))
+    )));
+}
+
+#[test]
+fn history_type_holds_the_history_of_the_child_of_each_submachine_state() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let history = struct_named(&file, "History").expect("the output has the type `History`");
+    let default = impl_of(&file, ":: core :: default :: Default");
+    let default_history = "< < door :: Door as :: sotu :: __private :: Machine > :: History \
+                           as :: core :: default :: Default > :: default ()";
+    let expected = format!(
+        "{{ Self {{ submachine_0 : {default_history} , submachine_1 : {default_history} , }} }}"
+    );
+
+    assert_eq!(
+        history
+            .fields
+            .iter()
+            .map(|field| (
+                field
+                    .ident
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
+                field.ty.to_token_stream().to_string()
+            ))
+            .collect::<Vec<_>>(),
+        ["submachine_0", "submachine_1"].map(|name| (
+            name.to_owned(),
+            "< door :: Door as :: sotu :: __private :: Machine > :: History".to_owned()
+        ))
+    );
+    assert_eq!(history_type(&file), "History");
+    assert_eq!(function_bodies(default), [("default".to_owned(), expected)]);
+}
+
+#[test]
+fn history_of_a_submachine_state_does_not_make_the_state_type_derive_clone() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+
+    assert_eq!(state_attributes(&file).0, Vec::<String>::new());
+}
+
+#[test]
+fn history_store_of_a_machine_without_composite_history_records_nothing() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let store = impl_of(&file, ":: sotu :: __private :: HistoryStore < Washer >");
+
+    assert_eq!(
+        function_bodies(store),
+        [
+            ("record".to_owned(), "{ }".to_owned()),
+            (
+                "take".to_owned(),
+                "{ :: core :: option :: Option :: None }".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn history_type_has_the_slots_of_the_composite_states_before_the_fields_of_the_children() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[composite_state(initial = State::Idle, history = shallow)]
+            fn cycle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(parent = cycle, machine = door::Door, field = front)]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let history = struct_named(&file, "History").expect("the output has the type `History`");
+
+    assert_eq!(
+        history
+            .fields
+            .iter()
+            .filter_map(|field| field.ident.as_ref().map(ToString::to_string))
+            .collect::<Vec<_>>(),
+        ["slot_0", "submachine_0"]
+    );
+    assert_eq!(
+        state_attributes(&file).0,
+        ["# [derive (:: core :: clone :: Clone)]"]
+    );
+}
+
+#[test]
+fn history_type_of_a_generic_machine_without_composite_history_keeps_a_marker_for_its_parameters() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl<T> Washer<T> {
+            #[state]
+            fn idle(event: &Input, count: &T) -> Outcome<Self> { Handled }
+
+            #[submachine_state(machine = door::Door, field = front)]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let history = struct_named(&file, "History").expect("the output has the type `History`");
+
+    assert_eq!(
+        history
+            .fields
+            .iter()
+            .map(|field| (
+                field
+                    .ident
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
+                field.ty.to_token_stream().to_string()
+            ))
+            .collect::<Vec<_>>()
+            .last()
+            .cloned(),
+        Some((
+            "marker".to_owned(),
+            ":: core :: marker :: PhantomData < fn () -> State < T > >".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn submachine_state_without_a_child_keeps_only_its_variant() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(field = front)]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let state = enum_named(&file, "State").expect("the output has the `State` type");
+    let loading = state
+        .variants
+        .iter()
+        .find(|variant| variant.ident == "Loading")
+        .expect("the type has the variant");
+
+    assert_eq!(loading.fields.to_token_stream().to_string(), "(())");
+    assert!(enum_named(&file, "SubmachineEntry").is_none());
+    assert!(struct_named(&file, "History").is_none());
+    assert_eq!(history_type(&file), "()");
+}
