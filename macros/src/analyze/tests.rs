@@ -2957,3 +2957,308 @@ fn history_value_that_is_not_valid_is_reported_once_and_leaves_a_composite_state
     assert_eq!(histories(&analysis), [("Outer".to_owned(), None)]);
     assert!(analysis.model.composites[0].initial.is_some());
 }
+
+// MARK: Submachine states
+
+/// Returns the child machine of the state `variant` as the type and the field,
+/// or `None` for a submachine state without a child.
+fn child_of(analysis: &Analysis, variant: &str) -> Option<(String, String)> {
+    let state = analysis
+        .model
+        .states
+        .iter()
+        .find(|state| state.variant == variant)
+        .expect("the model has the state");
+
+    state
+        .submachine
+        .as_ref()
+        .map(|child| (normalized(&child.machine), child.field.to_string()))
+}
+
+fn kind_of(analysis: &Analysis, variant: &str) -> StateKind {
+    analysis
+        .model
+        .states
+        .iter()
+        .find(|state| state.variant == variant)
+        .expect("the model has the state")
+        .kind
+}
+
+#[test]
+fn submachine_state_gives_a_state_with_its_child_its_parent_and_its_functions() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[composite_state(initial = State::Idle)]
+            fn cycle() {}
+
+            #[state(parent = cycle)]
+            fn idle(event: &Input) {}
+
+            #[submachine_state(
+                parent = cycle,
+                machine = door::Door,
+                field = front,
+                entry = lock,
+                exit = unlock,
+                completion = done,
+            )]
+            fn loading(&self, event: &Input) {}
+
+            #[submachine_state(machine = door::Door, field = rear)]
+            fn unloading(event: &Input) {}
+
+            fn lock(&mut self, context: &mut Log) {}
+            fn unlock(&mut self) {}
+            fn done(&self) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty(), "{:?}", analysis.errors);
+    assert_eq!(variants(&analysis), ["Idle", "Loading", "Unloading"]);
+    assert_eq!(kind_of(&analysis, "Loading"), StateKind::Submachine);
+    assert_eq!(kind_of(&analysis, "Idle"), StateKind::Simple);
+    // Two states of one child type have their own field.
+    assert_eq!(
+        child_of(&analysis, "Loading"),
+        Some(("door :: Door".to_owned(), "front".to_owned()))
+    );
+    assert_eq!(
+        child_of(&analysis, "Unloading"),
+        Some(("door :: Door".to_owned(), "rear".to_owned()))
+    );
+    assert_eq!(child_of(&analysis, "Idle"), None);
+    assert_eq!(
+        analysis.model.states[1]
+            .parent
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("Cycle")
+    );
+    assert_eq!(
+        call_of(&analysis, "Loading", |state| &state.handler),
+        Some((
+            "loading".to_owned(),
+            vec![Argument::Receiver, Argument::Event]
+        ))
+    );
+    assert_eq!(
+        call_of(&analysis, "Loading", |state| &state.entry),
+        Some((
+            "lock".to_owned(),
+            vec![Argument::Receiver, Argument::Context]
+        ))
+    );
+    assert_eq!(
+        call_of(&analysis, "Loading", |state| &state.exit),
+        Some(("unlock".to_owned(), vec![Argument::Receiver]))
+    );
+    assert_eq!(
+        call_of(&analysis, "Loading", |state| &state.completion),
+        Some(("done".to_owned(), vec![Argument::Receiver]))
+    );
+}
+
+#[test]
+fn submachine_state_without_machine_is_reported_at_the_attribute_and_keeps_its_variant() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[submachine_state(field = door)]
+            fn loading(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Missing `machine`. Add the key, as in `#[submachine_state(machine = Child)]`."
+                .to_owned(),
+            Some("#[submachine_state(field = door)]".to_owned())
+        )]
+    );
+    assert_eq!(variants(&analysis), ["Loading"]);
+    assert_eq!(kind_of(&analysis, "Loading"), StateKind::Submachine);
+    assert_eq!(child_of(&analysis, "Loading"), None);
+}
+
+#[test]
+fn submachine_state_without_field_is_reported_at_the_attribute_and_keeps_its_variant() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[submachine_state(machine = door::Door)]
+            fn loading(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Missing `field`. Add the key, as in `#[submachine_state(field = child)]`.".to_owned(),
+            Some("#[submachine_state(machine = door::Door)]".to_owned())
+        )]
+    );
+    assert_eq!(variants(&analysis), ["Loading"]);
+    assert_eq!(child_of(&analysis, "Loading"), None);
+}
+
+#[test]
+fn submachine_state_without_either_key_reports_each_missing_key_once() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[submachine_state]
+            fn loading(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Missing `machine`. Add the key, as in `#[submachine_state(machine = Child)]`."
+                    .to_owned(),
+                Some("#[submachine_state]".to_owned())
+            ),
+            (
+                "Missing `field`. Add the key, as in `#[submachine_state(field = child)]`."
+                    .to_owned(),
+                Some("#[submachine_state]".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn submachine_key_with_a_value_that_is_not_valid_is_not_reported_again_as_missing() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[submachine_state(machine = 3, field = door)]
+            fn loading(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(analysis.errors.len(), 1);
+    assert_eq!(variants(&analysis), ["Loading"]);
+}
+
+// uml[verify sm.meta.submachine-no-regions]
+#[test]
+fn parent_that_names_a_submachine_state_is_reported_at_the_value_and_gives_no_region() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[state(parent = loading)]
+            fn idle(event: &Input) {}
+
+            #[submachine_state(machine = door::Door, field = door)]
+            fn loading(event: &Input) {}
+
+            #[submachine_state(parent = loading, machine = door::Door, field = rear)]
+            fn unloading(event: &Input) {}
+        }",
+    );
+    let message = "`loading` is not a composite state. \
+                   Name a function with the attribute `#[composite_state]`, \
+                   or remove the key `parent`.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("loading".to_owned())),
+            (message.to_owned(), Some("loading".to_owned())),
+        ]
+    );
+    assert!(
+        analysis
+            .model
+            .states
+            .iter()
+            .all(|state| state.parent.is_none())
+    );
+}
+
+#[test]
+fn data_parameter_of_a_submachine_state_function_is_reported_at_the_parameter() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[submachine_state(
+                machine = door::Door,
+                field = door,
+                entry = lock,
+                exit = unlock,
+                completion = done,
+            )]
+            fn loading(&self, count: &mut u32, event: &Input) {}
+
+            fn lock(level: &u8, context: &mut Log) {}
+            fn unlock(&mut self) {}
+            fn done(done: bool) {}
+        }",
+    );
+    let message = "Only simple states carry data. Remove this parameter.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        ["count: &mut u32", "level: &u8", "done: bool"]
+            .map(|parameter| (message.to_owned(), Some(parameter.to_owned())))
+    );
+    assert!(call_of(&analysis, "Loading", |state| &state.handler).is_none());
+    assert!(call_of(&analysis, "Loading", |state| &state.entry).is_none());
+    assert_eq!(
+        call_of(&analysis, "Loading", |state| &state.exit),
+        Some(("unlock".to_owned(), vec![Argument::Receiver]))
+    );
+    assert!(call_of(&analysis, "Loading", |state| &state.completion).is_none());
+    assert!(analysis.model.states[0].fields.is_empty());
+}
+
+#[test]
+fn submachine_state_function_that_is_async_makes_the_machine_awaitable() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[submachine_state(machine = door::Door, field = door, entry = lock)]
+            fn loading(event: &Input) {}
+
+            async fn lock(&mut self) {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty(), "{:?}", analysis.errors);
+    assert_eq!(analysis.model.mode, Mode::Awaitable);
+}
+
+#[test]
+fn submachine_state_and_state_with_one_variant_name_are_reported_at_the_second_function() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[state]
+            fn loading(event: &Input) {}
+
+            #[submachine_state(machine = door::Door, field = door)]
+            fn _loading(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Duplicate state `Loading`. \
+             Give each function a name that gives a different state name."
+                .to_owned(),
+            Some("_loading".to_owned())
+        )]
+    );
+    assert_eq!(variants(&analysis), ["Loading"]);
+}
