@@ -53,7 +53,9 @@ pub use response::{Rejection, Response, Termination};
 pub use target::Target;
 
 #[cfg(feature = "macros")]
-pub use sotu_macros::{Event, choice, composite_state, effect, final_state, state, state_machine};
+pub use sotu_macros::{
+    Event, choice, composite_state, effect, final_state, state, state_machine, submachine_state,
+};
 
 /// The items that the code of the macros refers to.
 ///

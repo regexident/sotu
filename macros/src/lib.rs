@@ -53,7 +53,12 @@ mod parse;
 ///   the block has one
 /// - the enum `Choice`, with one variant for each choice, if the block has one
 /// - the struct `History`, which is hidden from the documentation, if a
-///   composite state declares history
+///   composite state declares history or if the block has a submachine state
+/// - the enum `SubmachineEntry`, which is hidden from the documentation, with
+///   one variant for each submachine state, and the associated function of
+///   `State` that returns the target of each of these states
+/// - one hidden type for each submachine state, which connects the state to
+///   its child machine
 /// - `From<State>`, `From<CompositeState>` and `From<Choice>` for `Target`, so
 ///   that `State::Idle.into()` is a target
 /// - the impls of `Machine`, `StateNode`, `CompositeNode` and `Behavior`, and
@@ -93,6 +98,11 @@ mod parse;
 /// composite state. The function of a composite state is a handler. The
 /// machine offers an event to it when no state inside it answers the event.
 /// A composite state carries no data.
+///
+/// A function with [`submachine_state`] is a state that runs a child machine.
+/// The child is a machine of its own, which the parent owns in a field. The
+/// variant of the state in `State` holds the configuration of the child. A
+/// submachine state carries no data, because its configuration is the child.
 ///
 /// A function with [`choice`] is a choice. The machine calls it when a
 /// transition reaches the choice, and the function returns the `Target<Self>`
@@ -233,6 +243,67 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
     machine::expand_marker("composite_state", item.into()).into()
+}
+
+/// Marks a function of an `impl` block as a submachine state of the machine.
+///
+/// A submachine state runs a child machine in place of a state. The function is
+/// the handler of the state. It takes the same parameters as the handler of a
+/// simple state, but no data, because the child holds the configuration of the
+/// state. The machine offers an event to the child first. If the child does not
+/// handle the event, the machine offers it to the handler of the submachine
+/// state, and then to the composite states that contain it.
+///
+/// The attribute accepts these keys. The keys `machine` and `field` are
+/// required.
+///
+/// - `machine = Type`: the type of the child machine. The child is a machine of
+///   the same mode as the parent. An awaitable parent can also use a blocking
+///   child. A blocking parent with an awaitable child is a compile-time error
+///   at this value. The child has no exit point, and its error type converts
+///   into the error type of the parent with `From`. The event type of the
+///   parent carries each event type of the child. The `Event` derive of the
+///   child does this for a parent enum that has a variant, and a `Carries`
+///   impl, for each of these types. The compiler reports a parent that does not
+///   meet one of these rules at this value.
+/// - `field = name`: the field of the machine that holds the child. It has the
+///   type that `machine` names. Each submachine state names its own field, also
+///   if two states have the same child type, so that each state keeps its own
+///   data and history.
+/// - `parent = function`: the composite state that contains the state. Without
+///   the key, the state is in the top region. A submachine state cannot be a
+///   parent, because it has no region of the parent.
+/// - `entry = function` and `exit = function`: the entry behavior and the exit
+///   behavior of the state. The entry behavior runs before the child starts,
+///   and the exit behavior runs after the child ended.
+/// - `completion = function`: the completion function of the state. The machine
+///   calls it when the child reaches a final state in its top region.
+///
+/// The type `State` has a variant with the name of the function in
+/// `PascalCase`. It holds the configuration of the child, as in
+/// `State::Loading(child::State::Opened)`. A target that names such a value
+/// enters the child at its default entry. The configuration in the value does
+/// not select where the child starts. The child runs its own initial
+/// transition, with its own history. The associated function of `State` with
+/// the name of the function gives the same target without a value, as in
+/// `State::loading()`.
+///
+/// The parent keeps the history of the child in a hidden field of its
+/// `History`. The history of the child lasts as long as the parent lives.
+///
+/// A machine can fail while it runs a child. The error of the child converts
+/// into the error of the parent. The innermost machine that selected the
+/// failing transition and has a recovery function recovers.
+///
+/// The keys `exit_point`, `events` and `context` and the targets that name an
+/// entry point of the child are not available.
+///
+/// The attribute has meaning only in an `impl` block that has
+/// [`state_machine`]. That attribute reads and removes it. If the block has no
+/// `state_machine`, the compiler reports an error at this attribute.
+#[proc_macro_attribute]
+pub fn submachine_state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
+    machine::expand_marker("submachine_state", item.into()).into()
 }
 
 /// Marks a function of an `impl` block as a final state of the machine.
