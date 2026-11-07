@@ -55,6 +55,7 @@ pub(crate) fn generate(model: &Model) -> TokenStream {
     tokens.extend(state_node(model));
     tokens.extend(composite::composite_node(model));
     tokens.extend(history::history_store(model));
+    tokens.extend(submachine::bindings(model));
     tokens.extend(machine(model, &event));
     tokens.extend(behavior(model, &event));
     tokens.extend(constructor(model));
@@ -461,6 +462,7 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
     let recovery = recovery_function(model);
     let effect = effect_function(model);
     let choice = choice::choice_function(model);
+    let submachine = submachine::operations(model);
     let behavior = mode::behavior_path(model);
     let mode::Prefix {
         asyncness,
@@ -488,6 +490,8 @@ fn behavior(model: &Model, event: &TokenStream) -> TokenStream {
             #choice
 
             #recovery
+
+            #submachine
         }
     }
 }
@@ -607,7 +611,7 @@ fn state_functions(model: &Model) -> Vec<TokenStream> {
             composite_name: "composite_entry",
             output: quote!(()),
             default: quote!(()),
-            state_call: |state| state.entry.as_ref(),
+            state_call: |state| handled_by_state(state, state.entry.as_ref()),
             composite_call: |composite| composite.entry.as_ref(),
         },
         StateFunction {
@@ -615,7 +619,7 @@ fn state_functions(model: &Model) -> Vec<TokenStream> {
             composite_name: "composite_exit",
             output: quote!(()),
             default: quote!(()),
-            state_call: |state| state.exit.as_ref(),
+            state_call: |state| handled_by_state(state, state.exit.as_ref()),
             composite_call: |composite| composite.exit.as_ref(),
         },
         StateFunction {
@@ -638,6 +642,16 @@ fn state_functions(model: &Model) -> Vec<TokenStream> {
         })
         .flatten()
         .collect()
+}
+
+/// Returns the entry or exit call that `state_entry` or `state_exit` makes for
+/// `state`.
+///
+/// A submachine state does not use these methods for its entry and exit
+/// behaviors. Its `Binding` calls them, because the entry behavior runs before
+/// the child starts and the exit behavior runs after the child ended.
+fn handled_by_state<'call>(state: &State, call: Option<&'call Call>) -> Option<&'call Call> {
+    call.filter(|_| state.kind != StateKind::Submachine)
 }
 
 /// Generates the method of `function` for the simple states, or `None` if no
@@ -859,7 +873,12 @@ fn error_type(model: &Model) -> TokenStream {
 /// `?` has the place of the return type of the function, because it is the
 /// token that the compiler reports if the conversion does not exist.
 fn answer_of(call: &Call) -> TokenStream {
-    let value = call_of(call);
+    answer_with(call, call_of(call))
+}
+
+/// Generates the answer that applies `?` to `value`, the call of the function
+/// of `call`, as [`answer_of`] does.
+fn answer_with(call: &Call, value: TokenStream) -> TokenStream {
     let question = call.fallible.map(|span| quote::quote_spanned!(span=> ?));
 
     quote!(::core::result::Result::Ok(#value #question))
@@ -875,7 +894,21 @@ fn answer_of(call: &Call) -> TokenStream {
 /// machine. The names of the parameters keep the hygiene of the generated
 /// code and take only the place.
 fn call_of(call: &Call) -> TokenStream {
+    call_in(call, None, "self")
+}
+
+/// Generates the call of the function that `call` names as `call_of` does, for
+/// code that is not in an impl of the machine.
+///
+/// `owner` is the type that has the function, or `None` for `Self`. The
+/// receiver is the name of the parameter that holds the machine, and the code
+/// that calls the function declares this parameter with [`parameter`].
+fn call_in(call: &Call, owner: Option<&syn::Type>, receiver: &str) -> TokenStream {
     let span = call.fallible.unwrap_or_else(Span::call_site);
+    let owner = owner.map_or_else(
+        || quote::quote_spanned!(span=> Self),
+        |owner| quote::quote_spanned!(span=> <#owner>),
+    );
     let mut function = call.function.clone();
 
     if call.fallible.is_some() {
@@ -883,7 +916,12 @@ fn call_of(call: &Call) -> TokenStream {
     }
 
     let arguments = call.arguments.iter().map(|argument| match argument {
-        Argument::Receiver => quote::quote_spanned!(span=> self),
+        Argument::Receiver if receiver == "self" => quote::quote_spanned!(span=> self),
+        Argument::Receiver => {
+            let name = parameter_at(receiver, true, span);
+
+            quote::quote_spanned!(span=> #name)
+        }
         Argument::Event => {
             let name = parameter_at("event", true, span);
 
@@ -917,7 +955,7 @@ fn call_of(call: &Call) -> TokenStream {
 
     let awaiting = mode::awaiting(call, span);
 
-    quote::quote_spanned!(span=> Self::#function(#(#arguments),*) #awaiting)
+    quote::quote_spanned!(span=> #owner::#function(#(#arguments),*) #awaiting)
 }
 
 /// Generates the function that starts the machine in a `const` context.

@@ -9,6 +9,10 @@
 //! - the function that returns such a target, as an associated function of
 //!   `State`
 //! - a field of the hidden type `History` that holds the history of the child
+//! - a hidden unit type that implements the `Binding` of the library for the
+//!   state
+//! - one arm in each function of `Behavior` that runs an operation on the
+//!   child
 //!
 //! A submachine state without a child has no `machine` or no `field`. The
 //! analysis reports it, and the generator writes only its variant of `State`.
@@ -16,15 +20,20 @@
 //!
 //! The tokens that name the child have the place of the value of the key
 //! `machine`, so that the compiler reports a child that does not fit the parent
-//! at this value.
+//! at this value. A child that has the wrong mode, a child whose events the
+//! parent does not carry and a child whose error the parent cannot convert are
+//! these cases.
 
 use proc_macro2::{Span, TokenStream};
 use quote::{quote, quote_spanned};
 use syn::Ident;
 use syn::spanned::Spanned;
 
-use super::{parameter, parent_body, state_path};
-use crate::analyze::{Model, State, Submachine};
+use super::{
+    Argument, answer_with, call_in, context_type, error_type, event_type, history, mode, parameter,
+    parent_body, state_path,
+};
+use crate::analyze::{Mode, Model, State, Submachine};
 
 /// A submachine state that has a child, with its number among them.
 pub(super) struct Bound<'model> {
@@ -64,6 +73,11 @@ fn place(child: &Submachine) -> Span {
 /// child of the submachine state with the number `number`.
 fn slot(number: usize) -> Ident {
     Ident::new(&format!("submachine_{number}"), Span::call_site())
+}
+
+/// Returns the name of the unit type that implements `Binding` for `state`.
+fn binding_name(state: &State, span: Span) -> Ident {
+    Ident::new(&format!("{}Binding", state.variant), span)
 }
 
 /// Returns the associated type `name` of the trait `Machine` for the child, as
@@ -252,4 +266,355 @@ pub(super) fn history_defaults(model: &Model) -> Vec<TokenStream> {
             quote_spanned!(place(bound.child)=> #field: <#ty as ::core::default::Default>::default())
         })
         .collect()
+}
+
+// MARK: Binding
+
+/// The tokens in which the blocking and the awaitable `Binding` differ.
+struct Flavor {
+    /// The path of the module of the operations of the library.
+    operations: TokenStream,
+
+    /// The path of the trait `Binding`.
+    binding: TokenStream,
+}
+
+/// Returns the tokens of the engine of the mode of the machine.
+fn flavor(model: &Model) -> Flavor {
+    match model.mode {
+        Mode::Blocking => Flavor {
+            operations: quote!(::sotu::__private::submachine::blocking),
+            binding: quote!(::sotu::__private::submachine::blocking::Binding),
+        },
+        Mode::Awaitable => Flavor {
+            operations: quote!(::sotu::__private::submachine::awaitable),
+            binding: quote!(::sotu::__private::submachine::awaitable::Binding),
+        },
+    }
+}
+
+/// Generates the unit type of each submachine state with a child, and its impl
+/// of `Binding`. The result is empty for a machine without such a state.
+///
+/// The type is private and hidden. Only the impl of `Behavior` names it. The
+/// impl gives the library the child of the state and the way to move between
+/// the configuration of the parent and the one of the child.
+pub(super) fn bindings(model: &Model) -> TokenStream {
+    let mut tokens = TokenStream::new();
+
+    for bound in bound(model) {
+        tokens.extend(binding(model, &bound));
+    }
+
+    tokens
+}
+
+// sotu[impl submachine.field]
+// uml[impl sm.sub.distinct-instantiation]
+// sotu[impl submachine.events]
+// sotu[impl submachine.modes]
+/// Generates the unit type of one submachine state and its impl of `Binding`.
+///
+/// The function `machine` returns the field that the key `field` names, so that
+/// each submachine state owns its child for the whole life of the parent, also
+/// if two states have the same child type. The function `history` returns the
+/// field of `History` of the state. The type `Events` is the map that reads the
+/// events of the parent, and the child needs a parent that carries its events.
+/// The child has to be a machine of the mode of the parent or, in an awaitable
+/// parent, a blocking machine. The `Binding` of the mode requires it.
+///
+/// The functions `entry` and `exit` call the functions that the keys `entry`
+/// and `exit` name. A state without these keys keeps the default functions.
+fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
+    let Flavor { binding: path, .. } = flavor(model);
+    let span = place(bound.child);
+    let machine = &bound.child.machine;
+    let field = &bound.child.field;
+    let variant = &bound.state.variant;
+    let name = binding_name(bound.state, bound.state.variant.span());
+    let self_type = &model.item.self_ty;
+    let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
+    let state = state_path(model);
+    let history_type = history::history_path(model);
+    let slot = slot(bound.number);
+    let child_history = child_type(bound.child, "History");
+    let child_state = child_type(bound.child, "State");
+    let child_context = child_type_with(bound.child, "Context", quote!(<'ctx, 'data>));
+    let parent_context = quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>);
+    let probe = quote_spanned!(span=> ::sotu::__private::Probe);
+    let fallback = (model.states.len() > 1).then(|| quote!(_ => ::core::option::Option::None,));
+    let behaviors = behavior_functions(model, bound);
+
+    quote! {
+        #[doc(hidden)]
+        struct #name;
+
+        #[automatically_derived]
+        impl #impl_generics #path<#self_type> for #name #where_clause {
+            type Child = #machine;
+            type Events = #probe;
+
+            fn machine(parent: &mut #self_type) -> &mut Self::Child {
+                &mut parent.#field
+            }
+
+            fn history(
+                history: &mut #history_type,
+            ) -> &mut #child_history {
+                &mut history.#slot
+            }
+
+            fn context<'a, 'ctx, 'data: 'ctx>(
+                context: &'a mut #parent_context,
+            ) -> &'a mut #child_context {
+                context
+            }
+
+            fn state(leaf: #child_state) -> #state {
+                State::#variant(leaf)
+            }
+
+            fn leaf(state: #state) -> ::core::option::Option<#child_state> {
+                match state {
+                    State::#variant(leaf) => ::core::option::Option::Some(leaf),
+                    #fallback
+                }
+            }
+
+            #behaviors
+        }
+    }
+}
+
+/// Returns the associated type `name` of the trait `Machine` for the child, with
+/// the generic arguments `arguments`.
+fn child_type_with(child: &Submachine, name: &str, arguments: TokenStream) -> TokenStream {
+    let machine = &child.machine;
+    let name = Ident::new(name, place(child));
+
+    quote_spanned!(place(child)=> <#machine as ::sotu::__private::Machine>::#name #arguments)
+}
+
+/// Generates the functions `entry` and `exit` of `Binding` for a submachine
+/// state. A function exists only if the state names a function of its kind.
+fn behavior_functions(model: &Model, bound: &Bound<'_>) -> TokenStream {
+    let self_type = &model.item.self_ty;
+    let error = error_type(model);
+    let mode::Prefix {
+        asyncness,
+        generics,
+    } = mode::prefix(model);
+    let context = match model.mode {
+        Mode::Blocking => context_type(model),
+        Mode::Awaitable => {
+            quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>)
+        }
+    };
+    let functions = [("entry", &bound.state.entry), ("exit", &bound.state.exit)];
+    let mut tokens = TokenStream::new();
+
+    for (name, call) in functions {
+        let Some(call) = call else {
+            continue;
+        };
+        let name = Ident::new(name, Span::call_site());
+        let parent_name = parameter("parent", call.arguments.contains(&Argument::Receiver));
+        let context_name = parameter("context", call.arguments.contains(&Argument::Context));
+        let answer = answer_with(call, call_in(call, Some(self_type), "parent"));
+
+        tokens.extend(quote! {
+            #asyncness fn #name #generics (
+                #parent_name: &mut #self_type,
+                #context_name: &mut #context,
+            ) -> ::core::result::Result<(), #error> {
+                #answer
+            }
+        });
+    }
+
+    tokens
+}
+
+// MARK: Operations
+
+/// Generates the functions of `Behavior` that run the operations of the library
+/// on the child of the active submachine state, or `None` for a machine that
+/// has no submachine state with a child.
+///
+/// Each function has one arm for each submachine state, which is one call of an
+/// operation with the binding of the state. The other states get the answer of
+/// the default function: the event stays unhandled, the state enters as it is,
+/// nothing exits and the state is not complete. The arm `_` is left out if
+/// every state of the machine is a submachine state, because the compiler warns
+/// about an arm that no value reaches. The path of each call has the place of
+/// the key `machine`.
+pub(super) fn operations(model: &Model) -> Option<TokenStream> {
+    let bound = bound(model);
+
+    if bound.is_empty() {
+        return None;
+    }
+
+    let event = event_type(model);
+    let state = state_path(model);
+    let history_type = history::history_path(model);
+    let context = context_type(model);
+    let error = error_type(model);
+    let entry_path = entry_path(model);
+    let results = quote!(::sotu::__private::submachine);
+    let mode::Prefix {
+        asyncness,
+        generics,
+    } = mode::prefix(model);
+    let all = bound.len() == model.states.len();
+    let leaf = parameter("leaf", true);
+    let history = parameter("history", true);
+    let context_name = parameter("context", true);
+    let event_name = parameter("event", true);
+    let state_name = parameter("state", true);
+    let entry_name = parameter("entry", true);
+
+    let dispatch_arms = bound.iter().map(|bound| {
+        let variant = &bound.state.variant;
+        let call = operation(
+            model,
+            bound,
+            "dispatch",
+            quote!(#leaf, #history, #event_name, #context_name),
+        );
+
+        quote!(::core::option::Option::Some(State::#variant(_)) => #call)
+    });
+    let enter_arms = bound.iter().map(|bound| {
+        let variant = &bound.state.variant;
+        let call = operation(model, bound, "enter", quote!(#history, #context_name));
+
+        quote!(State::#variant(_) => #call)
+    });
+    let entry_arms = bound.iter().map(|bound| {
+        let variant = &bound.state.variant;
+        let call = operation(model, bound, "enter", quote!(#history, #context_name));
+
+        quote!(SubmachineEntry::#variant(_) => #call)
+    });
+    let exit_arms = bound.iter().map(|bound| {
+        let variant = &bound.state.variant;
+        let call = operation(model, bound, "exit", quote!(#leaf, #history, #context_name));
+
+        quote!(::core::option::Option::Some(State::#variant(_)) => #call)
+    });
+    let completed_arms = bound.iter().map(|bound| {
+        let variant = &bound.state.variant;
+        let operations = flavor(model).operations;
+        let binding = binding_name(bound.state, place(bound.child));
+        let completed = Ident::new("completed", place(bound.child));
+        let path = quote_spanned!(place(bound.child)=> #operations::#completed::<#binding, Self>);
+
+        quote!(State::#variant(leaf) => #path(leaf))
+    });
+    let keep = (!all).then(|| {
+        quote! {
+            #state_name => ::core::result::Result::Ok(
+                #results::Entered::State(#state_name)
+            ),
+        }
+    });
+    let not_complete = (!all).then(|| quote!(_ => false,));
+
+    Some(quote! {
+        #asyncness fn submachine_dispatch #generics (
+            &mut self,
+            #leaf: &mut ::core::option::Option<#state>,
+            #history: &mut #history_type,
+            #event_name: #event,
+            #context_name: &mut #context,
+        ) -> ::core::result::Result<
+            #results::Dispatched<Self>,
+            #results::DispatchFailure<Self>,
+        > {
+            match #leaf {
+                #(#dispatch_arms,)*
+                _ => ::core::result::Result::Ok(#results::Dispatched::Unhandled(#event_name)),
+            }
+        }
+
+        #asyncness fn submachine_enter #generics (
+            &mut self,
+            #state_name: #state,
+            #history: &mut #history_type,
+            #context_name: &mut #context,
+        ) -> ::core::result::Result<
+            #results::Entered<Self>,
+            #results::EnterFailure<Self>,
+        > {
+            match #state_name {
+                #(#enter_arms,)*
+                #keep
+            }
+        }
+
+        #asyncness fn submachine_enter_entry #generics (
+            &mut self,
+            #entry_name: #entry_path,
+            #history: &mut #history_type,
+            #context_name: &mut #context,
+        ) -> ::core::result::Result<
+            #results::Entered<Self>,
+            #results::EnterFailure<Self>,
+        > {
+            match #entry_name {
+                #(#entry_arms,)*
+            }
+        }
+
+        #asyncness fn submachine_exit #generics (
+            &mut self,
+            #leaf: &mut ::core::option::Option<#state>,
+            #history: &mut #history_type,
+            #context_name: &mut #context,
+        ) -> ::core::result::Result<(), #error> {
+            match #leaf {
+                #(#exit_arms,)*
+                _ => ::core::result::Result::Ok(()),
+            }
+        }
+
+        fn submachine_completed(&self, #state_name: &#state) -> bool {
+            match #state_name {
+                #(#completed_arms,)*
+                #not_complete
+            }
+        }
+    })
+}
+
+/// Generates the call of the operation `name` of the library with the binding of
+/// `bound`. The first argument is the receiver of the parent, and `arguments`
+/// are the others.
+///
+/// The path of the call and the receiver have the place of the key `machine`,
+/// so that a bound that the operation needs and the child or the parent does
+/// not meet is reported there. The compiler blames the argument whose type has
+/// the missing bound. The call of an operation of an awaitable machine is
+/// awaited.
+fn operation(model: &Model, bound: &Bound<'_>, name: &str, arguments: TokenStream) -> TokenStream {
+    let span = place(bound.child);
+    let Flavor { operations, .. } = flavor(model);
+    let name = Ident::new(name, span);
+    let binding = binding_name(bound.state, span);
+
+    match model.mode {
+        Mode::Blocking => {
+            let path = quote_spanned!(span=> #operations::#name::<#binding, _>);
+
+            quote_spanned!(span=> #path(self, #arguments))
+        }
+        // The third parameter is the mode of the child, which the compiler
+        // infers from the child.
+        Mode::Awaitable => {
+            let path = quote_spanned!(span=> #operations::#name::<#binding, _, _>);
+
+            quote_spanned!(span=> #path(self, #arguments).await)
+        }
+    }
 }

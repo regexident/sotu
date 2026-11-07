@@ -5,7 +5,7 @@
 //! child. The parent owns one child for each submachine state, so that two
 //! submachine states of one child type use two fields.
 
-use syn::{Error, Type};
+use syn::{Error, Ident, Type};
 
 use crate::parse::SubmachineAttribute;
 
@@ -13,6 +13,9 @@ use crate::parse::SubmachineAttribute;
 pub(crate) struct Submachine {
     /// The type of the child machine.
     pub(crate) machine: Type,
+
+    /// The field of the machine that holds the child.
+    pub(crate) field: Ident,
 }
 
 /// Returns the child machine of a submachine state, and reports each of the
@@ -50,9 +53,8 @@ pub(super) fn child_of(
         "child",
     );
 
-    attribute.field.as_ref()?;
-
     Some(Submachine {
         machine: attribute.machine.clone()?,
+        field: attribute.field.clone()?,
     })
 }

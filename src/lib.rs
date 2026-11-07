@@ -63,9 +63,24 @@ pub use sotu_macros::{Event, choice, composite_state, effect, final_state, state
 #[doc(hidden)]
 pub mod __private {
     pub use crate::{
-        Carries, CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, StateKind,
-        StateNode, SubEvent, Target,
+        Carries, CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, Probe,
+        StateKind, StateNode, SubEvent, Target,
     };
+
+    /// The items of the submachine states.
+    pub mod submachine {
+        pub use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+
+        /// The operations of the blocking engine.
+        pub mod blocking {
+            pub use crate::submachine::blocking::{Binding, completed, dispatch, enter, exit};
+        }
+
+        /// The operations of the awaitable engine.
+        pub mod awaitable {
+            pub use crate::submachine::awaitable::{Binding, completed, dispatch, enter, exit};
+        }
+    }
 
     /// The items of the awaitable engine.
     pub mod awaitable {
