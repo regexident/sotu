@@ -1,0 +1,43 @@
+//! Runs the blocking wrappers of the washer and of the dryer as plain
+//! functions that return the result and the trace of a step.
+
+pub(crate) use sotu::blocking::StateMachine;
+use sotu::blocking::Uninitialized;
+use sotu::{Failure, Response};
+
+use super::signal::Trace;
+use super::washer::{self, Washer};
+
+/// The result of one event and the trace of its step.
+pub(crate) type Step<M> = (Result<Response<M>, Failure<M>>, Trace);
+
+/// Initializes `washer` and returns it with the trace of the initial
+/// transition.
+pub(crate) fn init(washer: Washer) -> (StateMachine<Washer>, Trace) {
+    let mut trace = Vec::new();
+    let machine = match Uninitialized::new(washer).try_init(&mut trace) {
+        Ok(machine) => machine,
+        Err(failure) => panic!("the initial transition failed with {:?}", failure.error),
+    };
+
+    (machine, trace)
+}
+
+/// Sends `event` to `machine` and returns the result with the trace of the
+/// step.
+pub(crate) fn send(machine: &mut StateMachine<Washer>, event: washer::Input) -> Step<Washer> {
+    let mut trace = Vec::new();
+    let result = machine.handle(event, &mut trace);
+
+    (result, trace)
+}
+
+/// Sends `event` to `machine` and returns the trace of the step. The step
+/// returns a response that is not a failure.
+pub(crate) fn run(machine: &mut StateMachine<Washer>, event: washer::Input) -> Trace {
+    let (result, trace) = send(machine, event);
+
+    assert!(result.is_ok(), "the step failed: {result:?}");
+
+    trace
+}

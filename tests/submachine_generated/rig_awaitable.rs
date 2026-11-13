@@ -1,0 +1,63 @@
+//! Runs the awaitable wrappers of the washer and of the dryer as plain
+//! functions that return the result and the trace of a step.
+//!
+//! Each function polls the future of the wrapper until it completes. The
+//! functions have the names and the results of the functions of the blocking
+//! rig, so that the same scenario files run on both.
+
+use core::future::Future;
+use core::pin::pin;
+use core::task::{Context, Poll, Waker};
+
+pub(crate) use sotu::awaitable::StateMachine;
+use sotu::awaitable::Uninitialized;
+use sotu::{Failure, Response};
+
+use super::signal::Trace;
+use super::washer::{self, Washer};
+
+/// The result of one event and the trace of its step.
+pub(crate) type Step<M> = (Result<Response<M>, Failure<M>>, Trace);
+
+/// Polls `future` until it completes and returns its output.
+fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = pin!(future);
+    let mut context = Context::from_waker(Waker::noop());
+
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+    }
+}
+
+/// Initializes `washer` and returns it with the trace of the initial
+/// transition.
+pub(crate) fn init(washer: Washer) -> (StateMachine<Washer>, Trace) {
+    let mut trace = Vec::new();
+    let machine = match block_on(Uninitialized::new(washer).try_init(&mut trace)) {
+        Ok(machine) => machine,
+        Err(failure) => panic!("the initial transition failed with {:?}", failure.error),
+    };
+
+    (machine, trace)
+}
+
+/// Sends `event` to `machine` and returns the result with the trace of the
+/// step.
+pub(crate) fn send(machine: &mut StateMachine<Washer>, event: washer::Input) -> Step<Washer> {
+    let mut trace = Vec::new();
+    let result = block_on(machine.handle(event, &mut trace));
+
+    (result, trace)
+}
+
+/// Sends `event` to `machine` and returns the trace of the step. The step
+/// returns a response that is not a failure.
+pub(crate) fn run(machine: &mut StateMachine<Washer>, event: washer::Input) -> Trace {
+    let (result, trace) = send(machine, event);
+
+    assert!(result.is_ok(), "the step failed: {result:?}");
+
+    trace
+}
