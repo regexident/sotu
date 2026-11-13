@@ -1,11 +1,13 @@
 //! The machines of the suite, written with the attributes of the crate.
 //!
-//! A washer runs a door in its submachine state `Loading`.
+//! A washer runs a door in its submachine state `Loading`. Both have a recovery
+//! function.
 //!
 //! ```plain
 //! Washer              Door
 //!   Idle                Closed (initial)
 //!   Loading: Door       Opened
+//!                       Sealed (final)
 //! ```
 //!
 //! Every behavior writes its name to the context, so each test compares the
@@ -34,6 +36,18 @@ macro_rules! machines {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Seal;
 
+            /// Makes the handler of a closed door fail.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) struct Slam;
+
+            /// Makes a closed door take a transition whose effect fails.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) struct Jam;
+
+            /// Makes a closed door end the root machine.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) struct Halt;
+
             /// The events of the washer that no child handles.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Command {
@@ -49,11 +63,12 @@ macro_rules! machines {
             }
         }
 
-        /// A child.
+        /// A child with a recovery function, an entry behavior and a
+        /// completion function that can fail, and a final state.
         pub(crate) mod door {
             use sotu::prelude::*;
 
-            use super::signal::{Close, Open, Seal, Trace};
+            use super::signal::{Close, Halt, Jam, Open, Seal, Slam, Trace};
 
             /// The events of a door.
             #[derive(Eq, PartialEq, Debug, Event)]
@@ -61,29 +76,50 @@ macro_rules! machines {
                 Open(Open),
                 Close(Close),
                 Seal(Seal),
+                Slam(Slam),
+                Jam(Jam),
+                Halt(Halt),
             }
 
-            /// A door.
+            /// The error of a door.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Fault {
+                Handler,
+                Effect,
+                Entry,
+                Completion,
+            }
+
+            /// A door that fails in the entry behavior or in the completion
+            /// function of `Closed` when a flag says so.
             #[derive(Default, Debug)]
-            pub(crate) struct Door;
+            pub(crate) struct Door {
+                pub(crate) fail_entry: bool,
+                pub(crate) fail_completion: bool,
+            }
 
             #[state_machine(
                 initial = State::Closed,
                 event = event: Input,
                 context = trace: Trace,
                 effect = &'static str,
+                error = Fault,
+                recovery = recover,
                 visibility = pub(crate),
                 derive(Copy, Clone, Eq, PartialEq, Debug),
             )]
             impl Door {
-                #[state(entry = closed_entry, exit = closed_exit)]
-                $($child)? fn closed(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                #[state(entry = closed_entry, exit = closed_exit, completion = closed_completion)]
+                $($child)? fn closed(trace: &mut Trace, event: &Input) -> Result<Outcome<Self>, Fault> {
                     trace.push("closed.event");
 
                     match event {
-                        Input::Open(_) => Transition(State::Opened.into()).with("open"),
-                        Input::Seal(_) => Transition(State::Sealed.into()).with("seal"),
-                        Input::Close(_) => Unhandled,
+                        Input::Open(_) => Ok(Transition(State::Opened.into()).with("open")),
+                        Input::Seal(_) => Ok(Transition(State::Sealed.into()).with("seal")),
+                        Input::Jam(_) => Ok(Transition(State::Opened.into()).with("fail")),
+                        Input::Halt(_) => Ok(Transition(Target::terminate()).with("halt")),
+                        Input::Slam(_) => Err(Fault::Handler),
+                        Input::Close(_) => Ok(Unhandled),
                     }
                 }
 
@@ -93,19 +129,34 @@ macro_rules! machines {
 
                     match event {
                         Input::Close(_) => Transition(State::Closed.into()).with("close"),
-                        Input::Open(_) | Input::Seal(_) => Unhandled,
+                        _ => Unhandled,
                     }
                 }
 
                 #[final_state]
                 fn sealed() {}
 
-                fn closed_entry(trace: &mut Trace) {
+                fn closed_entry(&self, trace: &mut Trace) -> Result<(), Fault> {
                     trace.push("closed.entry");
+
+                    match self.fail_entry {
+                        true => Err(Fault::Entry),
+                        false => Ok(()),
+                    }
                 }
 
                 fn closed_exit(trace: &mut Trace) {
                     trace.push("closed.exit");
+                }
+
+                fn closed_completion(&self, trace: &mut Trace) -> Result<Outcome<Self>, Fault> {
+                    if !self.fail_completion {
+                        return Ok(Unhandled);
+                    }
+
+                    trace.push("closed.completion");
+
+                    Err(Fault::Completion)
                 }
 
                 fn opened_entry(trace: &mut Trace) {
@@ -117,18 +168,29 @@ macro_rules! machines {
                 }
 
                 #[effect]
-                fn apply(trace: &mut Trace, effect: &'static str) {
+                fn apply(trace: &mut Trace, effect: &'static str) -> Result<(), Fault> {
                     trace.push(effect);
+
+                    match effect {
+                        "fail" => Err(Fault::Effect),
+                        _ => Ok(()),
+                    }
+                }
+
+                fn recover(trace: &mut Trace, _fault: &Fault) -> Target<Self> {
+                    trace.push("door.recovery");
+
+                    State::Closed.into()
                 }
             }
         }
 
-        /// A parent that runs a door in `Loading`.
+        /// A parent that recovers. It runs a door in `Loading`.
         pub(crate) mod washer {
             use sotu::prelude::*;
 
             use super::door::{self, Door};
-            use super::signal::{Close, Command, Open, Seal, Trace};
+            use super::signal::{Close, Command, Halt, Jam, Open, Seal, Slam, Trace};
 
             /// The events of the washer: its own commands and each event of
             /// the door.
@@ -138,12 +200,29 @@ macro_rules! machines {
                 Open(Open),
                 Close(Close),
                 Seal(Seal),
+                Slam(Slam),
+                Jam(Jam),
+                Halt(Halt),
+            }
+
+            /// The error of the washer. It holds the error of a child.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Error {
+                Door(door::Fault),
+            }
+
+            impl From<door::Fault> for Error {
+                fn from(fault: door::Fault) -> Self {
+                    Self::Door(fault)
+                }
             }
 
             /// A washer that owns one child for each submachine state.
             #[derive(Default, Debug)]
             pub(crate) struct Washer {
                 pub(crate) door: Door,
+                /// The error that the recovery function received last.
+                pub(crate) seen: Option<Error>,
             }
 
             #[state_machine(
@@ -151,6 +230,8 @@ macro_rules! machines {
                 event = event: Input,
                 context = trace: Trace,
                 effect = &'static str,
+                error = Error,
+                recovery = recover,
                 visibility = pub(crate),
                 derive(Clone, Eq, PartialEq, Debug),
             )]
@@ -210,6 +291,13 @@ macro_rules! machines {
                 #[effect]
                 fn apply(trace: &mut Trace, effect: &'static str) {
                     trace.push(effect);
+                }
+
+                fn recover(&mut self, trace: &mut Trace, error: &Error) -> Target<Self> {
+                    trace.push("washer.recovery");
+                    self.seen = Some(*error);
+
+                    State::Idle.into()
                 }
             }
         }

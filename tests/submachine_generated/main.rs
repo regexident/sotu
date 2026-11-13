@@ -33,6 +33,8 @@ macro_rules! combination {
 
         #[path = "entry.rs"]
         mod entry;
+        #[path = "failures.rs"]
+        mod failures;
     };
 }
 
