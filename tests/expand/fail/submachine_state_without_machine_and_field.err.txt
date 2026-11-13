@@ -1,0 +1,13 @@
+error: Missing `machine`. Add the key, as in `#[submachine_state(machine = Child)]`.
+  --> /tests/expand/fail/submachine_state_without_machine_and_field.rs:18:5
+   |
+18 |     #[submachine_state]
+   |     ^^^^^^^^^^^^^^^^^^^
+
+error: Missing `field`. Add the key, as in `#[submachine_state(field = child)]`.
+  --> /tests/expand/fail/submachine_state_without_machine_and_field.rs:18:5
+   |
+18 |     #[submachine_state]
+   |     ^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 2 previous errors
