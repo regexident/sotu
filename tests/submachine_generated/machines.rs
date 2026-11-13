@@ -1,13 +1,19 @@
 //! The machines of the suite, written with the attributes of the crate.
 //!
-//! A washer runs a door in its submachine state `Loading`. Both have a recovery
-//! function.
+//! A washer runs a door in its submachine state `Loading` and a hatch in its
+//! submachine state `Draining`. A dryer runs a hatch in its submachine state
+//! `Venting` and has no recovery function.
 //!
 //! ```plain
-//! Washer              Door
-//!   Idle                Closed (initial)
-//!   Loading: Door       Opened
-//!                       Sealed (final)
+//! Washer (recovery)                      Dryer (no recovery)
+//!   Idle                                   Idle
+//!   Loading: submachine state of Door      Venting: submachine state of Hatch
+//!   Draining: submachine state of Hatch
+//!
+//! Door (recovery)                        Hatch (no recovery)
+//!   Closed (initial)                       Shut (initial)
+//!   Opened                                 Ajar
+//!   Sealed (final)
 //! ```
 //!
 //! Every behavior writes its name to the context, so each test compares the
@@ -36,11 +42,12 @@ macro_rules! machines {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Seal;
 
-            /// Makes the handler of a closed door fail.
+            /// Makes the handler of a closed door or of a shut hatch fail.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Slam;
 
-            /// Makes a closed door take a transition whose effect fails.
+            /// Makes a closed door or a shut hatch take a transition whose
+            /// effect fails.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Jam;
 
@@ -48,7 +55,8 @@ macro_rules! machines {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Halt;
 
-            /// The events of the washer that no child handles.
+            /// The events of the washer and of the dryer that no child
+            /// handles.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Command {
                 /// Enters `Loading` with a target that names a leaf of the
@@ -56,6 +64,8 @@ macro_rules! machines {
                 Load,
                 /// Enters `Loading` with the target of its function.
                 Fill,
+                /// Enters the submachine state that runs a hatch.
+                Drain,
                 /// Leaves a submachine state.
                 Stop,
                 /// Is handled by the handler of a submachine state.
@@ -185,15 +195,82 @@ macro_rules! machines {
             }
         }
 
-        /// A parent that recovers. It runs a door in `Loading`.
+        /// A child without a recovery function.
+        pub(crate) mod hatch {
+            use sotu::prelude::*;
+
+            use super::signal::{Jam, Slam, Trace};
+
+            /// The events of a hatch.
+            #[derive(Eq, PartialEq, Debug, Event)]
+            pub(crate) enum Input {
+                Slam(Slam),
+                Jam(Jam),
+            }
+
+            /// The error of a hatch.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Fault {
+                Handler,
+                Effect,
+            }
+
+            /// A hatch.
+            #[derive(Default, Debug)]
+            pub(crate) struct Hatch;
+
+            #[state_machine(
+                initial = State::Shut,
+                event = event: Input,
+                context = trace: Trace,
+                effect = &'static str,
+                error = Fault,
+                visibility = pub(crate),
+                derive(Copy, Clone, Eq, PartialEq, Debug),
+            )]
+            impl Hatch {
+                #[state(exit = shut_exit)]
+                $($child)? fn shut(trace: &mut Trace, event: &Input) -> Result<Outcome<Self>, Fault> {
+                    trace.push("shut.event");
+
+                    match event {
+                        Input::Slam(_) => Err(Fault::Handler),
+                        Input::Jam(_) => Ok(Transition(State::Ajar.into()).with("fail")),
+                    }
+                }
+
+                #[state]
+                fn ajar() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                fn shut_exit(trace: &mut Trace) {
+                    trace.push("shut.exit");
+                }
+
+                #[effect]
+                fn apply(trace: &mut Trace, effect: &'static str) -> Result<(), Fault> {
+                    trace.push(effect);
+
+                    match effect {
+                        "fail" => Err(Fault::Effect),
+                        _ => Ok(()),
+                    }
+                }
+            }
+        }
+
+        /// A parent that recovers. It runs a door in `Loading` and a hatch in
+        /// `Draining`.
         pub(crate) mod washer {
             use sotu::prelude::*;
 
             use super::door::{self, Door};
+            use super::hatch::{self, Hatch};
             use super::signal::{Close, Command, Halt, Jam, Open, Seal, Slam, Trace};
 
             /// The events of the washer: its own commands and each event of
-            /// the door.
+            /// the door and of the hatch.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Command(Command),
@@ -209,6 +286,7 @@ macro_rules! machines {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Error {
                 Door(door::Fault),
+                Hatch(hatch::Fault),
             }
 
             impl From<door::Fault> for Error {
@@ -217,10 +295,17 @@ macro_rules! machines {
                 }
             }
 
+            impl From<hatch::Fault> for Error {
+                fn from(fault: hatch::Fault) -> Self {
+                    Self::Hatch(fault)
+                }
+            }
+
             /// A washer that owns one child for each submachine state.
             #[derive(Default, Debug)]
             pub(crate) struct Washer {
                 pub(crate) door: Door,
+                pub(crate) hatch: Hatch,
                 /// The error that the recovery function received last.
                 pub(crate) seen: Option<Error>,
             }
@@ -245,6 +330,9 @@ macro_rules! machines {
                             Transition(State::Loading(door::State::Opened).into()).with("load")
                         }
                         Input::Command(Command::Fill) => Transition(State::loading()).with("fill"),
+                        Input::Command(Command::Drain) => {
+                            Transition(State::draining()).with("drain")
+                        }
                         _ => Unhandled,
                     }
                 }
@@ -261,6 +349,16 @@ macro_rules! machines {
 
                     match event {
                         Input::Command(Command::Rinse) => Handled,
+                        Input::Command(Command::Stop) => Transition(State::Idle.into()).with("stop"),
+                        _ => Unhandled,
+                    }
+                }
+
+                #[submachine_state(machine = Hatch, field = hatch)]
+                fn draining(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("draining.event");
+
+                    match event {
                         Input::Command(Command::Stop) => Transition(State::Idle.into()).with("stop"),
                         _ => Unhandled,
                     }
@@ -298,6 +396,71 @@ macro_rules! machines {
                     self.seen = Some(*error);
 
                     State::Idle.into()
+                }
+            }
+        }
+
+        /// A parent that has no recovery function.
+        pub(crate) mod dryer {
+            use sotu::prelude::*;
+
+            use super::hatch::{self, Hatch};
+            use super::signal::{Command, Jam, Slam, Trace};
+
+            /// The events of the dryer.
+            #[derive(Eq, PartialEq, Debug, Event)]
+            pub(crate) enum Input {
+                Command(Command),
+                Slam(Slam),
+                Jam(Jam),
+            }
+
+            /// The error of the dryer.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Error {
+                Hatch(hatch::Fault),
+            }
+
+            impl From<hatch::Fault> for Error {
+                fn from(fault: hatch::Fault) -> Self {
+                    Self::Hatch(fault)
+                }
+            }
+
+            /// A dryer that owns one hatch.
+            #[derive(Default, Debug)]
+            pub(crate) struct Dryer {
+                pub(crate) hatch: Hatch,
+            }
+
+            #[state_machine(
+                initial = State::Idle,
+                event = event: Input,
+                context = trace: Trace,
+                effect = &'static str,
+                error = Error,
+                visibility = pub(crate),
+                derive(Clone, Eq, PartialEq, Debug),
+            )]
+            impl Dryer {
+                #[state]
+                $($parent)? fn idle(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("idle.event");
+
+                    match event {
+                        Input::Command(Command::Drain) => Transition(State::venting()).with("vent"),
+                        _ => Unhandled,
+                    }
+                }
+
+                #[submachine_state(machine = Hatch, field = hatch)]
+                fn venting() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[effect]
+                fn apply(trace: &mut Trace, effect: &'static str) {
+                    trace.push(effect);
                 }
             }
         }

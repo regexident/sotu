@@ -13,6 +13,7 @@ pub(crate) use sotu::awaitable::StateMachine;
 use sotu::awaitable::Uninitialized;
 use sotu::{Failure, Response};
 
+use super::dryer::{self, Dryer};
 use super::signal::Trace;
 use super::washer::{self, Washer};
 
@@ -60,4 +61,23 @@ pub(crate) fn run(machine: &mut StateMachine<Washer>, event: washer::Input) -> T
     assert!(result.is_ok(), "the step failed: {result:?}");
 
     trace
+}
+
+/// Initializes `dryer`.
+pub(crate) fn init_dryer(dryer: Dryer) -> StateMachine<Dryer> {
+    let mut trace = Vec::new();
+
+    match block_on(Uninitialized::new(dryer).try_init(&mut trace)) {
+        Ok(machine) => machine,
+        Err(failure) => panic!("the initial transition failed with {:?}", failure.error),
+    }
+}
+
+/// Sends `event` to `machine` and returns the result with the trace of the
+/// step.
+pub(crate) fn send_dryer(machine: &mut StateMachine<Dryer>, event: dryer::Input) -> Step<Dryer> {
+    let mut trace = Vec::new();
+    let result = block_on(machine.handle(event, &mut trace));
+
+    (result, trace)
 }

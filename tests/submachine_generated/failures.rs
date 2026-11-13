@@ -9,7 +9,9 @@
 use sotu::{Failed, Failure, Response, Termination};
 
 use super::door;
-use super::rig::{StateMachine, init, run, send};
+use super::dryer::{self, Dryer};
+use super::hatch;
+use super::rig::{StateMachine, init, init_dryer, run, send, send_dryer};
 use super::signal::{Close, Command, Halt, Jam, Slam};
 use super::washer::{Error, Input, State, Washer};
 
@@ -76,6 +78,51 @@ fn a_child_with_a_recovery_function_recovers_from_a_failure_in_its_own_transitio
     );
     assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
     assert_eq!(machine.seen, None);
+}
+
+// sotu[verify error.submachine]
+#[test]
+fn a_parent_recovers_from_a_failure_in_a_transition_of_a_child_without_recovery() {
+    let (mut machine, _) = init(Washer::default());
+
+    run(&mut machine, Input::Command(Command::Drain));
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let failed = execution_failure(result);
+
+    assert_eq!(failed.error, Error::Hatch(hatch::Fault::Effect));
+    assert!(failed.recovered);
+    // The recovery drops the configuration and runs no exit behavior.
+    assert_eq!(
+        trace,
+        [
+            "shut.event",
+            "shut.exit",
+            "fail",
+            "washer.recovery",
+            "idle.entry"
+        ]
+    );
+    assert_eq!(machine.seen, Some(Error::Hatch(hatch::Fault::Effect)));
+    assert_eq!(machine.state(), Some(&State::Idle));
+}
+
+#[test]
+fn a_failure_in_a_transition_of_a_child_poisons_the_machine_if_no_machine_recovers() {
+    let mut machine = init_dryer(Dryer::default());
+
+    let (result, _) = send_dryer(&mut machine, dryer::Input::Command(Command::Drain));
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+
+    let (result, trace) = send_dryer(&mut machine, dryer::Input::Jam(Jam));
+
+    let failed = execution_failure(result);
+
+    assert_eq!(failed.error, dryer::Error::Hatch(hatch::Fault::Effect));
+    assert!(!failed.recovered);
+    assert_eq!(trace, ["shut.event", "shut.exit", "fail"]);
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
 }
 
 // MARK: Failure in a transition of the parent
