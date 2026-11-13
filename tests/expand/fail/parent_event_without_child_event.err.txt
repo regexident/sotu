@@ -1,0 +1,26 @@
+error[E0277]: the trait bound `Input: Carries<Open>` is not satisfied
+  --> /tests/expand/fail/parent_event_without_child_event.rs:48:34
+   |
+48 |     #[submachine_state(machine = door::Door, field = door)]
+   |                                  ^^^^ unsatisfied trait bound
+   |
+   = help: the trait `Carries<Open>` is not implemented for `Input`
+           but trait `Carries<Wash>` is implemented for it
+   = help: for that trait implementation, expected `Wash`, found `Open`
+note: required for `door::Input` to implement `SubEvent<Input>`
+  --> /tests/expand/fail/parent_event_without_child_event.rs:8:14
+   |
+ 8 |     #[derive(Event)]
+   |              ^^^^^ unsatisfied trait bound introduced in this `derive` macro
+ 9 |     pub enum Input {
+   |              ^^^^^
+   = note: required for `Probe` to implement `EventMap<Input, door::Input>`
+note: required by a bound in `sotu::submachine::blocking::Binding::Events`
+  --> /src/submachine/blocking.rs:57:18
+   |
+57 |     type Events: EventMap<P::Event, <Self::Child as Machine>::Event>;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Binding::Events`
+   = note: this error originates in the derive macro `Event` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
