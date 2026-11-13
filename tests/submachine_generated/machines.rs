@@ -30,6 +30,10 @@ macro_rules! machines {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Close;
 
+            /// Seals a door, so that it reaches its final state.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) struct Seal;
+
             /// The events of the washer that no child handles.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Command {
@@ -40,6 +44,8 @@ macro_rules! machines {
                 Fill,
                 /// Leaves a submachine state.
                 Stop,
+                /// Is handled by the handler of a submachine state.
+                Rinse,
             }
         }
 
@@ -47,13 +53,14 @@ macro_rules! machines {
         pub(crate) mod door {
             use sotu::prelude::*;
 
-            use super::signal::{Close, Open, Trace};
+            use super::signal::{Close, Open, Seal, Trace};
 
             /// The events of a door.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Open(Open),
                 Close(Close),
+                Seal(Seal),
             }
 
             /// A door.
@@ -75,6 +82,7 @@ macro_rules! machines {
 
                     match event {
                         Input::Open(_) => Transition(State::Opened.into()).with("open"),
+                        Input::Seal(_) => Transition(State::Sealed.into()).with("seal"),
                         Input::Close(_) => Unhandled,
                     }
                 }
@@ -85,9 +93,12 @@ macro_rules! machines {
 
                     match event {
                         Input::Close(_) => Transition(State::Closed.into()).with("close"),
-                        Input::Open(_) => Unhandled,
+                        Input::Open(_) | Input::Seal(_) => Unhandled,
                     }
                 }
+
+                #[final_state]
+                fn sealed() {}
 
                 fn closed_entry(trace: &mut Trace) {
                     trace.push("closed.entry");
@@ -117,7 +128,7 @@ macro_rules! machines {
             use sotu::prelude::*;
 
             use super::door::{self, Door};
-            use super::signal::{Close, Command, Open, Trace};
+            use super::signal::{Close, Command, Open, Seal, Trace};
 
             /// The events of the washer: its own commands and each event of
             /// the door.
@@ -126,6 +137,7 @@ macro_rules! machines {
                 Command(Command),
                 Open(Open),
                 Close(Close),
+                Seal(Seal),
             }
 
             /// A washer that owns one child for each submachine state.
@@ -161,11 +173,13 @@ macro_rules! machines {
                     field = door,
                     entry = loading_entry,
                     exit = loading_exit,
+                    completion = loading_completion,
                 )]
                 fn loading(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("loading.event");
 
                     match event {
+                        Input::Command(Command::Rinse) => Handled,
                         Input::Command(Command::Stop) => Transition(State::Idle.into()).with("stop"),
                         _ => Unhandled,
                     }
@@ -185,6 +199,12 @@ macro_rules! machines {
 
                 fn loading_exit(trace: &mut Trace) {
                     trace.push("loading.exit");
+                }
+
+                fn loading_completion(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("loading.completion");
+
+                    Transition(State::Idle.into()).with("loading.completed")
                 }
 
                 #[effect]

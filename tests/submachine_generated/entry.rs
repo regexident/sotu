@@ -8,7 +8,7 @@ use sotu::Response;
 
 use super::door;
 use super::rig::{StateMachine, init, run, send};
-use super::signal::{Close, Command, Open};
+use super::signal::{Close, Command, Open, Seal};
 use super::washer::{Input, State, Washer};
 
 /// Returns a washer that has entered `Loading` through the default entry of
@@ -64,6 +64,27 @@ fn the_function_of_a_submachine_state_gives_a_target_that_enters_the_child_at_it
     assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
 }
 
+#[test]
+fn a_child_that_the_parent_left_starts_again_at_its_initial_leaf() {
+    let mut machine = loading();
+
+    run(&mut machine, Input::Open(Open));
+    run(&mut machine, Input::Command(Command::Stop));
+    let trace = run(&mut machine, Input::Command(Command::Fill));
+
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "fill",
+            "loading.entry",
+            "closed.entry"
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+}
+
 // MARK: Events
 
 // sotu[verify submachine.modes]
@@ -102,6 +123,17 @@ fn an_event_that_the_child_leaves_unhandled_goes_to_the_handler_of_the_submachin
 }
 
 #[test]
+fn an_event_of_the_parent_that_the_child_does_not_carry_goes_to_the_submachine_state() {
+    let mut machine = loading();
+
+    let (result, trace) = send(&mut machine, Input::Command(Command::Rinse));
+
+    assert!(matches!(result, Ok(Response::Consumed)), "{result:?}");
+    assert_eq!(trace, ["loading.event"]);
+    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+}
+
+#[test]
 fn the_parent_leaves_the_child_in_its_current_leaf_and_runs_the_exit_behaviors_in_order() {
     let mut machine = loading();
 
@@ -117,6 +149,30 @@ fn the_parent_leaves_the_child_in_its_current_leaf_and_runs_the_exit_behaviors_i
             "loading.exit",
             "stop",
             "idle.entry"
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+}
+
+// MARK: Completion
+
+#[test]
+fn a_child_that_reaches_a_final_state_completes_the_submachine_state() {
+    let mut machine = loading();
+
+    let (result, trace) = send(&mut machine, Input::Seal(Seal));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(
+        trace,
+        [
+            "closed.event",
+            "closed.exit",
+            "seal",
+            "loading.completion",
+            "loading.exit",
+            "loading.completed",
+            "idle.entry",
         ]
     );
     assert_eq!(machine.state(), Some(&State::Idle));
