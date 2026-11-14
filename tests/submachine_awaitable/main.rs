@@ -43,6 +43,8 @@ macro_rules! combination {
         mod completion_failures;
         #[path = "../submachine/dispatch.rs"]
         mod dispatch;
+        #[path = "../submachine/entry_results.rs"]
+        mod entry_results;
         #[path = "../submachine/failures.rs"]
         mod failures;
         #[path = "../submachine/ill_formed.rs"]

@@ -9,6 +9,7 @@ mod child;
 mod completion;
 mod completion_failures;
 mod dispatch;
+mod entry_results;
 mod failures;
 mod ill_formed;
 mod lifecycle;
