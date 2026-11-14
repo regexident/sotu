@@ -204,7 +204,6 @@ where
     report::dispatched::<P, B::Child>(stepped, embed::<B, P>)
 }
 
-// uml[impl sm.sub.entry-via-initial]
 /// Enters the child of a submachine state by default.
 ///
 /// The function runs the entry behavior of the submachine state. It then runs

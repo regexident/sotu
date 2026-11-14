@@ -338,7 +338,6 @@ where
     report::dispatched::<P, B::Child>(stepped, embed::<B, P>)
 }
 
-// uml[impl sm.sub.entry-via-initial]
 /// Enters the child of a submachine state by default.
 ///
 /// The operation is [`enter`](crate::submachine::blocking::enter) of a parent

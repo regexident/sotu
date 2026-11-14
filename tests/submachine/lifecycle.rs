@@ -99,7 +99,6 @@ fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
 
 // MARK: Entry through an entry value
 
-// uml[verify sm.sub.entry-via-initial]
 #[test]
 fn an_entry_target_enters_the_composite_states_and_the_child_at_its_initial_leaf() {
     let mut machine = started();
