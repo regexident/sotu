@@ -20,7 +20,7 @@
 use sotu::awaitable::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::awaitable;
-use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{CompositeNode, EventMap, HistoryKind, HistoryStore, StateKind, StateNode, SubEvent};
 
 use super::bindings::{DockA, DockB};
@@ -451,26 +451,18 @@ impl Behavior for Parent {
 
     async fn submachine_enter<'ctx, 'data: 'ctx>(
         &mut self,
-        state: State,
+        entrance: Entrance<Self>,
         history: &mut History,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
-        match state {
-            State::DockA(_) => awaitable::enter::<DockA, _, _>(self, history, context).await,
-            State::DockB(_) => awaitable::enter::<DockB, _, _>(self, history, context).await,
-            State::Idle | State::Held => Ok(Entered::State(state)),
-        }
-    }
-
-    async fn submachine_enter_entry<'ctx, 'data: 'ctx>(
-        &mut self,
-        entry: Entry,
-        history: &mut History,
-        context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Entered<Self>, EnterFailure<Self>> {
-        match entry {
-            Entry::DockA => awaitable::enter::<DockA, _, _>(self, history, context).await,
-            Entry::DockB => awaitable::enter::<DockB, _, _>(self, history, context).await,
+        match entrance {
+            Entrance::State(State::DockA(_)) | Entrance::Entry(Entry::DockA) => {
+                awaitable::enter::<DockA, _, _>(self, history, context).await
+            }
+            Entrance::State(State::DockB(_)) | Entrance::Entry(Entry::DockB) => {
+                awaitable::enter::<DockB, _, _>(self, history, context).await
+            }
+            Entrance::State(state @ (State::Idle | State::Held)) => Ok(Entered::State(state)),
         }
     }
 

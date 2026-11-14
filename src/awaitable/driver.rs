@@ -22,9 +22,9 @@ use crate::planner::{
     StepFailure, Stepped, boundary, choice_boundary, completion_target, entry_path, exit_path,
     failed, finish_recovery, record_exit, record_step, restore, vertex_region,
 };
-use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use crate::target::Vertex;
-use crate::{CompositeNode, Machine, Outcome, StateKind, StateNode, Target};
+use crate::{CompositeNode, Outcome, StateKind, StateNode, Target};
 
 // sotu[impl vp.selection]
 // sotu[impl error.selection]
@@ -713,7 +713,15 @@ pub(crate) async fn enter_segment<M: Behavior>(
                 continue;
             }
             Vertex::Submachine(entry) => {
-                return enter_entry(machine, leaf, history, boundary, entry, context).await;
+                return enter_submachine(
+                    machine,
+                    leaf,
+                    history,
+                    boundary,
+                    Entrance::Entry(entry),
+                    context,
+                )
+                .await;
             }
         };
 
@@ -757,13 +765,8 @@ async fn enter_path<M: Behavior>(
 ///
 /// A final state has no behavior, so its entry runs no function.
 ///
-/// A submachine state enters its child by default, as
-/// [`Behavior::submachine_enter`] does, and the configuration that `state`
-/// holds is not used. The variant that holds the active leaf of the child
-/// exists only after the child entered. The function writes it then. It does so
-/// also if a completion function of the child failed, because the child is
-/// active in this case. If the child ends the machine, the leaf stays as it
-/// is.
+/// A submachine state enters its child by default, as [`enter_submachine`]
+/// does, and the configuration that `state` holds is not used.
 async fn enter_state<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -789,50 +792,46 @@ async fn enter_state<M: Behavior>(
             Ok(Conclusion::Settled)
         }
         StateKind::Submachine => {
-            enter_path(machine, boundary, state.parent(), context).await?;
-
-            let entered = machine.submachine_enter(state, history, context).await;
-
-            activate(leaf, entered)
+            enter_submachine(
+                machine,
+                leaf,
+                history,
+                boundary,
+                Entrance::State(state),
+                context,
+            )
+            .await
         }
     }
 }
 
-/// Makes the submachine state that `entry` names the active leaf after the
+/// Makes the submachine state that `entrance` names the active leaf after the
 /// entry of the composite states between `boundary` and the submachine state.
 ///
-/// The submachine state is entered as [`Behavior::submachine_enter_entry`]
-/// does it. The function writes the leaf as [`enter_state`] does for a state
-/// value.
-async fn enter_entry<M: Behavior>(
+/// The composite states are the ones that contain the state of
+/// [`Entrance::State`], or the ones that [`Machine::submachine_parent`] gives
+/// for [`Entrance::Entry`]. [`Behavior::submachine_enter`] enters the child.
+///
+/// The variant that holds the active leaf of the child exists only after the
+/// child entered. The function writes it then. It does so also if a completion
+/// function of the child failed, because the child is active in this case. If
+/// the child ends the machine, the leaf stays as it is.
+async fn enter_submachine<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
     history: &mut M::History,
     boundary: Region<M>,
-    entry: M::SubmachineEntry,
+    entrance: Entrance<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    enter_path(machine, boundary, M::submachine_parent(&entry), context).await?;
+    let parent = match &entrance {
+        Entrance::State(state) => state.parent(),
+        Entrance::Entry(entry) => M::submachine_parent(entry),
+    };
 
-    let entered = machine
-        .submachine_enter_entry(entry, history, context)
-        .await;
+    enter_path(machine, boundary, parent, context).await?;
 
-    activate(leaf, entered)
-}
-
-/// Turns the result of the entry of a submachine state into the result of the
-/// transition, and writes the variant that holds the active leaf of the child.
-///
-/// The variant exists only after the child entered. The function writes it
-/// also if a completion function of the child failed, because the child is
-/// active in this case. If the child ends the machine, the leaf stays as it
-/// is.
-fn activate<M: Machine>(
-    leaf: &mut Option<M::State>,
-    entered: Result<Entered<M>, EnterFailure<M>>,
-) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    match entered {
+    match machine.submachine_enter(entrance, history, context).await {
         Ok(Entered::State(state)) => {
             *leaf = Some(state);
 

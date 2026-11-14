@@ -265,7 +265,7 @@ fn failing_entry_of_the_initial_leaf_returns_the_error_and_a_poisoned_machine() 
 
 #[cfg(debug_assertions)]
 #[test]
-#[should_panic(expected = "a submachine state needs the function `submachine_enter_entry`")]
+#[should_panic(expected = "a submachine state needs the function `submachine_enter`")]
 fn init_through_an_entry_asserts_in_a_debug_build() {
     init::<ToEntryPoint>();
 }

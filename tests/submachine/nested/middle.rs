@@ -3,7 +3,7 @@
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::blocking::{self, Binding};
-use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{Probe, StateKind, StateNode, SubEvent};
 
 use super::{Log, inner};
@@ -160,7 +160,7 @@ impl Behavior for Middle {
 
     fn submachine_enter(
         &mut self,
-        _state: State,
+        _entrance: Entrance<Self>,
         history: &mut (),
         context: &mut Log,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {

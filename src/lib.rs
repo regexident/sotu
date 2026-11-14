@@ -71,7 +71,7 @@ pub mod __private {
 
     /// The items of the submachine states.
     pub mod submachine {
-        pub use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+        pub use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 
         /// The operations of the blocking engine.
         pub mod blocking {

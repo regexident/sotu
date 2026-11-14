@@ -1,4 +1,4 @@
-use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use crate::{Machine, Outcome, Target};
 
 /// The functions of a machine that the blocking engine calls.
@@ -250,26 +250,31 @@ pub trait Behavior: Machine {
         Ok(Dispatched::Unhandled(event))
     }
 
-    /// Enters the submachine state that `state` names, and returns its variant
-    /// with the active leaf of the child.
+    /// Enters the submachine state that `entrance` names, and returns its
+    /// variant with the active leaf of the child.
     ///
     /// The engine calls this function when a transition enters a submachine
-    /// state, also if the target is a recorded leaf of a history. The value
-    /// `state` names the submachine state. Its configuration is not used,
-    /// because the child is always entered by default.
+    /// state. `entrance` has the case [`Entrance::State`] if the target names
+    /// the state with a value of `State`, also if a history restores the state.
+    /// It has the case [`Entrance::Entry`] if the target was made with
+    /// [`Target::submachine`]. In each case the child is entered by default, and
+    /// the configuration in a [`Entrance::State`] value is not used. The engine
+    /// enters the composite states that contain the submachine state first. For
+    /// [`Entrance::Entry`], it finds them with [`Machine::submachine_parent`].
     ///
     /// The function of a submachine state calls
     /// [`enter`](crate::submachine::blocking::enter) with the binding of the
-    /// state. The engine makes the returned value the active leaf. It does not
-    /// call [`Behavior::state_entry`] for it, because the binding holds the
-    /// entry behavior of the submachine state.
+    /// state, for both cases. The engine makes the returned value the active
+    /// leaf. It does not call [`Behavior::state_entry`] for it, because the
+    /// binding holds the entry behavior of the submachine state.
     ///
     /// A machine without submachine states uses the default function, which
     /// the engine never calls. A debug build asserts if the engine calls it. A
-    /// release build enters `state` as a state without behavior.
+    /// release build enters the state of [`Entrance::State`] as a state without
+    /// behavior, and it ends the machine for [`Entrance::Entry`].
     fn submachine_enter(
         &mut self,
-        state: Self::State,
+        entrance: Entrance<Self>,
         _history: &mut Self::History,
         _context: &mut Self::Context<'_, '_>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
@@ -278,33 +283,10 @@ pub trait Behavior: Machine {
             "a submachine state needs the function `submachine_enter`"
         );
 
-        Ok(Entered::State(state))
-    }
-
-    /// Enters the submachine state that `entry` names, and returns its variant
-    /// with the active leaf of the child.
-    ///
-    /// The engine calls this function when a transition has a target that was
-    /// made with [`Target::submachine`]. The function does what
-    /// [`Behavior::submachine_enter`] does for the submachine state that
-    /// `entry` names. The engine enters the composite states that contain the
-    /// submachine state first, as [`Machine::submachine_parent`] says.
-    ///
-    /// A machine without submachine states uses the default function, which
-    /// the engine never calls. A debug build asserts if the engine calls it. A
-    /// release build ends the machine.
-    fn submachine_enter_entry(
-        &mut self,
-        _entry: Self::SubmachineEntry,
-        _history: &mut Self::History,
-        _context: &mut Self::Context<'_, '_>,
-    ) -> Result<Entered<Self>, EnterFailure<Self>> {
-        debug_assert!(
-            false,
-            "a submachine state needs the function `submachine_enter_entry`"
-        );
-
-        Ok(Entered::Terminated)
+        Ok(match entrance {
+            Entrance::State(state) => Entered::State(state),
+            Entrance::Entry(_) => Entered::Terminated,
+        })
     }
 
     /// Exits the child of the active submachine state and then the submachine

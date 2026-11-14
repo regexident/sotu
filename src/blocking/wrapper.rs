@@ -222,7 +222,7 @@ impl<M: Behavior> Uninitialized<M> {
     /// Panics in a debug build if the initial transition, or the initial
     /// transition of a composite state, has a target made with
     /// [`Target::submachine`](crate::Target::submachine), and the machine does
-    /// not implement [`Behavior::submachine_enter_entry`]. The
+    /// not implement [`Behavior::submachine_enter`]. The
     /// [module documentation](crate::blocking) gives the behavior of a release
     /// build.
     ///
@@ -451,7 +451,7 @@ impl<M: Behavior> StateMachine<M> {
     ///
     /// Panics in a debug build if the target of a transition was made with
     /// [`Target::submachine`](crate::Target::submachine), and the machine does
-    /// not implement [`Behavior::submachine_enter_entry`]. The
+    /// not implement [`Behavior::submachine_enter`]. The
     /// [module documentation](crate::blocking) gives the behavior of a release
     /// build.
     ///

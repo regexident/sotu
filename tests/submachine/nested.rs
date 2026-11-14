@@ -16,7 +16,7 @@ mod middle;
 use sotu::blocking::{Behavior, StateMachine, Uninitialized};
 use sotu::prelude::*;
 use sotu::submachine::blocking::{self, Binding};
-use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{CompositeNode, HistoryKind, Probe, StateKind, StateNode, SubEvent, Termination};
 
 type Log = Vec<&'static str>;
@@ -207,7 +207,7 @@ impl Behavior for Top {
 
     fn submachine_enter(
         &mut self,
-        _state: State,
+        _entrance: Entrance<Self>,
         history: &mut (),
         context: &mut Log,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {

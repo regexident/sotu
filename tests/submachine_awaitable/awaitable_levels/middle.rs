@@ -4,7 +4,7 @@ use sotu::awaitable::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::awaitable;
 use sotu::submachine::awaitable::Binding;
-use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{Probe, StateKind, StateNode, SubEvent};
 
 use super::{Log, inner};
@@ -180,7 +180,7 @@ impl Behavior for Middle {
 
     async fn submachine_enter<'ctx, 'data: 'ctx>(
         &mut self,
-        _state: State,
+        _entrance: Entrance<Self>,
         history: &mut (),
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {

@@ -20,7 +20,7 @@ const SCRIPT: [(Node, Answer); 1] = [(
 
 #[cfg(debug_assertions)]
 #[test]
-#[should_panic(expected = "a submachine state needs the function `submachine_enter_entry`")]
+#[should_panic(expected = "a submachine state needs the function `submachine_enter`")]
 fn transition_asserts_in_a_debug_build() {
     let (mut machine, mut trace) = started::<ToIdle>();
 

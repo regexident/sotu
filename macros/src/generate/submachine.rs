@@ -460,7 +460,6 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
     let history_type = history::history_path(model);
     let context = context_type(model);
     let error = error_type(model);
-    let entry_path = entry_path(model);
     let results = quote!(::sotu::__private::submachine);
     let mode::Prefix {
         asyncness,
@@ -472,7 +471,7 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
     let context_name = parameter("context", true);
     let event_name = parameter("event", true);
     let state_name = parameter("state", true);
-    let entry_name = parameter("entry", true);
+    let entrance_name = parameter("entrance", true);
 
     let dispatch_arms = bound.iter().map(|bound| {
         let variant = &bound.state.variant;
@@ -489,13 +488,10 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
         let variant = &bound.state.variant;
         let call = operation(model, bound, "enter", quote!(#history, #context_name));
 
-        quote!(State::#variant(_) => #call)
-    });
-    let entry_arms = bound.iter().map(|bound| {
-        let variant = &bound.state.variant;
-        let call = operation(model, bound, "enter", quote!(#history, #context_name));
-
-        quote!(SubmachineEntry::#variant(_) => #call)
+        quote! {
+            #results::Entrance::State(State::#variant(_))
+                | #results::Entrance::Entry(SubmachineEntry::#variant(_)) => #call
+        }
     });
     let exit_arms = bound.iter().map(|bound| {
         let variant = &bound.state.variant;
@@ -514,7 +510,7 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
     });
     let keep = (!all).then(|| {
         quote! {
-            #state_name => ::core::result::Result::Ok(
+            #results::Entrance::State(#state_name) => ::core::result::Result::Ok(
                 #results::Entered::State(#state_name)
             ),
         }
@@ -540,30 +536,16 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
 
         #asyncness fn submachine_enter #generics (
             &mut self,
-            #state_name: #state,
+            #entrance_name: #results::Entrance<Self>,
             #history: &mut #history_type,
             #context_name: &mut #context,
         ) -> ::core::result::Result<
             #results::Entered<Self>,
             #results::EnterFailure<Self>,
         > {
-            match #state_name {
+            match #entrance_name {
                 #(#enter_arms,)*
                 #keep
-            }
-        }
-
-        #asyncness fn submachine_enter_entry #generics (
-            &mut self,
-            #entry_name: #entry_path,
-            #history: &mut #history_type,
-            #context_name: &mut #context,
-        ) -> ::core::result::Result<
-            #results::Entered<Self>,
-            #results::EnterFailure<Self>,
-        > {
-            match #entry_name {
-                #(#entry_arms,)*
             }
         }
 

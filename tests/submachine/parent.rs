@@ -17,7 +17,7 @@
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::blocking::{self, Binding};
-use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{
     CompositeNode, EventMap, HistoryKind, HistoryStore, Probe, StateKind, StateNode, SubEvent,
 };
@@ -490,26 +490,18 @@ impl Behavior for Parent {
 
     fn submachine_enter(
         &mut self,
-        state: State,
+        entrance: Entrance<Self>,
         history: &mut History,
         context: &mut Vec<&'static str>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
-        match state {
-            State::DockA(_) => blocking::enter::<DockA, _>(self, history, context),
-            State::DockB(_) => blocking::enter::<DockB, _>(self, history, context),
-            State::Idle | State::Held => Ok(Entered::State(state)),
-        }
-    }
-
-    fn submachine_enter_entry(
-        &mut self,
-        entry: Entry,
-        history: &mut History,
-        context: &mut Vec<&'static str>,
-    ) -> Result<Entered<Self>, EnterFailure<Self>> {
-        match entry {
-            Entry::DockA => blocking::enter::<DockA, _>(self, history, context),
-            Entry::DockB => blocking::enter::<DockB, _>(self, history, context),
+        match entrance {
+            Entrance::State(State::DockA(_)) | Entrance::Entry(Entry::DockA) => {
+                blocking::enter::<DockA, _>(self, history, context)
+            }
+            Entrance::State(State::DockB(_)) | Entrance::Entry(Entry::DockB) => {
+                blocking::enter::<DockB, _>(self, history, context)
+            }
+            Entrance::State(state @ (State::Idle | State::Held)) => Ok(Entered::State(state)),
         }
     }
 

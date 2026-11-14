@@ -17,7 +17,7 @@
 use sotu::awaitable::{Behavior, StateMachine, Uninitialized};
 use sotu::prelude::*;
 use sotu::submachine::awaitable::{self, Binding};
-use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{CompositeNode, HistoryKind, Probe, StateKind, StateNode, SubEvent, Termination};
 
 use super::levels::{Log, inner, middle};
@@ -238,7 +238,7 @@ impl Behavior for Top {
 
     async fn submachine_enter<'ctx, 'data: 'ctx>(
         &mut self,
-        _state: State,
+        _entrance: Entrance<Self>,
         history: &mut (),
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
