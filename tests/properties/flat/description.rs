@@ -151,7 +151,8 @@ mod tests {
         assert_eq!(
             model.configuration().cloned(),
             Some(Configuration {
-                active: vec![Active::new("Run").with_data(1)]
+                active: vec![Active::new("Run").with_data(1)],
+                inside: None,
             })
         );
     }

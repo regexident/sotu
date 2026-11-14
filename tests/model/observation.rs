@@ -163,9 +163,14 @@ impl Active {
 }
 
 /// The active states from the outermost down to the leaf.
-#[derive(Clone, Eq, PartialEq, Debug)]
+///
+/// If the leaf is a submachine state, `inside` is the configuration of its
+/// child. The child is a machine in its own right, so its configuration has the
+/// same shape. Every other configuration has no `inside`.
+#[derive(Default, Clone, Eq, PartialEq, Debug)]
 pub struct Configuration {
     pub active: Vec<Active>,
+    pub inside: Option<Box<Configuration>>,
 }
 
 impl Configuration {
@@ -174,7 +179,16 @@ impl Configuration {
     pub fn of(names: &[Name]) -> Self {
         Self {
             active: names.iter().copied().map(Active::new).collect(),
+            inside: None,
         }
+    }
+
+    /// Returns this configuration with `inside` as the configuration of the
+    /// child of its leaf.
+    pub fn with_inside(mut self, inside: Configuration) -> Self {
+        self.inside = Some(Box::new(inside));
+
+        self
     }
 
     /// Returns the name of the active leaf.

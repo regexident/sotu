@@ -92,6 +92,7 @@ pub fn configuration_of(description: &Description, leaf: Name, data: Option<u32>
                 data: data.filter(|_| depth == last),
             })
             .collect(),
+        inside: None,
     }
 }
 

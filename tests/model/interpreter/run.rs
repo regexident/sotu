@@ -1,6 +1,7 @@
 //! One operation of the model on a copy of its configuration.
 
 use std::collections::BTreeMap;
+use std::mem;
 
 use super::super::description::{Answer, Counting, Event, Name, Rule, Target};
 use super::super::observation::{
@@ -15,6 +16,40 @@ pub(super) enum Status {
     Active(Configuration),
     Terminated(Termination),
     Poisoned,
+}
+
+/// What a machine keeps between two operations, apart from its configuration.
+///
+/// The counter and the history belong to one machine. The child of a submachine
+/// state is a machine of its own, so each submachine state has a store of its
+/// own, in the store of its parent.
+#[derive(Default, Clone, Debug)]
+pub(super) struct Store {
+    /// The data of the machine that the effects change and the choices read.
+    /// It keeps its value across `reset` and `start_at`, as a field of a
+    /// machine does.
+    pub(super) counter: u32,
+
+    /// For each composite state with history, the active states from the
+    /// outermost down to the leaf at the time of its last exit. A restoration
+    /// removes the entry, and `reset` and `start_at` remove all of them.
+    pub(super) history: BTreeMap<Name, Vec<Active>>,
+
+    /// The store of the child of each submachine state, by the name of the
+    /// state.
+    pub(super) children: BTreeMap<Name, Store>,
+}
+
+impl Store {
+    /// Removes the history of this machine and of every child. The counters
+    /// stay, because they are data of the machines.
+    pub(super) fn forget_history(&mut self) {
+        self.history.clear();
+
+        for child in self.children.values_mut() {
+            child.forget_history();
+        }
+    }
 }
 
 /// The state of a segment after its last entry.
@@ -40,6 +75,10 @@ pub(super) struct Run<'model> {
     pub(super) trace: Vec<Call>,
     pub(super) active: Vec<Active>,
 
+    /// The configuration of the child of the active leaf, if the leaf is a
+    /// submachine state whose child is active.
+    pub(super) inside: Option<Box<Configuration>>,
+
     /// The counter of the machine, which the effects change and the choices
     /// read.
     pub(super) counter: u32,
@@ -49,6 +88,9 @@ pub(super) struct Run<'model> {
     /// active states from the outermost down to the leaf at the time that the
     /// step began.
     pub(super) history: BTreeMap<Name, Vec<Active>>,
+
+    /// The stores of the children of the submachine states.
+    pub(super) children: BTreeMap<Name, Store>,
 
     pub(super) ended: Option<Termination>,
     pub(super) poisoned: bool,
@@ -63,18 +105,19 @@ impl<'model> Run<'model> {
         description: &'model Description,
         armed: &'model [Call],
         event: Event,
-        active: Vec<Active>,
-        counter: u32,
-        history: BTreeMap<Name, Vec<Active>>,
+        configuration: Configuration,
+        store: Store,
     ) -> Self {
         Self {
             description,
             armed,
             event,
             trace: Vec::new(),
-            active,
-            counter,
-            history,
+            active: configuration.active,
+            inside: configuration.inside,
+            counter: store.counter,
+            history: store.history,
+            children: store.children,
             ended: None,
             poisoned: false,
             recovering: false,
@@ -92,7 +135,18 @@ impl<'model> Run<'model> {
 
         Status::Active(Configuration {
             active: self.active,
+            inside: self.inside,
         })
+    }
+
+    /// Returns what the machine keeps after the operation, and leaves the
+    /// run without it.
+    pub(super) fn take_store(&mut self) -> Store {
+        Store {
+            counter: self.counter,
+            history: mem::take(&mut self.history),
+            children: mem::take(&mut self.children),
+        }
     }
 
     // MARK: Recording

@@ -600,7 +600,8 @@ fn counter_target_that_names_the_state_gives_the_data_that_the_entry_behavior_se
     assert_eq!(
         model.configuration().cloned(),
         Some(Configuration {
-            active: vec![Active::new("Counting").with_data(41)]
+            active: vec![Active::new("Counting").with_data(41)],
+            inside: None,
         })
     );
 }

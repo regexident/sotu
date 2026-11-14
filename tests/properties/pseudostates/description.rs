@@ -401,6 +401,7 @@ mod tests {
                     Active::new("Warm"),
                     Active::new("Heating").with_data(GUARD_A),
                 ],
+                inside: None,
             })
         );
     }
@@ -1026,6 +1027,7 @@ mod tests {
                     Active::new("Warm"),
                     Active::new("Cooling"),
                 ],
+                inside: None,
             })
         );
     }

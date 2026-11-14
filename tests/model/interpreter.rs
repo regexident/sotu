@@ -13,32 +13,26 @@ mod run;
 mod segment;
 mod settle;
 
-use std::collections::BTreeMap;
 use std::mem;
 
-use run::{Finish, Run, Status};
+use run::{Finish, Run, Status, Store};
 
-use super::description::{Event, Name};
+use super::description::Event;
 use super::observation::{
-    Active, Call, Configuration, Failed, Failure, Rejection, Response, Step, Termination,
+    Call, Configuration, Failed, Failure, Rejection, Response, Step, Termination,
 };
 use super::vertex::{Description, VertexKind};
 
 /// A machine that the model runs.
 ///
-/// The model holds the description, the status, the counter of the machine and
-/// the calls that fail. It keeps no trace. Each operation returns the calls that
-/// it made.
+/// The model holds the description, the status, what the machine keeps between
+/// operations (the counter and the history) and the calls that fail. It keeps
+/// no trace. Each operation returns the calls that it made.
 #[derive(Clone, Debug)]
 pub struct Model {
     description: Description,
     status: Status,
-    counter: u32,
-
-    /// For each composite state with history, the active states from the
-    /// outermost down to the leaf at the time of its last exit. A restoration
-    /// removes the entry, and `reset` and `start_at` remove all of them.
-    history: BTreeMap<Name, Vec<Active>>,
+    store: Store,
     armed: Vec<Call>,
 }
 
@@ -56,8 +50,7 @@ impl Model {
         Self {
             description,
             status: Status::Uninitialized,
-            counter: 0,
-            history: BTreeMap::new(),
+            store: Store::default(),
             armed: Vec::new(),
         }
     }
@@ -107,7 +100,7 @@ impl Model {
             "the model is initialized, so `reset` is the call that starts it again"
         );
 
-        self.restart(Vec::new())
+        self.restart(Configuration::default())
     }
 
     /// Drops the configuration without exit behaviors and runs the initial
@@ -117,13 +110,13 @@ impl Model {
     ///
     /// Panics if the machine is not initialized.
     pub fn reset(&mut self) -> Step<(), Failed> {
-        let active = match &self.status {
+        let configuration = match &self.status {
             Status::Uninitialized => panic!("the model is not initialized, so `init` starts it"),
-            Status::Active(configuration) => configuration.active.clone(),
-            Status::Terminated(_) | Status::Poisoned => Vec::new(),
+            Status::Active(configuration) => configuration.clone(),
+            Status::Terminated(_) | Status::Poisoned => Configuration::default(),
         };
 
-        self.restart(active)
+        self.restart(configuration)
     }
 
     /// Puts the machine in `configuration` and runs no behavior. The history
@@ -164,7 +157,7 @@ impl Model {
             "the leaf `{leaf}` is a composite state or a choice"
         );
 
-        self.history.clear();
+        self.store.forget_history();
         self.status = Status::Active(configuration.clone());
     }
 
@@ -174,25 +167,23 @@ impl Model {
     ///
     /// Panics if the machine is not initialized.
     pub fn handle(&mut self, event: Event) -> Step<Response, Failure> {
-        let active = match &self.status {
+        let configuration = match &self.status {
             Status::Uninitialized => panic!("the model is not initialized"),
             Status::Terminated(_) => return Self::reject(event, Rejection::Terminated),
             Status::Poisoned => return Self::reject(event, Rejection::Poisoned),
-            Status::Active(configuration) => configuration.active.clone(),
+            Status::Active(configuration) => configuration.clone(),
         };
         let mut run = Run::new(
             &self.description,
             &self.armed,
             event,
-            active,
-            self.counter,
-            mem::take(&mut self.history),
+            configuration,
+            mem::take(&mut self.store),
         );
         let result = run.dispatch(event);
         let trace = mem::take(&mut run.trace);
 
-        self.counter = run.counter;
-        self.history = mem::take(&mut run.history);
+        self.store = run.take_store();
         self.status = run.into_status();
 
         Step { result, trace }
@@ -205,18 +196,17 @@ impl Model {
         }
     }
 
-    fn restart(&mut self, active: Vec<Active>) -> Step<(), Failed> {
+    fn restart(&mut self, configuration: Configuration) -> Step<(), Failed> {
         // The history is empty before the initial transition runs, so a
         // completion transition of that step records into an empty history.
-        self.history.clear();
+        self.store.forget_history();
 
         let mut run = Run::new(
             &self.description,
             &self.armed,
             Event::default(),
-            active,
-            self.counter,
-            BTreeMap::new(),
+            configuration,
+            mem::take(&mut self.store),
         );
 
         run.abandon();
@@ -234,8 +224,7 @@ impl Model {
             Finish::Execution { error, recovered } => Err(Failed { error, recovered }),
         };
 
-        self.counter = run.counter;
-        self.history = mem::take(&mut run.history);
+        self.store = run.take_store();
         self.status = run.into_status();
 
         Step { result, trace }

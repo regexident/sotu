@@ -40,6 +40,7 @@ fn kind(kind: u32) -> Event {
 fn counting_with(value: u32) -> Option<Configuration> {
     Some(Configuration {
         active: vec![Active::new("Counting").with_data(value)],
+        inside: None,
     })
 }
 

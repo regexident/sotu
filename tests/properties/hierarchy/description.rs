@@ -178,6 +178,7 @@ mod tests {
                 Active::new("Work"),
                 Active::new("Step").with_data(value),
             ],
+            inside: None,
         })
     }
 

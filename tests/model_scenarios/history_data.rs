@@ -122,7 +122,8 @@ fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_see
     assert_eq!(
         model.configuration().cloned(),
         Some(Configuration {
-            active: vec![Active::new("Shelf"), Active::new("Counting").with_data(7)]
+            active: vec![Active::new("Shelf"), Active::new("Counting").with_data(7)],
+            inside: None,
         })
     );
 }
