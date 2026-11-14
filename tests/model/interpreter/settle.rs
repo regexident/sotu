@@ -3,12 +3,13 @@
 use super::super::description::{Answer, Name, Target};
 use super::super::observation::{Call, CallKind, Termination};
 use super::super::vertex::VertexKind;
-use super::run::{Finish, Reached, Run};
+use super::run::{Finish, Reached, Role, Run};
 
 /// What the completion event of the active leaf does.
 enum CompletionEvent {
     Stable,
     Ended,
+    Completed,
     Failed(Call),
     Transition { source: Name, target: Target },
 }
@@ -21,12 +22,14 @@ impl Run<'_> {
             match reached {
                 Err(error) => return self.fail(error),
                 Ok(Reached::Ended) => return Finish::Ended,
+                Ok(Reached::CompletionFailed(error)) => return Finish::Completion(error),
                 Ok(Reached::Settled) => {}
             }
 
             match self.completion_event() {
                 CompletionEvent::Stable => return Finish::Stable,
                 CompletionEvent::Ended => return Finish::Ended,
+                CompletionEvent::Completed => return Finish::Completed,
                 CompletionEvent::Failed(error) => return Finish::Completion(error),
                 CompletionEvent::Transition { source, target } => {
                     let depth = self.boundary_depth(source, false, &target);
@@ -41,19 +44,26 @@ impl Run<'_> {
     /// Raises the completion event of the active leaf.
     ///
     /// A simple state raises its own. A final state raises the event of the
-    /// composite state that contains it, or ends a root machine if it lies in
-    /// the top region. The completion function of the receiver runs once and
-    /// the event is then consumed, whatever the function answers.
+    /// composite state that contains it. If it lies in the top region, it ends
+    /// a root machine, and it completes the submachine state of a child. A
+    /// submachine state raises its own event once its child is in such a final
+    /// state. The completion function of the receiver runs once and the event
+    /// is then consumed, whatever the function answers.
     fn completion_event(&mut self) -> CompletionEvent {
         let description = self.description;
         let leaf_index = self.active.len() - 1;
         let leaf = description.vertex(self.active[leaf_index].name);
         let (receiver_index, receiver) = match (leaf.kind, leaf.parent) {
             (VertexKind::Simple, _) => (leaf_index, leaf),
-            (VertexKind::Final, None) => {
+            (VertexKind::Final, None) if self.role == Role::Root => {
                 self.end(Termination::Completed);
 
                 return CompletionEvent::Ended;
+            }
+            (VertexKind::Final, None) => {
+                self.completed = true;
+
+                return CompletionEvent::Completed;
             }
             (VertexKind::Final, Some(parent)) => (leaf_index - 1, description.vertex(parent)),
             (VertexKind::Composite | VertexKind::Choice, _) => {
@@ -89,10 +99,13 @@ impl Run<'_> {
     /// configuration and runs a segment from the top region to its target. A
     /// failure in that segment, or a machine without the function, poisons the
     /// machine.
-    fn fail(&mut self, error: Call) -> Finish {
-        let recovery = match self.recovering {
-            true => None,
-            false => self.description.recovery,
+    ///
+    /// A child that its parent enters or exits does not recover. The failure is
+    /// a failure of the transition of the parent, which the parent handles.
+    pub(super) fn fail(&mut self, error: Call) -> Finish {
+        let recovery = match (self.recovering, self.role) {
+            (false, Role::Root | Role::Selecting) => self.description.recovery,
+            (true, _) | (false, Role::Driven) => None,
         };
         let Some(target) = recovery else {
             self.abandon();
@@ -111,7 +124,9 @@ impl Run<'_> {
         let reached = self.segment(0, &target);
 
         match self.settle(reached) {
-            Finish::Stable => Finish::Execution {
+            // A child that recovers into a final state of its top region stays
+            // active in it, and its submachine state completes.
+            Finish::Stable | Finish::Completed => Finish::Execution {
                 error,
                 recovered: true,
             },

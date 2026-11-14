@@ -214,7 +214,7 @@ impl Model {
         let finish = run.start();
         let trace = mem::take(&mut run.trace);
         let result = match finish {
-            Finish::Stable | Finish::Ended => Ok(()),
+            Finish::Stable | Finish::Ended | Finish::Completed => Ok(()),
             // A failing completion function leaves the machine active, which
             // `recovered` reports for these two calls.
             Finish::Completion(error) => Err(Failed {

@@ -56,22 +56,53 @@ impl Store {
 pub(super) enum Reached {
     Settled,
     Ended,
+    /// The completion function of the child of a submachine state failed while
+    /// the segment entered the child. The child is active in the state that it
+    /// entered last, and the completion event is consumed.
+    CompletionFailed(Call),
 }
 
 /// The end of the processing of one transition and of its completion events.
 pub(super) enum Finish {
     Stable,
     Ended,
+    /// A child reached a final state in its top region and stays in it. A root
+    /// machine ends in this case, so the run of a root never finishes with this
+    /// value.
+    Completed,
     Completion(Call),
-    Execution { error: Call, recovered: bool },
+    Execution {
+        error: Call,
+        recovered: bool,
+    },
+}
+
+/// The part that a machine plays in an operation.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(super) enum Role {
+    /// The machine is the root. A final state in its top region ends it.
+    Root,
+
+    /// The machine is the child of a submachine state and handles an event
+    /// that the event map projected. A final state in its top region completes
+    /// the submachine state and stays active. A failure in a transition that
+    /// the child selected makes the child recover, if it has a recovery
+    /// function.
+    Selecting,
+
+    /// The machine is the child of a submachine state, and a transition of the
+    /// parent enters or exits it. A failure is a failure of the transition of
+    /// the parent, so the child never recovers.
+    Driven,
 }
 
 /// The run of one operation: the description, the calls that fail, the event
 /// and the configuration that the operation changes.
 pub(super) struct Run<'model> {
     pub(super) description: &'model Description,
-    armed: &'model [Call],
+    pub(super) armed: &'model [Call],
     pub(super) event: Event,
+    pub(super) role: Role,
     pub(super) trace: Vec<Call>,
     pub(super) active: Vec<Active>,
 
@@ -95,6 +126,9 @@ pub(super) struct Run<'model> {
     pub(super) ended: Option<Termination>,
     pub(super) poisoned: bool,
 
+    /// Set when a child reached a final state in its top region.
+    pub(super) completed: bool,
+
     /// Set while the recovery target is entered. A failure in this phase
     /// poisons the machine, and the recovery function does not run again.
     pub(super) recovering: bool,
@@ -112,6 +146,7 @@ impl<'model> Run<'model> {
             description,
             armed,
             event,
+            role: Role::Root,
             trace: Vec::new(),
             active: configuration.active,
             inside: configuration.inside,
@@ -120,6 +155,7 @@ impl<'model> Run<'model> {
             children: store.children,
             ended: None,
             poisoned: false,
+            completed: false,
             recovering: false,
         }
     }
@@ -268,7 +304,7 @@ impl<'model> Run<'model> {
         let reached = self.segment(depth, &target);
 
         match self.settle(reached) {
-            Finish::Stable => Ok(Response::Transitioned),
+            Finish::Stable | Finish::Completed => Ok(Response::Transitioned),
             Finish::Ended => Ok(Response::Terminated),
             Finish::Completion(error) => Err(Failure::Completion { error }),
             Finish::Execution { error, recovered } => Err(Failure::Execution { error, recovered }),
