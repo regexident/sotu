@@ -3027,3 +3027,48 @@ fn submachine_state_without_a_child_keeps_only_its_variant() {
     assert!(struct_named(&file, "History").is_none());
     assert_eq!(history_type(&file), "()");
 }
+
+#[test]
+fn submachine_enter_has_one_arm_for_each_state_that_matches_both_entrances() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let behavior = impl_of(&file, ":: sotu :: __private :: blocking :: Behavior");
+    let entrance = ":: sotu :: __private :: submachine :: Entrance";
+    let enter = |variant: &str| {
+        format!(
+            "{entrance} :: State (State :: {variant} (_)) \
+             | {entrance} :: Entry (SubmachineEntry :: {variant} (_)) => \
+             :: sotu :: __private :: submachine :: blocking :: enter :: < {variant}Binding , _ > \
+             (self , history , context) ,"
+        )
+    };
+
+    assert_eq!(
+        body_text(behavior, "submachine_enter"),
+        format!(
+            "{{ match entrance {{ {} {} {entrance} :: State (state) => \
+             :: core :: result :: Result :: Ok \
+             (:: sotu :: __private :: submachine :: Entered :: State (state)) , }} }}",
+            enter("Loading"),
+            enter("Unloading"),
+        )
+    );
+    assert!(
+        function_bodies(behavior)
+            .iter()
+            .all(|(name, _)| name != "submachine_enter_entry")
+    );
+}
+
+#[test]
+fn submachine_enter_has_no_fallback_arm_if_every_state_is_a_submachine_state() {
+    let file = generate_with(
+        "initial = State::Loading(door::State::Closed)",
+        "impl Washer {
+            #[submachine_state(machine = door::Door, field = front)]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let behavior = impl_of(&file, ":: sotu :: __private :: blocking :: Behavior");
+
+    assert!(!body_text(behavior, "submachine_enter").contains("(state)"));
+}
