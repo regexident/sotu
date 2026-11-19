@@ -14,6 +14,7 @@
 )]
 mod model;
 
+mod dock;
 mod rig;
 
 mod choice_chains;
@@ -36,6 +37,7 @@ mod history_paths;
 mod lifecycle;
 mod recovery;
 mod selection;
+mod submachine_lifecycle;
 mod submachine_validation;
 mod termination;
 mod transitions;
