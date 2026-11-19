@@ -19,6 +19,26 @@ pub enum VertexKind {
     /// region of its parent, or in the top region, and its function returns the
     /// next segment of the transition that reached it.
     Choice,
+    /// A leaf that runs a child machine. It has an entry behavior, an exit
+    /// behavior, a handler and a completion function like a simple state, but
+    /// no data. The child is a machine in its own right with a description of
+    /// its own, and the parent never names a state of the child.
+    Submachine,
+}
+
+/// The child machine of a submachine state.
+#[derive(Clone, Eq, PartialEq, Debug)]
+pub struct Child {
+    /// The description of the child. Its vertices, effects and counter are its
+    /// own. The names of the child need not differ from the names of the
+    /// parent, but a trace shows no difference between them.
+    pub description: Description,
+
+    /// The kinds of the events that the event map of the submachine state
+    /// projects into the child. The child receives such an event unchanged. The
+    /// map does not project any other event, so the handler of the submachine
+    /// state receives it.
+    pub kinds: Vec<u32>,
 }
 
 /// The kind of history that a composite state records.
@@ -63,6 +83,8 @@ pub struct Vertex {
     /// The function of a choice. The first branch that applies gives the
     /// target. Every other vertex has no branches.
     pub branches: Vec<Branch>,
+    /// The child of a submachine state. Every other vertex has none.
+    pub child: Option<Child>,
 }
 
 impl Vertex {
@@ -79,6 +101,7 @@ impl Vertex {
             completion: None,
             handler: Vec::new(),
             branches: Vec::new(),
+            child: None,
         }
     }
 
@@ -106,6 +129,22 @@ impl Vertex {
         Self {
             branches: branches.into_iter().collect(),
             ..Self::new(name, VertexKind::Choice)
+        }
+    }
+
+    /// Returns a submachine state that runs the machine `description`. The
+    /// event map projects the events of the kinds `kinds` into the child.
+    pub fn submachine(
+        name: Name,
+        description: Description,
+        kinds: impl IntoIterator<Item = u32>,
+    ) -> Self {
+        Self {
+            child: Some(Child {
+                description,
+                kinds: kinds.into_iter().collect(),
+            }),
+            ..Self::new(name, VertexKind::Submachine)
         }
     }
 

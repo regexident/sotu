@@ -62,6 +62,23 @@ impl Run<'_> {
         }
     }
 
+    /// Records the active states in each composite state with history that
+    /// contains the leaf. The parent of a submachine state does this for the
+    /// child when it exits the child, because the exit leaves every state of
+    /// the child and no choice follows it.
+    pub(super) fn record_all(&mut self) {
+        let departed = self.active.clone();
+        let Some(composites) = departed.len().checked_sub(1).map(|leaf| &departed[..leaf]) else {
+            return;
+        };
+
+        for composite in composites {
+            if self.description.vertex(composite.name).history.is_some() {
+                self.history.insert(composite.name, departed.clone());
+            }
+        }
+    }
+
     /// Returns `true` if the entry that follows `target` reaches a choice.
     ///
     /// The entry of a composite state runs its initial transition. The entry
@@ -96,7 +113,10 @@ impl Run<'_> {
 
             match vertex.kind {
                 VertexKind::Choice => return true,
-                VertexKind::Simple | VertexKind::Final => return false,
+                // The child of a submachine state has its own choices and its
+                // own history, and no choice of it runs in a segment of this
+                // machine.
+                VertexKind::Simple | VertexKind::Final | VertexKind::Submachine => return false,
                 VertexKind::Composite => {
                     let Some(initial) = vertex.initial else {
                         panic!("the composite state `{name}` has no initial transition");

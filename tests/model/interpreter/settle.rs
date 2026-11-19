@@ -55,6 +55,8 @@ impl Run<'_> {
         let leaf = description.vertex(self.active[leaf_index].name);
         let (receiver_index, receiver) = match (leaf.kind, leaf.parent) {
             (VertexKind::Simple, _) => (leaf_index, leaf),
+            (VertexKind::Submachine, _) if self.child_is_complete(leaf.name) => (leaf_index, leaf),
+            (VertexKind::Submachine, _) => return CompletionEvent::Stable,
             (VertexKind::Final, None) if self.role == Role::Root => {
                 self.end(Termination::Completed);
 

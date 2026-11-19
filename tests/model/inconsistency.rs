@@ -39,6 +39,8 @@ pub enum Inconsistency {
     ChoiceWithoutDefault(Name),
     BranchesOutsideChoice(Name),
     BumpWithoutEffect(Name),
+    ChildMismatch(Name),
+    ExitPointInChild(Name),
     IllFormedCompletion(Name),
     IllFormedLocalTransition(Name),
     TargetData {
@@ -111,6 +113,14 @@ impl fmt::Display for Inconsistency {
             Self::BumpWithoutEffect(name) => write!(
                 formatter,
                 "a rule of `{name}` bumps data that does not exist or answers `Unhandled`"
+            ),
+            Self::ChildMismatch(name) => write!(
+                formatter,
+                "`{name}` is a submachine state without a child, or it has a child and is no submachine state"
+            ),
+            Self::ExitPointInChild(name) => write!(
+                formatter,
+                "the child of the submachine state `{name}` has a transition to an exit point"
             ),
             Self::IllFormedCompletion(name) => write!(
                 formatter,

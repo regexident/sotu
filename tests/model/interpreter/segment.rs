@@ -82,13 +82,17 @@ impl Run<'_> {
     /// Exits the active states below `depth`, innermost first. A state that
     /// fails to exit stays in the configuration. When the exit behavior of a
     /// state has returned, the state leaves the configuration and the model
-    /// drops its data.
-    fn exit_down_to(&mut self, depth: usize) -> Result<(), Call> {
+    /// drops its data. A submachine state exits its child first.
+    pub(super) fn exit_down_to(&mut self, depth: usize) -> Result<(), Call> {
         let description = self.description;
 
         while self.active.len() > depth {
             let index = self.active.len() - 1;
             let vertex = description.vertex(self.active[index].name);
+
+            if vertex.kind == VertexKind::Submachine {
+                self.exit_child(vertex.name)?;
+            }
 
             if vertex.exit {
                 let call = self.call_at(CallKind::Exit, index);
@@ -104,7 +108,9 @@ impl Run<'_> {
 
     /// Enters the states of the path to `name` below `depth`, outermost first.
     /// A state is active before its entry behavior runs. A composite state
-    /// that is the target runs its initial transition as a new segment. A choice
+    /// that is the target runs its initial transition as a new segment. A
+    /// submachine state that is the target enters its child by default, after
+    /// its own entry behavior. A choice
     /// that is the target is no state: its containing states are entered, and
     /// then its function runs.
     ///
@@ -151,6 +157,10 @@ impl Run<'_> {
                 let call = self.call_at(CallKind::Entry, self.active.len() - 1);
 
                 self.record(call)?;
+            }
+
+            if vertex.kind == VertexKind::Submachine {
+                return self.enter_child(vertex.name);
             }
 
             if is_target && vertex.kind == VertexKind::Composite && !history {
@@ -200,11 +210,15 @@ impl Run<'_> {
     }
 
     /// Removes the leaf from the configuration and records the drop of its
-    /// data.
+    /// data. The child of a submachine state that is still active drops first.
     fn drop_leaf(&mut self) {
         let Some(active) = self.active.pop() else {
             return;
         };
+
+        if let Some(inside) = self.inside.take() {
+            self.drop_configuration(*inside);
+        }
 
         if let Some(value) = active.data {
             self.trace.push(Call::dropped(active.name, value));

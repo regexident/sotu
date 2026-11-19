@@ -25,4 +25,4 @@ pub use interpreter::Model;
 pub use observation::{
     Active, Call, CallKind, Configuration, Failed, Failure, Rejection, Response, Step, Termination,
 };
-pub use vertex::{Description, History, HistoryKind, Vertex, VertexKind};
+pub use vertex::{Child, Description, History, HistoryKind, Vertex, VertexKind};

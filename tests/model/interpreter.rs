@@ -12,6 +12,7 @@ mod history;
 mod run;
 mod segment;
 mod settle;
+mod submachine;
 
 use std::mem;
 

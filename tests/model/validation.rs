@@ -99,11 +99,26 @@ impl Description {
             return Err(Inconsistency::HistoryOutsideComposite(name));
         }
 
+        if (vertex.kind == VertexKind::Submachine) != vertex.child.is_some() {
+            return Err(Inconsistency::ChildMismatch(name));
+        }
+
         match vertex.kind {
             VertexKind::Simple => {
                 if vertex.initial.is_some() {
                     return Err(Inconsistency::InitialOutsideComposite(name));
                 }
+            }
+            VertexKind::Submachine => {
+                if vertex.initial.is_some() {
+                    return Err(Inconsistency::InitialOutsideComposite(name));
+                }
+
+                if vertex.data {
+                    return Err(Inconsistency::DataOutsideSimpleState(name));
+                }
+
+                self.check_child(vertex)?;
             }
             VertexKind::Composite => {
                 if vertex.data {
@@ -162,6 +177,59 @@ impl Description {
         }
 
         Ok(())
+    }
+
+    /// Checks that the child of a submachine state is a description that the
+    /// model can execute, and that none of its transitions leaves through an
+    /// exit point, because the parent of a child offers no way to continue after
+    /// one.
+    fn check_child(&self, vertex: &Vertex) -> Result<(), Inconsistency> {
+        let Some(child) = &vertex.child else {
+            return Err(Inconsistency::ChildMismatch(vertex.name));
+        };
+
+        child.description.validate()?;
+
+        let leaves_through_exit_point = child
+            .description
+            .targets()
+            .any(|target| matches!(target.destination, Destination::Exit(_)));
+
+        if leaves_through_exit_point {
+            return Err(Inconsistency::ExitPointInChild(vertex.name));
+        }
+
+        Ok(())
+    }
+
+    /// Returns every target that the description names: the initial target, the
+    /// recovery target and the targets of the vertices.
+    fn targets(&self) -> impl Iterator<Item = &Target> {
+        let vertices = self.vertices.iter().flat_map(|vertex| {
+            let answers = vertex
+                .handler
+                .iter()
+                .chain(vertex.completion.iter().flatten())
+                .filter_map(|rule| match &rule.answer {
+                    Answer::Transition(target) | Answer::LocalTransition(target) => Some(target),
+                    Answer::Unhandled | Answer::Handled | Answer::Defer => None,
+                });
+            let default = vertex
+                .history
+                .as_ref()
+                .and_then(|history| history.default.as_ref());
+
+            vertex
+                .initial
+                .iter()
+                .chain(default)
+                .chain(vertex.branches.iter().map(|branch| &branch.target))
+                .chain(answers)
+        });
+
+        std::iter::once(&self.initial)
+            .chain(self.recovery.as_ref())
+            .chain(vertices)
     }
 
     /// Checks that a choice has the function of a choice only, that the

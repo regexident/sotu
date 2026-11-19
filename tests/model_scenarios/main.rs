@@ -36,6 +36,7 @@ mod history_paths;
 mod lifecycle;
 mod recovery;
 mod selection;
+mod submachine_validation;
 mod termination;
 mod transitions;
 mod validation;
