@@ -10,8 +10,9 @@
 
 use std::mem;
 
+use super::super::description::Event;
 use super::super::description::Name;
-use super::super::observation::{Call, Configuration, Termination};
+use super::super::observation::{Call, Configuration, Failure, Response, Termination};
 use super::super::vertex::VertexKind;
 use super::run::{Finish, Reached, Role, Run};
 
@@ -78,6 +79,81 @@ impl<'model> Run<'model> {
         let vertex = child.description.vertex(leaf.name);
 
         vertex.kind == VertexKind::Final && vertex.parent.is_none()
+    }
+
+    /// Offers `event` to the child of the active submachine state, if the leaf
+    /// is one and the event map projects the kind of the event into the child.
+    ///
+    /// Returns `None` if the child leaves the event unhandled, and then the
+    /// handlers of the parent receive it. Otherwise it returns the result of
+    /// the event.
+    ///
+    /// A failure of the child in a transition that it selected leads to the
+    /// recovery of the child, if it has one. Then the submachine state stays
+    /// active, or the machine ends if the recovery ends it. Without a recovery,
+    /// or after a failure of the recovery, the child has dropped its states and
+    /// the failure is a failure of the transition of the parent.
+    pub(super) fn offer_to_child(&mut self, event: Event) -> Option<Result<Response, Failure>> {
+        let description = self.description;
+        let leaf = self.active.last()?;
+        let vertex = description.vertex(leaf.name);
+        let child = vertex.child.as_ref()?;
+
+        if !child.kinds.contains(&event.kind) {
+            return None;
+        }
+
+        let mut run = self.child_run(vertex.name, Role::Selecting);
+        let result = run.dispatch(event);
+        let run = self.take_child(vertex.name, run);
+
+        match result {
+            Ok(Response::Discarded) => None,
+            Ok(Response::Transitioned) if run.completed => {
+                let finish = self.settle(Ok(Reached::Settled));
+
+                Some(Self::result_of(finish))
+            }
+            Ok(Response::Terminated) => {
+                self.end(Termination::Terminated);
+
+                Some(Ok(Response::Terminated))
+            }
+            Ok(response) => Some(Ok(response)),
+            Err(Failure::Execution {
+                error,
+                recovered: true,
+            }) => {
+                // The child recovered. If it recovered into a final state of its
+                // top region, the submachine state completes. A failure of that
+                // completion poisons the machine, because the recovery of the
+                // child is the recovery of this failure.
+                self.recovering = true;
+
+                let finish = self.settle_recovery(error, Ok(Reached::Settled));
+
+                Some(Self::result_of(finish))
+            }
+            Err(Failure::Execution {
+                error,
+                recovered: false,
+            }) => {
+                let finish = match run.ended {
+                    Some(_) => {
+                        self.end(Termination::Terminated);
+
+                        Finish::Execution {
+                            error,
+                            recovered: false,
+                        }
+                    }
+                    None => self.fail(error),
+                };
+
+                Some(Self::result_of(finish))
+            }
+            Err(failure) => Some(Err(failure)),
+        }
     }
 
     /// Enters the child of the submachine state `name` by default: its initial

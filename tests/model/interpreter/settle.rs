@@ -125,6 +125,16 @@ impl Run<'_> {
 
         let reached = self.segment(0, &target);
 
+        self.settle_recovery(error, reached)
+    }
+
+    /// Processes the completion events after a recovery, and returns the
+    /// failure of `error` with the result of the recovery.
+    pub(super) fn settle_recovery(
+        &mut self,
+        error: Call,
+        reached: Result<Reached, Call>,
+    ) -> Finish {
         match self.settle(reached) {
             // A child that recovers into a final state of its top region stays
             // active in it, and its submachine state completes.

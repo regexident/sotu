@@ -281,7 +281,16 @@ impl<'model> Run<'model> {
     // MARK: Operations
 
     /// Selects the answer to `event` and executes it.
+    ///
+    /// If the active leaf is a submachine state whose child can receive the
+    /// event, the child receives it first. The handler of the submachine state
+    /// and the handlers of its containing states receive it only if the child
+    /// leaves it unhandled.
     pub(super) fn dispatch(&mut self, event: Event) -> Result<Response, Failure> {
+        if let Some(result) = self.offer_to_child(event) {
+            return result;
+        }
+
         let selected = match self.select() {
             Ok(selected) => selected,
             Err(error) => return Err(Failure::Selection { error, event }),
@@ -303,7 +312,14 @@ impl<'model> Run<'model> {
 
         let reached = self.segment(depth, &target);
 
-        match self.settle(reached) {
+        let finish = self.settle(reached);
+
+        Self::result_of(finish)
+    }
+
+    /// Returns the result of an event that ended with `finish`.
+    pub(super) fn result_of(finish: Finish) -> Result<Response, Failure> {
+        match finish {
             Finish::Stable | Finish::Completed => Ok(Response::Transitioned),
             Finish::Ended => Ok(Response::Terminated),
             Finish::Completion(error) => Err(Failure::Completion { error }),

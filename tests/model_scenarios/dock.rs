@@ -90,9 +90,22 @@ pub const TO_B: u32 = 44;
 /// Every state except `Group` goes to the history of `Group`.
 pub const TO_GROUP_HISTORY: u32 = 45;
 
+/// Handled by no state.
+pub const STRAY: u32 = 46;
+
 /// Returns the event of the kind `kind` without payload bits.
 pub fn event(kind: u32) -> Event {
     Event { kind, bits: 0 }
+}
+
+/// Returns the event of the child of `DockA` with the offset `offset`.
+pub fn a(offset: u32) -> Event {
+    event(A + offset)
+}
+
+/// Returns the event of the child of `DockB` with the offset `offset`.
+pub fn b(offset: u32) -> Event {
+    event(B + offset)
 }
 
 // MARK: Rules
