@@ -37,6 +37,8 @@ mod history_paths;
 mod lifecycle;
 mod recovery;
 mod selection;
+mod submachine_completion;
+mod submachine_failures;
 mod submachine_lifecycle;
 mod submachine_validation;
 mod termination;

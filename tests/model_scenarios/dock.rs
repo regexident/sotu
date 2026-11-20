@@ -120,12 +120,53 @@ fn handling(vertex: Vertex, kinds: &[u32]) -> Vertex {
 #[derive(Clone, Debug)]
 pub struct Child {
     base: u32,
+    leaf_completion: Option<Answer>,
+    recovery: Option<Target>,
 }
 
 impl Child {
     /// Returns the child that answers the event kinds from `base` on.
     pub fn new(base: u32) -> Self {
-        Self { base }
+        Self {
+            base,
+            leaf_completion: None,
+            recovery: None,
+        }
+    }
+
+    /// Returns this child in which `Leaf` completes into `Done` right after its
+    /// entry.
+    pub fn quick(mut self) -> Self {
+        self.leaf_completion = Some(Answer::Transition(
+            Target::vertex("Done").with_effect("child.finish"),
+        ));
+
+        self
+    }
+
+    /// Returns this child in which the completion function of `Leaf` goes to the
+    /// terminate pseudostate.
+    pub fn stopping_on_completion(mut self) -> Self {
+        self.leaf_completion = Some(Answer::Transition(
+            Target::terminate().with_effect("child.stop"),
+        ));
+
+        self
+    }
+
+    /// Returns this child in which `Leaf` has a completion function that
+    /// answers `Unhandled`, so that a scenario can make it fail.
+    pub fn with_leaf_completion(mut self) -> Self {
+        self.leaf_completion = Some(Answer::Unhandled);
+
+        self
+    }
+
+    /// Returns this child with a recovery function that returns `target`.
+    pub fn recovering(mut self, target: Target) -> Self {
+        self.recovery = Some(target);
+
+        self
     }
 
     /// Returns the kind that has the offset `offset`.
@@ -135,7 +176,7 @@ impl Child {
 
     /// Returns the description of the child.
     pub fn describe(&self) -> Description {
-        let leaf = Vertex::simple("Leaf")
+        let mut leaf = Vertex::simple("Leaf")
             .inside("Region")
             .with_entry()
             .with_exit()
@@ -177,12 +218,23 @@ impl Child {
                 Target::vertex("Idle").with_effect("region.conflict"),
             ));
 
-        Description::new(Target::history("Region").with_effect("child.initial"))
-            .with(region)
-            .with(leaf)
-            .with(side)
-            .with(Vertex::simple("Idle").with_entry().with_exit())
-            .with(Vertex::final_state("Done"))
+        if let Some(answer) = self.leaf_completion {
+            leaf = leaf.with_completion([Rule::always(answer)]);
+        }
+
+        let mut description =
+            Description::new(Target::history("Region").with_effect("child.initial"))
+                .with(region)
+                .with(leaf)
+                .with(side)
+                .with(Vertex::simple("Idle").with_entry().with_exit())
+                .with(Vertex::final_state("Done"));
+
+        if let Some(target) = self.recovery {
+            description = description.with_recovery(target);
+        }
+
+        description
     }
 
     /// Returns the kinds that the event map of a dock projects into the child.
@@ -198,15 +250,39 @@ impl Child {
 pub struct Dock {
     a: Child,
     b: Child,
+    recovering: bool,
 }
 
 impl Dock {
-    /// Returns the parent whose docks have the default children.
+    /// Returns the parent whose docks have the default children and whose
+    /// machine has no recovery function.
     pub fn new() -> Self {
         Self {
             a: Child::new(A),
             b: Child::new(B),
+            recovering: false,
         }
+    }
+
+    /// Returns this parent in which the child of `DockA` is `child`.
+    pub fn with_a(mut self, child: Child) -> Self {
+        self.a = child;
+
+        self
+    }
+
+    /// Returns this parent in which the child of `DockB` is `child`.
+    pub fn with_b(mut self, child: Child) -> Self {
+        self.b = child;
+
+        self
+    }
+
+    /// Returns this parent with a recovery function that enters `Idle`.
+    pub fn recovering(mut self) -> Self {
+        self.recovering = true;
+
+        self
     }
 
     /// Returns `vertex` with the rules that each state except `Group` has for
@@ -269,15 +345,20 @@ impl Dock {
             .inside("Group")
             .with_entry()
             .with_exit();
-
-        Description::new(Target::vertex("Idle"))
+        let mut description = Description::new(Target::vertex("Idle"))
             .with(Self::routed(
                 Vertex::simple("Idle").with_entry().with_exit(),
             ))
             .with(group)
             .with(Self::routed(held))
             .with(Self::routed(dock_a))
-            .with(Self::routed(dock_b))
+            .with(Self::routed(dock_b));
+
+        if self.recovering {
+            description = description.with_recovery(Target::vertex("Idle"));
+        }
+
+        description
     }
 
     /// Returns the model of the parent, which is not initialized.
