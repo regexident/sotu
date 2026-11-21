@@ -134,6 +134,7 @@ fn handling(vertex: Vertex, kinds: &[u32]) -> Vertex {
 pub struct Child {
     base: u32,
     leaf_completion: Option<Answer>,
+    side_completion: bool,
     recovery: Option<Target>,
 }
 
@@ -143,6 +144,7 @@ impl Child {
         Self {
             base,
             leaf_completion: None,
+            side_completion: false,
             recovery: None,
         }
     }
@@ -171,6 +173,14 @@ impl Child {
     /// answers `Unhandled`, so that a scenario can make it fail.
     pub fn with_leaf_completion(mut self) -> Self {
         self.leaf_completion = Some(Answer::Unhandled);
+
+        self
+    }
+
+    /// Returns this child in which `Side` has a completion function that
+    /// answers `Unhandled`, so that a scenario can make it fail.
+    pub fn with_side_completion(mut self) -> Self {
+        self.side_completion = true;
 
         self
     }
@@ -216,7 +226,7 @@ impl Child {
                 self.kind(child::BREAK),
                 Target::vertex("Side").with_effect("fail"),
             ));
-        let side = Vertex::simple("Side")
+        let mut side = Vertex::simple("Side")
             .inside("Region")
             .with_entry()
             .with_exit();
@@ -233,6 +243,10 @@ impl Child {
 
         if let Some(answer) = self.leaf_completion {
             leaf = leaf.with_completion([Rule::always(answer)]);
+        }
+
+        if self.side_completion {
+            side = side.with_completion([Rule::always(Answer::Unhandled)]);
         }
 
         let mut description =
