@@ -43,6 +43,7 @@ mod submachine_failures;
 mod submachine_instances;
 mod submachine_lifecycle;
 mod submachine_priority;
+mod submachine_resume;
 mod submachine_validation;
 mod termination;
 mod transitions;

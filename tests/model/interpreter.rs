@@ -125,13 +125,24 @@ impl Model {
     ///
     /// # Panics
     ///
-    /// Panics if `configuration` is not a path from the top region to a simple
-    /// or final state, or if its data does not fit the states.
+    /// Panics if `configuration` is not a path from the top region to a simple,
+    /// final or submachine state, if its data does not fit the states, or if
+    /// the configuration inside a submachine state is not a configuration of
+    /// its child in the same sense.
     pub fn start_at(&mut self, configuration: &Configuration) {
+        Self::check_configuration(&self.description, configuration);
+
+        self.store.forget_history();
+        self.status = Status::Active(configuration.clone());
+    }
+
+    /// Panics if `configuration` is no configuration of `description` that
+    /// `start_at` accepts.
+    fn check_configuration(description: &Description, configuration: &Configuration) {
         let Some(leaf) = configuration.leaf() else {
             panic!("the configuration has no state");
         };
-        let path = self.description.path(leaf);
+        let path = description.path(leaf);
 
         assert_eq!(
             configuration.names(),
@@ -140,7 +151,7 @@ impl Model {
         );
 
         for active in &configuration.active {
-            let vertex = self.description.vertex(active.name);
+            let vertex = description.vertex(active.name);
 
             assert_eq!(
                 vertex.data,
@@ -150,16 +161,17 @@ impl Model {
             );
         }
 
-        assert!(
-            matches!(
-                self.description.vertex(leaf).kind,
-                VertexKind::Simple | VertexKind::Final
-            ),
-            "the leaf `{leaf}` is a composite state or a choice"
-        );
+        let vertex = description.vertex(leaf);
 
-        self.store.forget_history();
-        self.status = Status::Active(configuration.clone());
+        match (&vertex.child, &configuration.inside) {
+            (Some(child), Some(inside)) => Self::check_configuration(&child.description, inside),
+            (Some(_), None) => panic!("the submachine state `{leaf}` has no configuration inside"),
+            (None, Some(_)) => panic!("the state `{leaf}` is no submachine state"),
+            (None, None) => assert!(
+                matches!(vertex.kind, VertexKind::Simple | VertexKind::Final),
+                "the leaf `{leaf}` is a composite state or a choice"
+            ),
+        }
     }
 
     /// Handles `event`.
