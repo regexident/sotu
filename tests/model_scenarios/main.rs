@@ -42,6 +42,7 @@ mod submachine_events;
 mod submachine_failures;
 mod submachine_instances;
 mod submachine_lifecycle;
+mod submachine_nested;
 mod submachine_priority;
 mod submachine_resume;
 mod submachine_validation;
