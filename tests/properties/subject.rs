@@ -66,6 +66,32 @@ pub trait Fixture: Machine<Event = Input, Error = Fault> + 'static {
     /// is the value of an active state.
     fn state(leaf: Name, data: Option<u32>) -> Self::State;
 
+    /// Returns the configuration of a machine in `state`, for the description
+    /// `description` of the machine.
+    ///
+    /// The configuration of a leaf follows from its name and its data. A
+    /// machine with submachine states replaces this function, because the
+    /// configuration of a child lies inside the configuration of its parent.
+    fn configuration(description: &Description, state: &Self::State) -> Configuration {
+        let (leaf, data) = Self::leaf(state);
+
+        configuration_of(description, leaf, data)
+    }
+
+    /// Returns the state that a machine has after a re-creation at
+    /// `configuration`. The configuration is valid for the description of the
+    /// machine.
+    ///
+    /// A machine with submachine states replaces this function, because the
+    /// configuration inside a submachine state is the state of its child.
+    fn resumed(configuration: &Configuration) -> Self::State {
+        let Some(leaf) = configuration.active.last() else {
+            panic!("the configuration has no state");
+        };
+
+        Self::state(leaf.name, leaf.data)
+    }
+
     /// Returns the name of the exit point `exit_point`.
     fn exit_point(exit_point: &Self::ExitPoint) -> Name;
 
@@ -178,13 +204,8 @@ where
         // re-creation.
         discard_drops();
 
-        let Some(leaf) = configuration.active.last() else {
-            panic!("the configuration has no state");
-        };
-        let state = F::state(leaf.name, leaf.data);
-
         Self {
-            machine: Uninitialized::new(machine).resume(state),
+            machine: Uninitialized::new(machine).resume(F::resumed(configuration)),
             log,
             description,
         }
@@ -198,9 +219,7 @@ where
     /// Returns the configuration, or `None` if the machine ended or is
     /// poisoned.
     pub fn configuration(&self) -> Option<Configuration> {
-        let (leaf, data) = F::leaf(self.machine.state()?);
-
-        Some(configuration_of(&self.description, leaf, data))
+        Some(F::configuration(&self.description, self.machine.state()?))
     }
 
     /// Returns how the machine ended, or `None` if it did not end.

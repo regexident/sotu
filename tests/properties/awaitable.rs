@@ -15,7 +15,7 @@ use sotu::awaitable::{Behavior, StateMachine, Uninitialized};
 use crate::harness::{Failing, Input, Log, discard_drops, pauses, poll_to_end};
 use crate::model::Description;
 use crate::model::{Call, Configuration, Failed, Failure, Response, Step, Termination};
-use crate::subject::{Fixture, Run, configuration_of, failure, response, termination};
+use crate::subject::{Fixture, Run, failure, response, termination};
 
 /// How often each call of the initial transition suspends.
 const START_PAUSES: usize = 2;
@@ -172,13 +172,8 @@ where
         // re-creation.
         discard_drops();
 
-        let Some(leaf) = configuration.active.last() else {
-            panic!("the configuration has no state");
-        };
-        let state = F::state(leaf.name, leaf.data);
-
         Self {
-            machine: Uninitialized::new(machine).resume(state),
+            machine: Uninitialized::new(machine).resume(F::resumed(configuration)),
             log,
             description,
         }
@@ -189,9 +184,7 @@ where
     }
 
     fn configuration(&self) -> Option<Configuration> {
-        let (leaf, data) = F::leaf(self.machine.state()?);
-
-        Some(configuration_of(&self.description, leaf, data))
+        Some(F::configuration(&self.description, self.machine.state()?))
     }
 
     fn termination(&self) -> Option<Termination> {
