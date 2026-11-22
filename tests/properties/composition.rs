@@ -43,6 +43,7 @@
 
 pub mod description;
 mod gadget;
+mod mini;
 
 use std::ops::Range;
 
@@ -58,6 +59,7 @@ use crate::model::Name;
 pub enum Effect {
     GadgetStart,
     RegionInitial,
+    MiniStart,
     Taken,
     Left,
     Completed,
@@ -70,6 +72,7 @@ impl Effect {
         match self {
             Self::GadgetStart => "GadgetStart",
             Self::RegionInitial => "RegionInitial",
+            Self::MiniStart => "MiniStart",
             Self::Taken => "Taken",
             Self::Left => "Left",
             Self::Completed => "Completed",
@@ -152,6 +155,23 @@ pub struct GadgetInput(pub Input);
 impl SubEvent<Input> for GadgetInput {
     fn project(event: Input) -> Result<Self, Input> {
         match gadget_kinds().contains(&event.kind) {
+            true => Ok(Self(event)),
+            false => Err(event),
+        }
+    }
+
+    fn embed(self) -> Input {
+        self.0
+    }
+}
+
+/// The event of a `Mini`: an event of the parent that has a kind of a `Mini`.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct MiniInput(pub Input);
+
+impl SubEvent<Input> for MiniInput {
+    fn project(event: Input) -> Result<Self, Input> {
+        match mini_kinds().contains(&event.kind) {
             true => Ok(Self(event)),
             false => Err(event),
         }
