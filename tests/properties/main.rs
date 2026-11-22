@@ -27,6 +27,8 @@
 mod model;
 
 mod awaitable;
+#[cfg(feature = "macros")]
+mod composition;
 mod cut;
 mod drive;
 mod flat;

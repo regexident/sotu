@@ -1,0 +1,110 @@
+//! The `composition` fixture: a parent machine with three submachine states
+//! that run two child types.
+//!
+//! ```plain
+//! Parent                                 Gadget (child, recovers)
+//!   Idle                                   Region (shallow history)
+//!   Group (shallow history)                  Leaf (data)
+//!     Held                                   Side
+//!     Alpha: submachine state of Gadget      Sealed (final)
+//!   Beta: submachine state of Gadget       Rest
+//!   Gamma: submachine state of Mini        Finished (final)
+//!
+//!                                        Mini (child, no recovery)
+//!                                          Bit
+//!                                          Byte
+//!                                          Over (final)
+//! ```
+//!
+//! `Alpha` and `Beta` run two instances of `Gadget`. Each instance has its own
+//! data and its own history. `Gamma` runs a `Mini`. Every state except the
+//! final states has an entry and an exit behavior, and a submachine state has
+//! them too.
+//!
+//! The parent answers the kinds below `GADGET`, a `Gadget` answers the kinds
+//! from `GADGET` to `MINI`, and a `Mini` answers the kinds from `MINI` on. The
+//! event map of a submachine state passes an event to the child only if the
+//! kind of the event is one of the kinds of the child. The handler of a
+//! submachine state and the handler of `Group` answer the events that the
+//! child does not handle. Some of these events have the kind of the child, so a
+//! test sees the order of the offers: the child first, then the handler of the
+//! submachine state, then `Group`.
+//!
+//! `Gadget` recovers from a failure of a transition that it selected itself.
+//! `Mini` has no recovery function, so such a failure reaches the parent. The
+//! parent exists with and without a recovery function. A child that reaches a
+//! final state completes its submachine state, and the completion function of
+//! the submachine state decides the next step. A transition to terminate in a
+//! child ends the root machine.
+//!
+//! The handlers and the completion functions choose their answer from the kind
+//! and the guard bits of the event. The cases of the guard bits are in
+//! "description.rs".
+
+mod description;
+
+use std::ops::Range;
+
+// MARK: Event kinds of the parent
+
+/// `Idle` and `Held` go to `Alpha`.
+pub const GO_ALPHA: u32 = 0;
+/// `Idle` and `Group` go to `Beta`.
+pub const GO_BETA: u32 = 1;
+/// `Idle` and `Group` go to `Gamma`.
+pub const GO_GAMMA: u32 = 2;
+/// `Group` and `Beta` go to `Idle`.
+pub const HOME: u32 = 3;
+/// `Idle` and `Gamma` go to the history of `Group`.
+pub const RECALL: u32 = 4;
+/// `Idle` and `Beta` go to `Group`.
+pub const CLUSTER: u32 = 5;
+/// A local transition of `Group` to `Held`.
+pub const SETTLE: u32 = 6;
+/// A state handles the event and stays.
+pub const PING: u32 = 7;
+
+// MARK: Event kinds of Gadget
+
+/// The first kind that a `Gadget` answers.
+pub const GADGET: u32 = 8;
+/// `Leaf` handles the event. `Alpha` handles it if the child does not.
+pub const G_NOTE: u32 = GADGET;
+/// `Leaf` goes to `Side`, `Side` goes to `Leaf`, and `Rest` goes to `Region`.
+pub const G_STEP: u32 = GADGET + 1;
+/// `Leaf` goes to `Finished`, `Side` goes to `Sealed`, and `Rest` goes to
+/// `Finished`.
+pub const G_FINISH: u32 = GADGET + 2;
+/// `Side` goes to terminate, and `Region` goes to `Rest`.
+pub const G_STOP: u32 = GADGET + 3;
+/// `Region` goes to itself. `Alpha` handles the event if the child does not.
+pub const G_CLASH: u32 = GADGET + 4;
+/// `Rest` and `Alpha` defer the event.
+pub const G_HOLD: u32 = GADGET + 5;
+/// `Rest` goes to the history of `Region`. `Beta` handles the event if the
+/// child does not.
+pub const G_REACH: u32 = GADGET + 6;
+
+// MARK: Event kinds of Mini
+
+/// The first kind that a `Mini` answers.
+pub const MINI: u32 = GADGET + 7;
+/// `Bit` handles the event.
+pub const M_NOTE: u32 = MINI;
+/// `Bit` goes to `Byte`, and `Byte` goes to `Over`.
+pub const M_NEXT: u32 = MINI + 1;
+/// `Bit` goes to terminate.
+pub const M_END: u32 = MINI + 2;
+
+/// The number of event kinds of the parent and of its children.
+pub const KINDS: u32 = MINI + 3;
+
+/// Returns the kinds that a `Gadget` answers.
+pub fn gadget_kinds() -> Range<u32> {
+    GADGET..MINI
+}
+
+/// Returns the kinds that a `Mini` answers.
+pub fn mini_kinds() -> Range<u32> {
+    MINI..KINDS
+}
