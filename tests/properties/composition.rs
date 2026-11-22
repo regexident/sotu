@@ -41,7 +41,7 @@
 //! and the guard bits of the event. The cases of the guard bits are in
 //! "description.rs".
 
-mod description;
+pub mod description;
 
 use std::ops::Range;
 

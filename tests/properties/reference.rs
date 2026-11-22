@@ -132,33 +132,83 @@ impl<F: Fixture> ReferenceStateMachine for Reference<F> {
 
 /// Returns the strategy of the configurations that name a leaf of
 /// `description`, with random data where the leaf has data.
+///
+/// A leaf that is a submachine state has the configuration of its child inside,
+/// drawn in the same way from the description of the child.
 fn any_configuration(description: &Description) -> BoxedStrategy<Configuration> {
     let leaves: Vec<Name> = description
         .vertices
         .iter()
-        .filter(|vertex| matches!(vertex.kind, VertexKind::Simple | VertexKind::Final))
+        .filter(|vertex| {
+            matches!(
+                vertex.kind,
+                VertexKind::Simple | VertexKind::Final | VertexKind::Submachine
+            )
+        })
         .map(|vertex| vertex.name)
         .collect();
+    let has_children = description
+        .vertices
+        .iter()
+        .any(|vertex| vertex.kind == VertexKind::Submachine);
     let description = description.clone();
+    let leaf = (proptest::sample::select(leaves), 0..4096_u32);
 
-    (proptest::sample::select(leaves), 0..4096_u32)
-        .prop_map(move |(leaf, value)| {
-            let data = description.vertex(leaf).data.then_some(value);
+    if !has_children {
+        return leaf
+            .prop_map(move |(leaf, value)| {
+                let data = description.vertex(leaf).data.then_some(value);
 
-            configuration_of(&description, leaf, data)
-        })
-        .boxed()
+                configuration_of(&description, leaf, data)
+            })
+            .boxed();
+    }
+
+    leaf.prop_flat_map(move |(leaf, value)| {
+        let vertex = description.vertex(leaf);
+        let configuration = configuration_of(&description, leaf, vertex.data.then_some(value));
+
+        match &vertex.child {
+            None => Just(configuration).boxed(),
+            Some(child) => any_configuration(&child.description)
+                .prop_map(move |inside| Configuration {
+                    inside: Some(Box::new(inside)),
+                    ..configuration.clone()
+                })
+                .boxed(),
+        }
+    })
+    .boxed()
 }
 
 /// Makes the model fail the calls that the failure flags `bits` select, in the
 /// same way as the fixtures fail them.
+///
+/// The names of the states and of the effects of a machine and of its children
+/// differ, so the flags select the calls of every machine at once, as they do
+/// in the fixtures.
 pub fn arm(model: &mut Model, description: &Description, bits: u32) {
+    arm_states(model, description, bits);
+
+    if fails(bits, CallKind::Effect, false) {
+        for effect in effects(description) {
+            model.arm(Call::effect(effect));
+        }
+    }
+}
+
+/// Makes the model fail the calls of the states of `description`, and of the
+/// states of each child, that the failure flags `bits` select.
+fn arm_states(model: &mut Model, description: &Description, bits: u32) {
     for vertex in &description.vertices {
         let composite = vertex.kind == VertexKind::Composite;
         let declared = [
             (
                 CallKind::Event,
-                matches!(vertex.kind, VertexKind::Simple | VertexKind::Composite),
+                matches!(
+                    vertex.kind,
+                    VertexKind::Simple | VertexKind::Composite | VertexKind::Submachine
+                ),
             ),
             (CallKind::Entry, vertex.entry),
             (CallKind::Exit, vertex.exit),
@@ -171,22 +221,27 @@ pub fn arm(model: &mut Model, description: &Description, bits: u32) {
                 model.arm(Call::of(kind, vertex.name));
             }
         }
-    }
 
-    if fails(bits, CallKind::Effect, false) {
-        for effect in effects(description) {
-            model.arm(Call::effect(effect));
+        if let Some(child) = &vertex.child {
+            arm_states(model, &child.description, bits);
         }
     }
 }
 
-/// Returns the names of the effects that the description uses.
+/// Returns the names of the effects that the description and the descriptions
+/// of its children use.
 fn effects(description: &Description) -> BTreeSet<Name> {
     let mut targets = vec![&description.initial];
 
     targets.extend(description.recovery.as_ref());
 
+    let mut names = BTreeSet::new();
+
     for vertex in &description.vertices {
+        if let Some(child) = &vertex.child {
+            names.extend(effects(&child.description));
+        }
+
         let rules = vertex
             .handler
             .iter()
@@ -206,8 +261,108 @@ fn effects(description: &Description) -> BTreeSet<Name> {
         }));
     }
 
-    targets
-        .into_iter()
-        .filter_map(|target: &Target| target.effect)
-        .collect()
+    names.extend(
+        targets
+            .into_iter()
+            .filter_map(|target: &Target| target.effect),
+    );
+
+    names
+}
+
+#[cfg(all(test, feature = "macros"))]
+mod tests {
+    use test_strategy::proptest;
+
+    use super::*;
+    use crate::composition::description::description;
+    use crate::composition::{G_STEP, HOME};
+    use crate::harness::{FAIL_EVENT, FAIL_EXIT};
+    use crate::model::Event;
+
+    fn inside_beta(child: &[&'static str]) -> Model {
+        let mut model = Model::new(description(false));
+
+        model.init();
+        model.start_at(&Configuration::of(&["Beta"]).with_inside(Configuration::of(child)));
+
+        model
+    }
+
+    #[test]
+    fn effects_of_the_children_are_effects_of_the_parent_description() {
+        assert_eq!(
+            effects(&description(false)),
+            BTreeSet::from([
+                "Start",
+                "GroupInitial",
+                "Taken",
+                "Left",
+                "Completed",
+                "GadgetStart",
+                "RegionInitial",
+                "Recovered",
+                "MiniStart",
+            ])
+        );
+    }
+
+    #[test]
+    fn flags_fail_the_calls_of_the_states_of_a_child() {
+        let description = description(false);
+        let mut model = inside_beta(&["Rest"]);
+
+        arm(&mut model, &description, FAIL_EXIT);
+
+        let step = model.handle(Event {
+            kind: G_STEP,
+            bits: FAIL_EXIT,
+        });
+
+        assert_eq!(
+            step.result,
+            Err(Failure::Execution {
+                error: Call::exit("Rest"),
+                recovered: true,
+            })
+        );
+    }
+
+    #[test]
+    fn flags_fail_the_handler_of_a_submachine_state() {
+        let description = description(false);
+        let mut model = inside_beta(&["Rest"]);
+
+        arm(&mut model, &description, FAIL_EVENT);
+
+        let step = model.handle(Event {
+            kind: HOME,
+            bits: FAIL_EVENT,
+        });
+
+        assert_eq!(
+            step.result,
+            Err(Failure::Selection {
+                error: Call::event("Beta"),
+                event: Event {
+                    kind: HOME,
+                    bits: FAIL_EVENT,
+                },
+            })
+        );
+    }
+
+    #[proptest]
+    fn configuration_in_a_submachine_state_has_the_configuration_of_a_child_inside(
+        #[strategy(any_configuration(&description(false)))] configuration: Configuration,
+    ) {
+        let leaf = configuration.active.last().map(|active| active.name);
+        let child = matches!(leaf, Some("Alpha" | "Beta" | "Gamma"));
+        let mut model = Model::new(description(false));
+
+        model.start_at(&configuration);
+
+        prop_assert_eq!(configuration.inside.is_some(), child);
+        prop_assert_eq!(model.configuration(), Some(&configuration));
+    }
 }
