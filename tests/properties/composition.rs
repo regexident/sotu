@@ -42,8 +42,41 @@
 //! "description.rs".
 
 pub mod description;
+mod gadget;
 
 use std::ops::Range;
+
+use sotu::SubEvent;
+
+use crate::harness::Input;
+use crate::model::Name;
+
+// MARK: Vocabulary
+
+/// The effects of the transitions of the three machines.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Effect {
+    GadgetStart,
+    RegionInitial,
+    Taken,
+    Left,
+    Completed,
+    Recovered,
+}
+
+impl Effect {
+    /// Returns the name that the description and the trace give the effect.
+    pub fn name(self) -> Name {
+        match self {
+            Self::GadgetStart => "GadgetStart",
+            Self::RegionInitial => "RegionInitial",
+            Self::Taken => "Taken",
+            Self::Left => "Left",
+            Self::Completed => "Completed",
+            Self::Recovered => "Recovered",
+        }
+    }
+}
 
 // MARK: Event kinds of the parent
 
@@ -107,4 +140,24 @@ pub fn gadget_kinds() -> Range<u32> {
 /// Returns the kinds that a `Mini` answers.
 pub fn mini_kinds() -> Range<u32> {
     MINI..KINDS
+}
+
+// MARK: Child events
+
+/// The event of a `Gadget`: an event of the parent that has a kind of a
+/// `Gadget`.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct GadgetInput(pub Input);
+
+impl SubEvent<Input> for GadgetInput {
+    fn project(event: Input) -> Result<Self, Input> {
+        match gadget_kinds().contains(&event.kind) {
+            true => Ok(Self(event)),
+            false => Err(event),
+        }
+    }
+
+    fn embed(self) -> Input {
+        self.0
+    }
 }

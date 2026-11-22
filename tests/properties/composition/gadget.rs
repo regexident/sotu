@@ -1,0 +1,290 @@
+//! The child machine `Gadget` of the `composition` fixture, generated for the
+//! blocking engine.
+//!
+//! A parent that runs a `Gadget` in a submachine state sees the state of the
+//! child in its own state. [`configuration`] and [`resumed`] convert between
+//! this state and the configuration of the model.
+
+use sotu::prelude::*;
+
+use super::description::gadget as description;
+use super::{Effect, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_REACH, G_STEP, G_STOP, GadgetInput};
+use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_D, Log, Slot};
+use crate::model::{Call, Configuration, Name};
+use crate::subject::configuration_of;
+
+/// The child machine. It holds no data of its own.
+#[derive(Default, Debug)]
+pub(crate) struct Gadget;
+
+#[state_machine(
+    initial = Target::from(CompositeState::Region).with(Effect::GadgetStart),
+    event = input: GadgetInput,
+    context = log: Log,
+    effect = Effect,
+    error = Fault,
+    recovery = recover,
+    visibility = pub(crate),
+)]
+impl Gadget {
+    #[composite_state(
+        initial = Target::from(State::Leaf {
+            slot: Slot::new("Leaf", 3),
+        })
+        .with(Effect::RegionInitial),
+        entry = enter_region,
+        exit = leave_region,
+        completion = complete_region,
+        history = shallow,
+    )]
+    fn region(input: &GadgetInput, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.composite(Call::event("Region"))?;
+
+        Ok(match input.0.kind {
+            G_CLASH => Transition(Target::from(CompositeState::Region).with(Effect::Taken)),
+            G_STOP => Transition(Target::from(State::Rest).with(Effect::Left)),
+            _ => Unhandled,
+        })
+    }
+
+    #[state(parent = region, entry = enter_leaf, exit = leave_leaf)]
+    fn leaf(input: &GadgetInput, log: &mut Log, slot: &mut Slot) -> Result<Outcome<Self>, Fault> {
+        log.simple(Call::event("Leaf").with_data(slot.value))?;
+
+        Ok(match input.0.kind {
+            G_NOTE => Handled,
+            G_STEP => Transition(Target::from(State::Side).with(Effect::Taken)),
+            G_FINISH => Transition(Target::from(State::Finished).with(Effect::Taken)),
+            _ => Unhandled,
+        })
+    }
+
+    #[state(parent = region, entry = enter_side, exit = leave_side)]
+    fn side(input: &GadgetInput, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.simple(Call::event("Side"))?;
+
+        Ok(match input.0.kind {
+            G_NOTE if input.0.bits & GUARD_A != 0 => Handled,
+            G_STEP => Transition(
+                Target::from(State::Leaf {
+                    slot: Slot::new("Leaf", input.0.bits),
+                })
+                .with(Effect::Taken),
+            ),
+            G_FINISH => Transition(Target::from(State::Sealed).with(Effect::Taken)),
+            G_STOP => Transition(Target::terminate().with(Effect::Taken)),
+            _ => Unhandled,
+        })
+    }
+
+    #[final_state(parent = region)]
+    fn sealed() {}
+
+    #[state(entry = enter_rest, exit = leave_rest, completion = complete_rest)]
+    fn rest(input: &GadgetInput, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.simple(Call::event("Rest"))?;
+
+        Ok(match input.0.kind {
+            G_STEP => Transition(Target::from(CompositeState::Region).with(Effect::Taken)),
+            G_FINISH => Transition(Target::from(State::Finished)),
+            G_HOLD => Defer,
+            G_REACH => Transition(Target::history(CompositeState::Region).with(Effect::Taken)),
+            _ => Unhandled,
+        })
+    }
+
+    #[final_state]
+    fn finished() {}
+
+    fn enter_region(log: &mut Log) -> Result<(), Fault> {
+        log.composite(Call::entry("Region"))
+    }
+
+    fn leave_region(log: &mut Log) -> Result<(), Fault> {
+        log.composite(Call::exit("Region"))
+    }
+
+    fn complete_region(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.composite(Call::completion("Region"))?;
+
+        match log.event.bits & GUARD_D != 0 {
+            true => Ok(Transition(
+                Target::from(State::Rest).with(Effect::Completed),
+            )),
+            false => Ok(Unhandled),
+        }
+    }
+
+    fn enter_leaf(log: &mut Log, slot: &mut Slot) -> Result<(), Fault> {
+        slot.enter();
+
+        log.simple(Call::entry("Leaf").with_data(slot.value))
+    }
+
+    fn leave_leaf(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
+        log.simple(Call::exit("Leaf").with_data(slot.value))
+    }
+
+    fn enter_side(log: &mut Log) -> Result<(), Fault> {
+        log.simple(Call::entry("Side"))
+    }
+
+    fn leave_side(log: &mut Log) -> Result<(), Fault> {
+        log.simple(Call::exit("Side"))
+    }
+
+    fn enter_rest(log: &mut Log) -> Result<(), Fault> {
+        log.simple(Call::entry("Rest"))
+    }
+
+    fn leave_rest(log: &mut Log) -> Result<(), Fault> {
+        log.simple(Call::exit("Rest"))
+    }
+
+    fn complete_rest(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.simple(Call::completion("Rest"))?;
+
+        match log.event.bits & GUARD_B != 0 {
+            true => Ok(Transition(
+                Target::from(State::Finished).with(Effect::Completed),
+            )),
+            false => Ok(Unhandled),
+        }
+    }
+
+    #[effect]
+    fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
+        log.simple(Call::effect(effect.name()))
+    }
+
+    fn recover(_error: &Fault, log: &mut Log) -> Target<Self> {
+        log.note(Call::recovery());
+
+        Target::from(State::Rest).with(Effect::Recovered)
+    }
+}
+
+/// Returns the configuration of the child in `state`.
+pub(crate) fn configuration(state: &State) -> Configuration {
+    let (leaf, data): (Name, Option<u32>) = match state {
+        State::Leaf { slot } => ("Leaf", Some(slot.value)),
+        State::Side => ("Side", None),
+        State::Sealed => ("Sealed", None),
+        State::Rest => ("Rest", None),
+        State::Finished => ("Finished", None),
+    };
+
+    configuration_of(&description(), leaf, data)
+}
+
+/// Returns the state of the child that has the configuration `configuration`.
+///
+/// # Panics
+///
+/// Panics if the configuration names no state of the child, or gives data to a
+/// state that has none.
+pub(crate) fn resumed(configuration: &Configuration) -> State {
+    let Some(leaf) = configuration.active.last() else {
+        panic!("the configuration has no state");
+    };
+
+    match (leaf.name, leaf.data) {
+        ("Leaf", Some(value)) => State::Leaf {
+            slot: Slot::entered("Leaf", value),
+        },
+        ("Side", None) => State::Side,
+        ("Sealed", None) => State::Sealed,
+        ("Rest", None) => State::Rest,
+        ("Finished", None) => State::Finished,
+        (name, data) => panic!("the child has no state `{name}` with the data {data:?}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sotu::blocking::Uninitialized;
+
+    use super::*;
+    use crate::harness::{Input, discard_drops};
+
+    fn event(kind: u32, bits: u32) -> GadgetInput {
+        GadgetInput(Input { kind, bits })
+    }
+
+    #[test]
+    fn child_started_alone_enters_the_leaf_of_its_region_with_the_fixed_data() {
+        discard_drops();
+
+        let mut log = Log::default();
+        let machine = Uninitialized::new(Gadget)
+            .try_init(&mut log)
+            .unwrap_or_else(|failure| panic!("the start failed: {:?}", failure.error));
+
+        assert_eq!(
+            log.finish(),
+            [
+                Call::effect("GadgetStart"),
+                Call::entry("Region"),
+                Call::effect("RegionInitial"),
+                Call::entry("Leaf").with_data(3),
+            ]
+        );
+        assert_eq!(
+            machine.state().map(configuration),
+            Some(configuration_of(&description(), "Leaf", Some(3)))
+        );
+    }
+
+    #[test]
+    fn child_started_alone_leaves_the_leaf_for_the_side_and_drops_the_data_of_the_leaf() {
+        discard_drops();
+
+        let mut log = Log::default();
+        let mut machine = Uninitialized::new(Gadget)
+            .try_init(&mut log)
+            .unwrap_or_else(|failure| panic!("the start failed: {:?}", failure.error));
+
+        log.finish();
+        log.begin(
+            Input {
+                kind: G_STEP,
+                bits: 0,
+            },
+            0,
+        );
+
+        let response = machine.handle(event(G_STEP, 0), &mut log);
+
+        assert!(matches!(response, Ok(sotu::Response::Transitioned)));
+        assert_eq!(
+            log.finish(),
+            [
+                Call::event("Leaf").with_data(3),
+                Call::exit("Leaf").with_data(3),
+                Call::dropped("Leaf", 3),
+                Call::effect("Taken"),
+                Call::entry("Side"),
+            ]
+        );
+        assert_eq!(
+            machine.state().map(configuration),
+            Some(configuration_of(&description(), "Side", None))
+        );
+    }
+
+    #[test]
+    fn configuration_and_resumed_state_are_the_inverse_of_each_other_for_every_state() {
+        let leaf = description();
+        let states = [
+            configuration_of(&leaf, "Leaf", Some(11)),
+            configuration_of(&leaf, "Side", None),
+            configuration_of(&leaf, "Sealed", None),
+            configuration_of(&leaf, "Rest", None),
+            configuration_of(&leaf, "Finished", None),
+        ];
+
+        for expected in states {
+            assert_eq!(configuration(&resumed(&expected)), expected);
+        }
+    }
+}
