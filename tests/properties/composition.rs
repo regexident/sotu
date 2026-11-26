@@ -42,6 +42,7 @@
 //! "description.rs".
 
 mod awaitable_gadget;
+mod awaitable_mini;
 pub mod description;
 mod gadget;
 mod generated;
