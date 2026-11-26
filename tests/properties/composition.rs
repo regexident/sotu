@@ -43,7 +43,11 @@
 
 pub mod description;
 mod gadget;
+mod generated;
 mod mini;
+
+pub(crate) use generated::plain::Parent as Generated;
+pub(crate) use generated::recovering::Parent as GeneratedRecovering;
 
 use std::ops::Range;
 
@@ -57,6 +61,8 @@ use crate::model::Name;
 /// The effects of the transitions of the three machines.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum Effect {
+    Start,
+    GroupInitial,
     GadgetStart,
     RegionInitial,
     MiniStart,
@@ -70,6 +76,8 @@ impl Effect {
     /// Returns the name that the description and the trace give the effect.
     pub fn name(self) -> Name {
         match self {
+            Self::Start => "Start",
+            Self::GroupInitial => "GroupInitial",
             Self::GadgetStart => "GadgetStart",
             Self::RegionInitial => "RegionInitial",
             Self::MiniStart => "MiniStart",

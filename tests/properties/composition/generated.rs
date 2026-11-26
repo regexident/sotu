@@ -1,0 +1,320 @@
+//! The parent of the `composition` fixture as machines that `#[state_machine]`
+//! generates for the blocking engine.
+//!
+//! The two parents differ in the key `recovery` and its function only. A macro
+//! writes the code once for both, so that the machines cannot drift apart.
+
+use sotu::prelude::*;
+
+use super::description::description;
+use super::gadget::{self, Gadget};
+use super::mini::{self, Mini};
+use super::{
+    CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_GAMMA, HOME, KINDS,
+    PING, RECALL, SETTLE,
+};
+use crate::harness::{Fault, GUARD_A, GUARD_B, Input, Log};
+use crate::model::{Call, Configuration, Description, Name};
+use crate::subject::{Fixture, configuration_of};
+
+/// Returns the configuration that has the submachine state `name` with the
+/// configuration `inside` of its child.
+fn nested(description: &Description, name: Name, inside: Configuration) -> Configuration {
+    Configuration {
+        inside: Some(Box::new(inside)),
+        ..configuration_of(description, name, None)
+    }
+}
+
+/// Writes the module `$module` with a parent. The parent has the keys `$key` in
+/// its attribute and the functions `$recovery` in its block, and its
+/// description has a recovery function if `$recovers` is `true`.
+macro_rules! composition {
+    ($module:ident, $recovers:literal, [$($key:tt)*], [$($recovery:item)*]) => {
+        pub mod $module {
+            use super::*;
+
+            /// The parent. It owns one child for each submachine state.
+            pub(crate) struct Parent {
+                alpha: Gadget,
+                beta: Gadget,
+                gamma: Mini,
+            }
+
+            #[state_machine(
+                initial = Target::from(State::Idle).with(Effect::Start),
+                event = input: Input,
+                context = log: Log,
+                effect = Effect,
+                error = Fault,
+                visibility = pub(crate),
+                $($key)*
+            )]
+            impl Parent {
+                #[state(entry = enter_idle, exit = leave_idle)]
+                fn idle(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::event("Idle"))?;
+
+                    Ok(match input.kind {
+                        GO_ALPHA => Transition(State::alpha().with(Effect::Taken)),
+                        GO_BETA => Transition(State::beta().with(Effect::Taken)),
+                        GO_GAMMA => Transition(State::gamma().with(Effect::Taken)),
+                        CLUSTER => {
+                            Transition(Target::from(CompositeState::Group).with(Effect::Taken))
+                        }
+                        RECALL => Transition(
+                            Target::history(CompositeState::Group).with(Effect::Taken),
+                        ),
+                        PING => Handled,
+                        _ => Unhandled,
+                    })
+                }
+
+                #[composite_state(
+                    initial = Target::from(State::Held).with(Effect::GroupInitial),
+                    entry = enter_group,
+                    exit = leave_group,
+                    history = shallow,
+                )]
+                fn group(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.composite(Call::event("Group"))?;
+
+                    Ok(match input.kind {
+                        HOME => Transition(Target::from(State::Idle).with(Effect::Left)),
+                        GO_BETA => Transition(State::beta().with(Effect::Taken)),
+                        GO_GAMMA => Transition(State::gamma().with(Effect::Taken)),
+                        SETTLE => LocalTransition(Target::from(State::Held).with(Effect::Taken)),
+                        PING if input.bits & GUARD_B != 0 => Handled,
+                        _ => Unhandled,
+                    })
+                }
+
+                #[state(parent = group, entry = enter_held, exit = leave_held)]
+                fn held(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::event("Held"))?;
+
+                    Ok(match input.kind {
+                        GO_ALPHA => Transition(State::alpha().with(Effect::Taken)),
+                        PING if input.bits & GUARD_A != 0 => Handled,
+                        _ => Unhandled,
+                    })
+                }
+
+                #[submachine_state(
+                    machine = Gadget,
+                    field = alpha,
+                    parent = group,
+                    entry = enter_alpha,
+                    exit = leave_alpha,
+                )]
+                fn alpha(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::event("Alpha"))?;
+
+                    Ok(match input.kind {
+                        G_NOTE => Handled,
+                        G_HOLD => Defer,
+                        G_CLASH => Transition(Target::from(State::Held).with(Effect::Taken)),
+                        _ => Unhandled,
+                    })
+                }
+
+                #[submachine_state(
+                    machine = Gadget,
+                    field = beta,
+                    entry = enter_beta,
+                    exit = leave_beta,
+                    completion = complete_beta,
+                )]
+                fn beta(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::event("Beta"))?;
+
+                    Ok(match input.kind {
+                        G_NOTE if input.bits & GUARD_A != 0 => Handled,
+                        HOME => Transition(Target::from(State::Idle).with(Effect::Left)),
+                        CLUSTER => {
+                            Transition(Target::from(CompositeState::Group).with(Effect::Taken))
+                        }
+                        G_REACH => Transition(
+                            Target::history(CompositeState::Group).with(Effect::Taken),
+                        ),
+                        _ => Unhandled,
+                    })
+                }
+
+                #[submachine_state(
+                    machine = Mini,
+                    field = gamma,
+                    entry = enter_gamma,
+                    exit = leave_gamma,
+                    completion = complete_gamma,
+                )]
+                fn gamma(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::event("Gamma"))?;
+
+                    Ok(match input.kind {
+                        RECALL => Transition(
+                            Target::history(CompositeState::Group).with(Effect::Taken),
+                        ),
+                        PING => Handled,
+                        _ => Unhandled,
+                    })
+                }
+
+                fn enter_idle(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::entry("Idle"))
+                }
+
+                fn leave_idle(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::exit("Idle"))
+                }
+
+                fn enter_group(log: &mut Log) -> Result<(), Fault> {
+                    log.composite(Call::entry("Group"))
+                }
+
+                fn leave_group(log: &mut Log) -> Result<(), Fault> {
+                    log.composite(Call::exit("Group"))
+                }
+
+                fn enter_held(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::entry("Held"))
+                }
+
+                fn leave_held(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::exit("Held"))
+                }
+
+                fn enter_alpha(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::entry("Alpha"))
+                }
+
+                fn leave_alpha(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::exit("Alpha"))
+                }
+
+                fn enter_beta(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::entry("Beta"))
+                }
+
+                fn leave_beta(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::exit("Beta"))
+                }
+
+                fn complete_beta(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::completion("Beta"))?;
+
+                    match log.event.bits & GUARD_B != 0 {
+                        true => Ok(Transition(Target::from(State::Idle).with(Effect::Completed))),
+                        false => Ok(Unhandled),
+                    }
+                }
+
+                fn enter_gamma(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::entry("Gamma"))
+                }
+
+                fn leave_gamma(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::exit("Gamma"))
+                }
+
+                fn complete_gamma(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::completion("Gamma"))?;
+
+                    Ok(Transition(Target::from(State::Idle).with(Effect::Completed)))
+                }
+
+                #[effect]
+                fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::effect(effect.name()))
+                }
+
+                $($recovery)*
+            }
+
+            impl Fixture for Parent {
+                const KINDS: u32 = KINDS;
+
+                fn new() -> Self {
+                    Self {
+                        alpha: Gadget,
+                        beta: Gadget,
+                        gamma: Mini,
+                    }
+                }
+
+                fn description() -> Description {
+                    description($recovers)
+                }
+
+                fn leaf(state: &State) -> (Name, Option<u32>) {
+                    match state {
+                        State::Idle => ("Idle", None),
+                        State::Held => ("Held", None),
+                        State::Alpha(_) => ("Alpha", None),
+                        State::Beta(_) => ("Beta", None),
+                        State::Gamma(_) => ("Gamma", None),
+                    }
+                }
+
+                fn state(leaf: Name, data: Option<u32>) -> State {
+                    match (leaf, data) {
+                        ("Idle", None) => State::Idle,
+                        ("Held", None) => State::Held,
+                        _ => panic!("the fixture has no state `{leaf}` with the data {data:?}"),
+                    }
+                }
+
+                fn configuration(description: &Description, state: &State) -> Configuration {
+                    match state {
+                        State::Alpha(child) => {
+                            nested(description, "Alpha", gadget::configuration(child))
+                        }
+                        State::Beta(child) => {
+                            nested(description, "Beta", gadget::configuration(child))
+                        }
+                        State::Gamma(child) => {
+                            nested(description, "Gamma", mini::configuration(child))
+                        }
+                        State::Idle | State::Held => {
+                            let (leaf, data) = Self::leaf(state);
+
+                            configuration_of(description, leaf, data)
+                        }
+                    }
+                }
+
+                fn resumed(configuration: &Configuration) -> State {
+                    let Some(leaf) = configuration.active.last() else {
+                        panic!("the configuration has no state");
+                    };
+
+                    match (leaf.name, configuration.inside.as_deref()) {
+                        ("Alpha", Some(inside)) => State::Alpha(gadget::resumed(inside)),
+                        ("Beta", Some(inside)) => State::Beta(gadget::resumed(inside)),
+                        ("Gamma", Some(inside)) => State::Gamma(mini::resumed(inside)),
+                        (name, _) => Self::state(name, leaf.data),
+                    }
+                }
+
+                fn exit_point(exit_point: &Never) -> Name {
+                    match *exit_point {}
+                }
+            }
+        }
+    };
+}
+
+composition!(plain, false, [], []);
+
+composition!(
+    recovering,
+    true,
+    [recovery = recover,],
+    [
+        fn recover(_error: &Fault, log: &mut Log) -> Target<Self> {
+            log.note(Call::recovery());
+
+            Target::from(State::Idle).with(Effect::Recovered)
+        }
+    ]
+);
