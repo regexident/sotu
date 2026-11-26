@@ -41,6 +41,7 @@
 //! and the guard bits of the event. The cases of the guard bits are in
 //! "description.rs".
 
+mod awaitable_gadget;
 pub mod description;
 mod gadget;
 mod generated;
