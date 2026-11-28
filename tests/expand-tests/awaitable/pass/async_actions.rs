@@ -19,7 +19,7 @@ impl Lamp {
     #[state(superstate = powered, entry_action = light, exit_action = dim)]
     fn on(lit: &mut bool, event: &Event) -> Outcome<State> {
         match event {
-            Event::Flip if *lit => Transition(State::off()),
+            Event::Flip if *lit => Transition(State::off().into()),
             Event::Flip => Handled,
         }
     }
@@ -27,7 +27,7 @@ impl Lamp {
     #[state]
     fn off(event: &Event) -> Outcome<State> {
         match event {
-            Event::Flip => Transition(State::on(false)),
+            Event::Flip => Transition(State::on(false).into()),
         }
     }
 

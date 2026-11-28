@@ -38,7 +38,7 @@ impl Gauge {
     /// A superstate at the top that borrows nothing.
     fn stopping(event: &Event) -> Outcome<State> {
         match event {
-            Event::Next => Transition(State::stopped()),
+            Event::Next => Transition(State::stopped().into()),
         }
     }
 }

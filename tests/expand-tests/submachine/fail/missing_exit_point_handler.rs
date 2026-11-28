@@ -14,7 +14,7 @@ mod door {
     impl Door {
         #[state]
         fn closed() -> Outcome<State, DoorExit> {
-            Exit(DoorExit::Closed)
+            Transition(Target::ExitPoint(DoorExit::Closed))
         }
     }
 }
@@ -28,7 +28,7 @@ pub struct House {
 impl House {
     #[state]
     fn idle() -> Outcome<State> {
-        Transition(Superstate::loading())
+        Transition(Superstate::loading().into())
     }
 
     #[submachine(machine = door::Door, field = door, exit_point_handler = door_left)]

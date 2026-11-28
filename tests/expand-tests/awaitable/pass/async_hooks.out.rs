@@ -25,7 +25,7 @@ impl Tracer {
         self.trace.push("after transition");
     }
     fn a() -> Outcome<State> {
-        Transition(State::b())
+        Transition(State::b().into())
     }
     fn b(context: &mut Vec<&'static str>) -> Outcome<State> {
         context.push("b");

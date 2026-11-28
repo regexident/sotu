@@ -19,8 +19,8 @@ impl Button {
     #[state(entry_action = count)]
     fn idle(event: &Event) -> Outcome<State, Done> {
         match event {
-            Event::Press => Transition(State::idle()),
-            Event::Finish => Exit(Done::Finished),
+            Event::Press => Transition(State::idle().into()),
+            Event::Finish => Transition(Target::ExitPoint(Done::Finished)),
         }
     }
 

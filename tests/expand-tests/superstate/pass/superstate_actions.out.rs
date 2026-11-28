@@ -22,7 +22,7 @@ mod borrowing {
         }
         fn powered(level: &mut u32) -> Outcome<State> {
             *level += 1;
-            Transition(State::cold())
+            Transition(State::cold().into())
         }
         fn power_on(&mut self, level: &mut u32) {
             *level += 1;

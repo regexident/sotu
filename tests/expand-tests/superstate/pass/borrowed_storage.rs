@@ -46,7 +46,7 @@ impl Gauge {
     #[superstate]
     fn stopping(event: &Event) -> Outcome<State> {
         match event {
-            Event::Next => Transition(State::stopped()),
+            Event::Next => Transition(State::stopped().into()),
         }
     }
 }

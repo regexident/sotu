@@ -14,7 +14,7 @@ impl ::core::default::Default for Probe {
 impl Probe {
     fn measuring(&mut self, first: &mut u32, second: &mut u32) -> Outcome<State> {
         self.seen += *first + *second;
-        Transition(State::idle())
+        Transition(State::idle().into())
     }
     fn idle() -> Outcome<State> {
         Handled

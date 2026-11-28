@@ -2,7 +2,7 @@ use sotu::prelude::*;
 pub struct Blinker;
 impl Blinker {
     fn on(count: &mut u8) -> Outcome<State> {
-        if *count > 9 { Transition(State::on(0)) } else { Super }
+        if *count > 9 { Transition(State::on(0).into()) } else { Super }
     }
     fn blinking(count: &mut u8) -> Outcome<State> {
         *count += 1;

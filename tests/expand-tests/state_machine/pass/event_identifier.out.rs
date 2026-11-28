@@ -63,13 +63,13 @@ impl ::core::default::Default for Switch {
 impl Switch {
     fn off(input: &Event) -> Outcome<State> {
         match input {
-            Event::Flip(_) => Transition(State::on()),
+            Event::Flip(_) => Transition(State::on().into()),
         }
     }
     fn on(input: &Event, event: &mut u32) -> Outcome<State> {
         *event += 1;
         match input {
-            Event::Flip(_) => Transition(State::off()),
+            Event::Flip(_) => Transition(State::off().into()),
         }
     }
 }

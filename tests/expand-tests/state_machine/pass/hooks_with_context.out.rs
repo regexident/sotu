@@ -24,7 +24,7 @@ impl Tracer {
         Super
     }
     fn group() -> Outcome<State> {
-        Transition(State::a())
+        LocalTransition(State::a().into())
     }
 }
 pub enum State {

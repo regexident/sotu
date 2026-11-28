@@ -19,7 +19,7 @@ impl Hierarchy {
     }
     fn top(event: &Event) -> Outcome<State> {
         match event {
-            Event::Next => Transition(State::leaf()),
+            Event::Next => Transition(State::leaf().into()),
         }
     }
     /// The nearest superstate of `leaf`.
@@ -31,7 +31,7 @@ impl Hierarchy {
     /// The outermost superstate, renamed.
     fn outer(event: &Event) -> Outcome<State> {
         match event {
-            Event::Next => Transition(State::top()),
+            Event::Next => Transition(State::top().into()),
         }
     }
 }

@@ -14,7 +14,7 @@ mod door {
     }
     impl Door {
         fn closed() -> Outcome<State, Lock> {
-            Exit(Lock::Engaged)
+            Transition(Target::ExitPoint(Lock::Engaged))
         }
     }
     pub enum State {
@@ -73,7 +73,7 @@ impl ::core::default::Default for House {
 }
 impl House {
     fn idle() -> Outcome<State> {
-        Transition(Superstate::loading())
+        Transition(Superstate::loading().into())
     }
     fn loading() -> Outcome<State> {
         Handled

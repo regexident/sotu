@@ -12,7 +12,7 @@ impl Counter {
     #[state]
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Next => Transition(State::counting(0)),
+            Event::Next => Transition(State::counting(0).into()),
         }
     }
 

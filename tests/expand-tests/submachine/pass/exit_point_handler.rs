@@ -32,7 +32,7 @@ mod door {
         #[superstate]
         fn frame(event: &Event) -> Outcome<State, DoorExit> {
             match event {
-                Event::Close(_) => Exit(DoorExit::Closed),
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
             }
         }
     }
@@ -56,7 +56,7 @@ impl House {
     #[state]
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Start(_) => Transition(Superstate::loading()),
+            Event::Start(_) => Transition(Superstate::loading().into()),
             Event::Close(_) => Handled,
         }
     }
@@ -73,7 +73,7 @@ impl House {
     #[exit_point_handler]
     fn door_exited(submachine: &mut door::Door, exit_point: door::DoorExit) -> Outcome<State> {
         match exit_point {
-            door::DoorExit::Closed if submachine.openings > 0 => Transition(State::idle()),
+            door::DoorExit::Closed if submachine.openings > 0 => Transition(State::idle().into()),
             door::DoorExit::Closed => Super,
         }
     }

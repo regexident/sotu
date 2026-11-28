@@ -18,10 +18,10 @@ mod pump {
             self.transitions += 1;
         }
         fn off() -> Outcome<State> {
-            Transition(State::on())
+            Transition(State::on().into())
         }
         fn on() -> Outcome<State> {
-            Transition(State::off())
+            Transition(State::off().into())
         }
     }
     pub enum State {

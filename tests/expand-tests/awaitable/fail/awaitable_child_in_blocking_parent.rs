@@ -24,7 +24,7 @@ pub struct Hall {
 impl Hall {
     #[state]
     fn idle() -> Outcome<State> {
-        Transition(Superstate::loading())
+        Transition(Superstate::loading().into())
     }
 
     #[submachine(machine = door::Door, field = door)]

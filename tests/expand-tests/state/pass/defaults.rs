@@ -9,7 +9,7 @@ impl Dial {
     fn all_defaults(#[default] lit: &mut bool, #[default = 3 + 4] level: &u8) -> Outcome<State> {
         *lit = *level > 0;
 
-        Transition(State::mixed(2, 0, 'a'))
+        Transition(State::mixed(2, 0, 'a').into())
     }
 
     #[state(local_storage(tail: char))]

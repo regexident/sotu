@@ -32,7 +32,7 @@ mod door {
 
                     Super
                 }
-                Event::Close(_) => Exit(Lock::Engaged),
+                Event::Close(_) => Transition(Target::ExitPoint(Lock::Engaged)),
             }
         }
 
@@ -63,7 +63,7 @@ impl Hall {
     #[state]
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Start(_) => Transition(Superstate::loading()),
+            Event::Start(_) => Transition(Superstate::loading().into()),
             _ => Super,
         }
     }
@@ -78,7 +78,7 @@ impl Hall {
     )]
     fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
         match event {
-            Event::Push(_) if submachine.pushes > 3 => Transition(State::idle()),
+            Event::Push(_) if submachine.pushes > 3 => Transition(State::idle().into()),
             _ => Handled,
         }
     }
@@ -89,7 +89,7 @@ impl Hall {
 
         self.entries += 1;
 
-        Transition(State::idle())
+        Transition(State::idle().into())
     }
 
     #[action]

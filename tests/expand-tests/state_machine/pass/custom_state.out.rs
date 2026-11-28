@@ -6,7 +6,7 @@ pub enum Light {
 pub struct Lamp;
 impl Lamp {
     fn off() -> Outcome<Light> {
-        Transition(Light::On { level: 3 })
+        Transition(Light::On { level: 3 }.into())
     }
     fn on(level: &mut u8) -> Outcome<Light> {
         *level += 1;

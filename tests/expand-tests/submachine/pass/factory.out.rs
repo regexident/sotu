@@ -88,14 +88,14 @@ impl ::core::default::Default for House {
 impl House {
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Enter => Transition(Superstate::loading()),
+            Event::Enter => Transition(Superstate::loading().into()),
             Event::Leave => Handled,
         }
     }
     fn loading(event: &Event) -> Outcome<State> {
         match event {
             Event::Enter => Handled,
-            Event::Leave => Transition(State::idle()),
+            Event::Leave => Transition(State::idle().into()),
         }
     }
     fn make_door(&mut self, _context: &mut ()) -> door::Door {

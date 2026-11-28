@@ -18,7 +18,7 @@ mod door {
     }
     impl Door {
         fn closed() -> Outcome<State, DoorExit> {
-            Exit(DoorExit::Closed)
+            Transition(Target::ExitPoint(DoorExit::Closed))
         }
     }
     pub enum State {

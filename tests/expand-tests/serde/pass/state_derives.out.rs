@@ -7,7 +7,7 @@ pub struct Counter;
 impl Counter {
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Next => Transition(State::counting(0)),
+            Event::Next => Transition(State::counting(0).into()),
         }
     }
     fn counting(total: &mut u32, event: &Event) -> Outcome<State> {

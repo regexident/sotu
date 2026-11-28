@@ -8,7 +8,7 @@ impl Finisher {
         Super
     }
     fn group() -> Outcome<State, Done> {
-        Exit(Done::Finished)
+        Transition(Target::ExitPoint(Done::Finished))
     }
 }
 pub enum State {

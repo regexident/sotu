@@ -6,7 +6,7 @@ pub(crate) struct Switch;
 impl Switch {
     #[state(superstate = wired)]
     fn off() -> Outcome<State> {
-        Transition(State::on())
+        Transition(State::on().into())
     }
 
     #[state(superstate = wired)]
