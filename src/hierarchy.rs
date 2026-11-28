@@ -29,8 +29,12 @@
 //! `H` stays active. A transition between two leaves is the case where `H` is
 //! the active leaf and `T` is the target leaf.
 //!
-//! The deepest common ancestor of two leaves is found by climbing the deeper
-//! chain until both are equally deep and then climbing both in lockstep,
+//! `H` and `T` lie on the chains above the active leaf and the target leaf, so
+//! the depth of `A` is the smaller of the depth of `H`, the depth of `T` and the
+//! depth of the deepest ancestor-or-self shared by the two leaves.
+//!
+//! The deepest ancestor-or-self shared by two leaves is found by climbing the
+//! deeper chain until both are equally deep and then climbing both in lockstep,
 //! comparing nodes with `same_state`. Each chain is walked once, so the cost
 //! is linear in the depth of the hierarchy.
 
@@ -185,32 +189,16 @@ macro_rules! hierarchy_algorithms {
                 source_depth
             };
 
-            let target_inside_handler = if handler_depth == source_depth {
-                source.same_state(target)
-            } else if target_depth > handler_depth {
-                // Both depths exceed `handler_depth`, so both leaves have a
-                // superstate.
-                match (source.superstate(), target.superstate()) {
-                    (Some(mut source_superstate), Some(mut target_superstate)) => {
-                        same_ancestor_at_depth::<M>(
-                            &mut source_superstate,
-                            source_depth - 1,
-                            &mut target_superstate,
-                            target_depth - 1,
-                            handler_depth,
-                        )
-                    }
-                    _ => false,
-                }
-            } else {
-                false
-            };
-
-            let common_depth = if target_inside_handler {
-                handler_depth
+            let leaves_common_depth = if source.same_state(target) {
+                source_depth
             } else {
                 leaf_common_depth::<M>(source, source_depth, target, target_depth)
             };
+
+            // The handling node and the target vertex lie on the chains above
+            // the two leaves, so they share exactly the ancestors-or-self of
+            // the leaves that are no deeper than either of them.
+            let common_depth = leaves_common_depth.min(handler_depth).min(target_depth);
 
             crate::hierarchy::transition_levels(
                 source_depth,
@@ -297,47 +285,6 @@ macro_rules! hierarchy_algorithms {
                 ),
                 _ => 0,
             }
-        }
-
-        /// Return whether the ancestors of `first` and `second` at `depth` are
-        /// the same node.
-        ///
-        /// `first_depth` and `second_depth` are the depths of the two
-        /// superstates and must not be smaller than `depth`.
-        fn same_ancestor_at_depth<M: IntoStateMachine>(
-            first: &mut M::Superstate<'_>,
-            first_depth: usize,
-            second: &mut M::Superstate<'_>,
-            second_depth: usize,
-            depth: usize,
-        ) -> bool {
-            if first_depth > depth {
-                return match first.superstate() {
-                    Some(mut parent) => same_ancestor_at_depth::<M>(
-                        &mut parent,
-                        first_depth - 1,
-                        second,
-                        second_depth,
-                        depth,
-                    ),
-                    None => false,
-                };
-            }
-
-            if second_depth > depth {
-                return match second.superstate() {
-                    Some(mut parent) => same_ancestor_at_depth::<M>(
-                        first,
-                        first_depth,
-                        &mut parent,
-                        second_depth - 1,
-                        depth,
-                    ),
-                    None => false,
-                };
-            }
-
-            first.same_state(second)
         }
     };
 }
