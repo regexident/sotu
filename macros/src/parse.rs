@@ -616,7 +616,7 @@ pub(crate) enum ItemAttribute {
     /// The item is an entry or exit action.
     Action,
     /// The item is the exit handler of a mounted submachine.
-    ExitHandler,
+    ExitPointHandler,
 }
 
 /// The arguments of `#[state]`.
@@ -671,7 +671,7 @@ pub(crate) struct SubmachineArgs {
     /// The action to run before the mounted machine is released.
     pub(crate) exit_action: Option<Ident>,
     /// The exit handler that receives the mounted machine's exit values.
-    pub(crate) exit_handler: Option<Ident>,
+    pub(crate) exit_point_handler: Option<Ident>,
 }
 
 impl StateArgs {
@@ -804,7 +804,7 @@ impl SubmachineArgs {
         } else if key == "entry_action" {
             self.entry_action = Some(ident);
         } else if key == "exit_handler" {
-            self.exit_handler = Some(ident);
+            self.exit_point_handler = Some(ident);
         } else {
             self.exit_action = Some(ident);
         }
@@ -1011,7 +1011,7 @@ pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<
         "submachine" => parse_submachine_args(attribute)
             .map(|arguments| Some(ItemAttribute::Submachine(arguments))),
         "exit_handler" => {
-            parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::ExitHandler))
+            parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::ExitPointHandler))
         }
         _ => Ok(None),
     }
@@ -1394,11 +1394,11 @@ mod tests {
 
         assert!(matches!(
             parse_item_attribute(&bare),
-            Ok(Some(ItemAttribute::ExitHandler))
+            Ok(Some(ItemAttribute::ExitPointHandler))
         ));
         assert!(matches!(
             parse_item_attribute(&empty),
-            Ok(Some(ItemAttribute::ExitHandler))
+            Ok(Some(ItemAttribute::ExitPointHandler))
         ));
 
         let message = match parse_item_attribute(&valued) {

@@ -65,7 +65,7 @@ pub(crate) struct Model {
     /// The entry and exit actions in declaration order.
     pub(crate) actions: Vec<ActionModel>,
     /// The exit handlers in declaration order.
-    pub(crate) exit_handlers: Vec<ExitHandlerModel>,
+    pub(crate) exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The impl block with the attributes of `sotu` removed.
     pub(crate) item: ItemImpl,
     /// The generics and where-clause of the impl block, which every generated
@@ -199,7 +199,7 @@ pub(crate) struct MountModel {
     pub(crate) exit_action: Option<Ident>,
     /// The exit handler that receives the mounted machine's exit values, or
     /// `None` if the mounted machine can not exit.
-    pub(crate) exit_handler: Option<Ident>,
+    pub(crate) exit_point_handler: Option<Ident>,
     /// The classified inputs of the mount handler, in declaration order.
     pub(crate) inputs: Vec<InputKind>,
     /// The doc comments of the mount handler.
@@ -230,7 +230,7 @@ pub(crate) struct ActionModel {
 
 /// An exit handler of the machine, which answers a mounted machine's exit
 /// value with an outcome of the machine.
-pub(crate) struct ExitHandlerModel {
+pub(crate) struct ExitPointHandlerModel {
     /// The name of the exit handler function.
     pub(crate) name: Ident,
     /// The classified inputs of the exit handler, in declaration order.
@@ -317,7 +317,7 @@ struct Nodes {
     /// The entry and exit actions.
     actions: Vec<ActionModel>,
     /// The exit handlers.
-    exit_handlers: Vec<ExitHandlerModel>,
+    exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The type behind the first event input.
     event_type: Option<Type>,
     /// The context inputs of the handlers and actions.
@@ -336,7 +336,7 @@ enum Role {
     /// An `#[action]`.
     Action,
     /// An `#[exit_handler]`.
-    ExitHandler,
+    ExitPointHandler,
 }
 
 // MARK: Analysis
@@ -368,7 +368,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
             superstates,
             mounts,
             actions,
-            exit_handlers,
+            exit_point_handlers,
             event_type,
             context_inputs,
         },
@@ -387,15 +387,15 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         superstates: &superstates,
         mounts: &mounts,
         actions: &actions,
-        exit_handlers: &exit_handlers,
+        exit_point_handlers: &exit_point_handlers,
     };
 
     let mode = machine_mode(arguments.awaitable, &nodes, &hooks, &item);
 
     check_duplicate_variants(&states, &superstates, &mounts, &mut errors);
     check_links(&states, &superstates, &mounts, &actions, &mut errors);
-    check_exit_handler_references(&mounts, &exit_handlers, &mut errors);
-    check_unused_exit_handlers(&mounts, &exit_handlers, &mut errors);
+    check_exit_point_handler_references(&mounts, &exit_point_handlers, &mut errors);
+    check_unused_exit_point_handlers(&mounts, &exit_point_handlers, &mut errors);
     check_context_declared(&context_inputs, arguments.context.is_some(), &mut errors);
     check_custom_with_derives(&arguments.state, &mut errors);
 
@@ -434,7 +434,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         superstates,
         mounts,
         actions,
-        exit_handlers,
+        exit_point_handlers,
         generics: item.generics.clone(),
         item,
         visibility: arguments.visibility.unwrap_or_else(|| parse_quote!(pub)),
@@ -468,7 +468,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
     let mut superstates = Vec::new();
     let mut mounts = Vec::new();
     let mut actions = Vec::new();
-    let mut exit_handlers = Vec::new();
+    let mut exit_point_handlers = Vec::new();
     let mut event_type = None;
     let mut context_inputs = Vec::new();
 
@@ -543,8 +543,8 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                 check_signature(function, Role::Action, names, attachment, &mut errors);
                 actions.push(analyze_action(function, names, attachment.is_some()));
             }
-            (ItemAttribute::ExitHandler, ImplItem::Fn(function)) => {
-                check_generics(function, Role::ExitHandler, &mut errors);
+            (ItemAttribute::ExitPointHandler, ImplItem::Fn(function)) => {
+                check_generics(function, Role::ExitPointHandler, &mut errors);
 
                 let attachment = attachments
                     .iter()
@@ -557,7 +557,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                     check_receiver_and_submachine(function, field, names, &mut errors);
                 }
 
-                exit_handlers.push(analyze_exit_handler(function, names));
+                exit_point_handlers.push(analyze_exit_point_handler(function, names));
             }
             (ItemAttribute::State(_), _) => push_error(
                 &mut errors,
@@ -584,7 +584,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                     "`#[action]` can only be applied to functions",
                 ),
             ),
-            (ItemAttribute::ExitHandler, _) => push_error(
+            (ItemAttribute::ExitPointHandler, _) => push_error(
                 &mut errors,
                 syn::Error::new_spanned(
                     &*impl_item,
@@ -599,7 +599,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
         superstates,
         mounts,
         actions,
-        exit_handlers,
+        exit_point_handlers,
         event_type,
         context_inputs,
     };
@@ -620,7 +620,7 @@ fn mount_attachments(taken: &[Option<(ItemAttribute, Attribute)>]) -> Vec<Attach
         let functions = [
             &arguments.entry_action,
             &arguments.exit_action,
-            &arguments.exit_handler,
+            &arguments.exit_point_handler,
         ];
 
         for function in functions.into_iter().flatten() {
@@ -725,19 +725,19 @@ fn check_superstate_references(
     }
 }
 
-/// Report every `exit_handler` of a mount that names no `#[exit_handler]`.
-fn check_exit_handler_references(
+/// Report every `exit_point_handler` of a mount that names no `#[exit_handler]`.
+fn check_exit_point_handler_references(
     mounts: &[MountModel],
-    exit_handlers: &[ExitHandlerModel],
+    exit_point_handlers: &[ExitPointHandlerModel],
     errors: &mut Option<syn::Error>,
 ) {
     for name in mounts
         .iter()
-        .filter_map(|mount| mount.exit_handler.as_ref())
+        .filter_map(|mount| mount.exit_point_handler.as_ref())
     {
-        if !exit_handlers
+        if !exit_point_handlers
             .iter()
-            .any(|exit_handler| exit_handler.name == *name)
+            .any(|exit_point_handler| exit_point_handler.name == *name)
         {
             push_error(
                 errors,
@@ -751,20 +751,20 @@ fn check_exit_handler_references(
 ///
 /// Several mounts may share one exit handler, so a handler is used as soon as
 /// any mount names it.
-fn check_unused_exit_handlers(
+fn check_unused_exit_point_handlers(
     mounts: &[MountModel],
-    exit_handlers: &[ExitHandlerModel],
+    exit_point_handlers: &[ExitPointHandlerModel],
     errors: &mut Option<syn::Error>,
 ) {
-    for exit_handler in exit_handlers {
+    for exit_point_handler in exit_point_handlers {
         let referenced = mounts
             .iter()
-            .any(|mount| mount.exit_handler.as_ref() == Some(&exit_handler.name));
+            .any(|mount| mount.exit_point_handler.as_ref() == Some(&exit_point_handler.name));
 
         if !referenced {
             push_error(
                 errors,
-                syn::Error::new_spanned(&exit_handler.name, "unused exit handler"),
+                syn::Error::new_spanned(&exit_point_handler.name, "unused exit handler"),
             );
         }
     }
@@ -854,7 +854,7 @@ fn check_generics(function: &ImplItemFn, role: Role, errors: &mut Option<syn::Er
         Role::Superstate => "superstate handlers",
         Role::Submachine => "submachine handlers",
         Role::Action => "actions",
-        Role::ExitHandler => "exit handlers",
+        Role::ExitPointHandler => "exit handlers",
     };
 
     push_error(
@@ -1265,7 +1265,7 @@ fn analyze_mount(
         superstate: arguments.superstate,
         entry_action: arguments.entry_action,
         exit_action: arguments.exit_action,
-        exit_handler: arguments.exit_handler,
+        exit_point_handler: arguments.exit_point_handler,
         inputs,
         docs,
         is_async: function.sig.asyncness.is_some(),
@@ -1394,7 +1394,7 @@ fn analyze_action(function: &ImplItemFn, names: &InputNames, attached: bool) -> 
 /// every exit handler belongs to a mount. Inputs that are neither of these,
 /// the receiver nor the context are classified as local storage when they are
 /// references and skipped otherwise.
-fn analyze_exit_handler(function: &ImplItemFn, names: &InputNames) -> ExitHandlerModel {
+fn analyze_exit_point_handler(function: &ImplItemFn, names: &InputNames) -> ExitPointHandlerModel {
     let mut inputs = Vec::new();
 
     for input in &function.sig.inputs {
@@ -1422,7 +1422,7 @@ fn analyze_exit_handler(function: &ImplItemFn, names: &InputNames) -> ExitHandle
         }
     }
 
-    ExitHandlerModel {
+    ExitPointHandlerModel {
         name: function.sig.ident.clone(),
         inputs,
         is_async: function.sig.asyncness.is_some(),
@@ -1787,7 +1787,7 @@ struct AsyncItems<'model> {
     superstates: &'model [SuperstateModel],
     mounts: &'model [MountModel],
     actions: &'model [ActionModel],
-    exit_handlers: &'model [ExitHandlerModel],
+    exit_point_handlers: &'model [ExitPointHandlerModel],
 }
 
 /// Return the mode of a machine with the items `nodes` and the hooks `hooks`
@@ -1807,9 +1807,9 @@ fn machine_mode(
         || nodes.mounts.iter().any(|mount| mount.is_async)
         || nodes.actions.iter().any(|action| action.is_async)
         || nodes
-            .exit_handlers
+            .exit_point_handlers
             .iter()
-            .any(|exit_handler| exit_handler.is_async);
+            .any(|exit_point_handler| exit_point_handler.is_async);
 
     let hook_paths = [
         &hooks.before_dispatch,
@@ -2403,8 +2403,8 @@ mod tests {
 
         let mut errors = None;
 
-        check_generics(&generic, Role::ExitHandler, &mut errors);
-        check_generics(&plain, Role::ExitHandler, &mut errors);
+        check_generics(&generic, Role::ExitPointHandler, &mut errors);
+        check_generics(&plain, Role::ExitPointHandler, &mut errors);
 
         let message = "exit handlers can not define their generics themselves";
 
@@ -2901,13 +2901,13 @@ mod tests {
             &names(),
         );
 
-        let [exit_handler] = nodes.exit_handlers.as_slice() else {
+        let [exit_point_handler] = nodes.exit_point_handlers.as_slice() else {
             panic!("the machine should have one exit handler");
         };
 
-        assert_eq!(exit_handler.name, ident("door_exited"));
+        assert_eq!(exit_point_handler.name, ident("door_exited"));
         assert_eq!(
-            exit_handler.inputs,
+            exit_point_handler.inputs,
             [InputKind::Receiver, InputKind::Exit, InputKind::Context]
         );
         assert!(nodes.states[0].inputs.is_empty());
@@ -2940,7 +2940,7 @@ mod tests {
 
         assert_eq!(model.exit_identifier, ident("done"));
         assert!(matches!(
-            model.exit_handlers[0].inputs.as_slice(),
+            model.exit_point_handlers[0].inputs.as_slice(),
             [InputKind::Exit, InputKind::LocalStorage { name, .. }] if *name == "exit"
         ));
     }
@@ -2966,11 +2966,14 @@ mod tests {
             }
         });
 
-        assert_eq!(model.mounts[0].exit_handler, Some(ident("door_exited")));
-        assert_eq!(model.mounts[1].exit_handler, None);
-        assert_eq!(model.exit_handlers[0].name, ident("door_exited"));
         assert_eq!(
-            model.exit_handlers[0].inputs,
+            model.mounts[0].exit_point_handler,
+            Some(ident("door_exited"))
+        );
+        assert_eq!(model.mounts[1].exit_point_handler, None);
+        assert_eq!(model.exit_point_handlers[0].name, ident("door_exited"));
+        assert_eq!(
+            model.exit_point_handlers[0].inputs,
             [InputKind::Submachine, InputKind::Exit]
         );
         assert_eq!(model.exit_identifier, ident("exit"));
@@ -3034,7 +3037,7 @@ mod tests {
 
         let mut errors = None;
 
-        check_exit_handler_references(&nodes.mounts, &nodes.exit_handlers, &mut errors);
+        check_exit_point_handler_references(&nodes.mounts, &nodes.exit_point_handlers, &mut errors);
 
         assert_eq!(
             messages(errors),
@@ -3065,7 +3068,11 @@ mod tests {
 
         let mut accepted = None;
 
-        check_unused_exit_handlers(&shared.mounts, &shared.exit_handlers, &mut accepted);
+        check_unused_exit_point_handlers(
+            &shared.mounts,
+            &shared.exit_point_handlers,
+            &mut accepted,
+        );
 
         assert!(accepted.is_none());
 
@@ -3090,7 +3097,7 @@ mod tests {
 
         let mut errors = None;
 
-        check_unused_exit_handlers(&unused.mounts, &unused.exit_handlers, &mut errors);
+        check_unused_exit_point_handlers(&unused.mounts, &unused.exit_point_handlers, &mut errors);
 
         assert_eq!(messages(errors), ["unused exit handler"]);
     }

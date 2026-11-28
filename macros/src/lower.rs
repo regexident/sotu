@@ -75,7 +75,7 @@ pub(crate) struct MountIr {
     pub(crate) exit_action: Option<MountActionIr>,
     /// The exit handler that answers an exit of the child with an outcome of
     /// the parent, or `None` if the child can not exit.
-    pub(crate) exit_handler: Option<MountActionIr>,
+    pub(crate) exit_point_handler: Option<MountActionIr>,
     /// The hidden associated function of the shared storage that projects a
     /// parent event into the child's event type for the duration of a visit.
     pub(crate) projection: Ident,
@@ -462,7 +462,7 @@ fn lower_mount(model: &Model, mount: &MountModel) -> MountIr {
         takes_submachine: mount.inputs.contains(&InputKind::Submachine),
         entry_action: lower_mount_action(&model.actions, mount.entry_action.as_ref()),
         exit_action: lower_mount_action(&model.actions, mount.exit_action.as_ref()),
-        exit_handler: lower_exit_handler(model, mount.exit_handler.as_ref()),
+        exit_point_handler: lower_exit_point_handler(model, mount.exit_point_handler.as_ref()),
         projection: format_ident!("__project_into_{}", mount.constructor),
         awaited_projection: format_ident!("__project_awaited_into_{}", mount.constructor),
         parent: parent.map(|parent| lower_parent(parent, |_| None)),
@@ -484,21 +484,21 @@ fn lower_mount_action(actions: &[ActionModel], name: Option<&Ident>) -> Option<M
 
 /// Lower the call of the exit handler that `name` names, or `None` without a
 /// name.
-fn lower_exit_handler(model: &Model, name: Option<&Ident>) -> Option<MountActionIr> {
+fn lower_exit_point_handler(model: &Model, name: Option<&Ident>) -> Option<MountActionIr> {
     let name = name?;
 
-    let exit_handler = model
-        .exit_handlers
+    let exit_point_handler = model
+        .exit_point_handlers
         .iter()
-        .find(|exit_handler| exit_handler.name == *name)?;
+        .find(|exit_point_handler| exit_point_handler.name == *name)?;
 
     Some(MountActionIr {
         call: lower_call(
-            &exit_handler.name,
-            &exit_handler.inputs,
-            exit_handler.is_async,
+            &exit_point_handler.name,
+            &exit_point_handler.inputs,
+            exit_point_handler.is_async,
         ),
-        takes_submachine: exit_handler.inputs.contains(&InputKind::Submachine),
+        takes_submachine: exit_point_handler.inputs.contains(&InputKind::Submachine),
     })
 }
 
