@@ -6,7 +6,9 @@ use common::tree::{
     Leaf, Node, Record, Tree, TreeState, depth_of, leaf_node, parent_of, state_for,
 };
 use proptest::{prop_assert_eq, prop_assume};
+use sotu::StateTarget;
 use sotu::blocking::StateExt;
+use sotu::private::composite_target;
 use test_strategy::proptest;
 
 // MARK: Reference
@@ -43,31 +45,37 @@ fn reference_transition_path(source: Leaf, target: Leaf) -> (usize, usize) {
     )
 }
 
+// The handling node `H` lies `handler_level` levels above `source` and the
+// target vertex `T` lies `target_level` levels above `target`. `A` is the
+// deepest node that is an ancestor of, or the same node as, both of them.
 fn reference_external_transition_path(
     source: Leaf,
-    target: Leaf,
     handler_level: usize,
+    target: Leaf,
+    target_level: usize,
 ) -> (usize, usize) {
     let source_node = leaf_node(source);
     let target_node = leaf_node(target);
-    let handler_depth = depth_of(source_node) - handler_level;
-    let handler = reference_ancestor_at_depth(source_node, handler_depth);
+    let handler = reference_ancestor_at_depth(source_node, depth_of(source_node) - handler_level);
+    let vertex = reference_ancestor_at_depth(target_node, depth_of(target_node) - target_level);
 
-    let handler_is_reentered = if handler_level == 0 {
-        source == target
-    } else {
-        depth_of(target_node) > handler_depth
-            && reference_ancestor_at_depth(target_node, handler_depth) == handler
+    let handler_chain: Vec<Node> = successors(Some(handler), |node| parent_of(*node)).collect();
+    let vertex_chain: Vec<Node> = successors(Some(vertex), |node| parent_of(*node)).collect();
+    let common = handler_chain
+        .iter()
+        .find(|node| vertex_chain.contains(node))
+        .copied();
+
+    let boundary = match common {
+        Some(node) if node == handler || node == vertex => depth_of(node) - 1,
+        Some(node) => depth_of(node),
+        None => 0,
     };
 
-    if handler_is_reentered {
-        return (
-            depth_of(source_node) - handler_depth + 1,
-            depth_of(target_node) - handler_depth + 1,
-        );
-    }
-
-    reference_transition_path(source, target)
+    (
+        depth_of(source_node) - boundary,
+        depth_of(target_node) - boundary,
+    )
 }
 
 // MARK: Depth
@@ -83,31 +91,39 @@ fn depth_of_every_leaf() {
 // MARK: Transition Paths
 
 #[proptest]
-fn transition_path_matches_reference(source: Leaf, target: Leaf) {
+fn transition_path_matches_reference(
+    source: Leaf,
+    #[strategy(0usize..3)] handler_level: usize,
+    target: Leaf,
+    #[strategy(0usize..3)] target_level: usize,
+) {
+    let source_depth = depth_of(leaf_node(source));
+    let target_depth = depth_of(leaf_node(target));
+
+    prop_assume!(handler_level < source_depth);
+    prop_assume!(target_level < target_depth);
+
     let mut source_state = state_for(source);
-    let mut target_state = state_for(target);
+    let mut target_state = if target_level == 0 {
+        StateTarget::from(state_for(target))
+    } else {
+        composite_target(state_for(target), target_depth - target_level)
+    };
 
     prop_assert_eq!(
-        source_state.transition_path(&mut target_state),
-        reference_transition_path(source, target)
+        source_state.transition_path(&mut target_state, source_depth - handler_level),
+        reference_external_transition_path(source, handler_level, target, target_level)
     );
 }
 
 #[proptest]
-fn external_transition_path_matches_reference(
-    source: Leaf,
-    target: Leaf,
-    #[strategy(0usize..3)] handler_level: usize,
-) {
-    prop_assume!(handler_level < depth_of(leaf_node(source)));
-
-    let handler_depth = depth_of(leaf_node(source)) - handler_level;
+fn local_transition_path_matches_reference(source: Leaf, target: Leaf) {
     let mut source_state = state_for(source);
-    let mut target_state = state_for(target);
+    let mut target_state = StateTarget::from(state_for(target));
 
     prop_assert_eq!(
-        source_state.external_transition_path(&mut target_state, handler_depth),
-        reference_external_transition_path(source, target, handler_level)
+        source_state.local_transition_path(&mut target_state, depth_of(leaf_node(source))),
+        reference_transition_path(source, target)
     );
 }
 

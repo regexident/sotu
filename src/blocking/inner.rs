@@ -53,22 +53,22 @@ impl<M: IntoStateMachine> Inner<M> {
 
         match outcome {
             Outcome::Handled | Outcome::Super => None,
-            Outcome::Transition(Target::State(target)) => {
-                let mut target = target.into_leaf();
-                let (exit_levels, enter_levels) = StateExt::<M>::external_transition_path(
-                    &mut self.state,
-                    &mut target,
-                    handler_depth,
-                );
+            Outcome::Transition(Target::State(mut target)) => {
+                let (exit_levels, enter_levels) =
+                    StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
+                let target = target.into_leaf();
 
                 self.transition(target, exit_levels, enter_levels, context);
 
                 None
             }
-            Outcome::LocalTransition(Target::State(target)) => {
-                let mut target = target.into_leaf();
-                let (exit_levels, enter_levels) =
-                    StateExt::<M>::transition_path(&mut self.state, &mut target);
+            Outcome::LocalTransition(Target::State(mut target)) => {
+                let (exit_levels, enter_levels) = StateExt::<M>::local_transition_path(
+                    &mut self.state,
+                    &mut target,
+                    handler_depth,
+                );
+                let target = target.into_leaf();
 
                 self.transition(target, exit_levels, enter_levels, context);
 

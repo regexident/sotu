@@ -107,7 +107,7 @@ mod hall {
 #[test]
 fn depth_crosses_mount_boundary() {
     let mut opened = hall::State::loading(door::State::opened());
-    let mut closed = hall::State::loading(door::State::closed());
+    let closed = hall::State::loading(door::State::closed());
     let mut idle = hall::State::idle();
 
     assert_eq!(StateExt::<hall::Hall>::depth(&mut opened), 3);
@@ -115,9 +115,21 @@ fn depth_crosses_mount_boundary() {
     assert!(opened.same_state(&hall::State::loading(door::State::opened())));
     assert!(!opened.same_state(&closed));
     assert!(!opened.same_state(&idle));
-    assert_eq!(opened.transition_path(&mut closed), (1, 1));
-    assert_eq!(opened.transition_path(&mut idle), (3, 1));
-    assert_eq!(idle.transition_path(&mut opened), (1, 3));
+    assert_eq!(
+        opened.transition_path(&mut StateTarget::from(closed), 3),
+        (1, 1)
+    );
+    assert_eq!(
+        opened.transition_path(&mut StateTarget::from(idle), 3),
+        (3, 1)
+    );
+
+    let mut idle = hall::State::idle();
+
+    assert_eq!(
+        idle.transition_path(&mut StateTarget::from(opened), 1),
+        (1, 3)
+    );
 }
 
 mod lamp {

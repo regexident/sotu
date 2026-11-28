@@ -144,44 +144,22 @@ macro_rules! hierarchy_algorithms {
             }
         }
 
-        /// Return how many levels a local transition from `source` to `target`
+        /// Return how many levels a transition from `source` to `target`
         /// exits and enters, as `(exit_levels, enter_levels)`.
-        pub(crate) fn transition_path<M: IntoStateMachine>(
-            source: &mut M::State,
-            target: &mut M::State,
-        ) -> (usize, usize) {
-            let source_depth = state_depth::<M>(source);
-            let target_depth = state_depth::<M>(target);
-
-            let common_depth = if source.same_state(target) {
-                source_depth
-            } else {
-                leaf_common_depth::<M>(source, source_depth, target, target_depth)
-            };
-
-            crate::hierarchy::transition_levels(
-                source_depth,
-                target_depth,
-                source_depth,
-                target_depth,
-                common_depth,
-                crate::private::TransitionKind::External,
-            )
-        }
-
-        /// Return how many levels an external transition from `source` to
-        /// `target`, handled by the node at `handler_depth`, exits and enters,
-        /// as `(exit_levels, enter_levels)`.
         ///
-        /// A `handler_depth` of `0` or beyond the depth of `source` names no
+        /// The node at `handler_depth` on the chain of `source` handles the
+        /// transition, and `target` names the vertex it transitions to. A
+        /// `handler_depth` of `0` or beyond the depth of `source` names no
         /// handling node, so `source` itself is taken as the handling node.
-        pub(crate) fn external_transition_path<M: IntoStateMachine>(
+        pub(crate) fn target_transition_path<M: IntoStateMachine>(
             source: &mut M::State,
-            target: &mut M::State,
+            target: &mut crate::StateTarget<M::State>,
             handler_depth: usize,
+            kind: crate::private::TransitionKind,
         ) -> (usize, usize) {
             let source_depth = state_depth::<M>(source);
-            let target_depth = state_depth::<M>(target);
+            let target_leaf_depth = state_depth::<M>(target.leaf_mut());
+            let target_depth = target.vertex_depth(target_leaf_depth);
 
             let handler_depth = if (1..=source_depth).contains(&handler_depth) {
                 handler_depth
@@ -189,10 +167,10 @@ macro_rules! hierarchy_algorithms {
                 source_depth
             };
 
-            let leaves_common_depth = if source.same_state(target) {
+            let leaves_common_depth = if source.same_state(target.leaf_mut()) {
                 source_depth
             } else {
-                leaf_common_depth::<M>(source, source_depth, target, target_depth)
+                leaf_common_depth::<M>(source, source_depth, target.leaf_mut(), target_leaf_depth)
             };
 
             // The handling node and the target vertex lie on the chains above
@@ -202,11 +180,11 @@ macro_rules! hierarchy_algorithms {
 
             crate::hierarchy::transition_levels(
                 source_depth,
-                target_depth,
+                target_leaf_depth,
                 handler_depth,
                 target_depth,
                 common_depth,
-                crate::private::TransitionKind::External,
+                kind,
             )
         }
 
