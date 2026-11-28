@@ -1,5 +1,5 @@
 error: event variants must hold exactly one unnamed field, as in `Variant(Payload)`
- --> /tests/expand-tests/event/fail/unit_variant.rs:5:5
+ --> /tests/expand-tests/event/fail/unit_variant.rs:<ROW>:<COL>
   |
 5 |     Tick,
   |     ^^^^

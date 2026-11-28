@@ -1,5 +1,5 @@
 error: exit point handler not found
-  --> /tests/expand-tests/submachine/fail/missing_exit_point_handler.rs:34:75
+  --> /tests/expand-tests/submachine/fail/missing_exit_point_handler.rs:<ROW>:<COL>
    |
 34 |     #[submachine(machine = door::Door, field = door, exit_point_handler = door_left)]
    |                                                                           ^^^^^^^^^

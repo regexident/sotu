@@ -1,5 +1,5 @@
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -10,14 +10,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/state.rs:26:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 26 |     fn call_entry_action<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -28,14 +28,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/state.rs:34:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 34 |     fn call_exit_action<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -46,14 +46,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/into_state_machine.rs:49:8
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 49 |     fn before_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -64,14 +64,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/state.rs:63:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 63 |     fn __dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -82,14 +82,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/into_state_machine.rs:58:8
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 58 |     fn after_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -100,14 +100,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/into_state_machine.rs:68:8
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 68 |     fn before_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -118,14 +118,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/state.rs:83:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 83 |     fn __before_internal_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -136,14 +136,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/into_state_machine.rs:78:8
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 78 |     fn after_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -154,14 +154,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/state.rs:94:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 94 |     fn __after_internal_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -172,14 +172,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/superstate.rs:29:8
+  --> /src/blocking/superstate.rs:<ROW>:<COL>
    |
 29 |     fn call_entry_action<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -190,14 +190,14 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/superstate.rs:37:8
+  --> /src/blocking/superstate.rs:<ROW>:<COL>
    |
 37 |     fn call_exit_action<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:25:1
+  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
    |
 25 | #[state_machine(initial = State::idle(), context = u16)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -208,7 +208,7 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/superstate.rs:67:8
+  --> /src/blocking/superstate.rs:<ROW>:<COL>
    |
 67 |     fn __dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^

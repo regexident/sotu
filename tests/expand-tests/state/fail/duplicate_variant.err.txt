@@ -1,5 +1,5 @@
 error: duplicate variant `Idle`
-  --> /tests/expand-tests/state/fail/duplicate_variant.rs:12:20
+  --> /tests/expand-tests/state/fail/duplicate_variant.rs:<ROW>:<COL>
    |
 12 |     #[state(name = Idle)]
    |                    ^^^^

@@ -1,5 +1,5 @@
 error: `#[default]` is only supported on state inputs
-  --> /tests/expand-tests/state/fail/default_on_event.rs:12:11
+  --> /tests/expand-tests/state/fail/default_on_event.rs:<ROW>:<COL>
    |
 12 |     fn on(#[default] event: &Event) -> Outcome<State> {
    |           ^^^^^^^^^^

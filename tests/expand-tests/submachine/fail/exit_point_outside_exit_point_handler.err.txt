@@ -1,5 +1,5 @@
 error: `exit_point` is only available on exit point handlers
- --> /tests/expand-tests/submachine/fail/exit_point_outside_exit_point_handler.rs:9:12
+ --> /tests/expand-tests/submachine/fail/exit_point_outside_exit_point_handler.rs:<ROW>:<COL>
   |
 9 |     fn off(exit_point: &mut bool) -> Outcome<State> {
   |            ^^^^^^^^^^^^^^^^^^^^^

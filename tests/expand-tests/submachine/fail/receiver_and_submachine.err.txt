@@ -1,5 +1,5 @@
 error: `submachine` borrows field `door` of `self`; take either a receiver or `submachine`, not both
-  --> /tests/expand-tests/submachine/fail/receiver_and_submachine.rs:39:25
+  --> /tests/expand-tests/submachine/fail/receiver_and_submachine.rs:<ROW>:<COL>
    |
 39 |     fn greet(&mut self, submachine: &mut door::Door) {
    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,5 +1,5 @@
 error: `Event` can only be derived for enums
- --> /tests/expand-tests/event/fail/union_input.rs:4:1
+ --> /tests/expand-tests/event/fail/union_input.rs:<ROW>:<COL>
   |
 4 | union Event {
   | ^^^^^

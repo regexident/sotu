@@ -1,5 +1,5 @@
 error: superstate not found
-  --> /tests/expand-tests/superstate/fail/unknown_superstate.rs:12:31
+  --> /tests/expand-tests/superstate/fail/unknown_superstate.rs:<ROW>:<COL>
    |
 12 |     #[superstate(superstate = missing)]
    |                               ^^^^^^^

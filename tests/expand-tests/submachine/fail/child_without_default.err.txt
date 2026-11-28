@@ -1,5 +1,5 @@
 error[E0277]: the trait bound `Door: Default` is not satisfied
-  --> /tests/expand-tests/submachine/fail/child_without_default.rs:22:1
+  --> /tests/expand-tests/submachine/fail/child_without_default.rs:<ROW>:<COL>
    |
 22 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Default` is not implemented for `Door`

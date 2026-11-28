@@ -1,5 +1,5 @@
 error: unknown argument `bogus`; expected one of: `name`, `superstate`, `entry_action`, `exit_action`, `local_storage`
- --> /tests/expand-tests/state/fail/unknown_state_argument.rs:7:13
+ --> /tests/expand-tests/state/fail/unknown_state_argument.rs:<ROW>:<COL>
   |
 7 |     #[state(bogus)]
   |             ^^^^^

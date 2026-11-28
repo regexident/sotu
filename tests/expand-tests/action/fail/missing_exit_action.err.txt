@@ -1,5 +1,5 @@
 error: exit action not found
- --> /tests/expand-tests/action/fail/missing_exit_action.rs:7:27
+ --> /tests/expand-tests/action/fail/missing_exit_action.rs:<ROW>:<COL>
   |
 7 |     #[state(exit_action = cleanup)]
   |                           ^^^^^^^

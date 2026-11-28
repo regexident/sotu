@@ -1,5 +1,5 @@
 error[E0277]: `Event` has no variant holding event `Ring`
-  --> /tests/expand-tests/submachine/fail/unlisted_child_event.rs:48:28
+  --> /tests/expand-tests/submachine/fail/unlisted_child_event.rs:<ROW>:<COL>
    |
 48 |     #[submachine(machine = bell::Bell, field = bell)]
    |                            ^^^^ unsatisfied trait bound
@@ -9,7 +9,7 @@ error[E0277]: `Event` has no variant holding event `Ring`
            but trait `Variant<Enter>` is implemented for it
    = help: for that trait implementation, expected `Enter`, found `Ring`
 note: required for `bell::Event` to implement `SubEvent<Event>`
-  --> /tests/expand-tests/submachine/fail/unlisted_child_event.rs:11:14
+  --> /tests/expand-tests/submachine/fail/unlisted_child_event.rs:<ROW>:<COL>
    |
 11 |     #[derive(Event)]
    |              ^^^^^ unsatisfied trait bound introduced in this `derive` macro

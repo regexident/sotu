@@ -1,5 +1,5 @@
 error: submachine handlers can not take state-local storage
-  --> /tests/expand-tests/submachine/fail/handler_with_local_storage.rs:31:16
+  --> /tests/expand-tests/submachine/fail/handler_with_local_storage.rs:<ROW>:<COL>
    |
 31 |     fn loading(attempts: &mut u32) -> Outcome<State> {
    |                ^^^^^^^^^^^^^^^^^^

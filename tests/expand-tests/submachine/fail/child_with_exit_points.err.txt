@@ -1,18 +1,18 @@
 error[E0277]: submachine `Door` has exit points
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:27:1
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 27 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:11:5
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 11 |     pub struct Door;
    |     ^^^^^^^^^^^^^^^
    = note: declare `exit_point_handler = …` on `#[submachine]`
    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
 note: required for `State` to implement `sotu::blocking::State<House>`
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:27:1
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 27 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -20,27 +20,27 @@ note: required for `State` to implement `sotu::blocking::State<House>`
 34 |     #[submachine(machine = door::Door, field = door)]
    |                            ---- unsatisfied trait bound introduced here
 note: required by a bound in `sotu::blocking::IntoStateMachine::State`
-  --> /src/blocking/into_state_machine.rs:31:17
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 31 |     type State: State<Self>;
    |                 ^^^^^^^^^^^ required by this bound in `IntoStateMachine::State`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: submachine `Door` has exit points
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:27:1
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 27 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:11:5
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 11 |     pub struct Door;
    |     ^^^^^^^^^^^^^^^
    = note: declare `exit_point_handler = …` on `#[submachine]`
    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
 note: required for `Superstate<'sub>` to implement `sotu::blocking::Superstate<House>`
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:27:1
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 27 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -48,20 +48,20 @@ note: required for `Superstate<'sub>` to implement `sotu::blocking::Superstate<H
 34 |     #[submachine(machine = door::Door, field = door)]
    |                            ---- unsatisfied trait bound introduced here
 note: required by a bound in `sotu::blocking::IntoStateMachine::Superstate`
-  --> /src/blocking/into_state_machine.rs:38:28
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 38 |     type Superstate<'sub>: Superstate<Self>
    |                            ^^^^^^^^^^^^^^^^ required by this bound in `IntoStateMachine::Superstate`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: submachine `Door` has exit points
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:34:28
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 34 |     #[submachine(machine = door::Door, field = door)]
    |                            ^^^^ unsatisfied trait bound
    |
 help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:11:5
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 11 |     pub struct Door;
    |     ^^^^^^^^^^^^^^^
@@ -70,13 +70,13 @@ help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
    = help: see issue #48214
 
 error[E0004]: non-exhaustive patterns: `Lock::Engaged` not covered
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:27:1
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 27 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ pattern `Lock::Engaged` not covered
    |
 note: `Lock` defined here
-  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:6:14
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
  6 |     pub enum Lock {
    |              ^^^^

@@ -1,5 +1,5 @@
 error: duplicate `initial` item
-  --> /tests/expand-tests/superstate/fail/duplicate_superstate_argument.rs:12:40
+  --> /tests/expand-tests/superstate/fail/duplicate_superstate_argument.rs:<ROW>:<COL>
    |
 12 |     #[superstate(initial = State::a(), initial = State::a())]
    |                                        ^^^^^^^

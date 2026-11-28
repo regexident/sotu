@@ -1,5 +1,5 @@
 error: tuple pattern is not supported
- --> /tests/expand-tests/state/fail/tuple_pattern.rs:8:11
+ --> /tests/expand-tests/state/fail/tuple_pattern.rs:<ROW>:<COL>
   |
 8 |     fn on((low, high): &(u8, u8)) -> Outcome<State> {
   |           ^^^^^^^^^^^
