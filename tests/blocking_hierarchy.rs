@@ -26,25 +26,6 @@ fn reference_ancestor_at_depth(node: Node, depth: usize) -> Node {
         .expect("every depth up to the node's own has an ancestor")
 }
 
-fn reference_transition_path(source: Leaf, target: Leaf) -> (usize, usize) {
-    if source == target {
-        return (1, 1);
-    }
-
-    let source_node = leaf_node(source);
-    let target_node = leaf_node(target);
-    let target_ancestors = reference_ancestors(target_node);
-    let common_depth = reference_ancestors(source_node)
-        .into_iter()
-        .find(|ancestor| target_ancestors.contains(ancestor))
-        .map_or(0, depth_of);
-
-    (
-        depth_of(source_node) - common_depth,
-        depth_of(target_node) - common_depth,
-    )
-}
-
 // The handling node `H` lies `handler_level` levels above `source` and the
 // target vertex `T` lies `target_level` levels above `target`. `A` is the
 // deepest node that is an ancestor of, or the same node as, both of them.
@@ -75,6 +56,24 @@ fn reference_external_transition_path(
     (
         depth_of(source_node) - boundary,
         depth_of(target_node) - boundary,
+    )
+}
+
+// A local transition handled by `H` exits and enters everything below `H`, so
+// its boundary is the depth of `H`. It is well-formed only when `H` is a
+// superstate and the target vertex `T` lies strictly inside `H`.
+fn reference_local_transition_path(
+    source: Leaf,
+    handler_level: usize,
+    target: Leaf,
+) -> (usize, usize) {
+    let source_node = leaf_node(source);
+    let target_node = leaf_node(target);
+    let handler = reference_ancestor_at_depth(source_node, depth_of(source_node) - handler_level);
+
+    (
+        depth_of(source_node) - depth_of(handler),
+        depth_of(target_node) - depth_of(handler),
     )
 }
 
@@ -116,14 +115,37 @@ fn transition_path_matches_reference(
     );
 }
 
-#[proptest]
-fn local_transition_path_matches_reference(source: Leaf, target: Leaf) {
+// Most generated inputs are ill-formed (a leaf handler, or a target vertex
+// outside the handler), so the rejection limit is raised well above the
+// default.
+#[proptest(max_global_rejects = 65536)]
+fn local_transition_path_matches_reference(
+    source: Leaf,
+    #[strategy(1usize..3)] handler_level: usize,
+    target: Leaf,
+    #[strategy(0usize..3)] target_level: usize,
+) {
+    let source_depth = depth_of(leaf_node(source));
+    let target_depth = depth_of(leaf_node(target));
+
+    prop_assume!(handler_level < source_depth);
+    prop_assume!(target_level < target_depth);
+
+    let handler = reference_ancestor_at_depth(leaf_node(source), source_depth - handler_level);
+    let vertex = reference_ancestor_at_depth(leaf_node(target), target_depth - target_level);
+
+    prop_assume!(vertex != handler && reference_ancestors(vertex).contains(&handler));
+
     let mut source_state = state_for(source);
-    let mut target_state = StateTarget::from(state_for(target));
+    let mut target_state = if target_level == 0 {
+        StateTarget::from(state_for(target))
+    } else {
+        composite_target(state_for(target), target_depth - target_level)
+    };
 
     prop_assert_eq!(
-        source_state.local_transition_path(&mut target_state, depth_of(leaf_node(source))),
-        reference_transition_path(source, target)
+        source_state.local_transition_path(&mut target_state, source_depth - handler_level),
+        reference_local_transition_path(source, handler_level, target)
     );
 }
 

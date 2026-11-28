@@ -397,10 +397,12 @@ impl ReferenceStateMachine for PlantReference {
                 state.path = task_path(Level::T1);
                 state.task_id = Some(state.allocate_id());
             }
-            // A local transition from `group` to the task's initial leaf stays
-            // inside the active task mount, so the task instance survives.
+            // A local transition from `group` exits every active node inside
+            // `group`, including the task mount, so the task instance is
+            // dropped and a new one is created.
             (Operation::Dive, [.., Level::TaskMount, _]) => {
                 state.path = task_path(Level::T1);
+                state.task_id = Some(state.allocate_id());
             }
             (Operation::Surface, [.., Level::TaskMount, _]) => {
                 state.path = worker_path(Level::A);
