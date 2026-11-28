@@ -8,7 +8,7 @@ use common::tree::{
 use sotu::StateOrSuperstate;
 use sotu::blocking::{IntoStateMachine, State, StateExt, Superstate};
 use sotu::prelude::Outcome;
-use sotu::private::{Dispatched, NodeOutcome};
+use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
 
 // MARK: Chain Machine
 
@@ -122,8 +122,9 @@ impl State<Chain> for ChainState {
         let outcome = match event {
             ChainInput::Unaddressed => NodeOutcome::Super,
             ChainInput::Defer(mount_offset) => NodeOutcome::DeferToMount { mount_offset },
-            ChainInput::External(handler_offset) => NodeOutcome::ExternalTransition {
-                target: ChainState::Leaf,
+            ChainInput::External(handler_offset) => NodeOutcome::Transition {
+                target: ChainState::Leaf.into(),
+                kind: TransitionKind::External,
                 handler_offset,
             },
         };
