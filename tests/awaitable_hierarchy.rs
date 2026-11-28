@@ -6,6 +6,7 @@ use common::async_tree::AsyncTree;
 use common::async_tree::AsyncTreeState;
 use common::async_tree::async_state_for;
 use common::tree::Finished;
+use common::tree::InnerLeaf;
 use common::tree::Input;
 use common::tree::Leaf;
 use common::tree::Node;
@@ -157,11 +158,11 @@ fn event_bubbles_to_top_with_awaited_hooks() {
 
 #[test]
 fn first_non_super_outcome_wins() {
-    let (result, trace) = run_async_tree(Leaf::B1, Input::GoFromA(Leaf::C));
+    let (result, trace) = run_async_tree(Leaf::B1, Input::LocalFromA(InnerLeaf::A1));
 
     assert_eq!(
         result,
-        (Outcome::LocalTransition(AsyncTreeState::C.into()), 1)
+        (Outcome::LocalTransition(AsyncTreeState::A1.into()), 1)
     );
     assert_eq!(
         trace,
@@ -172,5 +173,8 @@ fn first_non_super_outcome_wins() {
         ]
         .concat(),
     );
-    assert_eq!(trace, blocking_trace(Leaf::B1, Input::GoFromA(Leaf::C)));
+    assert_eq!(
+        trace,
+        blocking_trace(Leaf::B1, Input::LocalFromA(InnerLeaf::A1))
+    );
 }

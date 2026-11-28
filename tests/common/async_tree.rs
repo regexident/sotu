@@ -249,7 +249,9 @@ impl Superstate<AsyncTree> for AsyncTreeSuperstate<'_> {
                 shared_storage.trace.push(Record::Handler(Node::A));
 
                 match *event {
-                    Input::GoFromA(leaf) => Outcome::LocalTransition(async_state_for(leaf).into()),
+                    Input::LocalFromA(leaf) => {
+                        Outcome::LocalTransition(async_state_for(leaf.into()).into())
+                    }
                     Input::ExternalFromA(leaf) => Outcome::Transition(async_state_for(leaf).into()),
                     _ => Outcome::Super,
                 }
