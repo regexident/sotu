@@ -8,7 +8,7 @@ use sotu::blocking::{
     InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State, StateMachine,
     UninitializedStateMachine,
 };
-use sotu::prelude::Outcome;
+use sotu::prelude::{Outcome, StateTarget};
 
 // MARK: Probe Machine
 
@@ -29,8 +29,8 @@ impl IntoStateMachine for Probe {
     type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
-    fn initial() -> ProbeState {
-        ProbeState::Only
+    fn initial() -> StateTarget<ProbeState> {
+        ProbeState::Only.into()
     }
 }
 

@@ -243,8 +243,8 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///     type Superstate<'sub> = ();
     ///     type ExitPoint = Infallible;
     ///
-    ///     fn initial() -> LightState {
-    ///         LightState::Off
+    ///     fn initial() -> StateTarget<LightState> {
+    ///         LightState::Off.into()
     ///     }
     /// }
     ///
@@ -454,8 +454,8 @@ where
 ///     type Superstate<'sub> = ();
 ///     type ExitPoint = Infallible;
 ///
-///     fn initial() -> CounterState {
-///         CounterState::Counting
+///     fn initial() -> StateTarget<CounterState> {
+///         CounterState::Counting.into()
 ///     }
 /// }
 ///

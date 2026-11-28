@@ -24,8 +24,8 @@ impl IntoStateMachine for Probe {
     type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
-    fn initial() -> ProbeState {
-        ProbeState::Only
+    fn initial() -> StateTarget<ProbeState> {
+        ProbeState::Only.into()
     }
 }
 

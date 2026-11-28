@@ -19,7 +19,7 @@ mod blocking {
             Outside,
         }
 
-        #[state_machine(initial = State::start())]
+        #[state_machine(initial = State::start(), state(derive(Debug, PartialEq)))]
         impl Nested {
             #[state(superstate = inner, entry_action = enter_start, exit_action = exit_start)]
             fn start(event: &Event) -> Outcome<State> {
@@ -288,6 +288,14 @@ mod blocking {
     }
 
     #[test]
+    fn generated_initial_names_initial_leaf() {
+        assert_eq!(
+            <nested::Nested as sotu::blocking::IntoStateMachine>::initial(),
+            StateTarget::from(nested::State::start())
+        );
+    }
+
+    #[test]
     fn local_transition_exits_every_node_inside_source() {
         let mut machine = nested_machine();
 
@@ -435,7 +443,11 @@ mod awaitable {
             Outside,
         }
 
-        #[state_machine(initial = State::start(), awaitable)]
+        #[state_machine(
+            initial = State::start(),
+            state(derive(Debug, PartialEq)),
+            awaitable
+        )]
         impl Nested {
             #[state(superstate = inner, entry_action = enter_start, exit_action = exit_start)]
             fn start(event: &Event) -> Outcome<State> {
@@ -715,6 +727,14 @@ mod awaitable {
         trace::take();
 
         machine
+    }
+
+    #[test]
+    fn generated_initial_names_initial_leaf() {
+        assert_eq!(
+            <nested::Nested as sotu::awaitable::IntoStateMachine>::initial(),
+            StateTarget::from(nested::State::start())
+        );
     }
 
     #[test]

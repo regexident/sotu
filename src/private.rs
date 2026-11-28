@@ -206,8 +206,13 @@ pub trait Submachine: Sized {
     /// The exit points through which the machine can be left.
     type ExitPoint;
 
-    /// Return the state the machine starts in.
-    fn initial() -> Self::State;
+    /// Return the vertex the machine starts in.
+    ///
+    /// The target holds the leaf state the machine is in once it has started.
+    /// The machine enters only that leaf and the superstates above it, so a
+    /// target that names a composite node starts the machine in the node's
+    /// leaf.
+    fn initial() -> StateTarget<Self::State>;
 }
 
 /// Marker for generated machines that run in blocking mode.

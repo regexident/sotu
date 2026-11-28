@@ -8,7 +8,7 @@ use common::async_tree::AsyncTree;
 use common::tree::{Input, Node, Record};
 use futures::executor::block_on;
 use sotu::awaitable::{IntoStateMachine, IntoStateMachineExt, State, StateMachine};
-use sotu::prelude::Outcome;
+use sotu::prelude::{Outcome, StateTarget};
 
 // MARK: Ticker Machine
 
@@ -30,8 +30,8 @@ impl IntoStateMachine for Ticker {
     type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
-    fn initial() -> TickerState {
-        TickerState::Running
+    fn initial() -> StateTarget<TickerState> {
+        TickerState::Running.into()
     }
 }
 
@@ -67,8 +67,8 @@ impl IntoStateMachine for Probe {
     type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
-    fn initial() -> ProbeState {
-        ProbeState::Only
+    fn initial() -> StateTarget<ProbeState> {
+        ProbeState::Only.into()
     }
 }
 

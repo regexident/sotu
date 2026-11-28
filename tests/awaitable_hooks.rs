@@ -9,7 +9,7 @@ use futures::executor::block_on;
 use sotu::StateOrSuperstate;
 use sotu::awaitable::TransitionHook;
 use sotu::awaitable::{DispatchHook, IntoStateMachine, State};
-use sotu::prelude::Outcome;
+use sotu::prelude::{Outcome, StateTarget};
 
 // MARK: Probe Machine
 
@@ -28,8 +28,8 @@ impl IntoStateMachine for Counter {
     type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
-    fn initial() -> CounterState {
-        CounterState::Only
+    fn initial() -> StateTarget<CounterState> {
+        CounterState::Only.into()
     }
 }
 
