@@ -1,3 +1,4 @@
+use sotu::private::{composite_target, lift_target};
 use sotu::{Outcome, StateOrSuperstate, SubmachineNode};
 use test_strategy::proptest;
 
@@ -63,4 +64,58 @@ fn prelude_exposes_outcome_variants() {
     let outcomes: [Outcome<u8>; 4] = [Handled, Super, Transition(1), ExternalTransition(2)];
 
     assert!(matches!(outcomes[2], Transition(1)));
+}
+
+#[test]
+fn state_target_from_leaf_exposes_leaf() {
+    use sotu::StateTarget;
+
+    assert_eq!(StateTarget::from(7u8).leaf(), &7u8);
+    assert_eq!(StateTarget::from(7u8).into_leaf(), 7u8);
+}
+
+#[test]
+fn target_conversions_agree_through_prelude() {
+    // Both `Target` and `StateTarget` resolve through the prelude only.
+    use sotu::prelude::*;
+
+    fn convert<S: Copy, X>(leaf: S) -> [Target<S, X>; 2] {
+        [leaf.into(), StateTarget::from(leaf).into()]
+    }
+
+    assert_eq!(
+        convert::<u8, u8>(3),
+        [
+            Target::State(StateTarget::from(3)),
+            Target::State(StateTarget::from(3))
+        ]
+    );
+    assert_ne!(
+        Target::<u8, u8>::ExitPoint(3),
+        Target::State(StateTarget::from(3))
+    );
+}
+
+#[test]
+fn state_targets_naming_different_vertices_differ() {
+    use sotu::StateTarget;
+
+    assert_ne!(composite_target(3u8, 1), StateTarget::from(3u8));
+    assert_ne!(composite_target(3u8, 1), composite_target(3u8, 2));
+    assert_eq!(composite_target(3u8, 1), composite_target(3u8, 1));
+    assert_eq!(composite_target(3u8, 1).leaf(), &3u8);
+}
+
+#[test]
+fn lift_target_shifts_composite_vertices_by_mount_depth() {
+    use sotu::StateTarget;
+
+    assert_eq!(
+        lift_target(composite_target(3u8, 2), u16::from, 3),
+        composite_target(3u16, 5)
+    );
+    assert_eq!(
+        lift_target(StateTarget::from(3u8), u16::from, 3),
+        StateTarget::from(3u16)
+    );
 }
