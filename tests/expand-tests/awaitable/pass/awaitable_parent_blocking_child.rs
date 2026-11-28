@@ -22,7 +22,7 @@ mod door {
         pub pushes: u32,
     }
 
-    #[state_machine(initial = State::opened(), exit = Lock)]
+    #[state_machine(initial = State::opened(), exit_point = Lock)]
     impl Door {
         #[state(superstate = frame)]
         fn opened(&mut self, event: &Event) -> Outcome<State, Lock> {
@@ -73,7 +73,7 @@ impl Hall {
         field = door,
         entry_action = enter_loading,
         exit_action = exit_loading,
-        exit_handler = door_exited,
+        exit_point_handler = door_exited,
         context = sotu::event::unit_context
     )]
     fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
@@ -83,9 +83,9 @@ impl Hall {
         }
     }
 
-    #[exit_handler]
-    async fn door_exited(&mut self, exit: door::Lock) -> Outcome<State> {
-        let door::Lock::Engaged = exit;
+    #[exit_point_handler]
+    async fn door_exited(&mut self, exit_point: door::Lock) -> Outcome<State> {
+        let door::Lock::Engaged = exit_point;
 
         self.entries += 1;
 

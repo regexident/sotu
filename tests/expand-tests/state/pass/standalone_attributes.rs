@@ -40,13 +40,13 @@ fn action_with_arguments() -> u32 {
     8
 }
 
-#[exit_handler]
-fn bare_exit_handler() -> u32 {
+#[exit_point_handler]
+fn bare_exit_point_handler() -> u32 {
     9
 }
 
-#[exit_handler(submachine = "child")]
-fn exit_handler_with_arguments() -> u32 {
+#[exit_point_handler(submachine = "child")]
+fn exit_point_handler_with_arguments() -> u32 {
     10
 }
 
@@ -59,8 +59,8 @@ fn main() {
         + submachine_with_arguments()
         + bare_action()
         + action_with_arguments()
-        + bare_exit_handler()
-        + exit_handler_with_arguments();
+        + bare_exit_point_handler()
+        + exit_point_handler_with_arguments();
 
     assert_eq!(total, 55);
 }

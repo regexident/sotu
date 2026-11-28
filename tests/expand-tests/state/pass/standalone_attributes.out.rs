@@ -23,17 +23,17 @@ fn bare_action() -> u32 {
 fn action_with_arguments() -> u32 {
     8
 }
-fn bare_exit_handler() -> u32 {
+fn bare_exit_point_handler() -> u32 {
     9
 }
-fn exit_handler_with_arguments() -> u32 {
+fn exit_point_handler_with_arguments() -> u32 {
     10
 }
 fn main() {
     let total = bare_state() + state_with_arguments() + bare_superstate()
         + superstate_with_arguments() + bare_submachine() + submachine_with_arguments()
-        + bare_action() + action_with_arguments() + bare_exit_handler()
-        + exit_handler_with_arguments();
+        + bare_action() + action_with_arguments() + bare_exit_point_handler()
+        + exit_point_handler_with_arguments();
     match (&total, &55) {
         (left_val, right_val) => {
             if !(*left_val == *right_val) {

@@ -12,7 +12,7 @@ mod door {
         pub openings: u32,
     }
 
-    #[state_machine(initial = State::closed(), exit = DoorExit)]
+    #[state_machine(initial = State::closed(), exit_point = DoorExit)]
     impl Door {
         #[state]
         fn closed() -> Outcome<State, DoorExit> {
@@ -34,20 +34,20 @@ impl House {
         Transition(Superstate::loading())
     }
 
-    #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+    #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
     fn loading() -> Outcome<State> {
         Handled
     }
 
-    #[exit_handler]
+    #[exit_point_handler]
     fn door_exited(
         &mut self,
         submachine: &mut door::Door,
-        exit: door::DoorExit,
+        exit_point: door::DoorExit,
     ) -> Outcome<State> {
         self.visits += submachine.openings;
 
-        match exit {
+        match exit_point {
             door::DoorExit::Closed => Transition(State::idle()),
         }
     }

@@ -10,7 +10,7 @@ mod door {
     #[derive(Default)]
     pub struct Door;
 
-    #[state_machine(initial = State::closed(), exit = Lock)]
+    #[state_machine(initial = State::closed(), exit_point = Lock)]
     impl Door {
         #[state]
         fn closed() -> Outcome<State, Lock> {

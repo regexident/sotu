@@ -592,12 +592,12 @@ where
                                         handler_offset,
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Exit(exit) => {
+                                ::sotu::private::NodeOutcome::Exit(exit_point) => {
                                     match ::sotu::private::MountField::<
                                         door::Door,
                                     >::get_mut(&mut shared_storage.door) {
                                         ::core::option::Option::Some(submachine) => {
-                                            match Washer::door_exited(submachine, exit, context) {
+                                            match Washer::door_exited(submachine, exit_point, context) {
                                                 ::sotu::Outcome::Handled => {
                                                     ::sotu::private::NodeOutcome::Handled
                                                 }
@@ -1007,12 +1007,12 @@ where
                                         handler_offset,
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Exit(exit) => {
+                                ::sotu::private::NodeOutcome::Exit(exit_point) => {
                                     match ::sotu::private::MountField::<
                                         door::Door,
                                     >::get_mut(&mut shared_storage.door) {
                                         ::core::option::Option::Some(submachine) => {
-                                            match Washer::door_exited(submachine, exit, context) {
+                                            match Washer::door_exited(submachine, exit_point, context) {
                                                 ::sotu::Outcome::Handled => {
                                                     ::sotu::private::NodeOutcome::Handled
                                                 }

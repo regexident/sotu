@@ -10,7 +10,7 @@ mod door {
     #[derive(Default)]
     pub struct Door;
 
-    #[state_machine(initial = State::closed(), exit = DoorExit)]
+    #[state_machine(initial = State::closed(), exit_point = DoorExit)]
     impl Door {
         #[state]
         fn closed() -> Outcome<State, DoorExit> {
@@ -31,7 +31,7 @@ impl House {
         Transition(Superstate::loading())
     }
 
-    #[submachine(machine = door::Door, field = door, exit_handler = door_left)]
+    #[submachine(machine = door::Door, field = door, exit_point_handler = door_left)]
     fn loading() -> Outcome<State> {
         Handled
     }

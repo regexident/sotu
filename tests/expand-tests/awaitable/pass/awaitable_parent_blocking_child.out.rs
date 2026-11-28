@@ -671,8 +671,8 @@ impl Hall {
             _ => Handled,
         }
     }
-    async fn door_exited(&mut self, exit: door::Lock) -> Outcome<State> {
-        let door::Lock::Engaged = exit;
+    async fn door_exited(&mut self, exit_point: door::Lock) -> Outcome<State> {
+        let door::Lock::Engaged = exit_point;
         self.entries += 1;
         Transition(State::idle())
     }
@@ -930,8 +930,8 @@ where
                                             handler_offset,
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::Exit(exit) => {
-                                        match Hall::door_exited(shared_storage, exit).await {
+                                    ::sotu::private::NodeOutcome::Exit(exit_point) => {
+                                        match Hall::door_exited(shared_storage, exit_point).await {
                                             ::sotu::Outcome::Handled => {
                                                 ::sotu::private::NodeOutcome::Handled
                                             }
@@ -1385,8 +1385,8 @@ where
                                             handler_offset,
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::Exit(exit) => {
-                                        match Hall::door_exited(shared_storage, exit).await {
+                                    ::sotu::private::NodeOutcome::Exit(exit_point) => {
+                                        match Hall::door_exited(shared_storage, exit_point).await {
                                             ::sotu::Outcome::Handled => {
                                                 ::sotu::private::NodeOutcome::Handled
                                             }

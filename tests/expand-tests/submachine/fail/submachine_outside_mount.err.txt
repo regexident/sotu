@@ -1,4 +1,4 @@
-error: `submachine` is only available on submachine handlers, their actions and exit handlers
+error: `submachine` is only available on submachine handlers, their actions and exit point handlers
   --> /tests/expand-tests/submachine/fail/submachine_outside_mount.rs:28:13
    |
 28 |     fn idle(submachine: &mut door::Door) -> Outcome<State> {

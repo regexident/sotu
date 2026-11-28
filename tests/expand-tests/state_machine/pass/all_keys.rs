@@ -19,7 +19,7 @@ mod door {
         Closed,
     }
 
-    #[state_machine(initial = State::opened(), exit = DoorExit, state(derive(Debug)))]
+    #[state_machine(initial = State::opened(), exit_point = DoorExit, state(derive(Debug)))]
     impl Door {
         #[state]
         fn opened(event: &Event) -> Outcome<State, DoorExit> {
@@ -54,11 +54,11 @@ pub(crate) struct Washer {
 #[state_machine(
     initial = Mode::idle(),
     context = Sink<'ctx, 'data>,
-    exit = Done,
+    exit_point = Done,
     event_identifier = input,
     context_identifier = sink,
     submachine_identifier = child,
-    exit_identifier = reason,
+    exit_point_identifier = reason,
     before_dispatch = Self::before_dispatch,
     after_dispatch = Self::after_dispatch,
     before_transition = Self::before_transition,
@@ -97,7 +97,7 @@ impl Washer {
         machine = door::Door,
         field = door,
         context = sotu::event::unit_context,
-        exit_handler = door_exited
+        exit_point_handler = door_exited
     )]
     fn loading(child: &mut door::Door, input: &Event) -> Outcome<Mode, Done> {
         match input {
@@ -106,7 +106,7 @@ impl Washer {
         }
     }
 
-    #[exit_handler]
+    #[exit_point_handler]
     fn door_exited(
         child: &mut door::Door,
         reason: door::DoorExit,
