@@ -136,8 +136,8 @@ pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
 /// handler requires this trait of the child, since an exit it can not handle
 /// would otherwise go unhandled.
 #[diagnostic::on_unimplemented(
-    message = "submachine `{Self}` can exit",
-    note = "declare `exit_handler = …` on `#[submachine]`"
+    message = "submachine `{Self}` has exit points",
+    note = "declare `exit_point_handler = …` on `#[submachine]`"
 )]
 pub trait ExitPointlessSubmachine: Submachine<ExitPoint = core::convert::Infallible> {}
 

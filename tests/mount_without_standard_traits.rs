@@ -24,7 +24,7 @@ mod child {
         Drained { spins: u8 },
     }
 
-    #[state_machine(initial = State::filling(), exit = ChildExit, context = Vec<u8>)]
+    #[state_machine(initial = State::filling(), exit_point = ChildExit, context = Vec<u8>)]
     impl Child {
         #[state(superstate = cycle, entry_action = enter_filling, exit_action = exit_filling)]
         fn filling(event: &Event) -> Outcome<State, ChildExit> {
@@ -111,7 +111,7 @@ mod parent {
         Stopped { spins: u8 },
     }
 
-    #[state_machine(initial = State::idle(), exit = ParentExit, context = Vec<u8>)]
+    #[state_machine(initial = State::idle(), exit_point = ParentExit, context = Vec<u8>)]
     impl Parent {
         #[state(entry_action = enter_idle)]
         fn idle(event: &Event) -> Outcome<State, ParentExit> {
@@ -126,7 +126,7 @@ mod parent {
             field = child,
             factory = Self::make_child,
             exit_action = exit_running,
-            exit_handler = child_exited
+            exit_point_handler = child_exited
         )]
         fn running(event: &Event, context: &mut Vec<u8>) -> Outcome<State, ParentExit> {
             match event {
@@ -139,12 +139,12 @@ mod parent {
             }
         }
 
-        #[exit_handler]
+        #[exit_point_handler]
         fn child_exited(
-            exit: child::ChildExit,
+            exit_point: child::ChildExit,
             context: &mut Vec<u8>,
         ) -> Outcome<State, ParentExit> {
-            match exit {
+            match exit_point {
                 child::ChildExit::Drained { spins } => {
                     context.push(8);
 

@@ -173,7 +173,7 @@ mod inner {
 
     pub struct Finished;
 
-    #[state_machine(initial = State::running(), exit = Finished)]
+    #[state_machine(initial = State::running(), exit_point = Finished)]
     impl Inner {
         #[state(exit_action = exit_running)]
         fn running(event: &Event) -> Outcome<State, Finished> {
@@ -221,13 +221,13 @@ mod outer {
 
     pub struct Finished;
 
-    #[state_machine(initial = Superstate::working(), exit = Finished)]
+    #[state_machine(initial = Superstate::working(), exit_point = Finished)]
     impl Outer {
         #[submachine(
             machine = inner::Inner,
             field = inner,
             exit_action = exit_working,
-            exit_handler = inner_exited
+            exit_point_handler = inner_exited
         )]
         fn working(event: &Event) -> Outcome<State, Finished> {
             match event {
@@ -235,9 +235,9 @@ mod outer {
             }
         }
 
-        #[exit_handler]
-        fn inner_exited(exit: inner::Finished) -> Outcome<State, Finished> {
-            let inner::Finished = exit;
+        #[exit_point_handler]
+        fn inner_exited(exit_point: inner::Finished) -> Outcome<State, Finished> {
+            let inner::Finished = exit_point;
 
             Exit(Finished)
         }
@@ -272,7 +272,7 @@ mod plant {
 
     #[state_machine(
         initial = Superstate::operating(),
-        exit = RootExit,
+        exit_point = RootExit,
         before_transition = Self::before_transition,
         after_transition = Self::after_transition
     )]
@@ -289,7 +289,7 @@ mod plant {
             machine = outer::Outer,
             field = outer,
             exit_action = exit_operating,
-            exit_handler = outer_exited
+            exit_point_handler = outer_exited
         )]
         fn operating(event: &Event) -> Outcome<State, RootExit> {
             match event {
@@ -297,9 +297,9 @@ mod plant {
             }
         }
 
-        #[exit_handler]
-        fn outer_exited(exit: outer::Finished) -> Outcome<State, RootExit> {
-            let outer::Finished = exit;
+        #[exit_point_handler]
+        fn outer_exited(exit_point: outer::Finished) -> Outcome<State, RootExit> {
+            let outer::Finished = exit_point;
 
             Exit(RootExit::Done)
         }

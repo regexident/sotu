@@ -77,7 +77,7 @@ mod door {
     #[derive(Default)]
     pub struct Door;
 
-    #[state_machine(initial = State::opened(), exit = DoorExit)]
+    #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state]
         fn opened(event: &Event) -> Outcome<State, DoorExit> {
@@ -118,16 +118,16 @@ mod washer {
             }
         }
 
-        #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+        #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
         fn loading(event: &Event) -> Outcome<State> {
             match event {
                 Event::Start(_) | Event::Close(_) | Event::Tick(_) => Super,
             }
         }
 
-        #[exit_handler]
-        fn door_exited(exit: door::DoorExit) -> Outcome<State> {
-            match exit {
+        #[exit_point_handler]
+        fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
+            match exit_point {
                 door::DoorExit::Closed => Transition(State::washing()),
             }
         }

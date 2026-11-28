@@ -41,7 +41,7 @@ mod lamp {
 
     #[state_machine(
         initial = State::dim(),
-        exit = Ended,
+        exit_point = Ended,
         state(derive(Eq, PartialEq, Debug, Serialize, Deserialize)),
         awaitable
     )]

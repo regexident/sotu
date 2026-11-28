@@ -52,7 +52,7 @@ mod door {
         pub openings: u32,
     }
 
-    #[state_machine(initial = State::opened(), exit = DoorExit, state(derive(Debug)))]
+    #[state_machine(initial = State::opened(), exit_point = DoorExit, state(derive(Debug)))]
     impl Door {
         #[state(entry_action = count_opening)]
         fn opened(event: &Event) -> Outcome<State, DoorExit> {
@@ -106,16 +106,16 @@ mod washer {
             }
         }
 
-        #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+        #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
         fn loading(event: &Event) -> Outcome<State> {
             match event {
                 Event::Start(_) | Event::Close(_) | Event::Tick(_) => Super,
             }
         }
 
-        #[exit_handler]
-        fn door_exited(exit: door::DoorExit) -> Outcome<State> {
-            match exit {
+        #[exit_point_handler]
+        fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
+            match exit_point {
                 door::DoorExit::Closed => Transition(State::washing()),
             }
         }

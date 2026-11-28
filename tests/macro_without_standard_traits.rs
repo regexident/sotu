@@ -21,7 +21,7 @@ mod logger {
         pub log: Vec<&'static str>,
     }
 
-    #[state_machine(initial = Phase::idle(), state(name = Phase), exit = Done)]
+    #[state_machine(initial = Phase::idle(), state(name = Phase), exit_point = Done)]
     impl Logger {
         #[state(superstate = active, entry_action = enter_idle)]
         fn idle(&mut self, event: &Event) -> Outcome<Phase, Done> {

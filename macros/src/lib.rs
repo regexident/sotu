@@ -519,7 +519,7 @@ pub fn action(
 /// }
 /// ```
 #[proc_macro_attribute]
-pub fn exit_handler(
+pub fn exit_point_handler(
     _arguments: proc_macro::TokenStream,
     item: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {

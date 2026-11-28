@@ -111,7 +111,7 @@ mod door {
         Close(Close),
     }
 
-    #[state_machine(initial = State::opened(), exit = Finished, awaitable)]
+    #[state_machine(initial = State::opened(), exit_point = Finished, awaitable)]
     impl Door {
         #[state(entry_action = enter_opened, exit_action = exit_opened)]
         fn opened(event: &Event) -> Outcome<State, Finished> {
@@ -154,7 +154,7 @@ mod line {
         Close(Close),
     }
 
-    #[state_machine(initial = Superstate::gate(), exit = Finished, awaitable)]
+    #[state_machine(initial = Superstate::gate(), exit_point = Finished, awaitable)]
     impl Line {
         #[submachine(
             machine = door::Door,
@@ -162,7 +162,7 @@ mod line {
             factory = Self::make_door,
             entry_action = enter_gate,
             exit_action = exit_gate,
-            exit_handler = door_exited
+            exit_point_handler = door_exited
         )]
         fn gate(event: &Event) -> Outcome<State, Finished> {
             match event {
@@ -170,9 +170,9 @@ mod line {
             }
         }
 
-        #[exit_handler]
-        fn door_exited(exit: Finished) -> Outcome<State, Finished> {
-            let Finished = exit;
+        #[exit_point_handler]
+        fn door_exited(exit_point: Finished) -> Outcome<State, Finished> {
+            let Finished = exit_point;
 
             Exit(Finished)
         }
@@ -220,7 +220,7 @@ mod plant {
 
     #[state_machine(
         initial = State::idle(),
-        exit = Finished,
+        exit_point = Finished,
         before_transition = Self::before_transition,
         after_transition = Self::after_transition,
         awaitable
@@ -249,7 +249,7 @@ mod plant {
             factory = Self::make_door,
             entry_action = enter_gate,
             exit_action = exit_gate,
-            exit_handler = door_exited
+            exit_point_handler = door_exited
         )]
         fn gate(event: &Event) -> Outcome<State, Finished> {
             match event {
@@ -264,7 +264,7 @@ mod plant {
             factory = Self::make_line,
             entry_action = enter_lining,
             exit_action = exit_lining,
-            exit_handler = line_exited
+            exit_point_handler = line_exited
         )]
         fn lining(event: &Event) -> Outcome<State, Finished> {
             match event {
@@ -273,16 +273,16 @@ mod plant {
             }
         }
 
-        #[exit_handler]
-        fn door_exited(exit: Finished) -> Outcome<State, Finished> {
-            let Finished = exit;
+        #[exit_point_handler]
+        fn door_exited(exit_point: Finished) -> Outcome<State, Finished> {
+            let Finished = exit_point;
 
             Transition(State::idle())
         }
 
-        #[exit_handler]
-        fn line_exited(exit: Finished) -> Outcome<State, Finished> {
-            let Finished = exit;
+        #[exit_point_handler]
+        fn line_exited(exit_point: Finished) -> Outcome<State, Finished> {
+            let Finished = exit_point;
 
             Exit(Finished)
         }

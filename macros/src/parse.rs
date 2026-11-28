@@ -202,8 +202,8 @@ impl MachineArgs {
         "event_identifier",
         "context_identifier",
         "submachine_identifier",
-        "exit_identifier",
-        "exit",
+        "exit_point_identifier",
+        "exit_point",
         "before_dispatch",
         "after_dispatch",
         "before_transition",
@@ -214,7 +214,7 @@ impl MachineArgs {
     ];
 
     /// The keys of `#[state_machine]` whose value is a type.
-    const TYPE_KEYS: &[&str] = &["context", "exit"];
+    const TYPE_KEYS: &[&str] = &["context", "exit_point"];
 
     /// Store the `key = Type` argument `key`, reporting a duplicate.
     fn set_type(&mut self, key: &Ident, ty: Type) -> syn::Result<()> {
@@ -306,7 +306,7 @@ impl MachineArgs {
             self.event_identifier = Some(ident);
         } else if key == "submachine_identifier" {
             self.submachine_identifier = Some(ident);
-        } else if key == "exit_identifier" {
+        } else if key == "exit_point_identifier" {
             self.exit_point_identifier = Some(ident);
         } else {
             self.context_identifier = Some(ident);
@@ -776,7 +776,7 @@ impl SubmachineArgs {
         "superstate",
         "entry_action",
         "exit_action",
-        "exit_handler",
+        "exit_point_handler",
     ];
 
     /// Store the `key = value` argument `key`.
@@ -803,7 +803,7 @@ impl SubmachineArgs {
             self.superstate = Some(ident);
         } else if key == "entry_action" {
             self.entry_action = Some(ident);
-        } else if key == "exit_handler" {
+        } else if key == "exit_point_handler" {
             self.exit_point_handler = Some(ident);
         } else {
             self.exit_action = Some(ident);
@@ -1010,7 +1010,7 @@ pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<
         "action" => parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::Action)),
         "submachine" => parse_submachine_args(attribute)
             .map(|arguments| Some(ItemAttribute::Submachine(arguments))),
-        "exit_handler" => {
+        "exit_point_handler" => {
             parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::ExitPointHandler))
         }
         _ => Ok(None),
@@ -1116,7 +1116,7 @@ mod tests {
     #[test]
     fn machine_arguments_read_exit_and_hooks() {
         let arguments: MachineArgs = syn::parse_str(
-            "initial = State::a(), exit = Done, before_dispatch = Self::before, \
+            "initial = State::a(), exit_point = Done, before_dispatch = Self::before, \
              after_dispatch = Self::after, before_transition = Self::leaving, \
              after_transition = Self::arrived",
         )
@@ -1387,10 +1387,10 @@ mod tests {
     }
 
     #[test]
-    fn exit_handler_attribute_accepts_no_arguments() {
-        let bare: Attribute = parse_quote!(#[exit_handler]);
-        let empty: Attribute = parse_quote!(#[exit_handler()]);
-        let valued: Attribute = parse_quote!(#[exit_handler(on = done)]);
+    fn exit_point_handler_attribute_accepts_no_arguments() {
+        let bare: Attribute = parse_quote!(#[exit_point_handler]);
+        let empty: Attribute = parse_quote!(#[exit_point_handler()]);
+        let valued: Attribute = parse_quote!(#[exit_point_handler(on = done)]);
 
         assert!(matches!(
             parse_item_attribute(&bare),
@@ -1402,7 +1402,7 @@ mod tests {
         ));
 
         let message = match parse_item_attribute(&valued) {
-            Ok(_) => panic!("`#[exit_handler(on = done)]` should be rejected"),
+            Ok(_) => panic!("`#[exit_point_handler(on = done)]` should be rejected"),
             Err(error) => error.to_string(),
         };
 
@@ -1413,9 +1413,9 @@ mod tests {
     }
 
     #[test]
-    fn machine_arguments_read_exit_identifier() {
+    fn machine_arguments_read_exit_point_identifier() {
         let arguments: MachineArgs =
-            syn::parse_str("initial = State::a(), exit_identifier = done").unwrap();
+            syn::parse_str("initial = State::a(), exit_point_identifier = done").unwrap();
 
         assert!(
             arguments

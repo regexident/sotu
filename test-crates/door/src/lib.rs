@@ -86,7 +86,7 @@ fn transition_entries(source: &State, target: &State) -> (&'static str, &'static
 
 #[state_machine(
     initial = State::opened(),
-    exit = DoorExit,
+    exit_point = DoorExit,
     before_dispatch = Self::before,
     after_dispatch = Self::after,
     before_transition = Self::enter_transition,

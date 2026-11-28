@@ -65,7 +65,7 @@ fn shared_tick_reaches_door_then_mount() {
 }
 
 #[test]
-fn close_exits_door_through_exit_handler() {
+fn close_exits_door_through_exit_point_handler() {
     let mut washer = loading_washer();
 
     washer.handle(sotu_test_door::Close, &mut ());

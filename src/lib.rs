@@ -27,7 +27,9 @@ mod serde_support;
 pub use node::{StateOrSuperstate, SubmachineNode};
 pub use outcome::Outcome;
 #[cfg(feature = "macros")]
-pub use sotu_macros::{Event, action, exit_handler, state, state_machine, submachine, superstate};
+pub use sotu_macros::{
+    Event, action, exit_point_handler, state, state_machine, submachine, superstate,
+};
 
 // Compiles and runs the Rust samples of "README.md" as doc tests.
 #[cfg(doctest)]
@@ -48,6 +50,6 @@ pub mod prelude {
 
     #[cfg(feature = "macros")]
     pub use sotu_macros::{
-        Event, action, exit_handler, state, state_machine, submachine, superstate,
+        Event, action, exit_point_handler, state, state_machine, submachine, superstate,
     };
 }
