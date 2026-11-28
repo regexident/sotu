@@ -64,8 +64,8 @@ impl ::sotu::awaitable::IntoStateMachine for Lamp {
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::off()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::off())
     }
 }
 impl ::sotu::awaitable::State<Lamp> for State {
@@ -169,8 +169,8 @@ impl ::sotu::private::Submachine for Lamp {
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::off()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::off())
     }
 }
 impl ::sotu::private::ExitPointlessSubmachine for Lamp {}

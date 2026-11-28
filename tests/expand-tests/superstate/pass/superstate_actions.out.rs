@@ -53,8 +53,8 @@ mod borrowing {
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::heating(0, 0)
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::heating(0, 0))
         }
     }
     impl ::sotu::blocking::State<Heater> for State {
@@ -124,8 +124,8 @@ mod borrowing {
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::heating(0, 0)
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::heating(0, 0))
         }
     }
     impl ::sotu::private::BlockingSubmachine for Heater {}
@@ -178,8 +178,8 @@ mod field_less {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::spinning()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::spinning())
         }
     }
     impl ::sotu::blocking::State<Fan> for State {
@@ -255,8 +255,8 @@ mod field_less {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::spinning()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::spinning())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Fan {}

@@ -65,8 +65,8 @@ mod printer {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::idle()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::idle())
         }
         fn before_dispatch<'ctx, 'data: 'ctx>(
             &mut self,
@@ -156,8 +156,8 @@ mod printer {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::idle()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::idle())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Printer {}
@@ -210,7 +210,11 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn printing() -> State {
-        State::Printing(<printer::Printer as ::sotu::private::Submachine>::initial())
+        State::Printing(
+            ::sotu::StateTarget::into_leaf(
+                <printer::Printer as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Office {
@@ -219,8 +223,8 @@ impl ::sotu::blocking::IntoStateMachine for Office {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::printing()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::printing())
     }
 }
 impl ::sotu::blocking::State<Office> for State
@@ -811,8 +815,8 @@ impl ::sotu::private::Submachine for Office {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::printing()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::printing())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Office {}

@@ -28,8 +28,8 @@ mod inner {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::leaf()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::leaf())
         }
     }
     impl ::sotu::blocking::State<Inner> for State {
@@ -50,8 +50,8 @@ mod inner {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::leaf()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::leaf())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Inner {}
@@ -96,7 +96,11 @@ mod outer {
     }
     impl Superstate<'_> {
         pub fn nested() -> State {
-            State::Nested(<inner::Inner as ::sotu::private::Submachine>::initial())
+            State::Nested(
+                ::sotu::StateTarget::into_leaf(
+                    <inner::Inner as ::sotu::private::Submachine>::initial(),
+                ),
+            )
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Outer {
@@ -105,8 +109,8 @@ mod outer {
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            Superstate::nested()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(Superstate::nested())
         }
     }
     impl ::sotu::blocking::State<Outer> for State
@@ -663,8 +667,8 @@ mod outer {
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            Superstate::nested()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(Superstate::nested())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Outer {}
@@ -734,7 +738,11 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn holding() -> State {
-        State::Holding(<outer::Outer as ::sotu::private::Submachine>::initial())
+        State::Holding(
+            ::sotu::StateTarget::into_leaf(
+                <outer::Outer as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Nest {
@@ -743,8 +751,8 @@ impl ::sotu::blocking::IntoStateMachine for Nest {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::holding()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::holding())
     }
 }
 impl ::sotu::blocking::State<Nest> for State
@@ -1293,8 +1301,8 @@ impl ::sotu::private::Submachine for Nest {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::holding()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::holding())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Nest {}

@@ -43,8 +43,8 @@ impl ::sotu::awaitable::IntoStateMachine for Button {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = Done;
-    fn initial() -> State {
-        State::idle()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::idle())
     }
 }
 impl ::sotu::awaitable::State<Button> for State {
@@ -78,8 +78,8 @@ impl ::sotu::private::Submachine for Button {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = Done;
-    fn initial() -> State {
-        State::idle()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::idle())
     }
 }
 impl ::sotu::private::AwaitableSubmachine for Button {

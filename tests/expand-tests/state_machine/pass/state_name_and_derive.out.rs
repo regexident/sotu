@@ -63,8 +63,8 @@ impl ::sotu::blocking::IntoStateMachine for Counter {
     type State = Phase;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> Phase {
-        Phase::counting(0)
+    fn initial() -> ::sotu::StateTarget<Phase> {
+        ::core::convert::Into::into(Phase::counting(0))
     }
 }
 impl ::sotu::blocking::State<Counter> for Phase {
@@ -85,8 +85,8 @@ impl ::sotu::private::Submachine for Counter {
     type State = Phase;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> Phase {
-        Phase::counting(0)
+    fn initial() -> ::sotu::StateTarget<Phase> {
+        ::core::convert::Into::into(Phase::counting(0))
     }
 }
 impl ::sotu::private::BlockingSubmachine for Counter {}

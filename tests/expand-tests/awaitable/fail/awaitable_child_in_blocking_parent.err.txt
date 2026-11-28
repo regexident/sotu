@@ -77,11 +77,8 @@ error[E0308]: arguments to this function are incorrect
    |
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -106,11 +103,8 @@ error[E0308]: arguments to this function are incorrect
    |
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -138,11 +132,8 @@ error[E0308]: mismatched types
    |
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
   --> /src/blocking/state.rs:<ROW>:<COL>
    |
@@ -186,18 +177,12 @@ error[E0308]: arguments to this function are incorrect
    |
    = note: expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
               found reference `&door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
    = note: expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
               found reference `&door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
   --> /src/blocking/state.rs:<ROW>:<COL>
    |
@@ -254,11 +239,8 @@ error[E0308]: mismatched types
    |
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
   --> /src/blocking/ext.rs:<ROW>:<COL>
    |
@@ -308,7 +290,7 @@ note: expected `&mut ...`, found `&mut ()`
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-49 |     fn before_dispatch<'ctx, 'data: 'ctx>(
+54 |     fn before_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -363,7 +345,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-58 |     fn after_dispatch<'ctx, 'data: 'ctx>(
+63 |     fn after_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -412,11 +394,8 @@ error[E0308]: arguments to this function are incorrect
    |
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -424,11 +403,8 @@ note: expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
   --> /src/blocking/state.rs:<ROW>:<COL>
    |
@@ -444,11 +420,8 @@ error[E0308]: arguments to this function are incorrect
    |
    = note:      expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
            found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&<Door as IntoStateMachine>::State`, found `&mut State`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -456,11 +429,8 @@ note: expected `&<Door as IntoStateMachine>::State`, found `&mut State`
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note:      expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
            found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -473,7 +443,7 @@ note: expected `&mut ...`, found `&mut ()`
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-68 |     fn before_transition<'ctx, 'data: 'ctx>(
+73 |     fn before_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -485,11 +455,8 @@ error[E0308]: arguments to this function are incorrect
    |
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -497,11 +464,8 @@ note: expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -526,11 +490,8 @@ error[E0308]: arguments to this function are incorrect
    |
    = note:      expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
            found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&<Door as IntoStateMachine>::State`, found `&mut State`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -538,11 +499,8 @@ note: expected `&<Door as IntoStateMachine>::State`, found `&mut State`
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note:      expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
            found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -555,7 +513,7 @@ note: expected `&mut ...`, found `&mut ()`
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-78 |     fn after_transition<'ctx, 'data: 'ctx>(
+83 |     fn after_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -567,11 +525,8 @@ error[E0308]: arguments to this function are incorrect
    |
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
@@ -579,11 +534,8 @@ note: expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
-help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-46 |     fn initial() -> Self::State;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
+   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::State`
+   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |

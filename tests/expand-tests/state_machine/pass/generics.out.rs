@@ -120,8 +120,8 @@ where
     type State = State<T, N>;
     type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State<T, N> {
-        State::empty()
+    fn initial() -> ::sotu::StateTarget<State<T, N>> {
+        ::core::convert::Into::into(State::empty())
     }
 }
 impl<T, U, const N: usize> ::sotu::blocking::State<Shelf<T, U, N>> for State<T, N>
@@ -186,8 +186,8 @@ where
     type State = State<T, N>;
     type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State<T, N> {
-        State::empty()
+    fn initial() -> ::sotu::StateTarget<State<T, N>> {
+        ::core::convert::Into::into(State::empty())
     }
 }
 impl<T, U, const N: usize> ::sotu::private::BlockingSubmachine for Shelf<T, U, N>

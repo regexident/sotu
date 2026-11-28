@@ -71,8 +71,8 @@ impl ::sotu::blocking::IntoStateMachine for Meter {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::counting(0, 1, false)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::counting(0, 1, false))
     }
 }
 impl ::sotu::blocking::State<Meter> for State {
@@ -99,8 +99,8 @@ impl ::sotu::private::Submachine for Meter {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::counting(0, 1, false)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::counting(0, 1, false))
     }
 }
 impl ::sotu::private::BlockingSubmachine for Meter {}

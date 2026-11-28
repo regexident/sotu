@@ -58,8 +58,8 @@ mod mixed {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::exclusive()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::exclusive())
         }
     }
     impl ::sotu::blocking::State<Mixed> for State {
@@ -82,8 +82,8 @@ mod mixed {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::exclusive()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::exclusive())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Mixed {}
@@ -121,8 +121,8 @@ mod stateless {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::only()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::only())
         }
     }
     impl ::sotu::blocking::State<Stateless> for State {
@@ -143,8 +143,8 @@ mod stateless {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::only()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::only())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Stateless {}

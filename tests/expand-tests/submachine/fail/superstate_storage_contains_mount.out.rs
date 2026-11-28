@@ -28,8 +28,8 @@ mod door {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::closed()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::closed())
         }
     }
     impl ::sotu::blocking::State<Door> for State {
@@ -50,8 +50,8 @@ mod door {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::closed()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::closed())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}

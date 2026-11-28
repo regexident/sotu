@@ -26,8 +26,8 @@ impl ::sotu::blocking::IntoStateMachine for Writer {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::writing()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::writing())
     }
 }
 impl ::sotu::blocking::State<Writer> for State {
@@ -57,8 +57,8 @@ impl ::sotu::private::Submachine for Writer {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::writing()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::writing())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Writer {}

@@ -65,8 +65,8 @@ mod entry_only {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::on(0, false)
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::on(0, false))
         }
     }
     impl ::sotu::blocking::State<Lamp> for State {
@@ -100,8 +100,8 @@ mod entry_only {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::on(0, false)
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::on(0, false))
         }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
@@ -159,8 +159,8 @@ mod exit_only {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::first(1)
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::first(1))
         }
     }
     impl ::sotu::blocking::State<Latch> for State {
@@ -192,8 +192,8 @@ mod exit_only {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::first(1)
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::first(1))
         }
     }
     impl ::sotu::private::BlockingSubmachine for Latch {}

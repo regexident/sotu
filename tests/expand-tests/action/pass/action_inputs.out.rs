@@ -45,8 +45,8 @@ impl ::sotu::blocking::IntoStateMachine for Probe {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::measuring(1, 2)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::measuring(1, 2))
     }
 }
 impl ::sotu::blocking::State<Probe> for State {
@@ -90,8 +90,8 @@ impl ::sotu::private::Submachine for Probe {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::measuring(1, 2)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::measuring(1, 2))
     }
 }
 impl ::sotu::private::BlockingSubmachine for Probe {}
@@ -129,8 +129,8 @@ mod no_receiver {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::only(0)
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::only(0))
         }
     }
     impl ::sotu::blocking::State<Silent> for State {
@@ -169,8 +169,8 @@ mod no_receiver {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::only(0)
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::only(0))
         }
     }
     impl ::sotu::private::BlockingSubmachine for Silent {}
