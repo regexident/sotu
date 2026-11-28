@@ -3,6 +3,8 @@
 //! Nothing in this module is public API, and it may change in any release.
 
 use crate::Outcome;
+use crate::StateTarget;
+use crate::outcome::Vertex;
 
 /// Marker selecting the hook adapters for functions that take a trailing
 /// context parameter.
@@ -19,6 +21,36 @@ pub struct AsyncWithContext;
 /// Marker selecting the hook adapters for `async` functions that take no
 /// context parameter.
 pub struct AsyncWithoutContext;
+
+/// Return a target that names the composite node at `depth` and is entered at
+/// `leaf`.
+///
+/// `depth` is the depth of the named node in the machine that builds the
+/// target, where a top-level node has depth 1.
+pub fn composite_target<S>(leaf: S, depth: usize) -> StateTarget<S> {
+    StateTarget::new(leaf, Vertex::Composite { depth })
+}
+
+/// Return `target` as seen from a machine that mounts the target's machine at
+/// `mount_depth`.
+///
+/// The leaf is wrapped with `wrap`. A composite vertex moves down by
+/// `mount_depth` levels, and a leaf vertex stays a leaf vertex.
+pub fn lift_target<S, T>(
+    target: StateTarget<S>,
+    wrap: impl FnOnce(S) -> T,
+    mount_depth: usize,
+) -> StateTarget<T> {
+    let (leaf, vertex) = target.into_parts();
+    let vertex = match vertex {
+        Vertex::Leaf => Vertex::Leaf,
+        Vertex::Composite { depth } => Vertex::Composite {
+            depth: depth + mount_depth,
+        },
+    };
+
+    StateTarget::new(wrap(leaf), vertex)
+}
 
 /// The result of dispatching an event to a single node.
 ///

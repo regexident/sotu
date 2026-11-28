@@ -25,7 +25,7 @@ pub mod private;
 mod serde_support;
 
 pub use node::{StateOrSuperstate, SubmachineNode};
-pub use outcome::Outcome;
+pub use outcome::{Outcome, StateTarget, Target};
 #[cfg(feature = "macros")]
 pub use sotu_macros::{
     Event, action, exit_point_handler, state, state_machine, submachine, superstate,
@@ -47,6 +47,7 @@ pub mod prelude {
     pub use crate::blocking::{IntoStateMachineExt as _, StateExt as _, SuperstateExt as _};
     pub use crate::node::{StateOrSuperstate, SubmachineNode};
     pub use crate::outcome::Outcome::{self, *};
+    pub use crate::outcome::{StateTarget, Target};
 
     #[cfg(feature = "macros")]
     pub use sotu_macros::{
