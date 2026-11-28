@@ -479,7 +479,7 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
 
     // Without `exit = Type` the exit type is `Infallible`, so the machine can be
     // mounted without an exit handler.
-    let exitless = (!machine.declares_exit).then(|| {
+    let exitless = (!machine.declares_exit_point).then(|| {
         quote! {
             impl #impl_generics ::sotu::private::ExitPointlessSubmachine for #shared_storage
             #where_clause
@@ -505,8 +505,8 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
         generics: _,
         event_type,
         context_type,
-        exit_type,
-        declares_exit: _,
+        exit_point_type,
+        declares_exit_point: _,
         state,
         superstate,
         initial,
@@ -525,7 +525,7 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
         type Context<'ctx, 'data: 'ctx> = #context_type;
         type State = #state;
         type Superstate<'sub> = #superstate where Self: 'sub;
-        type ExitPoint = #exit_type;
+        type ExitPoint = #exit_point_type;
 
         fn initial() -> #state {
             #initial
@@ -1063,7 +1063,7 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
         generics,
         event_type,
         context_type,
-        exit_type,
+        exit_point_type,
         state,
         shared_storage_parameter,
         event_parameter,
@@ -1138,7 +1138,7 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
     let generics = with_mount_bounds(generics, mounts, mode);
     let (impl_generics, _, where_clause) = generics.split_for_impl();
     let module = mode_module(mode);
-    let output = method_output(mode, Some(&quote!(::sotu::Outcome<Self, #exit_type>)));
+    let output = method_output(mode, Some(&quote!(::sotu::Outcome<Self, #exit_point_type>)));
 
     let body = method_body(
         mode,
@@ -1413,7 +1413,7 @@ fn superstate_dispatch_impl(
         generics,
         event_type,
         context_type,
-        exit_type,
+        exit_point_type,
         state,
         constructor_generics: _,
         shared_storage_parameter,
@@ -1508,7 +1508,10 @@ fn superstate_dispatch_impl(
         (!mounts.is_empty()).then(|| superstate_boundary_methods(superstate, mounts, mode));
 
     let module = mode_module(mode);
-    let output = method_output(mode, Some(&quote!(::sotu::Outcome<#state, #exit_type>)));
+    let output = method_output(
+        mode,
+        Some(&quote!(::sotu::Outcome<#state, #exit_point_type>)),
+    );
 
     let body = method_body(
         mode,
@@ -2362,7 +2365,7 @@ struct BoundaryContext<'ir> {
     shared_storage: &'ir Type,
     event_type: &'ir Type,
     context_type: &'ir Type,
-    exit_type: &'ir Type,
+    exit_point_type: &'ir Type,
     /// The type `Dispatched` carries as the target of transitions.
     target_type: TokenStream,
     /// The trait whose `call_handler` handles the variants without a child.
@@ -2533,7 +2536,7 @@ fn boundary_methods(
         shared_storage,
         event_type,
         context_type,
-        exit_type,
+        exit_point_type,
         target_type,
         node_trait,
         mode,
@@ -2566,7 +2569,8 @@ fn boundary_methods(
         }
     });
 
-    let dispatched = quote!(::sotu::private::Dispatched<#target_type, #exit_type, #event_type>);
+    let dispatched =
+        quote!(::sotu::private::Dispatched<#target_type, #exit_point_type, #event_type>);
     let output = method_output(*mode, Some(&dispatched));
 
     let body = method_body(
@@ -2614,7 +2618,7 @@ fn state_boundary_methods(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode)
         shared_storage,
         event_type: &dispatch.event_type,
         context_type: &dispatch.context_type,
-        exit_type: &dispatch.exit_type,
+        exit_point_type: &dispatch.exit_point_type,
         target_type: quote!(Self),
         node_trait: quote!(#module::State::<#shared_storage>),
         mode,
@@ -2664,7 +2668,7 @@ fn superstate_boundary_methods(
         shared_storage,
         event_type: &superstate.event_type,
         context_type: &superstate.context_type,
-        exit_type: &superstate.exit_type,
+        exit_point_type: &superstate.exit_point_type,
         target_type: state_type(&superstate.state),
         node_trait: quote!(#module::Superstate::<#shared_storage>),
         mode,

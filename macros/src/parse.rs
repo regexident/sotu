@@ -141,9 +141,9 @@ pub(crate) struct MachineArgs {
     pub(crate) submachine_identifier: Option<Ident>,
     /// The name of the exit handler input that receives a mounted machine's
     /// exit value, replacing `exit`.
-    pub(crate) exit_identifier: Option<Ident>,
+    pub(crate) exit_point_identifier: Option<Ident>,
     /// The type of the exit points through which the machine can be left.
-    pub(crate) exit: Option<Type>,
+    pub(crate) exit_point: Option<Type>,
     /// The function called just before a node handles an event.
     pub(crate) before_dispatch: Option<Path>,
     /// The function called just after a node handled an event.
@@ -221,7 +221,7 @@ impl MachineArgs {
         let slot = if key == "context" {
             &mut self.context
         } else {
-            &mut self.exit
+            &mut self.exit_point
         };
 
         if slot.is_some() {
@@ -307,7 +307,7 @@ impl MachineArgs {
         } else if key == "submachine_identifier" {
             self.submachine_identifier = Some(ident);
         } else if key == "exit_identifier" {
-            self.exit_identifier = Some(ident);
+            self.exit_point_identifier = Some(ident);
         } else {
             self.context_identifier = Some(ident);
         }
@@ -324,8 +324,8 @@ impl Parse for MachineArgs {
             event_identifier: None,
             context_identifier: None,
             submachine_identifier: None,
-            exit_identifier: None,
-            exit: None,
+            exit_point_identifier: None,
+            exit_point: None,
             before_dispatch: None,
             after_dispatch: None,
             before_transition: None,
@@ -1122,7 +1122,7 @@ mod tests {
         )
         .unwrap();
 
-        let exit = arguments.exit.unwrap();
+        let exit = arguments.exit_point.unwrap();
         let before_dispatch = arguments.before_dispatch.unwrap();
         let after_dispatch = arguments.after_dispatch.unwrap();
         let before_transition = arguments.before_transition.unwrap();
@@ -1417,7 +1417,11 @@ mod tests {
         let arguments: MachineArgs =
             syn::parse_str("initial = State::a(), exit_identifier = done").unwrap();
 
-        assert!(arguments.exit_identifier.is_some_and(|name| name == "done"));
+        assert!(
+            arguments
+                .exit_point_identifier
+                .is_some_and(|name| name == "done")
+        );
         assert!(arguments.submachine_identifier.is_none());
         assert!(arguments.context_identifier.is_none());
     }

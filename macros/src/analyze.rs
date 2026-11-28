@@ -49,11 +49,11 @@ pub(crate) struct Model {
         not(test),
         expect(dead_code, reason = "generated parameters have fixed names")
     )]
-    pub(crate) exit_identifier: Ident,
+    pub(crate) exit_point_identifier: Ident,
     /// The type of the exit points through which the machine can be left.
-    pub(crate) exit_type: Type,
+    pub(crate) exit_point_type: Type,
     /// Whether `#[state_machine]` declares the exit type with `exit = Type`.
-    pub(crate) declares_exit: bool,
+    pub(crate) declares_exit_point: bool,
     /// The functions that observe dispatch and transitions.
     pub(crate) hooks: HooksModel,
     /// The states in declaration order.
@@ -257,7 +257,7 @@ pub(crate) enum InputKind {
     Submachine,
     /// The exit value of a mounted machine, which an exit handler takes by
     /// value. It is named `exit` unless `exit_identifier` renames it.
-    Exit,
+    ExitPoint,
     /// A reference to the local storage field called `name`.
     LocalStorage {
         /// The name of the field.
@@ -358,7 +358,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
             .submachine_identifier
             .unwrap_or_else(|| Ident::new("submachine", Span::call_site())),
         exit: arguments
-            .exit_identifier
+            .exit_point_identifier
             .unwrap_or_else(|| Ident::new("exit", Span::call_site())),
     };
 
@@ -424,10 +424,10 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         event_identifier: names.event,
         context_identifier: names.context,
         submachine_identifier: names.submachine,
-        exit_identifier: names.exit,
-        declares_exit: arguments.exit.is_some(),
-        exit_type: arguments
-            .exit
+        exit_point_identifier: names.exit,
+        declares_exit_point: arguments.exit_point.is_some(),
+        exit_point_type: arguments
+            .exit_point
             .unwrap_or_else(|| parse_quote!(::core::convert::Infallible)),
         hooks,
         states,
@@ -1407,7 +1407,7 @@ fn analyze_exit_point_handler(function: &ImplItemFn, names: &InputNames) -> Exit
                 inputs.push(InputKind::Submachine);
             }
             FnArg::Typed(typed) if is_named(typed, &names.exit) => {
-                inputs.push(InputKind::Exit);
+                inputs.push(InputKind::ExitPoint);
             }
             FnArg::Typed(typed) => {
                 if let Some((name, ty, mutable)) = local_storage_input(typed) {
@@ -1491,7 +1491,7 @@ fn input_field(input: &InputKind) -> Option<FieldModel> {
         | InputKind::Event
         | InputKind::Context
         | InputKind::Submachine
-        | InputKind::Exit => None,
+        | InputKind::ExitPoint => None,
     }
 }
 
@@ -2093,10 +2093,10 @@ mod tests {
             }
         });
 
-        let exit_type = model.exit_type;
+        let exit_point_type = model.exit_point_type;
 
         assert_eq!(
-            quote!(#exit_type).to_string(),
+            quote!(#exit_point_type).to_string(),
             ":: core :: convert :: Infallible"
         );
     }
@@ -2908,7 +2908,11 @@ mod tests {
         assert_eq!(exit_point_handler.name, ident("door_exited"));
         assert_eq!(
             exit_point_handler.inputs,
-            [InputKind::Receiver, InputKind::Exit, InputKind::Context]
+            [
+                InputKind::Receiver,
+                InputKind::ExitPoint,
+                InputKind::Context
+            ]
         );
         assert!(nodes.states[0].inputs.is_empty());
         assert_eq!(
@@ -2938,10 +2942,10 @@ mod tests {
             Err(error) => panic!("analysis failed: {error}"),
         };
 
-        assert_eq!(model.exit_identifier, ident("done"));
+        assert_eq!(model.exit_point_identifier, ident("done"));
         assert!(matches!(
             model.exit_point_handlers[0].inputs.as_slice(),
-            [InputKind::Exit, InputKind::LocalStorage { name, .. }] if *name == "exit"
+            [InputKind::ExitPoint, InputKind::LocalStorage { name, .. }] if *name == "exit"
         ));
     }
 
@@ -2974,9 +2978,9 @@ mod tests {
         assert_eq!(model.exit_point_handlers[0].name, ident("door_exited"));
         assert_eq!(
             model.exit_point_handlers[0].inputs,
-            [InputKind::Submachine, InputKind::Exit]
+            [InputKind::Submachine, InputKind::ExitPoint]
         );
-        assert_eq!(model.exit_identifier, ident("exit"));
+        assert_eq!(model.exit_point_identifier, ident("exit"));
 
         let (_, errors) = collect_nodes(
             &mut parse_quote! {
