@@ -175,7 +175,7 @@ fn generic_local_storage_parameter() {
 
     // The superstate enum mentions no parameter, so its `initial` constructor
     // declares the parameter of the state enum itself.
-    assert_eq!(Superstate::storing::<u8>(), State::Empty {});
+    assert_eq!(Superstate::storing::<u8>().into_leaf(), State::Empty {});
 
     let mut machine = Keeper::<u8> {
         marker: PhantomData,

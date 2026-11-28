@@ -302,7 +302,7 @@ fn superstate_shares_leaf_local_storage() {
 #[test]
 fn initial_constructor_builds_state() {
     assert!(matches!(
-        blinker::Superstate::blinking(),
+        blinker::Superstate::blinking().into_leaf(),
         blinker::State::On { counter: 0, .. }
     ));
 }

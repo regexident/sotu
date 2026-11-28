@@ -206,5 +206,8 @@ fn restricted_visibility_compiles_in_module() {
 
     assert!(matches!(machine.state(), inner::State::On {}));
     assert!(matches!(inner::State::off(), inner::State::Off {}));
-    assert!(matches!(inner::Superstate::wired(), inner::State::On {}));
+    assert!(matches!(
+        inner::Superstate::wired().into_leaf(),
+        inner::State::On {}
+    ));
 }
