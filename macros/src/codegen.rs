@@ -292,7 +292,9 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
         } = mount;
 
         let initial = quote! {
-            #state_name::#variant(<#machine as ::sotu::private::Submachine>::initial())
+            #state_name::#variant(
+                ::sotu::StateTarget::into_leaf(<#machine as ::sotu::private::Submachine>::initial())
+            )
         };
 
         (constructor, initial)
@@ -527,8 +529,8 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
         type Superstate<'sub> = #superstate where Self: 'sub;
         type ExitPoint = #exit_point_type;
 
-        fn initial() -> #state {
-            #initial
+        fn initial() -> ::sotu::StateTarget<#state> {
+            ::core::convert::Into::into(#initial)
         }
     }
 }

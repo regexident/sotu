@@ -2,7 +2,7 @@ use core::convert::Infallible;
 
 use sotu::StateOrSuperstate;
 use sotu::blocking::{DispatchHook, IntoStateMachine, State, TransitionHook};
-use sotu::prelude::Outcome;
+use sotu::prelude::{Outcome, StateTarget};
 
 // MARK: Probe Machine
 
@@ -21,8 +21,8 @@ impl IntoStateMachine for Counter {
     type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
-    fn initial() -> CounterState {
-        CounterState::Only
+    fn initial() -> StateTarget<CounterState> {
+        CounterState::Only.into()
     }
 }
 

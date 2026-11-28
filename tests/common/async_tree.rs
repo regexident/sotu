@@ -12,7 +12,7 @@ use std::cell::Cell;
 
 use sotu::StateOrSuperstate;
 use sotu::awaitable::{IntoStateMachine, State, Superstate};
-use sotu::prelude::{Outcome, Target};
+use sotu::prelude::{Outcome, StateTarget, Target};
 
 use super::pending_once::pending_once;
 use super::tree::{Finished, Input, Leaf, Node, Record, leaf_node};
@@ -102,8 +102,8 @@ impl IntoStateMachine for AsyncTree {
     type Superstate<'sub> = AsyncTreeSuperstate<'sub>;
     type ExitPoint = Finished;
 
-    fn initial() -> AsyncTreeState {
-        AsyncTreeState::A1
+    fn initial() -> StateTarget<AsyncTreeState> {
+        AsyncTreeState::A1.into()
     }
 
     async fn before_dispatch<'ctx, 'data: 'ctx>(

@@ -18,7 +18,7 @@ impl<M: IntoStateMachine> Inner<M> {
     pub(crate) fn new(shared_storage: M) -> Self {
         Self {
             shared_storage,
-            state: M::initial(),
+            state: M::initial().into_leaf(),
             exit: None,
         }
     }
@@ -87,7 +87,7 @@ impl<M: IntoStateMachine> Inner<M> {
             return;
         }
 
-        self.state = M::initial();
+        self.state = M::initial().into_leaf();
         self.exit = None;
 
         self.init(context);
