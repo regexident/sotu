@@ -916,41 +916,31 @@ where
                                     ::sotu::private::NodeOutcome::Super => {
                                         ::sotu::private::NodeOutcome::Super
                                     }
-                                    ::sotu::private::NodeOutcome::Transition(target) => {
-                                        ::sotu::private::NodeOutcome::Transition(
-                                            State::Loading(target),
-                                        )
-                                    }
-                                    ::sotu::private::NodeOutcome::ExternalTransition {
+                                    ::sotu::private::NodeOutcome::Transition {
                                         target,
+                                        kind,
                                         handler_offset,
                                     } => {
-                                        ::sotu::private::NodeOutcome::ExternalTransition {
-                                            target: State::Loading(target),
+                                        ::sotu::private::NodeOutcome::Transition {
+                                            target: ::sotu::private::lift_target(
+                                                target,
+                                                State::Loading,
+                                                1usize,
+                                            ),
+                                            kind,
                                             handler_offset,
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::Exit(exit_point) => {
+                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
                                         match Hall::door_exited(shared_storage, exit_point).await {
-                                            ::sotu::Outcome::Handled => {
-                                                ::sotu::private::NodeOutcome::Handled
-                                            }
                                             ::sotu::Outcome::Super => {
                                                 ::sotu::private::NodeOutcome::DeferToMount {
                                                     mount_offset,
                                                 }
                                             }
-                                            ::sotu::Outcome::Transition(target) => {
-                                                ::sotu::private::NodeOutcome::Transition(target)
-                                            }
-                                            ::sotu::Outcome::ExternalTransition(target) => {
-                                                ::sotu::private::NodeOutcome::ExternalTransition {
-                                                    target,
-                                                    handler_offset: mount_offset,
-                                                }
-                                            }
-                                            ::sotu::Outcome::Exit(parent_exit) => {
-                                                ::sotu::private::NodeOutcome::Exit(parent_exit)
+                                            answer => {
+                                                ::sotu::private::NodeOutcome::from(answer)
+                                                    .with_handler_offset(mount_offset)
                                             }
                                         }
                                     }
@@ -1371,41 +1361,31 @@ where
                                     ::sotu::private::NodeOutcome::Super => {
                                         ::sotu::private::NodeOutcome::Super
                                     }
-                                    ::sotu::private::NodeOutcome::Transition(target) => {
-                                        ::sotu::private::NodeOutcome::Transition(
-                                            State::Loading(target),
-                                        )
-                                    }
-                                    ::sotu::private::NodeOutcome::ExternalTransition {
+                                    ::sotu::private::NodeOutcome::Transition {
                                         target,
+                                        kind,
                                         handler_offset,
                                     } => {
-                                        ::sotu::private::NodeOutcome::ExternalTransition {
-                                            target: State::Loading(target),
+                                        ::sotu::private::NodeOutcome::Transition {
+                                            target: ::sotu::private::lift_target(
+                                                target,
+                                                State::Loading,
+                                                1usize,
+                                            ),
+                                            kind,
                                             handler_offset,
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::Exit(exit_point) => {
+                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
                                         match Hall::door_exited(shared_storage, exit_point).await {
-                                            ::sotu::Outcome::Handled => {
-                                                ::sotu::private::NodeOutcome::Handled
-                                            }
                                             ::sotu::Outcome::Super => {
                                                 ::sotu::private::NodeOutcome::DeferToMount {
                                                     mount_offset,
                                                 }
                                             }
-                                            ::sotu::Outcome::Transition(target) => {
-                                                ::sotu::private::NodeOutcome::Transition(target)
-                                            }
-                                            ::sotu::Outcome::ExternalTransition(target) => {
-                                                ::sotu::private::NodeOutcome::ExternalTransition {
-                                                    target,
-                                                    handler_offset: mount_offset,
-                                                }
-                                            }
-                                            ::sotu::Outcome::Exit(parent_exit) => {
-                                                ::sotu::private::NodeOutcome::Exit(parent_exit)
+                                            answer => {
+                                                ::sotu::private::NodeOutcome::from(answer)
+                                                    .with_handler_offset(mount_offset)
                                             }
                                         }
                                     }
