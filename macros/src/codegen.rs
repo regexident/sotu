@@ -1387,7 +1387,7 @@ fn with_mount_bounds(generics: &Generics, mounts: &[MountIr], mode: Mode) -> Gen
 
         // Without an exit handler, the parent has nowhere to route an exit of
         // the child, so the child must not be able to exit.
-        if mount.exit_handler.is_none() {
+        if mount.exit_point_handler.is_none() {
             predicates.push(parse_quote_spanned! {machine.span()=>
                 #machine: ::sotu::private::ExitPointlessSubmachine
             });
@@ -2270,10 +2270,10 @@ fn lifted_outcome(
 ) -> TokenStream {
     let variant = &mount.variant;
 
-    let exit_arm = match &mount.exit_handler {
-        Some(exit_handler) => {
+    let exit_arm = match &mount.exit_point_handler {
+        Some(exit_point_handler) => {
             let exit = generated_ident("exit");
-            let answer = exit_handler_answer(shared_storage, mount, exit_handler);
+            let answer = exit_point_handler_answer(shared_storage, mount, exit_point_handler);
 
             quote! {
                 ::sotu::private::NodeOutcome::Exit(#exit) => #answer,
@@ -2316,12 +2316,12 @@ fn lifted_outcome(
 /// terminates the root. The `submachine` input borrows the instance again
 /// after the child's dispatch returned, and without the instance, which only
 /// user code can empty, the exit handler is skipped as if it returned `Super`.
-fn exit_handler_answer(
+fn exit_point_handler_answer(
     shared_storage: &Type,
     mount: &MountIr,
-    exit_handler: &MountActionIr,
+    exit_point_handler: &MountActionIr,
 ) -> TokenStream {
-    let handler = call(shared_storage, &exit_handler.call);
+    let handler = call(shared_storage, &exit_point_handler.call);
     let deferred = quote!(::sotu::private::NodeOutcome::DeferToMount { mount_offset });
 
     let answer = quote! {
@@ -2341,7 +2341,7 @@ fn exit_handler_answer(
         }
     };
 
-    if exit_handler.takes_submachine {
+    if exit_point_handler.takes_submachine {
         instance_call(
             mount,
             &generated_ident("shared_storage"),
