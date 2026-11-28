@@ -99,8 +99,8 @@ mod door {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = DoorExit;
-        fn initial() -> State {
-            State::opened()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::opened())
         }
     }
     impl ::sotu::blocking::State<Door> for State {
@@ -121,8 +121,8 @@ mod door {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = DoorExit;
-        fn initial() -> State {
-            State::opened()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::opened())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
@@ -344,7 +344,11 @@ impl<'sub> ::core::fmt::Debug for Group<'sub> {
 }
 impl Group<'_> {
     pub(crate) fn loading() -> Mode {
-        Mode::Loading(<door::Door as ::sotu::private::Submachine>::initial())
+        Mode::Loading(
+            ::sotu::StateTarget::into_leaf(
+                <door::Door as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Washer {
@@ -353,8 +357,8 @@ impl ::sotu::blocking::IntoStateMachine for Washer {
     type State = Mode;
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
     type ExitPoint = Done;
-    fn initial() -> Mode {
-        Mode::idle()
+    fn initial() -> ::sotu::StateTarget<Mode> {
+        ::core::convert::Into::into(Mode::idle())
     }
     fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
@@ -1063,8 +1067,8 @@ impl ::sotu::private::Submachine for Washer {
     type State = Mode;
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
     type ExitPoint = Done;
-    fn initial() -> Mode {
-        Mode::idle()
+    fn initial() -> ::sotu::StateTarget<Mode> {
+        ::core::convert::Into::into(Mode::idle())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Washer {}

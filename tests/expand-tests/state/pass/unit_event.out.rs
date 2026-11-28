@@ -31,8 +31,8 @@ impl ::sotu::blocking::IntoStateMachine for Ticker {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::ticking()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::ticking())
     }
 }
 impl ::sotu::blocking::State<Ticker> for State {
@@ -53,8 +53,8 @@ impl ::sotu::private::Submachine for Ticker {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::ticking()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::ticking())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Ticker {}

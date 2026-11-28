@@ -36,8 +36,8 @@ mod lamp {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::off()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::off())
         }
     }
     impl ::sotu::blocking::State<Lamp> for State {
@@ -67,8 +67,8 @@ mod lamp {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::off()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::off())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
@@ -109,7 +109,11 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn lit() -> State {
-        State::Lit(<lamp::Lamp as ::sotu::private::Submachine>::initial())
+        State::Lit(
+            ::sotu::StateTarget::into_leaf(
+                <lamp::Lamp as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Room {
@@ -118,8 +122,8 @@ impl ::sotu::blocking::IntoStateMachine for Room {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::lit()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::lit())
     }
 }
 impl ::sotu::blocking::State<Room> for State
@@ -706,8 +710,8 @@ impl ::sotu::private::Submachine for Room {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::lit()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::lit())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Room {}

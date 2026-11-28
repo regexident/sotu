@@ -42,8 +42,8 @@ mod pump {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::off()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::off())
         }
         fn before_transition<'ctx, 'data: 'ctx>(
             &mut self,
@@ -93,8 +93,8 @@ mod pump {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::off()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::off())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Pump {}
@@ -141,7 +141,11 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn pumping() -> State {
-        State::Pumping(<pump::Pump as ::sotu::private::Submachine>::initial())
+        State::Pumping(
+            ::sotu::StateTarget::into_leaf(
+                <pump::Pump as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Station {
@@ -150,8 +154,8 @@ impl ::sotu::blocking::IntoStateMachine for Station {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::pumping()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::pumping())
     }
 }
 impl ::sotu::blocking::State<Station> for State
@@ -717,8 +721,8 @@ impl ::sotu::private::Submachine for Station {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::pumping()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::pumping())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Station {}

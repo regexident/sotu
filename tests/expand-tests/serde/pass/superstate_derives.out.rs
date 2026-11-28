@@ -660,8 +660,8 @@ impl ::sotu::blocking::IntoStateMachine for Lamp {
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::dim()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::dim())
     }
 }
 impl ::sotu::blocking::State<Lamp> for State {
@@ -709,8 +709,8 @@ impl ::sotu::private::Submachine for Lamp {
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::dim()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::dim())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Lamp {}

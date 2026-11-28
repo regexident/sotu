@@ -36,8 +36,8 @@ impl ::sotu::blocking::IntoStateMachine for Gate {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::door_open(0)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::door_open(0))
     }
 }
 impl ::sotu::blocking::State<Gate> for State {
@@ -59,8 +59,8 @@ impl ::sotu::private::Submachine for Gate {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::door_open(0)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::door_open(0))
     }
 }
 impl ::sotu::private::BlockingSubmachine for Gate {}

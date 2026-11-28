@@ -85,8 +85,8 @@ mod bell {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::silent()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::silent())
         }
     }
     impl ::sotu::blocking::State<Bell> for State {
@@ -107,8 +107,8 @@ mod bell {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::silent()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::silent())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Bell {}
@@ -210,7 +210,11 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn ringing() -> State {
-        State::Ringing(<bell::Bell as ::sotu::private::Submachine>::initial())
+        State::Ringing(
+            ::sotu::StateTarget::into_leaf(
+                <bell::Bell as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for House {
@@ -219,8 +223,8 @@ impl ::sotu::blocking::IntoStateMachine for House {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::idle()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::idle())
     }
 }
 impl ::sotu::blocking::State<House> for State
@@ -786,8 +790,8 @@ impl ::sotu::private::Submachine for House {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::idle()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::idle())
     }
 }
 impl ::sotu::private::BlockingSubmachine for House {}

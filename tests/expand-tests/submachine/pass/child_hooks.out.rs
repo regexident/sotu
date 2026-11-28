@@ -45,8 +45,8 @@ mod lamp {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::dim()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::dim())
         }
         fn before_dispatch<'ctx, 'data: 'ctx>(
             &mut self,
@@ -122,8 +122,8 @@ mod lamp {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::dim()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::dim())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
@@ -163,7 +163,11 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn lighting() -> State {
-        State::Lighting(<lamp::Lamp as ::sotu::private::Submachine>::initial())
+        State::Lighting(
+            ::sotu::StateTarget::into_leaf(
+                <lamp::Lamp as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Desk {
@@ -172,8 +176,8 @@ impl ::sotu::blocking::IntoStateMachine for Desk {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::lighting()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::lighting())
     }
 }
 impl ::sotu::blocking::State<Desk> for State
@@ -720,8 +724,8 @@ impl ::sotu::private::Submachine for Desk {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::lighting()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::lighting())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Desk {}

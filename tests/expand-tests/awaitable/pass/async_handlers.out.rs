@@ -69,8 +69,8 @@ impl ::sotu::awaitable::IntoStateMachine for Blinker {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::on(0)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::on(0))
     }
 }
 impl ::sotu::awaitable::State<Blinker> for State {
@@ -140,8 +140,8 @@ impl ::sotu::private::Submachine for Blinker {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::on(0)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::on(0))
     }
 }
 impl ::sotu::private::ExitPointlessSubmachine for Blinker {}

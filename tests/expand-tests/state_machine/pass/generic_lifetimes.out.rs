@@ -102,8 +102,8 @@ impl<'a, 'b: 'a> ::sotu::blocking::IntoStateMachine for Reader<'a, 'b> {
     type State = State<'a>;
     type Superstate<'sub> = Superstate<'sub, 'a> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State<'a> {
-        State::waiting()
+    fn initial() -> ::sotu::StateTarget<State<'a>> {
+        ::core::convert::Into::into(State::waiting())
     }
 }
 impl<'a, 'b: 'a> ::sotu::blocking::State<Reader<'a, 'b>> for State<'a> {
@@ -158,8 +158,8 @@ impl<'a, 'b: 'a> ::sotu::private::Submachine for Reader<'a, 'b> {
     type State = State<'a>;
     type Superstate<'sub> = Superstate<'sub, 'a> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State<'a> {
-        State::waiting()
+    fn initial() -> ::sotu::StateTarget<State<'a>> {
+        ::core::convert::Into::into(State::waiting())
     }
 }
 impl<'a, 'b: 'a> ::sotu::private::BlockingSubmachine for Reader<'a, 'b> {}

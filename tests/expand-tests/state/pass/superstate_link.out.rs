@@ -50,8 +50,8 @@ impl ::sotu::blocking::IntoStateMachine for Linked {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::member(0)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::member(0))
     }
 }
 impl ::sotu::blocking::State<Linked> for State {
@@ -103,8 +103,8 @@ impl ::sotu::private::Submachine for Linked {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::member(0)
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::member(0))
     }
 }
 impl ::sotu::private::BlockingSubmachine for Linked {}

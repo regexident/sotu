@@ -73,8 +73,8 @@ impl ::sotu::blocking::IntoStateMachine for Gauge {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::measuring(0, 1, 'a')
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::measuring(0, 1, 'a'))
     }
 }
 impl ::sotu::blocking::State<Gauge> for State {
@@ -145,8 +145,8 @@ impl ::sotu::private::Submachine for Gauge {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::measuring(0, 1, 'a')
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::measuring(0, 1, 'a'))
     }
 }
 impl ::sotu::private::BlockingSubmachine for Gauge {}

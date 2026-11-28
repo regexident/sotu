@@ -42,8 +42,8 @@ mod log {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::writing()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::writing())
         }
     }
     impl ::sotu::blocking::State<Log> for State {
@@ -73,8 +73,8 @@ mod log {
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::writing()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::writing())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Log {}
@@ -122,7 +122,11 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn logging() -> State {
-        State::Logging(<log::Log as ::sotu::private::Submachine>::initial())
+        State::Logging(
+            ::sotu::StateTarget::into_leaf(
+                <log::Log as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for House {
@@ -131,8 +135,8 @@ impl ::sotu::blocking::IntoStateMachine for House {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::idle()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::idle())
     }
 }
 impl ::sotu::blocking::State<House> for State
@@ -696,8 +700,8 @@ impl ::sotu::private::Submachine for House {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::idle()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::idle())
     }
 }
 impl ::sotu::private::BlockingSubmachine for House {}

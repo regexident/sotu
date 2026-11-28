@@ -41,8 +41,8 @@ mod fan {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::slow()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::slow())
         }
     }
     impl ::sotu::blocking::State<Fan> for State {
@@ -92,8 +92,8 @@ mod fan {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::slow()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::slow())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Fan {}
@@ -147,7 +147,11 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn cooling() -> State {
-        State::Cooling(<fan::Fan as ::sotu::private::Submachine>::initial())
+        State::Cooling(
+            ::sotu::StateTarget::into_leaf(
+                <fan::Fan as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Room {
@@ -156,8 +160,8 @@ impl ::sotu::blocking::IntoStateMachine for Room {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::cooling(fan::State::slow())
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::cooling(fan::State::slow()))
     }
 }
 impl ::sotu::blocking::State<Room> for State
@@ -726,8 +730,8 @@ impl ::sotu::private::Submachine for Room {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::cooling(fan::State::slow())
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::cooling(fan::State::slow()))
     }
 }
 impl ::sotu::private::BlockingSubmachine for Room {}

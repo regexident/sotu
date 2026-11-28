@@ -98,8 +98,8 @@ mod door {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::closed()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::closed())
         }
     }
     impl ::sotu::awaitable::State<Door> for State {
@@ -169,8 +169,8 @@ mod door {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            State::closed()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(State::closed())
         }
     }
     impl ::sotu::private::ExitPointlessSubmachine for Door {}
@@ -559,7 +559,11 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn loading() -> State {
-        State::Loading(<door::Door as ::sotu::private::Submachine>::initial())
+        State::Loading(
+            ::sotu::StateTarget::into_leaf(
+                <door::Door as ::sotu::private::Submachine>::initial(),
+            ),
+        )
     }
 }
 impl ::sotu::awaitable::IntoStateMachine for Hall {
@@ -568,8 +572,8 @@ impl ::sotu::awaitable::IntoStateMachine for Hall {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::loading()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::loading())
     }
     fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
@@ -1211,8 +1215,8 @@ impl ::sotu::private::Submachine for Hall {
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        Superstate::loading()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(Superstate::loading())
     }
 }
 impl ::sotu::private::ExitPointlessSubmachine for Hall {}

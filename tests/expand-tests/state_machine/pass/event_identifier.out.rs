@@ -93,8 +93,8 @@ impl ::sotu::blocking::IntoStateMachine for Switch {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::off()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::off())
     }
 }
 impl ::sotu::blocking::State<Switch> for State {
@@ -116,8 +116,8 @@ impl ::sotu::private::Submachine for Switch {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::off()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::off())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Switch {}

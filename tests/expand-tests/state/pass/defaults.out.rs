@@ -44,8 +44,8 @@ impl ::sotu::blocking::IntoStateMachine for Dial {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::all_defaults()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::all_defaults())
     }
 }
 impl ::sotu::blocking::State<Dial> for State {
@@ -67,8 +67,8 @@ impl ::sotu::private::Submachine for Dial {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::all_defaults()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::all_defaults())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Dial {}

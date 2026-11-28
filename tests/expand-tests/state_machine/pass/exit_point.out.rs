@@ -28,8 +28,8 @@ impl ::sotu::blocking::IntoStateMachine for Finisher {
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = Done;
-    fn initial() -> State {
-        State::running()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::running())
     }
 }
 impl ::sotu::blocking::State<Finisher> for State {
@@ -77,8 +77,8 @@ impl ::sotu::private::Submachine for Finisher {
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = Done;
-    fn initial() -> State {
-        State::running()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::running())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Finisher {}

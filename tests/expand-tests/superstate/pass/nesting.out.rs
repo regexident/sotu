@@ -60,8 +60,8 @@ impl ::sotu::blocking::IntoStateMachine for Hierarchy {
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::leaf()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::leaf())
     }
 }
 impl ::sotu::blocking::State<Hierarchy> for State {
@@ -117,8 +117,8 @@ impl ::sotu::private::Submachine for Hierarchy {
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::leaf()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::leaf())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Hierarchy {}

@@ -44,8 +44,8 @@ mod borrowing {
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            Superstate::blinking()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(Superstate::blinking())
         }
     }
     impl ::sotu::blocking::State<Blinker> for State {
@@ -108,8 +108,8 @@ mod borrowing {
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            Superstate::blinking()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(Superstate::blinking())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Blinker {}
@@ -155,8 +155,8 @@ mod field_less {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            Superstate::group()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(Superstate::group())
         }
     }
     impl ::sotu::blocking::State<Lamp> for State {
@@ -204,8 +204,8 @@ mod field_less {
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> State {
-            Superstate::group()
+        fn initial() -> ::sotu::StateTarget<State> {
+            ::core::convert::Into::into(Superstate::group())
         }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}

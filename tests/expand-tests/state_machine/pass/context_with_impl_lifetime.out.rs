@@ -28,8 +28,8 @@ impl<'a> ::sotu::blocking::IntoStateMachine for Tagger<'a> {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::tagging()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::tagging())
     }
 }
 impl<'a> ::sotu::blocking::State<Tagger<'a>> for State {
@@ -50,8 +50,8 @@ impl<'a> ::sotu::private::Submachine for Tagger<'a> {
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> State {
-        State::tagging()
+    fn initial() -> ::sotu::StateTarget<State> {
+        ::core::convert::Into::into(State::tagging())
     }
 }
 impl<'a> ::sotu::private::BlockingSubmachine for Tagger<'a> {}
