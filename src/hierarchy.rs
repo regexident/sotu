@@ -117,9 +117,29 @@ macro_rules! hierarchy_algorithms {
             let source_depth = state_depth::<M>(source);
             let target_depth = state_depth::<M>(target);
 
+            let common_depth = if same_leaf {
+                source_depth
+            } else {
+                leaf_common_depth::<M>(source, source_depth, target, target_depth)
+            };
+
+            crate::hierarchy::local_path(source_depth, target_depth, common_depth, same_leaf)
+        }
+
+        /// Return the depth of the deepest node that is an ancestor of both
+        /// `source` and `target`, or `0` if there is none.
+        ///
+        /// `source` and `target` are distinct leaves at `source_depth` and
+        /// `target_depth`.
+        fn leaf_common_depth<M: IntoStateMachine>(
+            source: &mut M::State,
+            source_depth: usize,
+            target: &mut M::State,
+            target_depth: usize,
+        ) -> usize {
             // A leaf of depth 1 has no superstate, so its only common ancestor
             // with any other leaf is the implicit top at depth 0.
-            let common_depth = match (source.superstate(), target.superstate()) {
+            match (source.superstate(), target.superstate()) {
                 (Some(mut source_superstate), Some(mut target_superstate)) => {
                     common_ancestor_depth::<M>(
                         &mut source_superstate,
@@ -129,9 +149,7 @@ macro_rules! hierarchy_algorithms {
                     )
                 }
                 _ => 0,
-            };
-
-            crate::hierarchy::local_path(source_depth, target_depth, common_depth, same_leaf)
+            }
         }
 
         /// Return how many levels an external transition from `source` to
@@ -319,9 +337,29 @@ macro_rules! owned_hierarchy_algorithms {
             let source_depth = state_depth::<M>(source);
             let target_depth = state_depth::<M>(target);
 
+            let common_depth = if same_leaf {
+                source_depth
+            } else {
+                leaf_common_depth::<M>(source, source_depth, target, target_depth)
+            };
+
+            crate::hierarchy::local_path(source_depth, target_depth, common_depth, same_leaf)
+        }
+
+        /// Return the depth of the deepest node that is an ancestor of both
+        /// `source` and `target`, or `0` if there is none.
+        ///
+        /// `source` and `target` are distinct leaves at `source_depth` and
+        /// `target_depth`.
+        fn leaf_common_depth<M: IntoStateMachine>(
+            source: &mut M::State,
+            source_depth: usize,
+            target: &mut M::State,
+            target_depth: usize,
+        ) -> usize {
             // A leaf of depth 1 has no superstate, so its only common ancestor
             // with any other leaf is the implicit top at depth 0.
-            let common_depth = match (source.superstate(), target.superstate()) {
+            match (source.superstate(), target.superstate()) {
                 (Some(source_superstate), Some(target_superstate)) => common_ancestor_depth::<M>(
                     source_superstate,
                     source_depth - 1,
@@ -329,9 +367,7 @@ macro_rules! owned_hierarchy_algorithms {
                     target_depth - 1,
                 ),
                 _ => 0,
-            };
-
-            crate::hierarchy::local_path(source_depth, target_depth, common_depth, same_leaf)
+            }
         }
 
         /// Return how many levels an external transition from `source` to
