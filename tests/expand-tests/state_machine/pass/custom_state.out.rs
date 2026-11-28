@@ -18,7 +18,7 @@ impl ::sotu::blocking::IntoStateMachine for Lamp {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = Light;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> Light {
         Light::Off {}
     }
@@ -41,13 +41,13 @@ impl ::sotu::private::Submachine for Lamp {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = Light;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> Light {
         Light::Off {}
     }
 }
 impl ::sotu::private::BlockingSubmachine for Lamp {}
-impl ::sotu::private::ExitlessSubmachine for Lamp {}
+impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
 fn main() {
     let mut machine = Lamp.state_machine();
     machine.step(&mut ());

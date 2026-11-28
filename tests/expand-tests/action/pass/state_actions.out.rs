@@ -64,7 +64,7 @@ mod entry_only {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::on(0, false)
         }
@@ -99,13 +99,13 @@ mod entry_only {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::on(0, false)
         }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
-    impl ::sotu::private::ExitlessSubmachine for Lamp {}
+    impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
 }
 mod exit_only {
     use sotu::prelude::*;
@@ -158,7 +158,7 @@ mod exit_only {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::first(1)
         }
@@ -191,13 +191,13 @@ mod exit_only {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::first(1)
         }
     }
     impl ::sotu::private::BlockingSubmachine for Latch {}
-    impl ::sotu::private::ExitlessSubmachine for Latch {}
+    impl ::sotu::private::ExitPointlessSubmachine for Latch {}
 }
 fn main() {
     let mut lamp = entry_only::Lamp::default().state_machine();

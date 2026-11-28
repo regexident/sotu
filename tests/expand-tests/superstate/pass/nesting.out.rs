@@ -59,7 +59,7 @@ impl ::sotu::blocking::IntoStateMachine for Hierarchy {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::leaf()
     }
@@ -116,13 +116,13 @@ impl ::sotu::private::Submachine for Hierarchy {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::leaf()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Hierarchy {}
-impl ::sotu::private::ExitlessSubmachine for Hierarchy {}
+impl ::sotu::private::ExitPointlessSubmachine for Hierarchy {}
 fn main() {
     let mut machine = Hierarchy.state_machine();
     machine.handle(Event::Next, &mut ());

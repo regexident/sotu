@@ -72,7 +72,7 @@ impl ::sotu::blocking::IntoStateMachine for Gauge {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::measuring(0, 1, 'a')
     }
@@ -144,13 +144,13 @@ impl ::sotu::private::Submachine for Gauge {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::measuring(0, 1, 'a')
     }
 }
 impl ::sotu::private::BlockingSubmachine for Gauge {}
-impl ::sotu::private::ExitlessSubmachine for Gauge {}
+impl ::sotu::private::ExitPointlessSubmachine for Gauge {}
 fn main() {
     let mut machine = Gauge::default().state_machine();
     machine.handle(Event::Next, &mut ());

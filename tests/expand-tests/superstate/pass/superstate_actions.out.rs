@@ -52,7 +52,7 @@ mod borrowing {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::heating(0, 0)
         }
@@ -123,13 +123,13 @@ mod borrowing {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::heating(0, 0)
         }
     }
     impl ::sotu::private::BlockingSubmachine for Heater {}
-    impl ::sotu::private::ExitlessSubmachine for Heater {}
+    impl ::sotu::private::ExitPointlessSubmachine for Heater {}
 }
 mod field_less {
     use sotu::prelude::*;
@@ -177,7 +177,7 @@ mod field_less {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::spinning()
         }
@@ -254,13 +254,13 @@ mod field_less {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::spinning()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Fan {}
-    impl ::sotu::private::ExitlessSubmachine for Fan {}
+    impl ::sotu::private::ExitPointlessSubmachine for Fan {}
 }
 fn main() {
     let mut heater = borrowing::Heater::default().state_machine();

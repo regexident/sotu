@@ -98,7 +98,7 @@ mod door {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = DoorExit;
+        type ExitPoint = DoorExit;
         fn initial() -> State {
             State::opened()
         }
@@ -120,7 +120,7 @@ mod door {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = DoorExit;
+        type ExitPoint = DoorExit;
         fn initial() -> State {
             State::opened()
         }
@@ -350,7 +350,7 @@ impl ::sotu::blocking::IntoStateMachine for Washer {
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type State = Mode;
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
-    type Exit = Done;
+    type ExitPoint = Done;
     fn initial() -> Mode {
         Mode::idle()
     }
@@ -1080,7 +1080,7 @@ impl ::sotu::private::Submachine for Washer {
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type State = Mode;
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
-    type Exit = Done;
+    type ExitPoint = Done;
     fn initial() -> Mode {
         Mode::idle()
     }

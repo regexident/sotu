@@ -27,7 +27,7 @@ impl ::sotu::blocking::IntoStateMachine for Finisher {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = Done;
+    type ExitPoint = Done;
     fn initial() -> State {
         State::running()
     }
@@ -76,7 +76,7 @@ impl ::sotu::private::Submachine for Finisher {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = Done;
+    type ExitPoint = Done;
     fn initial() -> State {
         State::running()
     }

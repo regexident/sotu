@@ -119,7 +119,7 @@ where
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State<T, N>;
     type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State<T, N> {
         State::empty()
     }
@@ -185,7 +185,7 @@ where
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State<T, N>;
     type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State<T, N> {
         State::empty()
     }
@@ -195,7 +195,7 @@ where
     T: Copy,
     U: Default,
 {}
-impl<T, U, const N: usize> ::sotu::private::ExitlessSubmachine for Shelf<T, U, N>
+impl<T, U, const N: usize> ::sotu::private::ExitPointlessSubmachine for Shelf<T, U, N>
 where
     T: Copy,
     U: Default,

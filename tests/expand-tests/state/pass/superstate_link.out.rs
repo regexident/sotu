@@ -49,7 +49,7 @@ impl ::sotu::blocking::IntoStateMachine for Linked {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::member(0)
     }
@@ -102,13 +102,13 @@ impl ::sotu::private::Submachine for Linked {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::member(0)
     }
 }
 impl ::sotu::private::BlockingSubmachine for Linked {}
-impl ::sotu::private::ExitlessSubmachine for Linked {}
+impl ::sotu::private::ExitPointlessSubmachine for Linked {}
 fn main() {
     let mut machine = Linked.state_machine();
     machine.handle(Event::Next, &mut ());

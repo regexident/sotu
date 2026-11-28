@@ -42,7 +42,7 @@ impl ::sotu::awaitable::IntoStateMachine for Button {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = Done;
+    type ExitPoint = Done;
     fn initial() -> State {
         State::idle()
     }
@@ -77,7 +77,7 @@ impl ::sotu::private::Submachine for Button {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = Done;
+    type ExitPoint = Done;
     fn initial() -> State {
         State::idle()
     }
@@ -162,7 +162,7 @@ impl ::sotu::private::AwaitableSubmachine for Button {
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::Exit,
+            <Self as ::sotu::private::Submachine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
@@ -178,7 +178,7 @@ impl ::sotu::private::AwaitableSubmachine for Button {
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::Exit,
+            <Self as ::sotu::private::Submachine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >

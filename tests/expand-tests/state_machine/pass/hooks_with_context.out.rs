@@ -43,7 +43,7 @@ impl ::sotu::blocking::IntoStateMachine for Tracer {
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::a()
     }
@@ -120,13 +120,13 @@ impl ::sotu::private::Submachine for Tracer {
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::a()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Tracer {}
-impl ::sotu::private::ExitlessSubmachine for Tracer {}
+impl ::sotu::private::ExitPointlessSubmachine for Tracer {}
 fn main() {
     let mut lines = Vec::new();
     let mut sink = Sink { output: &mut lines };

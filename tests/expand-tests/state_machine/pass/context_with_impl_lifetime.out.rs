@@ -27,7 +27,7 @@ impl<'a> ::sotu::blocking::IntoStateMachine for Tagger<'a> {
     type Context<'ctx, 'data: 'ctx> = Tagged<'ctx, 'data, 'a>;
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::tagging()
     }
@@ -49,13 +49,13 @@ impl<'a> ::sotu::private::Submachine for Tagger<'a> {
     type Context<'ctx, 'data: 'ctx> = Tagged<'ctx, 'data, 'a>;
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::tagging()
     }
 }
 impl<'a> ::sotu::private::BlockingSubmachine for Tagger<'a> {}
-impl<'a> ::sotu::private::ExitlessSubmachine for Tagger<'a> {}
+impl<'a> ::sotu::private::ExitPointlessSubmachine for Tagger<'a> {}
 fn main() {
     let tag = String::from("tag");
     let mut lines = Vec::new();

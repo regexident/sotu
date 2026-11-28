@@ -43,7 +43,7 @@ impl ::sotu::blocking::IntoStateMachine for Dial {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::all_defaults()
     }
@@ -66,13 +66,13 @@ impl ::sotu::private::Submachine for Dial {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::all_defaults()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Dial {}
-impl ::sotu::private::ExitlessSubmachine for Dial {}
+impl ::sotu::private::ExitPointlessSubmachine for Dial {}
 fn main() {
     let mut machine = Dial.state_machine();
     machine.step(&mut ());

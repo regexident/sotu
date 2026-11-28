@@ -70,7 +70,7 @@ impl ::sotu::blocking::IntoStateMachine for Meter {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::counting(0, 1, false)
     }
@@ -98,13 +98,13 @@ impl ::sotu::private::Submachine for Meter {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::counting(0, 1, false)
     }
 }
 impl ::sotu::private::BlockingSubmachine for Meter {}
-impl ::sotu::private::ExitlessSubmachine for Meter {}
+impl ::sotu::private::ExitPointlessSubmachine for Meter {}
 fn main() {
     let mut machine = Meter::default().state_machine();
     machine.handle(Event::Next, &mut ());

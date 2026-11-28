@@ -30,7 +30,7 @@ impl ::sotu::blocking::IntoStateMachine for Ticker {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::ticking()
     }
@@ -52,13 +52,13 @@ impl ::sotu::private::Submachine for Ticker {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::ticking()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Ticker {}
-impl ::sotu::private::ExitlessSubmachine for Ticker {}
+impl ::sotu::private::ExitPointlessSubmachine for Ticker {}
 fn main() {
     let mut machine = Ticker::default().state_machine();
     machine.step(&mut ());

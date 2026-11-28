@@ -101,7 +101,7 @@ impl<'a, 'b: 'a> ::sotu::blocking::IntoStateMachine for Reader<'a, 'b> {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State<'a>;
     type Superstate<'sub> = Superstate<'sub, 'a> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State<'a> {
         State::waiting()
     }
@@ -157,13 +157,13 @@ impl<'a, 'b: 'a> ::sotu::private::Submachine for Reader<'a, 'b> {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State<'a>;
     type Superstate<'sub> = Superstate<'sub, 'a> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State<'a> {
         State::waiting()
     }
 }
 impl<'a, 'b: 'a> ::sotu::private::BlockingSubmachine for Reader<'a, 'b> {}
-impl<'a, 'b: 'a> ::sotu::private::ExitlessSubmachine for Reader<'a, 'b> {}
+impl<'a, 'b: 'a> ::sotu::private::ExitPointlessSubmachine for Reader<'a, 'b> {}
 fn main() {
     let prefix = String::from("#");
     let text = String::from("first\n#second");

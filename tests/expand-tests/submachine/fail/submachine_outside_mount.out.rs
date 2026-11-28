@@ -31,7 +31,7 @@ mod door {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::closed()
         }
@@ -53,13 +53,13 @@ mod door {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::closed()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
-    impl ::sotu::private::ExitlessSubmachine for Door {}
+    impl ::sotu::private::ExitPointlessSubmachine for Door {}
 }
 pub struct House {
     door: Option<door::Door>,

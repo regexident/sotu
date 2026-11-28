@@ -57,7 +57,7 @@ mod mixed {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::exclusive()
         }
@@ -81,13 +81,13 @@ mod mixed {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::exclusive()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Mixed {}
-    impl ::sotu::private::ExitlessSubmachine for Mixed {}
+    impl ::sotu::private::ExitPointlessSubmachine for Mixed {}
 }
 mod stateless {
     use sotu::prelude::*;
@@ -120,7 +120,7 @@ mod stateless {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::only()
         }
@@ -142,13 +142,13 @@ mod stateless {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::only()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Stateless {}
-    impl ::sotu::private::ExitlessSubmachine for Stateless {}
+    impl ::sotu::private::ExitPointlessSubmachine for Stateless {}
 }
 fn main() {
     let mut mixed = mixed::Mixed::default().state_machine();

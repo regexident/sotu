@@ -46,7 +46,7 @@ impl ::sotu::blocking::IntoStateMachine for Blinker {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::on(0)
     }
@@ -97,13 +97,13 @@ impl ::sotu::private::Submachine for Blinker {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::on(0)
     }
 }
 impl ::sotu::private::BlockingSubmachine for Blinker {}
-impl ::sotu::private::ExitlessSubmachine for Blinker {}
+impl ::sotu::private::ExitPointlessSubmachine for Blinker {}
 fn main() {
     let mut machine = Blinker.state_machine();
     machine.step(&mut ());

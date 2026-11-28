@@ -25,7 +25,7 @@ impl ::sotu::blocking::IntoStateMachine for Writer {
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::writing()
     }
@@ -56,13 +56,13 @@ impl ::sotu::private::Submachine for Writer {
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::writing()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Writer {}
-impl ::sotu::private::ExitlessSubmachine for Writer {}
+impl ::sotu::private::ExitPointlessSubmachine for Writer {}
 fn main() {
     let mut lines = Vec::new();
     let mut sink = Sink { output: &mut lines };

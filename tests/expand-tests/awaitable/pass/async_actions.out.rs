@@ -63,7 +63,7 @@ impl ::sotu::awaitable::IntoStateMachine for Lamp {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::off()
     }
@@ -168,12 +168,12 @@ impl ::sotu::private::Submachine for Lamp {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::off()
     }
 }
-impl ::sotu::private::ExitlessSubmachine for Lamp {}
+impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
 impl ::sotu::private::AwaitableSubmachine for Lamp {
     fn state_superstate<'sub>(
         state: &'sub mut <Self as ::sotu::private::Submachine>::State,
@@ -254,7 +254,7 @@ impl ::sotu::private::AwaitableSubmachine for Lamp {
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::Exit,
+            <Self as ::sotu::private::Submachine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
@@ -270,7 +270,7 @@ impl ::sotu::private::AwaitableSubmachine for Lamp {
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::Exit,
+            <Self as ::sotu::private::Submachine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >
