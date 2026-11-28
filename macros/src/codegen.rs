@@ -2275,7 +2275,7 @@ fn lifted_outcome(
 
     let exit_arm = match &mount.exit_point_handler {
         Some(exit_point_handler) => {
-            let exit = generated_ident("exit");
+            let exit = generated_ident("exit_point");
             let answer = exit_point_handler_answer(shared_storage, mount, exit_point_handler);
 
             quote! {

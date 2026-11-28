@@ -72,7 +72,7 @@
 //! #[derive(PartialEq, Debug)]
 //! struct Liftoff;
 //!
-//! #[state_machine(initial = State::counting(), exit = Liftoff)]
+//! #[state_machine(initial = State::counting(), exit_point = Liftoff)]
 //! impl Countdown {
 //!     #[state(entry_action = arm)]
 //!     fn counting(&mut self) -> Outcome<State, Liftoff> {

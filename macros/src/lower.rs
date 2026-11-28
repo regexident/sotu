@@ -369,7 +369,7 @@ const SHARED_STORAGE: &str = "shared_storage";
 const EVENT: &str = "event";
 const CONTEXT: &str = "context";
 const SUBMACHINE: &str = "submachine";
-const EXIT: &str = "exit";
+const EXIT_POINT: &str = "exit_point";
 
 /// Resolve `model` into the [`Ir`] that code generation reads.
 pub(crate) fn lower(model: &Model) -> Ir {
@@ -1134,7 +1134,7 @@ fn argument(input: &InputKind) -> Ident {
         InputKind::Event => generated_ident(EVENT),
         InputKind::Context => generated_ident(CONTEXT),
         InputKind::Submachine => generated_ident(SUBMACHINE),
-        InputKind::ExitPoint => generated_ident(EXIT),
+        InputKind::ExitPoint => generated_ident(EXIT_POINT),
         InputKind::LocalStorage { name, .. } => name.clone(),
     }
 }

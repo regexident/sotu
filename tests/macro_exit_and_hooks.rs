@@ -85,7 +85,7 @@ mod finisher {
         Finished,
     }
 
-    #[state_machine(initial = State::running(), exit = Done)]
+    #[state_machine(initial = State::running(), exit_point = Done)]
     impl Finisher {
         #[state]
         fn running(event: &Event) -> Outcome<State, Done> {

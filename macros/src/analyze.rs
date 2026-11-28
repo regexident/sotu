@@ -359,7 +359,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
             .unwrap_or_else(|| Ident::new("submachine", Span::call_site())),
         exit: arguments
             .exit_point_identifier
-            .unwrap_or_else(|| Ident::new("exit", Span::call_site())),
+            .unwrap_or_else(|| Ident::new("exit_point", Span::call_site())),
     };
 
     let (
@@ -588,7 +588,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                 &mut errors,
                 syn::Error::new_spanned(
                     &*impl_item,
-                    "`#[exit_handler]` can only be applied to functions",
+                    "`#[exit_point_handler]` can only be applied to functions",
                 ),
             ),
         }
@@ -741,7 +741,7 @@ fn check_exit_point_handler_references(
         {
             push_error(
                 errors,
-                syn::Error::new_spanned(name, "exit handler not found"),
+                syn::Error::new_spanned(name, "exit point handler not found"),
             );
         }
     }
@@ -764,7 +764,7 @@ fn check_unused_exit_point_handlers(
         if !referenced {
             push_error(
                 errors,
-                syn::Error::new_spanned(&exit_point_handler.name, "unused exit handler"),
+                syn::Error::new_spanned(&exit_point_handler.name, "unused exit point handler"),
             );
         }
     }
@@ -854,7 +854,7 @@ fn check_generics(function: &ImplItemFn, role: Role, errors: &mut Option<syn::Er
         Role::Superstate => "superstate handlers",
         Role::Submachine => "submachine handlers",
         Role::Action => "actions",
-        Role::ExitPointHandler => "exit handlers",
+        Role::ExitPointHandler => "exit point handlers",
     };
 
     push_error(
@@ -1029,7 +1029,7 @@ fn check_submachine_input(
                 syn::Error::new_spanned(
                     typed,
                     "`submachine` is only available on submachine handlers, their actions and \
-                     exit handlers",
+                     exit point handlers",
                 ),
             );
         }
@@ -1054,7 +1054,7 @@ fn check_exit_input(function: &ImplItemFn, names: &InputNames, errors: &mut Opti
                 errors,
                 syn::Error::new_spanned(
                     typed,
-                    format!("`{exit}` is only available on exit handlers"),
+                    format!("`{exit}` is only available on exit point handlers"),
                 ),
             );
         }
@@ -1921,7 +1921,7 @@ mod tests {
             event: ident("event"),
             context: ident("context"),
             submachine: ident("submachine"),
-            exit: ident("exit"),
+            exit: ident("exit_point"),
         }
     }
 
@@ -2388,15 +2388,15 @@ mod tests {
     }
 
     #[test]
-    fn exit_handler_generics_are_reported() {
+    fn exit_point_handler_generics_are_reported() {
         let generic: ImplItemFn = parse_quote! {
-            fn door_exited<T>(exit: DoorExit) -> Outcome<State> {
+            fn door_exited<T>(exit_point: DoorExit) -> Outcome<State> {
                 Handled
             }
         };
 
         let plain: ImplItemFn = parse_quote! {
-            fn door_exited(exit: DoorExit) -> Outcome<State> where Self: Sized {
+            fn door_exited(exit_point: DoorExit) -> Outcome<State> where Self: Sized {
                 Handled
             }
         };
@@ -2406,20 +2406,20 @@ mod tests {
         check_generics(&generic, Role::ExitPointHandler, &mut errors);
         check_generics(&plain, Role::ExitPointHandler, &mut errors);
 
-        let message = "exit handlers can not define their generics themselves";
+        let message = "exit point handlers can not define their generics themselves";
 
         assert_eq!(messages(errors), [message]);
 
         let (_, errors) = collect_nodes(
             &mut parse_quote! {
                 impl Washer {
-                    #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+                    #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                     fn loading() -> Outcome<State> {
                         Super
                     }
 
-                    #[exit_handler]
-                    fn door_exited<'a>(exit: DoorExit) -> Outcome<State> {
+                    #[exit_point_handler]
+                    fn door_exited<'a>(exit_point: DoorExit) -> Outcome<State> {
                         Handled
                     }
                 }
@@ -2808,7 +2808,7 @@ mod tests {
         check_submachine_input(&action, Role::Action, &names(), &mut errors);
 
         let message = "`submachine` is only available on submachine handlers, their actions and \
-                       exit handlers";
+                       exit point handlers";
 
         assert_eq!(messages(errors), [message, message, message]);
     }
@@ -2878,22 +2878,22 @@ mod tests {
     }
 
     #[test]
-    fn exit_handler_inputs_are_classified() {
+    fn exit_point_handler_inputs_are_classified() {
         let (nodes, errors) = collect_nodes(
             &mut parse_quote! {
                 impl Washer {
-                    #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+                    #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                     fn loading(event: &Event) -> Outcome<State> {
                         Super
                     }
 
-                    #[exit_handler]
-                    fn door_exited(&mut self, exit: DoorExit, context: &mut ()) -> Outcome<State> {
+                    #[exit_point_handler]
+                    fn door_exited(&mut self, exit_point: DoorExit, context: &mut ()) -> Outcome<State> {
                         Handled
                     }
 
                     #[state]
-                    fn idle(exit: &u8) -> Outcome<State> {
+                    fn idle(exit_point: &u8) -> Outcome<State> {
                         Handled
                     }
                 }
@@ -2902,7 +2902,7 @@ mod tests {
         );
 
         let [exit_point_handler] = nodes.exit_point_handlers.as_slice() else {
-            panic!("the machine should have one exit handler");
+            panic!("the machine should have one exit point handler");
         };
 
         assert_eq!(exit_point_handler.name, ident("door_exited"));
@@ -2917,21 +2917,21 @@ mod tests {
         assert!(nodes.states[0].inputs.is_empty());
         assert_eq!(
             messages(errors),
-            ["`exit` is only available on exit handlers"]
+            ["`exit_point` is only available on exit point handlers"]
         );
 
         let arguments: MachineArgs =
-            syn::parse_str("initial = State::idle(), exit_identifier = done").unwrap();
+            syn::parse_str("initial = State::idle(), exit_point_identifier = done").unwrap();
 
         let item: ItemImpl = parse_quote! {
             impl Washer {
-                #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+                #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                 fn loading(event: &Event) -> Outcome<State> {
                     Super
                 }
 
-                #[exit_handler]
-                fn door_exited(done: DoorExit, exit: &u8) -> Outcome<State> {
+                #[exit_point_handler]
+                fn door_exited(done: DoorExit, exit_point: &u8) -> Outcome<State> {
                     Handled
                 }
             }
@@ -2945,20 +2945,20 @@ mod tests {
         assert_eq!(model.exit_point_identifier, ident("done"));
         assert!(matches!(
             model.exit_point_handlers[0].inputs.as_slice(),
-            [InputKind::ExitPoint, InputKind::LocalStorage { name, .. }] if *name == "exit"
+            [InputKind::ExitPoint, InputKind::LocalStorage { name, .. }] if *name == "exit_point"
         ));
     }
 
     #[test]
-    fn mount_references_exit_handler() {
+    fn mount_references_exit_point_handler() {
         let model = model(parse_quote! {
             impl Washer {
-                #[exit_handler]
-                fn door_exited(submachine: &mut door::Door, exit: DoorExit) -> Outcome<State> {
+                #[exit_point_handler]
+                fn door_exited(submachine: &mut door::Door, exit_point: DoorExit) -> Outcome<State> {
                     Handled
                 }
 
-                #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+                #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                 fn loading(event: &Event) -> Outcome<State> {
                     Super
                 }
@@ -2980,18 +2980,18 @@ mod tests {
             model.exit_point_handlers[0].inputs,
             [InputKind::Submachine, InputKind::ExitPoint]
         );
-        assert_eq!(model.exit_point_identifier, ident("exit"));
+        assert_eq!(model.exit_point_identifier, ident("exit_point"));
 
         let (_, errors) = collect_nodes(
             &mut parse_quote! {
                 impl Washer {
-                    #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+                    #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                     fn loading(event: &Event) -> Outcome<State> {
                         Super
                     }
 
-                    #[exit_handler]
-                    fn door_exited(&mut self, submachine: &mut door::Door, exit: DoorExit)
+                    #[exit_point_handler]
+                    fn door_exited(&mut self, submachine: &mut door::Door, exit_point: DoorExit)
                         -> Outcome<State>
                     {
                         Handled
@@ -3011,26 +3011,26 @@ mod tests {
     }
 
     #[test]
-    fn missing_exit_handler_is_reported() {
+    fn missing_exit_point_handler_is_reported() {
         let nodes = nodes(parse_quote! {
             impl Washer {
-                #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+                #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                 fn loading() -> Outcome<State> {
                     Super
                 }
 
-                #[submachine(machine = door::Door, field = spare, exit_handler = greet)]
+                #[submachine(machine = door::Door, field = spare, exit_point_handler = greet)]
                 fn spare() -> Outcome<State> {
                     Super
                 }
 
-                #[submachine(machine = door::Door, field = back, exit_handler = absent)]
+                #[submachine(machine = door::Door, field = back, exit_point_handler = absent)]
                 fn back() -> Outcome<State> {
                     Super
                 }
 
-                #[exit_handler]
-                fn door_exited(exit: DoorExit) -> Outcome<State> {
+                #[exit_point_handler]
+                fn door_exited(exit_point: DoorExit) -> Outcome<State> {
                     Handled
                 }
 
@@ -3045,26 +3045,29 @@ mod tests {
 
         assert_eq!(
             messages(errors),
-            ["exit handler not found", "exit handler not found"]
+            [
+                "exit point handler not found",
+                "exit point handler not found"
+            ]
         );
     }
 
     #[test]
-    fn unused_exit_handler_is_reported() {
+    fn unused_exit_point_handler_is_reported() {
         let shared = nodes(parse_quote! {
             impl Washer {
-                #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+                #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                 fn loading() -> Outcome<State> {
                     Super
                 }
 
-                #[submachine(machine = door::Door, field = spare, exit_handler = door_exited)]
+                #[submachine(machine = door::Door, field = spare, exit_point_handler = door_exited)]
                 fn spare() -> Outcome<State> {
                     Super
                 }
 
-                #[exit_handler]
-                fn door_exited(exit: DoorExit) -> Outcome<State> {
+                #[exit_point_handler]
+                fn door_exited(exit_point: DoorExit) -> Outcome<State> {
                     Handled
                 }
             }
@@ -3082,18 +3085,18 @@ mod tests {
 
         let unused = nodes(parse_quote! {
             impl Washer {
-                #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+                #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                 fn loading() -> Outcome<State> {
                     Super
                 }
 
-                #[exit_handler]
-                fn door_exited(exit: DoorExit) -> Outcome<State> {
+                #[exit_point_handler]
+                fn door_exited(exit_point: DoorExit) -> Outcome<State> {
                     Handled
                 }
 
-                #[exit_handler]
-                fn spare_exited(exit: DoorExit) -> Outcome<State> {
+                #[exit_point_handler]
+                fn spare_exited(exit_point: DoorExit) -> Outcome<State> {
                     Handled
                 }
             }
@@ -3103,31 +3106,31 @@ mod tests {
 
         check_unused_exit_point_handlers(&unused.mounts, &unused.exit_point_handlers, &mut errors);
 
-        assert_eq!(messages(errors), ["unused exit handler"]);
+        assert_eq!(messages(errors), ["unused exit point handler"]);
     }
 
     #[test]
-    fn exit_input_outside_exit_handler_is_reported() {
+    fn exit_input_outside_exit_point_handler_is_reported() {
         let state: ImplItemFn = parse_quote! {
-            fn on(event: &Event, exit: &u8) -> Outcome<State> {
+            fn on(event: &Event, exit_point: &u8) -> Outcome<State> {
                 Handled
             }
         };
 
         let superstate: ImplItemFn = parse_quote! {
-            fn group(exit: u8) -> Outcome<State> {
+            fn group(exit_point: u8) -> Outcome<State> {
                 Super
             }
         };
 
         let mount: ImplItemFn = parse_quote! {
-            fn loading(submachine: &mut door::Door, exit: &mut u8) -> Outcome<State> {
+            fn loading(submachine: &mut door::Door, exit_point: &mut u8) -> Outcome<State> {
                 Super
             }
         };
 
         let action: ImplItemFn = parse_quote! {
-            fn prepare(&mut self, exit: &u8) {}
+            fn prepare(&mut self, exit_point: &u8) {}
         };
 
         let plain: ImplItemFn = parse_quote! {
@@ -3148,7 +3151,7 @@ mod tests {
             check_exit_input(function, &names(), &mut errors);
         }
 
-        let message = "`exit` is only available on exit handlers";
+        let message = "`exit_point` is only available on exit point handlers";
 
         assert_eq!(messages(errors), [message, message, message, message]);
 
@@ -3164,19 +3167,19 @@ mod tests {
 
         assert_eq!(
             messages(renamed_errors),
-            ["`done` is only available on exit handlers"]
+            ["`done` is only available on exit point handlers"]
         );
 
         let (nodes, errors) = collect_nodes(
             &mut parse_quote! {
                 impl Washer {
                     #[submachine(machine = door::Door, field = door)]
-                    fn loading(exit: &u8) -> Outcome<State> {
+                    fn loading(exit_point: &u8) -> Outcome<State> {
                         Super
                     }
 
                     #[state]
-                    fn idle(exit: u8) -> Outcome<State> {
+                    fn idle(exit_point: u8) -> Outcome<State> {
                         Handled
                     }
                 }

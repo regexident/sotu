@@ -148,7 +148,7 @@ impl Washer {
 
     /// The door is mounted while the washer loads; once the door has been
     /// opened more than three times, a tick abandons loading.
-    #[submachine(machine = sotu_test_door::Door, field = door, exit_handler = door_exited)]
+    #[submachine(machine = sotu_test_door::Door, field = door, exit_point_handler = door_exited)]
     fn loading(submachine: &mut sotu_test_door::Door, event: &Event) -> Outcome<State> {
         match event {
             Event::Tick(_) if submachine.openings > 3 => Transition(State::idle()),
@@ -156,9 +156,9 @@ impl Washer {
         }
     }
 
-    #[exit_handler]
-    fn door_exited(exit: sotu_test_door::DoorExit) -> Outcome<State> {
-        match exit {
+    #[exit_point_handler]
+    fn door_exited(exit_point: sotu_test_door::DoorExit) -> Outcome<State> {
+        match exit_point {
             sotu_test_door::DoorExit::Closed => Transition(State::washing()),
         }
     }

@@ -95,7 +95,7 @@ mod washer {
 
     #[state_machine(
         initial = State::idle(),
-        exit = Ending,
+        exit_point = Ending,
         state(derive(Eq, PartialEq, Debug, Serialize, Deserialize))
     )]
     impl Washer {

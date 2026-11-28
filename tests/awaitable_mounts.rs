@@ -42,7 +42,7 @@ mod blocking_door {
         pub openings: u32,
     }
 
-    #[state_machine(initial = State::opened(), exit = DoorExit)]
+    #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state(entry_action = count_opening)]
         fn opened(event: &DoorEvent) -> Outcome<State, DoorExit> {
@@ -95,7 +95,7 @@ macro_rules! washer {
                     }
                 }
 
-                #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+                #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                 fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
                     match event {
                         Event::Tick(_) if submachine.openings > 3 => Transition(State::idle()),
@@ -103,9 +103,9 @@ macro_rules! washer {
                     }
                 }
 
-                #[exit_handler]
-                fn door_exited(exit: DoorExit) -> Outcome<State> {
-                    match exit {
+                #[exit_point_handler]
+                fn door_exited(exit_point: DoorExit) -> Outcome<State> {
+                    match exit_point {
                         DoorExit::Closed => Transition(State::washing()),
                     }
                 }
@@ -174,7 +174,7 @@ mod awaitable_door {
         pub openings: u32,
     }
 
-    #[state_machine(initial = State::opened(), exit = DoorExit)]
+    #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state(entry_action = count_opening)]
         fn opened(event: &DoorEvent) -> Outcome<State, DoorExit> {
@@ -551,7 +551,7 @@ mod tracked_door {
         Closed,
     }
 
-    #[state_machine(initial = State::opened(), exit = DoorExit)]
+    #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state(entry_action = enter_opened, exit_action = exit_opened)]
         fn opened(event: &Event) -> Outcome<State, DoorExit> {
@@ -607,7 +607,7 @@ mod laundry {
         #[submachine(
             machine = tracked_door::Door,
             field = door,
-            exit_handler = door_exited
+            exit_point_handler = door_exited
         )]
         fn loading(event: &Event) -> Outcome<State> {
             match event {
@@ -616,11 +616,11 @@ mod laundry {
             }
         }
 
-        #[exit_handler]
-        async fn door_exited(&self, exit: tracked_door::DoorExit) -> Outcome<State> {
+        #[exit_point_handler]
+        async fn door_exited(&self, exit_point: tracked_door::DoorExit) -> Outcome<State> {
             pending_once().await;
 
-            match exit {
+            match exit_point {
                 tracked_door::DoorExit::Closed => Transition(State::washing()),
             }
         }
@@ -665,7 +665,7 @@ fn instances_follow_mount_lifetime_in_awaitable_parent() {
 // MARK: Exit Handlers
 
 #[test]
-fn async_exit_handler_routes_child_exit() {
+fn async_exit_point_handler_routes_child_exit() {
     let mut machine = laundry::Laundry::default().state_machine();
 
     block_on(machine.init(&mut ()));
