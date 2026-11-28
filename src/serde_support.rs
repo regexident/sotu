@@ -71,7 +71,7 @@ impl<M> Serialize for UninitializedStateMachine<M>
 where
     M: IntoStateMachine + Serialize,
     M::State: Serialize,
-    M::Exit: Serialize,
+    M::ExitPoint: Serialize,
 {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serialize_parts(serializer, self.parts())
@@ -82,7 +82,7 @@ impl<M> Serialize for InitializedStateMachine<M>
 where
     M: IntoStateMachine + Serialize,
     M::State: Serialize,
-    M::Exit: Serialize,
+    M::ExitPoint: Serialize,
 {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serialize_parts(serializer, self.parts())
@@ -93,7 +93,7 @@ impl<M> Serialize for StateMachine<M>
 where
     M: IntoStateMachine + Serialize,
     M::State: Serialize,
-    M::Exit: Serialize,
+    M::ExitPoint: Serialize,
 {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serialize_parts(serializer, self.parts())
@@ -105,7 +105,7 @@ impl<M> Serialize for awaitable::UninitializedStateMachine<M>
 where
     M: awaitable::IntoStateMachine + Serialize,
     M::State: Serialize,
-    M::Exit: Serialize,
+    M::ExitPoint: Serialize,
 {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serialize_parts(serializer, self.parts())
@@ -117,7 +117,7 @@ impl<M> Serialize for awaitable::InitializedStateMachine<M>
 where
     M: awaitable::IntoStateMachine + Serialize,
     M::State: Serialize,
-    M::Exit: Serialize,
+    M::ExitPoint: Serialize,
 {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serialize_parts(serializer, self.parts())
@@ -129,7 +129,7 @@ impl<M> Serialize for awaitable::StateMachine<M>
 where
     M: awaitable::IntoStateMachine + Serialize,
     M::State: Serialize,
-    M::Exit: Serialize,
+    M::ExitPoint: Serialize,
 {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serialize_parts(serializer, self.parts())
@@ -277,7 +277,7 @@ impl<'de, M> Deserialize<'de> for UninitializedStateMachine<M>
 where
     M: IntoStateMachine + Deserialize<'de>,
     M::State: Deserialize<'de>,
-    M::Exit: Deserialize<'de>,
+    M::ExitPoint: Deserialize<'de>,
 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let (shared_storage, state, exit) = deserialize_parts(deserializer)?;
@@ -290,7 +290,7 @@ impl<'de, M> Deserialize<'de> for StateMachine<M>
 where
     M: IntoStateMachine + Deserialize<'de>,
     M::State: Deserialize<'de>,
-    M::Exit: Deserialize<'de>,
+    M::ExitPoint: Deserialize<'de>,
 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let (shared_storage, state, exit) = deserialize_parts(deserializer)?;
@@ -304,7 +304,7 @@ impl<'de, M> Deserialize<'de> for awaitable::UninitializedStateMachine<M>
 where
     M: awaitable::IntoStateMachine + Deserialize<'de>,
     M::State: Deserialize<'de>,
-    M::Exit: Deserialize<'de>,
+    M::ExitPoint: Deserialize<'de>,
 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let (shared_storage, state, exit) = deserialize_parts(deserializer)?;
@@ -318,7 +318,7 @@ impl<'de, M> Deserialize<'de> for awaitable::StateMachine<M>
 where
     M: awaitable::IntoStateMachine + Deserialize<'de>,
     M::State: Deserialize<'de>,
-    M::Exit: Deserialize<'de>,
+    M::ExitPoint: Deserialize<'de>,
 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let (shared_storage, state, exit) = deserialize_parts(deserializer)?;

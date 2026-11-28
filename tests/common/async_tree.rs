@@ -100,7 +100,7 @@ impl IntoStateMachine for AsyncTree {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = AsyncTreeState;
     type Superstate<'sub> = AsyncTreeSuperstate<'sub>;
-    type Exit = Finished;
+    type ExitPoint = Finished;
 
     fn initial() -> AsyncTreeState {
         AsyncTreeState::A1

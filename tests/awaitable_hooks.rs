@@ -26,7 +26,7 @@ impl IntoStateMachine for Counter {
     type Context<'ctx, 'data: 'ctx> = u32;
     type State = CounterState;
     type Superstate<'sub> = ();
-    type Exit = Infallible;
+    type ExitPoint = Infallible;
 
     fn initial() -> CounterState {
         CounterState::Only

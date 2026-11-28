@@ -22,7 +22,7 @@ impl IntoStateMachine for Probe {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = ProbeState;
     type Superstate<'sub> = ();
-    type Exit = Infallible;
+    type ExitPoint = Infallible;
 
     fn initial() -> ProbeState {
         ProbeState::Only

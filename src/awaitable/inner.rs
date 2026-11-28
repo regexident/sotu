@@ -13,10 +13,10 @@ use super::{IntoStateMachine, State, StateExt};
 pub(crate) struct Inner<M: IntoStateMachine> {
     pub(crate) shared_storage: M,
     pub(crate) state: M::State,
-    pub(crate) exit: Option<M::Exit>,
+    pub(crate) exit: Option<M::ExitPoint>,
     /// The state replaced by a transition, kept until its after-hooks ran.
     source: Option<M::State>,
-    pending: Option<Pending<M::State, M::Exit>>,
+    pending: Option<Pending<M::State, M::ExitPoint>>,
 }
 
 /// The progress of an initialization, transition or termination whose actions
@@ -81,7 +81,11 @@ impl<M: IntoStateMachine> Inner<M> {
     /// The parts are not checked against each other, so the machine is only as
     /// consistent as its source.
     #[cfg(feature = "serde")]
-    pub(crate) fn from_parts(shared_storage: M, state: M::State, exit: Option<M::Exit>) -> Self {
+    pub(crate) fn from_parts(
+        shared_storage: M,
+        state: M::State,
+        exit: Option<M::ExitPoint>,
+    ) -> Self {
         Self {
             shared_storage,
             state,
@@ -119,7 +123,7 @@ impl<M: IntoStateMachine> Inner<M> {
         &mut self,
         event: M::Event,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&M::Exit> {
+    ) -> Option<&M::ExitPoint> {
         self.drive_pending(context).await;
 
         if self.exit.is_some() {

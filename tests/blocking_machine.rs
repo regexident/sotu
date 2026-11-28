@@ -35,7 +35,7 @@ impl IntoStateMachine for Nested {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = NestedState;
     type Superstate<'sub> = ();
-    type Exit = Infallible;
+    type ExitPoint = Infallible;
 
     fn initial() -> NestedState {
         NestedState::Only

@@ -42,7 +42,7 @@ impl IntoStateMachine for Bare {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = BareState;
     type Superstate<'sub> = BareSuperstate<'sub>;
-    type Exit = BareExit;
+    type ExitPoint = BareExit;
 
     fn initial() -> BareState {
         BareState::First { local: Token(0) }

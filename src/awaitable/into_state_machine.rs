@@ -41,7 +41,7 @@ pub trait IntoStateMachine: Sized {
         Self: 'sub;
 
     /// The exit points through which the machine can be left.
-    type Exit;
+    type ExitPoint;
 
     /// Return the state the machine starts in.
     fn initial() -> Self::State;

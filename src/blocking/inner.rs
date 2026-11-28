@@ -10,7 +10,7 @@ use super::{IntoStateMachine, State, StateExt};
 pub(crate) struct Inner<M: IntoStateMachine> {
     pub(crate) shared_storage: M,
     pub(crate) state: M::State,
-    pub(crate) exit: Option<M::Exit>,
+    pub(crate) exit: Option<M::ExitPoint>,
 }
 
 impl<M: IntoStateMachine> Inner<M> {
@@ -44,7 +44,7 @@ impl<M: IntoStateMachine> Inner<M> {
         &mut self,
         event: M::Event,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&M::Exit> {
+    ) -> Option<&M::ExitPoint> {
         if self.exit.is_some() {
             return None;
         }
@@ -146,7 +146,11 @@ impl<M: IntoStateMachine> Inner<M> {
     ///
     /// The state stays in place for inspection, and no transition hook fires
     /// because no target exists.
-    fn terminate(&mut self, exit: M::Exit, context: &mut M::Context<'_, '_>) -> Option<&M::Exit> {
+    fn terminate(
+        &mut self,
+        exit: M::ExitPoint,
+        context: &mut M::Context<'_, '_>,
+    ) -> Option<&M::ExitPoint> {
         let levels = StateExt::<M>::depth(&mut self.state);
 
         self.state.exit(&mut self.shared_storage, context, levels);

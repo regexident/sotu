@@ -28,7 +28,7 @@ pub trait Superstate<M: IntoStateMachine> {
         shared_storage: &mut M,
         event: &M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> impl Future<Output = Outcome<M::State, M::Exit>>;
+    ) -> impl Future<Output = Outcome<M::State, M::ExitPoint>>;
 
     /// Run when the machine enters this superstate.
     ///
@@ -83,7 +83,7 @@ pub trait Superstate<M: IntoStateMachine> {
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> impl Future<Output = Dispatched<M::State, M::Exit, M::Event>> {
+    ) -> impl Future<Output = Dispatched<M::State, M::ExitPoint, M::Event>> {
         async move {
             let outcome = self.call_handler(shared_storage, &event, context).await;
 
@@ -101,7 +101,7 @@ impl<M: IntoStateMachine> Superstate<M> for () {
         _shared_storage: &mut M,
         _event: &M::Event,
         _context: &mut M::Context<'ctx, 'data>,
-    ) -> impl Future<Output = Outcome<M::State, M::Exit>> {
+    ) -> impl Future<Output = Outcome<M::State, M::ExitPoint>> {
         core::future::ready(Outcome::Super)
     }
 
