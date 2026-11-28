@@ -29,7 +29,7 @@ mod logger {
                 Event::Advance(_) => {
                     self.log.push("advance");
 
-                    Transition(Phase::counting(1))
+                    Transition(Phase::counting(1).into())
                 }
                 Event::Finish(_) => Super,
             }
@@ -44,7 +44,7 @@ mod logger {
 
                     Handled
                 }
-                Event::Finish(_) => Exit(Done::Finished { count: *count }),
+                Event::Finish(_) => Transition(Target::ExitPoint(Done::Finished { count: *count })),
             }
         }
 
@@ -55,7 +55,7 @@ mod logger {
                 Event::Finish(_) => {
                     self.log.push("finish early");
 
-                    Exit(Done::Finished { count: 0 })
+                    Transition(Target::ExitPoint(Done::Finished { count: 0 }))
                 }
             }
         }

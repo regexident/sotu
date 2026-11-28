@@ -2,9 +2,10 @@
 ///
 /// `Handled` consumes the event. `Super` defers the event to the parent
 /// node; a `Super` returned past the top-level nodes of the root machine
-/// counts as handled. `Transition` performs a local transition to the given
-/// target, while `ExternalTransition` performs an external transition to it.
-/// `Exit` leaves the machine through the exit point `X`, which defaults to
+/// counts as handled. `Transition` performs an external transition to the
+/// given [`Target`], while `LocalTransition` performs a local transition to it.
+/// A target that names the exit point `X` leaves the machine through that exit
+/// point with either variant. `X` defaults to
 /// [`Infallible`](core::convert::Infallible) for machines without exit
 /// points.
 ///
@@ -13,10 +14,10 @@
 /// ```
 /// use sotu::Outcome;
 ///
-/// let outcome: Outcome<u8> = Outcome::Transition(3);
+/// let outcome: Outcome<u8> = Outcome::Transition(3.into());
 ///
-/// assert_eq!(outcome, Outcome::Transition(3));
-/// assert_ne!(outcome, Outcome::ExternalTransition(3));
+/// assert_eq!(outcome, Outcome::Transition(3.into()));
+/// assert_ne!(outcome, Outcome::LocalTransition(3.into()));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Outcome<S, X = core::convert::Infallible> {
@@ -24,12 +25,10 @@ pub enum Outcome<S, X = core::convert::Infallible> {
     Handled,
     /// Defer the event to the parent node.
     Super,
-    /// Transition locally to the target.
-    Transition(S),
     /// Transition externally to the target.
-    ExternalTransition(S),
-    /// Leave the machine through the given exit point.
-    Exit(X),
+    Transition(Target<S, X>),
+    /// Transition locally to the target.
+    LocalTransition(Target<S, X>),
 }
 
 // MARK: Targets

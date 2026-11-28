@@ -82,7 +82,7 @@ mod nested {
         #[superstate(entry_action = enter_outer, exit_action = exit_outer)]
         fn outer(event: &Event) -> Outcome<State> {
             match event {
-                Event::Leave(_) => Transition(State::sibling()),
+                Event::Leave(_) => Transition(State::sibling().into()),
             }
         }
 
@@ -207,7 +207,7 @@ mod dishwasher {
         #[superstate]
         fn door_closed(event: &Event) -> Outcome<State> {
             match event {
-                Event::Opened(_) => Transition(State::door_open()),
+                Event::Opened(_) => Transition(State::door_open().into()),
                 Event::Start(_) | Event::Closed(_) => Super,
             }
         }
@@ -215,7 +215,7 @@ mod dishwasher {
         #[state(superstate = door_closed, entry_action = remember_idle)]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Start(_) => Transition(State::washing()),
+                Event::Start(_) => Transition(State::washing().into()),
                 Event::Opened(_) | Event::Closed(_) => Super,
             }
         }
@@ -230,8 +230,8 @@ mod dishwasher {
         #[state]
         fn door_open(&mut self, event: &Event) -> Outcome<State> {
             match (event, &self.resume) {
-                (Event::Closed(_), Resume::Idle) => Transition(State::idle()),
-                (Event::Closed(_), Resume::Washing) => Transition(State::washing()),
+                (Event::Closed(_), Resume::Idle) => Transition(State::idle().into()),
+                (Event::Closed(_), Resume::Washing) => Transition(State::washing().into()),
                 (Event::Start(_) | Event::Opened(_), _) => Super,
             }
         }

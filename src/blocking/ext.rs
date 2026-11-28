@@ -1,7 +1,7 @@
 use core::ops::ControlFlow;
 
 use crate::private::{Dispatched, NodeOutcome, TransitionKind};
-use crate::{Outcome, StateOrSuperstate};
+use crate::{Outcome, StateOrSuperstate, Target};
 
 use super::{IntoStateMachine, State, Superstate};
 
@@ -80,10 +80,10 @@ pub trait StateExt<M: IntoStateMachine>: State<M> {
     ///
     /// Returns the first outcome other than [`Outcome::Super`] together with
     /// the depth of the node that decided it, so [`Outcome::Super`] is never
-    /// returned. An [`Outcome::ExternalTransition`] reports the depth of the
-    /// node that handles it, which may lie above the node that returned it. A
-    /// `Super` past the top-level node drops the event, which counts as handled
-    /// and returns `(Outcome::Handled, 0)`.
+    /// returned. An [`Outcome::Transition`] or [`Outcome::LocalTransition`]
+    /// reports the depth of the node that handles it, which may lie above the node
+    /// that returned it. A `Super` past the top-level node drops the event, which
+    /// counts as handled and returns `(Outcome::Handled, 0)`.
     ///
     /// A node that reports the event as not addressed to it is skipped without
     /// hooks or handler, and the event continues upward. A node at depth `d`
@@ -230,7 +230,7 @@ fn resolve_node_outcome<M: IntoStateMachine>(
             kind: TransitionKind::Local,
             handler_offset,
         } => ControlFlow::Break((
-            Outcome::Transition(target.into_leaf()),
+            Outcome::LocalTransition(target.into()),
             depth.saturating_sub(handler_offset),
         )),
         NodeOutcome::Transition {
@@ -238,11 +238,11 @@ fn resolve_node_outcome<M: IntoStateMachine>(
             kind: TransitionKind::External,
             handler_offset,
         } => ControlFlow::Break((
-            Outcome::ExternalTransition(target.into_leaf()),
+            Outcome::Transition(target.into()),
             depth.saturating_sub(handler_offset),
         )),
         NodeOutcome::ExitPoint(exit_point) => {
-            ControlFlow::Break((Outcome::Exit(exit_point), depth))
+            ControlFlow::Break((Outcome::Transition(Target::ExitPoint(exit_point)), depth))
         }
         NodeOutcome::DeferToMount { mount_offset } if mount_offset >= depth => {
             ControlFlow::Break((Outcome::Handled, 0))

@@ -5,7 +5,7 @@ use core::convert::Infallible;
 use common::tree::{Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate};
 use sotu::blocking::{IntoStateMachine, State, Superstate};
 use sotu::private::{Dispatched, NodeOutcome, TransitionKind, composite_target};
-use sotu::{Outcome, StateTarget};
+use sotu::{Outcome, StateTarget, Target};
 
 // MARK: Probe Machine
 
@@ -91,7 +91,7 @@ fn default_dispatch_calls_handler_and_returns_event() {
         Dispatched {
             outcome: NodeOutcome::Transition {
                 target: StateTarget::from(TreeState::C),
-                kind: TransitionKind::Local,
+                kind: TransitionKind::External,
                 handler_offset: 0,
             },
             event: Input::Go(Leaf::C),
@@ -156,24 +156,28 @@ fn node_outcome_from_outcome_maps_every_variant() {
         NodeOutcome::Super
     );
     assert_eq!(
-        NodeOutcome::from(Outcome::<u8, u8>::Transition(1)),
+        NodeOutcome::from(Outcome::<u8, u8>::Transition(1.into())),
         NodeOutcome::Transition {
             target: StateTarget::from(1),
-            kind: TransitionKind::Local,
-            handler_offset: 0,
-        }
-    );
-    assert_eq!(
-        NodeOutcome::from(Outcome::<u8, u8>::ExternalTransition(2)),
-        NodeOutcome::Transition {
-            target: StateTarget::from(2),
             kind: TransitionKind::External,
             handler_offset: 0,
         }
     );
     assert_eq!(
-        NodeOutcome::from(Outcome::<u8, u8>::Exit(3)),
+        NodeOutcome::from(Outcome::<u8, u8>::LocalTransition(2.into())),
+        NodeOutcome::Transition {
+            target: StateTarget::from(2),
+            kind: TransitionKind::Local,
+            handler_offset: 0,
+        }
+    );
+    assert_eq!(
+        NodeOutcome::from(Outcome::<u8, u8>::Transition(Target::ExitPoint(3))),
         NodeOutcome::ExitPoint(3)
+    );
+    assert_eq!(
+        NodeOutcome::from(Outcome::<u8, u8>::LocalTransition(Target::ExitPoint(4))),
+        NodeOutcome::ExitPoint(4)
     );
 }
 

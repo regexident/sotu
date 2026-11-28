@@ -7,7 +7,7 @@ use common::tree::{
 };
 use sotu::StateOrSuperstate;
 use sotu::blocking::{IntoStateMachine, State, StateExt, Superstate};
-use sotu::prelude::Outcome;
+use sotu::prelude::{Outcome, Target};
 use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
 
 // MARK: Chain Machine
@@ -224,7 +224,7 @@ fn event_bubbles_to_top_with_hooks_around_each_node() {
 fn first_non_super_outcome_wins() {
     let (result, trace) = run_tree(Leaf::B1, Input::GoFromA(Leaf::C));
 
-    assert_eq!(result, (Outcome::Transition(TreeState::C), 1));
+    assert_eq!(result, (Outcome::LocalTransition(TreeState::C.into()), 1));
     assert_eq!(
         trace,
         [
@@ -249,7 +249,7 @@ fn first_non_super_outcome_wins() {
         &mut (),
     );
 
-    assert_eq!(result, (Outcome::Transition(TreeState::C), 1));
+    assert_eq!(result, (Outcome::LocalTransition(TreeState::C.into()), 1));
     assert_eq!(
         tree.trace,
         [tree_node_records(Node::B), tree_node_records(Node::A)].concat(),
@@ -262,7 +262,7 @@ fn external_transition_reports_handler_depth() {
 
     assert_eq!(
         result,
-        (Outcome::ExternalTransition(TreeState::B2 { visits: 0 }), 2),
+        (Outcome::Transition(TreeState::B2 { visits: 0 }.into()), 2),
     );
     assert_eq!(
         trace,
@@ -274,7 +274,10 @@ fn external_transition_reports_handler_depth() {
 fn leaf_exit_reports_leaf_depth() {
     let (result, trace) = run_tree(Leaf::C, Input::Finish);
 
-    assert_eq!(result, (Outcome::Exit(Finished::Done), 1));
+    assert_eq!(
+        result,
+        (Outcome::Transition(Target::ExitPoint(Finished::Done)), 1)
+    );
     assert_eq!(trace, tree_node_records(Node::C));
 }
 
@@ -314,7 +317,7 @@ fn defer_to_mount_skips_intermediate_nodes() {
 fn handler_offset_moves_handling_depth() {
     let (result, trace) = run_chain(ChainInput::External(1));
 
-    assert_eq!(result, (Outcome::ExternalTransition(ChainState::Leaf), 2));
+    assert_eq!(result, (Outcome::Transition(ChainState::Leaf.into()), 2));
     assert_eq!(trace, chain_node_records(ChainNode::Leaf));
 }
 

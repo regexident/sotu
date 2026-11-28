@@ -106,14 +106,14 @@ mod task {
         #[state(entry_action = enter_t1, exit_action = exit_t1)]
         fn t1(event: &Event) -> Outcome<State> {
             match event {
-                Event::Flip(_) => Transition(State::t2()),
+                Event::Flip(_) => Transition(State::t2().into()),
             }
         }
 
         #[state(entry_action = enter_t2, exit_action = exit_t2)]
         fn t2(event: &Event) -> Outcome<State> {
             match event {
-                Event::Flip(_) => Transition(State::t1()),
+                Event::Flip(_) => Transition(State::t1().into()),
             }
         }
 
@@ -182,7 +182,7 @@ mod worker {
         #[state(superstate = group, entry_action = enter_a, exit_action = exit_a)]
         fn a(event: &Event) -> Outcome<State> {
             match event {
-                Event::Swap(_) => Transition(State::b()),
+                Event::Swap(_) => Transition(State::b().into()),
                 Event::Dive(_) | Event::Surface(_) | Event::Reset(_) | Event::Flip(_) => Super,
             }
         }
@@ -190,7 +190,7 @@ mod worker {
         #[state(superstate = group, entry_action = enter_b, exit_action = exit_b)]
         fn b(event: &Event) -> Outcome<State> {
             match event {
-                Event::Swap(_) => Transition(State::a()),
+                Event::Swap(_) => Transition(State::a().into()),
                 Event::Dive(_) | Event::Surface(_) | Event::Reset(_) | Event::Flip(_) => Super,
             }
         }
@@ -204,7 +204,7 @@ mod worker {
         )]
         fn task(event: &Event) -> Outcome<State> {
             match event {
-                Event::Surface(_) => Transition(State::a()),
+                Event::Surface(_) => Transition(State::a().into()),
                 Event::Swap(_) | Event::Dive(_) | Event::Reset(_) | Event::Flip(_) => Super,
             }
         }
@@ -212,8 +212,8 @@ mod worker {
         #[superstate(entry_action = enter_group, exit_action = exit_group)]
         fn group(event: &Event) -> Outcome<State> {
             match event {
-                Event::Dive(_) => Transition(Superstate::task()),
-                Event::Reset(_) => ExternalTransition(State::a()),
+                Event::Dive(_) => LocalTransition(Superstate::task().into()),
+                Event::Reset(_) => Transition(State::a().into()),
                 Event::Swap(_) | Event::Surface(_) | Event::Flip(_) => Super,
             }
         }
@@ -291,7 +291,7 @@ mod plant {
         #[state(entry_action = enter_idle, exit_action = exit_idle)]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Enter(_) => Transition(Superstate::work()),
+                Event::Enter(_) => Transition(Superstate::work().into()),
                 _ => Super,
             }
         }
@@ -304,7 +304,7 @@ mod plant {
         )]
         fn work(event: &Event) -> Outcome<State> {
             match event {
-                Event::Leave(_) => Transition(State::idle()),
+                Event::Leave(_) => Transition(State::idle().into()),
                 _ => Super,
             }
         }

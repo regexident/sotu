@@ -1,6 +1,6 @@
 use core::mem;
 
-use crate::Outcome;
+use crate::{Outcome, Target};
 
 use super::{IntoStateMachine, State, StateExt};
 
@@ -135,16 +135,8 @@ impl<M: IntoStateMachine> Inner<M> {
 
         match outcome {
             Outcome::Handled | Outcome::Super => None,
-            Outcome::Transition(mut target) => {
-                let (exit_levels, enter_levels) =
-                    StateExt::<M>::transition_path(&mut self.state, &mut target);
-
-                self.begin_transition(target, exit_levels, enter_levels);
-                self.drive_pending(context).await;
-
-                None
-            }
-            Outcome::ExternalTransition(mut target) => {
+            Outcome::Transition(Target::State(target)) => {
+                let mut target = target.into_leaf();
                 let (exit_levels, enter_levels) = StateExt::<M>::external_transition_path(
                     &mut self.state,
                     &mut target,
@@ -156,7 +148,18 @@ impl<M: IntoStateMachine> Inner<M> {
 
                 None
             }
-            Outcome::Exit(exit) => {
+            Outcome::LocalTransition(Target::State(target)) => {
+                let mut target = target.into_leaf();
+                let (exit_levels, enter_levels) =
+                    StateExt::<M>::transition_path(&mut self.state, &mut target);
+
+                self.begin_transition(target, exit_levels, enter_levels);
+                self.drive_pending(context).await;
+
+                None
+            }
+            Outcome::Transition(Target::ExitPoint(exit))
+            | Outcome::LocalTransition(Target::ExitPoint(exit)) => {
                 let levels = StateExt::<M>::depth(&mut self.state);
 
                 self.pending = Some(Pending::Terminate {

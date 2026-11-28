@@ -1,5 +1,5 @@
 use sotu::private::{composite_target, lift_target};
-use sotu::{Outcome, StateOrSuperstate, SubmachineNode};
+use sotu::{Outcome, StateOrSuperstate, SubmachineNode, Target};
 use test_strategy::proptest;
 
 #[test]
@@ -14,26 +14,27 @@ fn state_or_superstate_from_superstate_reference() {
 #[proptest]
 fn outcome_equality_follows_payload(first: u8, second: u8) {
     proptest::prop_assert_eq!(
-        Outcome::<u8, u8>::Transition(first) == Outcome::Transition(second),
+        Outcome::<u8, u8>::Transition(first.into()) == Outcome::Transition(second.into()),
         first == second
     );
     proptest::prop_assert_eq!(
-        Outcome::<u8, u8>::ExternalTransition(first) == Outcome::ExternalTransition(second),
+        Outcome::<u8, u8>::LocalTransition(first.into()) == Outcome::LocalTransition(second.into()),
         first == second
     );
     proptest::prop_assert_eq!(
-        Outcome::<u8, u8>::Exit(first) == Outcome::Exit(second),
+        Outcome::<u8, u8>::Transition(Target::ExitPoint(first))
+            == Outcome::Transition(Target::ExitPoint(second)),
         first == second
     );
     proptest::prop_assert_ne!(
-        Outcome::<u8, u8>::Transition(first),
-        Outcome::ExternalTransition(first)
+        Outcome::<u8, u8>::Transition(first.into()),
+        Outcome::LocalTransition(first.into())
     );
 }
 
 #[test]
 fn outcome_is_copy_and_hashable() {
-    let outcome: Outcome<u8> = Outcome::Transition(3);
+    let outcome: Outcome<u8> = Outcome::Transition(3.into());
     let copied = outcome;
 
     assert_eq!(outcome, copied);
@@ -41,8 +42,8 @@ fn outcome_is_copy_and_hashable() {
     let set: std::collections::HashSet<_> = [
         Outcome::<u8>::Handled,
         Outcome::Super,
-        Outcome::Transition(1),
-        Outcome::Transition(1),
+        Outcome::Transition(1.into()),
+        Outcome::Transition(1.into()),
     ]
     .into_iter()
     .collect();
@@ -61,9 +62,15 @@ fn submachine_node_equality() {
 fn prelude_exposes_outcome_variants() {
     use sotu::prelude::*;
 
-    let outcomes: [Outcome<u8>; 4] = [Handled, Super, Transition(1), ExternalTransition(2)];
+    let outcomes: [Outcome<u8>; 4] = [
+        Handled,
+        Super,
+        Transition(1.into()),
+        LocalTransition(2.into()),
+    ];
 
-    assert!(matches!(outcomes[2], Transition(1)));
+    assert_eq!(outcomes[2], Outcome::Transition(1.into()));
+    assert_eq!(outcomes[3], Outcome::LocalTransition(2.into()));
 }
 
 #[test]

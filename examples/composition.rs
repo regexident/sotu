@@ -57,7 +57,7 @@ mod door {
         #[state(entry_action = count_opening)]
         fn opened(event: &Event) -> Outcome<State, DoorExit> {
             match event {
-                Event::Close(_) => Exit(DoorExit::Closed),
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
                 Event::Tick(_) => Super,
             }
         }
@@ -101,7 +101,7 @@ mod washer {
         #[state]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Start(_) => Transition(Superstate::loading()),
+                Event::Start(_) => Transition(Superstate::loading().into()),
                 Event::Close(_) | Event::Tick(_) => Super,
             }
         }
@@ -116,7 +116,7 @@ mod washer {
         #[exit_point_handler]
         fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
             match exit_point {
-                door::DoorExit::Closed => Transition(State::washing()),
+                door::DoorExit::Closed => Transition(State::washing().into()),
             }
         }
 
@@ -126,7 +126,7 @@ mod washer {
                 Event::Tick(_) => {
                     self.cycles += 1;
 
-                    Transition(State::idle())
+                    Transition(State::idle().into())
                 }
                 Event::Start(_) | Event::Close(_) => Super,
             }

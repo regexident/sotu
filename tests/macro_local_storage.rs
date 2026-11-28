@@ -36,8 +36,8 @@ mod lamp {
 
                     Handled
                 }
-                Event::Toggle(_) => Transition(State::off()),
-                Event::Reset(_) => Transition(State::on(0, false)),
+                Event::Toggle(_) => Transition(State::off().into()),
+                Event::Reset(_) => Transition(State::on(0, false).into()),
             }
         }
 
@@ -45,7 +45,7 @@ mod lamp {
         fn off(event: &Event) -> Outcome<State> {
             match event {
                 Event::Tick(_) | Event::Reset(_) => Handled,
-                Event::Toggle(_) => Transition(State::on(0, false)),
+                Event::Toggle(_) => Transition(State::on(0, false).into()),
             }
         }
 

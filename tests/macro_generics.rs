@@ -20,7 +20,7 @@ mod collector {
                 Event::Push(_) => {
                     self.items.push(T::default());
 
-                    Transition(State::full())
+                    Transition(State::full().into())
                 }
             }
         }
@@ -55,7 +55,7 @@ mod keeper {
         #[state(superstate = storing)]
         fn empty(event: &Event<T>) -> Outcome<State<T>> {
             match event {
-                Event::Store(Store(value)) => Transition(State::holding(*value)),
+                Event::Store(Store(value)) => Transition(State::holding(*value).into()),
             }
         }
 
@@ -134,7 +134,7 @@ mod buffer {
                     }
 
                     if *next == N {
-                        Transition(State::full(*slots))
+                        Transition(State::full(*slots).into())
                     } else {
                         Handled
                     }

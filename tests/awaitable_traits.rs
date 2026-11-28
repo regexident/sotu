@@ -84,7 +84,7 @@ fn default_dispatch_awaits_handler_and_returns_event() {
         Dispatched {
             outcome: NodeOutcome::Transition {
                 target: StateTarget::from(AsyncTreeState::C),
-                kind: TransitionKind::Local,
+                kind: TransitionKind::External,
                 handler_offset: 0,
             },
             event: Input::Go(Leaf::C),

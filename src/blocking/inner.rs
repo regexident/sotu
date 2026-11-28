@@ -1,6 +1,6 @@
 use core::mem;
 
-use crate::Outcome;
+use crate::{Outcome, Target};
 
 use super::{IntoStateMachine, State, StateExt};
 
@@ -53,15 +53,8 @@ impl<M: IntoStateMachine> Inner<M> {
 
         match outcome {
             Outcome::Handled | Outcome::Super => None,
-            Outcome::Transition(mut target) => {
-                let (exit_levels, enter_levels) =
-                    StateExt::<M>::transition_path(&mut self.state, &mut target);
-
-                self.transition(target, exit_levels, enter_levels, context);
-
-                None
-            }
-            Outcome::ExternalTransition(mut target) => {
+            Outcome::Transition(Target::State(target)) => {
+                let mut target = target.into_leaf();
                 let (exit_levels, enter_levels) = StateExt::<M>::external_transition_path(
                     &mut self.state,
                     &mut target,
@@ -72,7 +65,17 @@ impl<M: IntoStateMachine> Inner<M> {
 
                 None
             }
-            Outcome::Exit(exit) => self.terminate(exit, context),
+            Outcome::LocalTransition(Target::State(target)) => {
+                let mut target = target.into_leaf();
+                let (exit_levels, enter_levels) =
+                    StateExt::<M>::transition_path(&mut self.state, &mut target);
+
+                self.transition(target, exit_levels, enter_levels, context);
+
+                None
+            }
+            Outcome::Transition(Target::ExitPoint(exit))
+            | Outcome::LocalTransition(Target::ExitPoint(exit)) => self.terminate(exit, context),
         }
     }
 

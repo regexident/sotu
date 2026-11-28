@@ -12,7 +12,7 @@ use std::cell::Cell;
 
 use sotu::StateOrSuperstate;
 use sotu::awaitable::{IntoStateMachine, State, Superstate};
-use sotu::prelude::Outcome;
+use sotu::prelude::{Outcome, Target};
 
 use super::pending_once::pending_once;
 use super::tree::{Finished, Input, Leaf, Node, Record, leaf_node};
@@ -178,10 +178,10 @@ impl State<AsyncTree> for AsyncTreeState {
             .push(Record::Handler(leaf_node(async_leaf_of(self))));
 
         match *event {
-            Input::Go(leaf) => Outcome::Transition(async_state_for(leaf)),
-            Input::ExternalFromLeaf(leaf) => Outcome::ExternalTransition(async_state_for(leaf)),
+            Input::Go(leaf) => Outcome::Transition(async_state_for(leaf).into()),
+            Input::ExternalFromLeaf(leaf) => Outcome::Transition(async_state_for(leaf).into()),
             Input::Finish if matches!(self, AsyncTreeState::B1 { .. } | AsyncTreeState::C) => {
-                Outcome::Exit(Finished::Done)
+                Outcome::Transition(Target::ExitPoint(Finished::Done))
             }
             _ => Outcome::Super,
         }
@@ -249,10 +249,8 @@ impl Superstate<AsyncTree> for AsyncTreeSuperstate<'_> {
                 shared_storage.trace.push(Record::Handler(Node::A));
 
                 match *event {
-                    Input::GoFromA(leaf) => Outcome::Transition(async_state_for(leaf)),
-                    Input::ExternalFromA(leaf) => {
-                        Outcome::ExternalTransition(async_state_for(leaf))
-                    }
+                    Input::GoFromA(leaf) => Outcome::LocalTransition(async_state_for(leaf).into()),
+                    Input::ExternalFromA(leaf) => Outcome::Transition(async_state_for(leaf).into()),
                     _ => Outcome::Super,
                 }
             }
@@ -260,9 +258,7 @@ impl Superstate<AsyncTree> for AsyncTreeSuperstate<'_> {
                 shared_storage.trace.push(Record::Handler(Node::B));
 
                 match *event {
-                    Input::ExternalFromB(leaf) => {
-                        Outcome::ExternalTransition(async_state_for(leaf))
-                    }
+                    Input::ExternalFromB(leaf) => Outcome::Transition(async_state_for(leaf).into()),
                     _ => Outcome::Super,
                 }
             }

@@ -78,7 +78,7 @@ mod leaf {
 
                     Handled
                 }
-                Event::Flip(_) => Transition(State::active()),
+                Event::Flip(_) => Transition(State::active().into()),
             }
         }
 
@@ -206,8 +206,8 @@ mod middle {
 
                     Handled
                 }
-                Event::Enter(_) => Transition(Superstate::nesting()),
-                Event::Rest(_) => Transition(State::rest()),
+                Event::Enter(_) => Transition(Superstate::nesting().into()),
+                Event::Rest(_) => Transition(State::rest().into()),
                 Event::Defer(_) | Event::Ping(_) | Event::Flip(_) => {
                     trace::record("middle-leaf deferred");
 
@@ -364,8 +364,8 @@ mod root {
 
                     Handled
                 }
-                Event::Leave(_) => Transition(State::outside()),
-                Event::Reenter(_) => ExternalTransition(State::mount(middle::State::busy())),
+                Event::Leave(_) => Transition(State::outside().into()),
+                Event::Reenter(_) => Transition(State::mount(middle::State::busy()).into()),
                 _ => {
                     trace::record("mount saw other");
 
@@ -638,7 +638,7 @@ mod dishwasher {
         #[superstate]
         fn door_closed(event: &Event) -> Outcome<State> {
             match event {
-                Event::Opened(_) => Transition(State::door_open()),
+                Event::Opened(_) => Transition(State::door_open().into()),
                 Event::Start(_) | Event::Closed(_) => Super,
             }
         }
@@ -646,7 +646,7 @@ mod dishwasher {
         #[state(superstate = door_closed)]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Start(_) => Transition(State::washing()),
+                Event::Start(_) => Transition(State::washing().into()),
                 Event::Opened(_) | Event::Closed(_) => Super,
             }
         }
@@ -659,8 +659,8 @@ mod dishwasher {
         #[state]
         fn door_open(&self, event: &Event) -> Outcome<State> {
             match (event, &self.resume) {
-                (Event::Closed(_), Resume::Idle) => Transition(State::idle()),
-                (Event::Closed(_), Resume::Washing) => Transition(State::washing()),
+                (Event::Closed(_), Resume::Idle) => Transition(State::idle().into()),
+                (Event::Closed(_), Resume::Washing) => Transition(State::washing().into()),
                 (Event::Start(_) | Event::Opened(_), _) => Super,
             }
         }

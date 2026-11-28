@@ -50,9 +50,9 @@
 //! long as nodes return `Super`. The first other outcome decides what happens.
 //! A transition runs the `before_transition` hook, the exit actions innermost
 //! first, replaces the state, runs the entry actions outermost first and then
-//! runs the `after_transition` hook. An `Exit` runs the exit actions of every
-//! active level and terminates the machine, which then ignores events until it
-//! is restarted.
+//! runs the `after_transition` hook. Reaching an exit point runs the exit
+//! actions of every active level and terminates the machine, which then
+//! ignores events until it is restarted.
 //!
 //! A machine without handlers that take an event has the event type `()`,
 //! which is the tick event, and is driven with `step` instead of `handle`.
@@ -79,7 +79,7 @@
 //!         self.remaining = self.remaining.saturating_sub(1);
 //!
 //!         if self.remaining == 0 {
-//!             Exit(Liftoff)
+//!             Transition(Target::ExitPoint(Liftoff))
 //!         } else {
 //!             Handled
 //!         }

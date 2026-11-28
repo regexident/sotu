@@ -7,7 +7,7 @@
 //! [`Bare::log`], and exit actions push ten more than the entry value.
 
 use sotu::blocking::{IntoStateMachine, State, Superstate};
-use sotu::prelude::Outcome;
+use sotu::prelude::{Outcome, Target};
 
 // MARK: Machine
 
@@ -60,12 +60,12 @@ impl State<Bare> for BareState {
     ) -> Outcome<BareState, BareExit> {
         match (event, self) {
             (BareEvent::Advance, BareState::First { .. }) => {
-                Outcome::Transition(BareState::Second { local: Token(0) })
+                Outcome::Transition(BareState::Second { local: Token(0) }.into())
             }
             (BareEvent::Advance, BareState::Second { .. }) => {
-                Outcome::Transition(BareState::First { local: Token(0) })
+                Outcome::Transition(BareState::First { local: Token(0) }.into())
             }
-            (BareEvent::Stop, _) => Outcome::Exit(BareExit::Stopped),
+            (BareEvent::Stop, _) => Outcome::Transition(Target::ExitPoint(BareExit::Stopped)),
         }
     }
 

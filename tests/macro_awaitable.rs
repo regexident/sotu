@@ -36,7 +36,7 @@ mod blinky {
             pending_once().await;
 
             match event {
-                Event::Timer(_) => Transition(State::led_off()),
+                Event::Timer(_) => Transition(State::led_off().into()),
             }
         }
 
@@ -45,7 +45,7 @@ mod blinky {
             pending_once().await;
 
             match event {
-                Event::Timer(_) => Transition(State::led_on()),
+                Event::Timer(_) => Transition(State::led_on().into()),
             }
         }
 
@@ -215,7 +215,7 @@ mod flagged {
                 Event::Press(_) => {
                     self.trace.push("idle");
 
-                    Transition(State::busy())
+                    Transition(State::busy().into())
                 }
             }
         }
@@ -349,7 +349,7 @@ mod finisher {
         #[state(entry_action = enter_running)]
         fn running(event: &Event) -> Outcome<State, Done> {
             match event {
-                Event::Next(_) => Transition(State::finishing()),
+                Event::Next(_) => Transition(State::finishing().into()),
                 Event::Finish(_) => Handled,
             }
         }
@@ -360,7 +360,7 @@ mod finisher {
 
             match event {
                 Event::Next(_) => Handled,
-                Event::Finish(_) => Exit(Done::Finished),
+                Event::Finish(_) => Transition(Target::ExitPoint(Done::Finished)),
             }
         }
 
@@ -473,7 +473,7 @@ mod nested {
         #[state(superstate = inner, exit_action = exit_inner_leaf)]
         fn inner_leaf(event: &Event) -> Outcome<State> {
             match event {
-                Event::Go(_) => Transition(State::top_leaf()),
+                Event::Go(_) => Transition(State::top_leaf().into()),
                 Event::Ignore(_) => Handled,
             }
         }

@@ -26,7 +26,7 @@ mod switch {
                 Event::Flip(_) => {
                     self.flips += 1;
 
-                    Transition(State::on())
+                    Transition(State::on().into())
                 }
                 Event::Noop(_) => Super,
             }
@@ -38,7 +38,7 @@ mod switch {
                 Event::Flip(_) => {
                     self.flips += 1;
 
-                    Transition(State::off())
+                    Transition(State::off().into())
                 }
                 Event::Noop(_) => Super,
             }
@@ -59,7 +59,7 @@ mod latch {
         #[state]
         fn off(event: &Event) -> Outcome<State> {
             match event {
-                Event::Flip(_) => Transition(State::on()),
+                Event::Flip(_) => Transition(State::on().into()),
                 Event::Noop(_) => Super,
             }
         }
@@ -67,7 +67,7 @@ mod latch {
         #[state]
         fn on(event: &Event) -> Outcome<State> {
             match event {
-                Event::Flip(_) => Transition(State::off()),
+                Event::Flip(_) => Transition(State::off().into()),
                 Event::Noop(_) => Super,
             }
         }

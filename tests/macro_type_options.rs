@@ -33,7 +33,7 @@ mod renamed {
         #[superstate]
         fn active(event: &Event) -> Outcome<Phase> {
             match event {
-                Event::Start(_) => Transition(Phase::running()),
+                Event::Start(_) => LocalTransition(Phase::running().into()),
             }
         }
     }
@@ -60,7 +60,7 @@ mod derived {
         #[state(superstate = powered)]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Toggle(_) => Transition(State::busy(1)),
+                Event::Toggle(_) => Transition(State::busy(1).into()),
             }
         }
 
@@ -100,7 +100,7 @@ mod custom {
         #[state]
         fn off(event: &Event) -> Outcome<Light> {
             match event {
-                Event::Brighten(_) => Transition(Light::On { level: 3 }),
+                Event::Brighten(_) => Transition(Light::On { level: 3 }.into()),
             }
         }
 
@@ -134,14 +134,14 @@ mod inner {
         #[state(superstate = wired)]
         fn off(event: &Event) -> Outcome<State> {
             match event {
-                Event::Flip(_) => Transition(State::on()),
+                Event::Flip(_) => Transition(State::on().into()),
             }
         }
 
         #[state(superstate = wired)]
         fn on(event: &Event) -> Outcome<State> {
             match event {
-                Event::Flip(_) => Transition(State::off()),
+                Event::Flip(_) => Transition(State::off().into()),
             }
         }
 

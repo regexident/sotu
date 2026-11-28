@@ -71,7 +71,7 @@ mod house {
         #[state]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Enter => Transition(Superstate::loading()),
+                Event::Enter => Transition(Superstate::loading().into()),
                 Event::Leave => Handled,
             }
         }
@@ -80,7 +80,7 @@ mod house {
         fn loading(event: &Event) -> Outcome<State> {
             match event {
                 Event::Enter => Handled,
-                Event::Leave => Transition(State::idle()),
+                Event::Leave => Transition(State::idle().into()),
             }
         }
 
@@ -121,7 +121,7 @@ mod garage {
         #[state]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Enter => Transition(Superstate::loading()),
+                Event::Enter => Transition(Superstate::loading().into()),
                 Event::Knock => Handled,
             }
         }

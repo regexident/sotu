@@ -47,7 +47,7 @@ mod blocking_door {
         #[state(entry_action = count_opening)]
         fn opened(event: &DoorEvent) -> Outcome<State, DoorExit> {
             match event {
-                DoorEvent::Close(_) => Exit(DoorExit::Closed),
+                DoorEvent::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
                 DoorEvent::Open(_) => Handled,
             }
         }
@@ -90,7 +90,7 @@ macro_rules! washer {
                 #[state]
                 fn idle(event: &Event) -> Outcome<State> {
                     match event {
-                        Event::Start(_) => Transition(Superstate::loading()),
+                        Event::Start(_) => Transition(Superstate::loading().into()),
                         _ => Super,
                     }
                 }
@@ -98,7 +98,9 @@ macro_rules! washer {
                 #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
                 fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
                     match event {
-                        Event::Tick(_) if submachine.openings > 3 => Transition(State::idle()),
+                        Event::Tick(_) if submachine.openings > 3 => {
+                            Transition(State::idle().into())
+                        }
                         _ => Super,
                     }
                 }
@@ -106,7 +108,7 @@ macro_rules! washer {
                 #[exit_point_handler]
                 fn door_exited(exit_point: DoorExit) -> Outcome<State> {
                     match exit_point {
-                        DoorExit::Closed => Transition(State::washing()),
+                        DoorExit::Closed => Transition(State::washing().into()),
                     }
                 }
 
@@ -116,7 +118,7 @@ macro_rules! washer {
                         Event::Tick(_) => {
                             self.cycles += 1;
 
-                            Transition(State::idle())
+                            Transition(State::idle().into())
                         }
                         _ => Super,
                     }
@@ -179,7 +181,7 @@ mod awaitable_door {
         #[state(entry_action = count_opening)]
         fn opened(event: &DoorEvent) -> Outcome<State, DoorExit> {
             match event {
-                DoorEvent::Close(_) => Exit(DoorExit::Closed),
+                DoorEvent::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
                 DoorEvent::Open(_) => Handled,
             }
         }
@@ -287,7 +289,7 @@ mod leaf {
 
                     Handled
                 }
-                Event::Flip(_) => Transition(State::active()),
+                Event::Flip(_) => Transition(State::active().into()),
             }
         }
 
@@ -387,7 +389,7 @@ mod middle {
         #[state]
         fn busy(event: &Event) -> Outcome<State> {
             match event {
-                Event::Enter(_) => Transition(Superstate::nesting()),
+                Event::Enter(_) => Transition(Superstate::nesting().into()),
                 Event::Ping(_) | Event::Flip(_) => Super,
             }
         }
@@ -556,7 +558,7 @@ mod tracked_door {
         #[state(entry_action = enter_opened, exit_action = exit_opened)]
         fn opened(event: &Event) -> Outcome<State, DoorExit> {
             match event {
-                Event::Close(_) => Exit(DoorExit::Closed),
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
             }
         }
 
@@ -599,7 +601,7 @@ mod laundry {
         #[state]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Start(_) => Transition(Superstate::loading()),
+                Event::Start(_) => Transition(Superstate::loading().into()),
                 _ => Handled,
             }
         }
@@ -611,7 +613,7 @@ mod laundry {
         )]
         fn loading(event: &Event) -> Outcome<State> {
             match event {
-                Event::Leave(_) => Transition(State::idle()),
+                Event::Leave(_) => Transition(State::idle().into()),
                 _ => Handled,
             }
         }
@@ -621,7 +623,7 @@ mod laundry {
             pending_once().await;
 
             match exit_point {
-                tracked_door::DoorExit::Closed => Transition(State::washing()),
+                tracked_door::DoorExit::Closed => Transition(State::washing().into()),
             }
         }
 

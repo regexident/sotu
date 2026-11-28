@@ -67,7 +67,7 @@ impl State<Nested> for NestedState {
         _event: &(),
         _context: &mut (),
     ) -> Outcome<NestedState, Infallible> {
-        Outcome::Transition(NestedState::Only)
+        Outcome::Transition(NestedState::Only.into())
     }
 
     fn call_entry_action<'ctx, 'data: 'ctx>(

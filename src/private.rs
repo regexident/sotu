@@ -3,8 +3,8 @@
 //! Nothing in this module is public API, and it may change in any release.
 
 use crate::Outcome;
-use crate::StateTarget;
 use crate::outcome::Vertex;
+use crate::{StateTarget, Target};
 
 /// Marker selecting the hook adapters for functions that take a trailing
 /// context parameter.
@@ -99,22 +99,28 @@ impl<S, X> From<Outcome<S, X>> for NodeOutcome<S, X> {
         match outcome {
             Outcome::Handled => Self::Handled,
             Outcome::Super => Self::Super,
-            Outcome::Transition(target) => Self::Transition {
-                target: target.into(),
-                kind: TransitionKind::Local,
-                handler_offset: 0,
-            },
-            Outcome::ExternalTransition(target) => Self::Transition {
-                target: target.into(),
-                kind: TransitionKind::External,
-                handler_offset: 0,
-            },
-            Outcome::Exit(exit_point) => Self::ExitPoint(exit_point),
+            Outcome::Transition(target) => Self::from_target(target, TransitionKind::External),
+            Outcome::LocalTransition(target) => Self::from_target(target, TransitionKind::Local),
         }
     }
 }
 
 impl<S, X> NodeOutcome<S, X> {
+    /// Return the outcome of a transition of the given `kind` to `target`.
+    ///
+    /// A target that names an exit point leaves the machine regardless of the
+    /// kind. The handler offset of a state transition is `0`.
+    fn from_target(target: Target<S, X>, kind: TransitionKind) -> Self {
+        match target {
+            Target::State(target) => Self::Transition {
+                target,
+                kind,
+                handler_offset: 0,
+            },
+            Target::ExitPoint(exit_point) => Self::ExitPoint(exit_point),
+        }
+    }
+
     /// Return the outcome with the handler offset of a transition set to
     /// `handler_offset`.
     ///
