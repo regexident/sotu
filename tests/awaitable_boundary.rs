@@ -194,7 +194,7 @@ fn blocking_machine_bridges_dispatch_as_ready_future() {
     use futures::FutureExt as _;
     use nested::{Bump, Event, Nested, State};
     use sotu::StateOrSuperstate;
-    use sotu::private::{Dispatched, NodeOutcome};
+    use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
 
     let mut storage = Nested::default();
     let mut state = State::on(0);
@@ -212,7 +212,11 @@ fn blocking_machine_bridges_dispatch_as_ready_future() {
     assert_eq!(
         expected,
         Dispatched {
-            outcome: NodeOutcome::Transition(State::off()),
+            outcome: NodeOutcome::Transition {
+                target: State::off().into(),
+                kind: TransitionKind::Local,
+                handler_offset: 0,
+            },
             event: Event::Bump(Bump),
         }
     );
@@ -271,7 +275,11 @@ fn blocking_machine_bridges_dispatch_as_ready_future() {
     assert_eq!(
         dispatched,
         Some(Dispatched {
-            outcome: NodeOutcome::Transition(State::off()),
+            outcome: NodeOutcome::Transition {
+                target: State::off().into(),
+                kind: TransitionKind::Local,
+                handler_offset: 0,
+            },
             event: Event::Bump(Bump),
         })
     );
@@ -503,7 +511,7 @@ fn awaitable_machine_exposes_boundary() {
 
     use awaiting::{Awaiting, Bump, Event, State, Superstate};
     use futures::executor::block_on;
-    use sotu::private::{Dispatched, NodeOutcome};
+    use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
 
     let mut storage = Awaiting::default();
     let mut state = State::on(7);
@@ -597,7 +605,11 @@ fn awaitable_machine_exposes_boundary() {
     assert_eq!(
         dispatched,
         Dispatched {
-            outcome: NodeOutcome::Transition(State::off()),
+            outcome: NodeOutcome::Transition {
+                target: State::off().into(),
+                kind: TransitionKind::Local,
+                handler_offset: 0,
+            },
             event: Event::Bump(Bump),
         }
     );

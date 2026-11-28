@@ -52,6 +52,18 @@ pub fn lift_target<S, T>(
     StateTarget::new(wrap(leaf), vertex)
 }
 
+/// Whether a transition leaves and re-enters the node it is handled at.
+///
+/// A local transition keeps the handling node active when the target lies
+/// inside it, while an external transition always exits and re-enters it.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum TransitionKind {
+    /// Keep the handling node active when the target lies inside it.
+    Local,
+    /// Exit and re-enter the handling node.
+    External,
+}
+
 /// The result of dispatching an event to a single node.
 ///
 /// Extends [`Outcome`] with the offsets that mounted child machines need to
@@ -62,20 +74,18 @@ pub enum NodeOutcome<S, X> {
     Handled,
     /// Defer the event to the parent node.
     Super,
-    /// Transition locally to the target.
-    Transition(S),
-    /// Transition externally to the target.
-    ///
-    /// `handler_offset` is the number of levels above the visited node at
-    /// which the handling node sits, where `0` is the visited node itself.
-    ExternalTransition {
-        /// The state to transition to.
-        target: S,
-        /// Levels between the visited node and the handling node.
+    /// Transition to the target.
+    Transition {
+        /// The state to transition to, with the vertex it names.
+        target: StateTarget<S>,
+        /// Whether the transition is local or external.
+        kind: TransitionKind,
+        /// Levels between the visited node and the handling node, where `0` is
+        /// the visited node itself.
         handler_offset: usize,
     },
     /// Leave the machine through the given exit point.
-    Exit(X),
+    ExitPoint(X),
     /// Skip nodes and continue dispatch `mount_offset` levels above the
     /// visited node.
     DeferToMount {
@@ -89,33 +99,59 @@ impl<S, X> From<Outcome<S, X>> for NodeOutcome<S, X> {
         match outcome {
             Outcome::Handled => Self::Handled,
             Outcome::Super => Self::Super,
-            Outcome::Transition(target) => Self::Transition(target),
-            Outcome::ExternalTransition(target) => Self::ExternalTransition {
-                target,
+            Outcome::Transition(target) => Self::Transition {
+                target: target.into(),
+                kind: TransitionKind::Local,
                 handler_offset: 0,
             },
-            Outcome::Exit(exit) => Self::Exit(exit),
+            Outcome::ExternalTransition(target) => Self::Transition {
+                target: target.into(),
+                kind: TransitionKind::External,
+                handler_offset: 0,
+            },
+            Outcome::Exit(exit_point) => Self::ExitPoint(exit_point),
         }
     }
 }
 
 impl<S, X> NodeOutcome<S, X> {
-    /// Map the target of a `Transition` or `ExternalTransition` with `map`.
+    /// Return the outcome with the handler offset of a transition set to
+    /// `handler_offset`.
     ///
     /// All other variants are returned unchanged.
+    pub fn with_handler_offset(self, handler_offset: usize) -> Self {
+        match self {
+            Self::Transition { target, kind, .. } => Self::Transition {
+                target,
+                kind,
+                handler_offset,
+            },
+            other => other,
+        }
+    }
+
+    /// Map the leaf of the target of a `Transition` with `map`.
+    ///
+    /// The vertex, kind and handler offset of the transition are kept, and all
+    /// other variants are returned unchanged.
     pub fn map_state<T>(self, map: impl FnOnce(S) -> T) -> NodeOutcome<T, X> {
         match self {
             Self::Handled => NodeOutcome::Handled,
             Self::Super => NodeOutcome::Super,
-            Self::Transition(target) => NodeOutcome::Transition(map(target)),
-            Self::ExternalTransition {
+            Self::Transition {
                 target,
+                kind,
                 handler_offset,
-            } => NodeOutcome::ExternalTransition {
-                target: map(target),
-                handler_offset,
-            },
-            Self::Exit(exit) => NodeOutcome::Exit(exit),
+            } => {
+                let (leaf, vertex) = target.into_parts();
+
+                NodeOutcome::Transition {
+                    target: StateTarget::new(map(leaf), vertex),
+                    kind,
+                    handler_offset,
+                }
+            }
+            Self::ExitPoint(exit_point) => NodeOutcome::ExitPoint(exit_point),
             Self::DeferToMount { mount_offset } => NodeOutcome::DeferToMount { mount_offset },
         }
     }

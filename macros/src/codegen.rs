@@ -2261,10 +2261,12 @@ fn projection_impl(machine: &MachineIr, mounts: &[MountIr], mode: Mode) -> Optio
 /// Generate the expression that lifts `outcome`, a `NodeOutcome` of the child
 /// of `mount`, into the parent's terms.
 ///
-/// Targets are wrapped in the mount's state variant and offsets are kept,
-/// because they count levels above the visited node, which is the same node in
-/// both machines. An exit of the child goes to the mount's exit point handler, and
-/// without one the child is exitless, so its exit type is uninhabited.
+/// The leaf of a target is wrapped in the mount's state variant and a composite
+/// vertex moves down by the depth of the mount. Offsets are kept, because they
+/// count levels above the visited node, which is the same node in both
+/// machines. An exit point of the child goes to the mount's exit point
+/// handler, and without one the child is exit pointless, so its exit point type
+/// is uninhabited.
 fn lifted_outcome(
     state_name: &Ident,
     shared_storage: &Type,
@@ -2272,18 +2274,19 @@ fn lifted_outcome(
     outcome: &Ident,
 ) -> TokenStream {
     let variant = &mount.variant;
+    let mount_depth = mount.depth;
 
-    let exit_arm = match &mount.exit_point_handler {
+    let exit_point_arm = match &mount.exit_point_handler {
         Some(exit_point_handler) => {
-            let exit = generated_ident("exit_point");
+            let exit_point = generated_ident("exit_point");
             let answer = exit_point_handler_answer(shared_storage, mount, exit_point_handler);
 
             quote! {
-                ::sotu::private::NodeOutcome::Exit(#exit) => #answer,
+                ::sotu::private::NodeOutcome::ExitPoint(#exit_point) => #answer,
             }
         }
         None => quote! {
-            ::sotu::private::NodeOutcome::Exit(exit) => match exit {},
+            ::sotu::private::NodeOutcome::ExitPoint(exit_point) => match exit_point {},
         },
     };
 
@@ -2291,17 +2294,16 @@ fn lifted_outcome(
         match #outcome {
             ::sotu::private::NodeOutcome::Handled => ::sotu::private::NodeOutcome::Handled,
             ::sotu::private::NodeOutcome::Super => ::sotu::private::NodeOutcome::Super,
-            ::sotu::private::NodeOutcome::Transition(target) => {
-                ::sotu::private::NodeOutcome::Transition(#state_name::#variant(target))
-            }
-            ::sotu::private::NodeOutcome::ExternalTransition {
+            ::sotu::private::NodeOutcome::Transition {
                 target,
+                kind,
                 handler_offset,
-            } => ::sotu::private::NodeOutcome::ExternalTransition {
-                target: #state_name::#variant(target),
+            } => ::sotu::private::NodeOutcome::Transition {
+                target: ::sotu::private::lift_target(target, #state_name::#variant, #mount_depth),
+                kind,
                 handler_offset,
             },
-            #exit_arm
+            #exit_point_arm
             ::sotu::private::NodeOutcome::DeferToMount { mount_offset } => {
                 ::sotu::private::NodeOutcome::DeferToMount { mount_offset }
             }
@@ -2313,7 +2315,7 @@ fn lifted_outcome(
 /// and the expression that turns its answer into the parent's `NodeOutcome`.
 ///
 /// The visited child node lies `mount_offset` levels below the mount node, so
-/// an external transition is handled by the mount node, and `Super` continues
+/// a transition is handled by the mount node, and `Super` continues
 /// at the mount node, skipping the child nodes above the visited one. An exit
 /// of the parent stays an exit and leaves through the next mount boundary or
 /// terminates the root. The `submachine` input borrows the instance again
@@ -2326,21 +2328,12 @@ fn exit_point_handler_answer(
 ) -> TokenStream {
     let handler = call(shared_storage, &exit_point_handler.call);
     let deferred = quote!(::sotu::private::NodeOutcome::DeferToMount { mount_offset });
+    let catch_all = generated_ident("answer");
 
     let answer = quote! {
         match #handler {
-            ::sotu::Outcome::Handled => ::sotu::private::NodeOutcome::Handled,
             ::sotu::Outcome::Super => #deferred,
-            ::sotu::Outcome::Transition(target) => {
-                ::sotu::private::NodeOutcome::Transition(target)
-            }
-            ::sotu::Outcome::ExternalTransition(target) => {
-                ::sotu::private::NodeOutcome::ExternalTransition {
-                    target,
-                    handler_offset: mount_offset,
-                }
-            }
-            ::sotu::Outcome::Exit(parent_exit) => ::sotu::private::NodeOutcome::Exit(parent_exit),
+            #catch_all => ::sotu::private::NodeOutcome::from(#catch_all).with_handler_offset(mount_offset),
         }
     };
 

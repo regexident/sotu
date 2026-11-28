@@ -1,6 +1,6 @@
 use core::ops::ControlFlow;
 
-use crate::private::{Dispatched, NodeOutcome};
+use crate::private::{Dispatched, NodeOutcome, TransitionKind};
 use crate::{Outcome, StateOrSuperstate};
 
 use super::{IntoStateMachine, State, Superstate};
@@ -260,17 +260,27 @@ fn resolve_node_outcome<M: IntoStateMachine>(
     match outcome {
         NodeOutcome::Handled => ControlFlow::Break((Outcome::Handled, depth)),
         NodeOutcome::Super => ControlFlow::Continue(None),
-        NodeOutcome::Transition(target) => ControlFlow::Break((Outcome::Transition(target), depth)),
         // An offset beyond the top names no handling node, which depth `0`
         // expresses to the transition path computations.
-        NodeOutcome::ExternalTransition {
+        NodeOutcome::Transition {
             target,
+            kind: TransitionKind::Local,
             handler_offset,
         } => ControlFlow::Break((
-            Outcome::ExternalTransition(target),
+            Outcome::Transition(target.into_leaf()),
             depth.saturating_sub(handler_offset),
         )),
-        NodeOutcome::Exit(exit) => ControlFlow::Break((Outcome::Exit(exit), depth)),
+        NodeOutcome::Transition {
+            target,
+            kind: TransitionKind::External,
+            handler_offset,
+        } => ControlFlow::Break((
+            Outcome::ExternalTransition(target.into_leaf()),
+            depth.saturating_sub(handler_offset),
+        )),
+        NodeOutcome::ExitPoint(exit_point) => {
+            ControlFlow::Break((Outcome::Exit(exit_point), depth))
+        }
         NodeOutcome::DeferToMount { mount_offset } if mount_offset >= depth => {
             ControlFlow::Break((Outcome::Handled, 0))
         }

@@ -10,9 +10,9 @@ use common::async_tree::{AsyncTree, AsyncTreeState, AsyncTreeSuperstate};
 use common::pending_once::pending_once;
 use common::tree::{Input, Leaf, Node, Record};
 use futures::executor::block_on;
-use sotu::Outcome;
 use sotu::awaitable::{IntoStateMachine, State, Superstate};
-use sotu::private::{Dispatched, NodeOutcome};
+use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
+use sotu::{Outcome, StateTarget};
 
 // MARK: Probe Machine
 
@@ -82,7 +82,11 @@ fn default_dispatch_awaits_handler_and_returns_event() {
     assert_eq!(
         dispatched,
         Dispatched {
-            outcome: NodeOutcome::Transition(AsyncTreeState::C),
+            outcome: NodeOutcome::Transition {
+                target: StateTarget::from(AsyncTreeState::C),
+                kind: TransitionKind::Local,
+                handler_offset: 0,
+            },
             event: Input::Go(Leaf::C),
         }
     );
