@@ -176,6 +176,9 @@ fn node_outcome_from_outcome_maps_every_variant() {
         NodeOutcome::from(Outcome::<u8, u8>::Transition(Target::ExitPoint(3))),
         NodeOutcome::ExitPoint(3)
     );
+
+    // A local transition to an exit point panics in debug builds.
+    #[cfg(not(debug_assertions))]
     assert_eq!(
         NodeOutcome::from(Outcome::<u8, u8>::LocalTransition(Target::ExitPoint(4))),
         NodeOutcome::ExitPoint(4)
