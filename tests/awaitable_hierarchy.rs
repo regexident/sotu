@@ -14,6 +14,7 @@ use common::tree::Record;
 use common::tree::Tree;
 use common::tree::depth_of;
 use common::tree::leaf_node;
+use common::tree::parent_of;
 use common::tree::state_for;
 use futures::executor::block_on;
 use proptest::{prop_assert_eq, prop_assume};
@@ -21,6 +22,7 @@ use sotu::awaitable::StateExt as _;
 use sotu::blocking::StateExt as _;
 use sotu::private::composite_target;
 use sotu::{Outcome, StateTarget};
+use std::iter::successors;
 use test_strategy::proptest;
 
 // MARK: Depth
@@ -37,6 +39,20 @@ fn depth_of_every_leaf() {
 
 // The blocking algorithms are the reference: both modes describe the same
 // hierarchy, so they must agree on every path.
+
+// The node at `depth` on the path from the tree's top to `node`, which is
+// `node` itself at its own depth.
+fn ancestor_at_depth(node: Node, depth: usize) -> Node {
+    successors(Some(node), |ancestor| parent_of(*ancestor))
+        .find(|ancestor| depth_of(*ancestor) == depth)
+        .expect("every depth up to the node's own has an ancestor")
+}
+
+// Whether `vertex` is a proper descendant of `handler`.
+fn is_strictly_inside(vertex: Node, handler: Node) -> bool {
+    successors(parent_of(vertex), |ancestor| parent_of(*ancestor))
+        .any(|ancestor| ancestor == handler)
+}
 
 // A target that names the ancestor `target_level` levels above `leaf`, or `leaf`
 // itself for level 0.
@@ -71,6 +87,40 @@ fn transition_path_matches_blocking(
     prop_assert_eq!(
         async_source.transition_path(&mut async_target, handler_depth),
         blocking_source.transition_path(&mut blocking_target, handler_depth)
+    );
+}
+
+// Most generated inputs are ill-formed (a leaf handler, or a target vertex
+// outside the handler), so the rejection limit is raised well above the
+// default.
+#[proptest(max_global_rejects = 65536)]
+fn local_transition_path_matches_blocking(
+    source: Leaf,
+    #[strategy(1usize..3)] handler_level: usize,
+    target: Leaf,
+    #[strategy(0usize..3)] target_level: usize,
+) {
+    let source_depth = depth_of(leaf_node(source));
+    let target_depth = depth_of(leaf_node(target));
+
+    prop_assume!(handler_level < source_depth);
+    prop_assume!(target_level < target_depth);
+
+    // The target vertex must lie strictly inside the handling node.
+    let handler = ancestor_at_depth(leaf_node(source), source_depth - handler_level);
+    let vertex = ancestor_at_depth(leaf_node(target), target_depth - target_level);
+
+    prop_assume!(is_strictly_inside(vertex, handler));
+
+    let handler_depth = source_depth - handler_level;
+    let mut async_source = async_state_for(source);
+    let mut async_target = target_at_level(async_state_for(target), target_depth, target_level);
+    let mut blocking_source = state_for(source);
+    let mut blocking_target = target_at_level(state_for(target), target_depth, target_level);
+
+    prop_assert_eq!(
+        async_source.local_transition_path(&mut async_target, handler_depth),
+        blocking_source.local_transition_path(&mut blocking_target, handler_depth)
     );
 }
 
