@@ -1,7 +1,7 @@
 use core::ops::ControlFlow;
 
 use crate::private::{Dispatched, NodeOutcome, TransitionKind};
-use crate::{Outcome, StateOrSuperstate, Target};
+use crate::{Outcome, StateOrSuperstate, StateTarget, Target};
 
 use super::{IntoStateMachine, State, Superstate};
 
@@ -16,20 +16,29 @@ pub trait StateExt<M: IntoStateMachine>: State<M> {
     /// Return the depth of this state, where a top-level state has depth 1.
     fn depth(&mut self) -> usize;
 
-    /// Return how many levels a local transition from `self` to `target`
-    /// exits and enters, as `(exit_levels, enter_levels)`.
-    fn transition_path(&mut self, target: &mut Self) -> (usize, usize);
-
     /// Return how many levels an external transition from `self` to `target`
     /// exits and enters when the node at `handler_depth` handles it, as
     /// `(exit_levels, enter_levels)`.
     ///
-    /// A `handler_depth` of `0`, or one greater than the depth of `self`,
-    /// names no handling node and yields the same result as
-    /// [`transition_path`](StateExt::transition_path).
-    fn external_transition_path(
+    /// The boundary of the transition is determined by the handling node and
+    /// the vertex that `target` names, which is its leaf or a composite node
+    /// above it. A `handler_depth` of `0`, or one greater than the depth of
+    /// `self`, names no handling node and takes `self` as the handling node.
+    fn transition_path(
         &mut self,
-        target: &mut Self,
+        target: &mut StateTarget<Self>,
+        handler_depth: usize,
+    ) -> (usize, usize);
+
+    /// Return how many levels a local transition from `self` to `target`
+    /// exits and enters, as `(exit_levels, enter_levels)`.
+    ///
+    /// The handling node is always `self`, so `handler_depth` does not affect
+    /// the result, which equals [`transition_path`](StateExt::transition_path)
+    /// with a `handler_depth` equal to the depth of `self`.
+    fn local_transition_path(
+        &mut self,
+        target: &mut StateTarget<Self>,
         handler_depth: usize,
     ) -> (usize, usize);
 
@@ -110,16 +119,22 @@ where
         state_depth::<M>(self)
     }
 
-    fn transition_path(&mut self, target: &mut Self) -> (usize, usize) {
-        transition_path::<M>(self, target)
-    }
-
-    fn external_transition_path(
+    fn transition_path(
         &mut self,
-        target: &mut Self,
+        target: &mut StateTarget<Self>,
         handler_depth: usize,
     ) -> (usize, usize) {
-        external_transition_path::<M>(self, target, handler_depth)
+        target_transition_path::<M>(self, target, handler_depth, TransitionKind::External)
+    }
+
+    fn local_transition_path(
+        &mut self,
+        target: &mut StateTarget<Self>,
+        _handler_depth: usize,
+    ) -> (usize, usize) {
+        let depth = state_depth::<M>(self);
+
+        target_transition_path::<M>(self, target, depth, TransitionKind::External)
     }
 
     async fn enter_level<'ctx, 'data: 'ctx>(

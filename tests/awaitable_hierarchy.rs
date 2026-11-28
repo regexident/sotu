@@ -15,9 +15,10 @@ use common::tree::depth_of;
 use common::tree::leaf_node;
 use common::tree::state_for;
 use futures::executor::block_on;
-use proptest::prop_assert_eq;
+use proptest::{prop_assert_eq, prop_assume};
 use sotu::awaitable::StateExt as _;
 use sotu::blocking::StateExt as _;
+use sotu::private::composite_target;
 use sotu::{Outcome, StateTarget};
 use test_strategy::proptest;
 
@@ -36,35 +37,38 @@ fn depth_of_every_leaf() {
 // The blocking algorithms are the reference: both modes describe the same
 // hierarchy, so they must agree on every path.
 
-#[proptest]
-fn transition_path_matches_blocking(source: Leaf, target: Leaf) {
-    let mut async_source = async_state_for(source);
-    let mut async_target = async_state_for(target);
-    let mut blocking_source = state_for(source);
-    let mut blocking_target = StateTarget::from(state_for(target));
-
-    prop_assert_eq!(
-        async_source.transition_path(&mut async_target),
-        blocking_source.local_transition_path(&mut blocking_target, depth_of(leaf_node(source)))
-    );
+// A target that names the ancestor `target_level` levels above `leaf`, or `leaf`
+// itself for level 0.
+fn target_at_level<S>(leaf: S, leaf_depth: usize, target_level: usize) -> StateTarget<S> {
+    if target_level == 0 {
+        StateTarget::from(leaf)
+    } else {
+        composite_target(leaf, leaf_depth - target_level)
+    }
 }
 
 #[proptest]
-fn external_transition_path_matches_blocking(
+fn transition_path_matches_blocking(
     source: Leaf,
-    target: Leaf,
     #[strategy(0usize..3)] handler_level: usize,
+    target: Leaf,
+    #[strategy(0usize..3)] target_level: usize,
 ) {
+    let source_depth = depth_of(leaf_node(source));
+    let target_depth = depth_of(leaf_node(target));
+
+    prop_assume!(target_level < target_depth);
+
     // A level at or above the depth of `source` yields the handler depth `0`,
     // which names no handling node.
-    let handler_depth = depth_of(leaf_node(source)).saturating_sub(handler_level);
+    let handler_depth = source_depth.saturating_sub(handler_level);
     let mut async_source = async_state_for(source);
-    let mut async_target = async_state_for(target);
+    let mut async_target = target_at_level(async_state_for(target), target_depth, target_level);
     let mut blocking_source = state_for(source);
-    let mut blocking_target = StateTarget::from(state_for(target));
+    let mut blocking_target = target_at_level(state_for(target), target_depth, target_level);
 
     prop_assert_eq!(
-        async_source.external_transition_path(&mut async_target, handler_depth),
+        async_source.transition_path(&mut async_target, handler_depth),
         blocking_source.transition_path(&mut blocking_target, handler_depth)
     );
 }
