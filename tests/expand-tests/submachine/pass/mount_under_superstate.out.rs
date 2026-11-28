@@ -40,7 +40,7 @@ mod fan {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::slow()
         }
@@ -91,13 +91,13 @@ mod fan {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::slow()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Fan {}
-    impl ::sotu::private::ExitlessSubmachine for Fan {}
+    impl ::sotu::private::ExitPointlessSubmachine for Fan {}
 }
 pub struct Room {
     fan: fan::Fan,
@@ -155,7 +155,7 @@ impl ::sotu::blocking::IntoStateMachine for Room {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::cooling(fan::State::slow())
     }
@@ -163,7 +163,7 @@ impl ::sotu::blocking::IntoStateMachine for Room {
 impl ::sotu::blocking::State<Room> for State
 where
     fan::Fan: ::sotu::private::BlockingSubmachine,
-    fan::Fan: ::sotu::private::ExitlessSubmachine,
+    fan::Fan: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -485,7 +485,7 @@ where
 impl<'sub> ::sotu::blocking::Superstate<Room> for Superstate<'sub>
 where
     fan::Fan: ::sotu::private::BlockingSubmachine,
-    fan::Fan: ::sotu::private::ExitlessSubmachine,
+    fan::Fan: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -719,13 +719,13 @@ impl ::sotu::private::Submachine for Room {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::cooling(fan::State::slow())
     }
 }
 impl ::sotu::private::BlockingSubmachine for Room {}
-impl ::sotu::private::ExitlessSubmachine for Room {}
+impl ::sotu::private::ExitPointlessSubmachine for Room {}
 impl Room {
     #[doc(hidden)]
     #[allow(unreachable_code)]

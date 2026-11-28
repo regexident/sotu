@@ -659,7 +659,7 @@ impl ::sotu::blocking::IntoStateMachine for Lamp {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::dim()
     }
@@ -708,13 +708,13 @@ impl ::sotu::private::Submachine for Lamp {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::dim()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Lamp {}
-impl ::sotu::private::ExitlessSubmachine for Lamp {}
+impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
 fn assert_serde<T: Serialize + for<'de> Deserialize<'de>>() {}
 fn main() {
     assert_serde::<State>();

@@ -84,7 +84,7 @@ mod bell {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::silent()
         }
@@ -106,13 +106,13 @@ mod bell {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::silent()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Bell {}
-    impl ::sotu::private::ExitlessSubmachine for Bell {}
+    impl ::sotu::private::ExitPointlessSubmachine for Bell {}
 }
 pub struct Enter;
 pub enum Event {
@@ -218,7 +218,7 @@ impl ::sotu::blocking::IntoStateMachine for House {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::idle()
     }
@@ -226,7 +226,7 @@ impl ::sotu::blocking::IntoStateMachine for House {
 impl ::sotu::blocking::State<House> for State
 where
     bell::Bell: ::sotu::private::BlockingSubmachine,
-    bell::Bell: ::sotu::private::ExitlessSubmachine,
+    bell::Bell: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -548,7 +548,7 @@ where
 impl<'sub> ::sotu::blocking::Superstate<House> for Superstate<'sub>
 where
     bell::Bell: ::sotu::private::BlockingSubmachine,
-    bell::Bell: ::sotu::private::ExitlessSubmachine,
+    bell::Bell: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -779,13 +779,13 @@ impl ::sotu::private::Submachine for House {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::idle()
     }
 }
 impl ::sotu::private::BlockingSubmachine for House {}
-impl ::sotu::private::ExitlessSubmachine for House {}
+impl ::sotu::private::ExitPointlessSubmachine for House {}
 impl House {
     #[doc(hidden)]
     #[allow(unreachable_code)]

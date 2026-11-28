@@ -62,7 +62,7 @@ impl ::sotu::blocking::IntoStateMachine for Counter {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = Phase;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> Phase {
         Phase::counting(0)
     }
@@ -84,13 +84,13 @@ impl ::sotu::private::Submachine for Counter {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = Phase;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> Phase {
         Phase::counting(0)
     }
 }
 impl ::sotu::private::BlockingSubmachine for Counter {}
-impl ::sotu::private::ExitlessSubmachine for Counter {}
+impl ::sotu::private::ExitPointlessSubmachine for Counter {}
 fn main() {
     let mut machine = Counter.state_machine();
     machine.step(&mut ());

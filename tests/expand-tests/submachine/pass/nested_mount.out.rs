@@ -27,7 +27,7 @@ mod inner {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::leaf()
         }
@@ -49,13 +49,13 @@ mod inner {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::leaf()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Inner {}
-    impl ::sotu::private::ExitlessSubmachine for Inner {}
+    impl ::sotu::private::ExitPointlessSubmachine for Inner {}
 }
 mod outer {
     use sotu::prelude::*;
@@ -104,7 +104,7 @@ mod outer {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             Superstate::nested()
         }
@@ -112,7 +112,7 @@ mod outer {
     impl ::sotu::blocking::State<Outer> for State
     where
         inner::Inner: ::sotu::private::BlockingSubmachine,
-        inner::Inner: ::sotu::private::ExitlessSubmachine,
+        inner::Inner: ::sotu::private::ExitPointlessSubmachine,
     {
         fn call_handler<'ctx, 'data: 'ctx>(
             &mut self,
@@ -421,7 +421,7 @@ mod outer {
     impl<'sub> ::sotu::blocking::Superstate<Outer> for Superstate<'sub>
     where
         inner::Inner: ::sotu::private::BlockingSubmachine,
-        inner::Inner: ::sotu::private::ExitlessSubmachine,
+        inner::Inner: ::sotu::private::ExitPointlessSubmachine,
     {
         fn call_handler<'ctx, 'data: 'ctx>(
             &mut self,
@@ -656,13 +656,13 @@ mod outer {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             Superstate::nested()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Outer {}
-    impl ::sotu::private::ExitlessSubmachine for Outer {}
+    impl ::sotu::private::ExitPointlessSubmachine for Outer {}
     impl Outer {
         #[doc(hidden)]
         #[allow(unreachable_code)]
@@ -736,7 +736,7 @@ impl ::sotu::blocking::IntoStateMachine for Nest {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         Superstate::holding()
     }
@@ -744,7 +744,7 @@ impl ::sotu::blocking::IntoStateMachine for Nest {
 impl ::sotu::blocking::State<Nest> for State
 where
     outer::Outer: ::sotu::private::BlockingSubmachine,
-    outer::Outer: ::sotu::private::ExitlessSubmachine,
+    outer::Outer: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -1047,7 +1047,7 @@ where
 impl<'sub> ::sotu::blocking::Superstate<Nest> for Superstate<'sub>
 where
     outer::Outer: ::sotu::private::BlockingSubmachine,
-    outer::Outer: ::sotu::private::ExitlessSubmachine,
+    outer::Outer: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -1280,13 +1280,13 @@ impl ::sotu::private::Submachine for Nest {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         Superstate::holding()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Nest {}
-impl ::sotu::private::ExitlessSubmachine for Nest {}
+impl ::sotu::private::ExitPointlessSubmachine for Nest {}
 impl Nest {
     #[doc(hidden)]
     #[allow(unreachable_code)]

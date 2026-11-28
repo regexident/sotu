@@ -44,7 +44,7 @@ impl ::sotu::blocking::IntoStateMachine for Probe {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::measuring(1, 2)
     }
@@ -89,13 +89,13 @@ impl ::sotu::private::Submachine for Probe {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::measuring(1, 2)
     }
 }
 impl ::sotu::private::BlockingSubmachine for Probe {}
-impl ::sotu::private::ExitlessSubmachine for Probe {}
+impl ::sotu::private::ExitPointlessSubmachine for Probe {}
 mod no_receiver {
     use sotu::prelude::*;
     pub struct Silent;
@@ -128,7 +128,7 @@ mod no_receiver {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::only(0)
         }
@@ -168,13 +168,13 @@ mod no_receiver {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::only(0)
         }
     }
     impl ::sotu::private::BlockingSubmachine for Silent {}
-    impl ::sotu::private::ExitlessSubmachine for Silent {}
+    impl ::sotu::private::ExitPointlessSubmachine for Silent {}
 }
 fn main() {
     let mut probe = Probe::default().state_machine();

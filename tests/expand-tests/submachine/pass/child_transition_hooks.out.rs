@@ -41,7 +41,7 @@ mod pump {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::off()
         }
@@ -92,13 +92,13 @@ mod pump {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::off()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Pump {}
-    impl ::sotu::private::ExitlessSubmachine for Pump {}
+    impl ::sotu::private::ExitPointlessSubmachine for Pump {}
 }
 pub struct Station {
     pump: Option<pump::Pump>,
@@ -149,7 +149,7 @@ impl ::sotu::blocking::IntoStateMachine for Station {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         Superstate::pumping()
     }
@@ -157,7 +157,7 @@ impl ::sotu::blocking::IntoStateMachine for Station {
 impl ::sotu::blocking::State<Station> for State
 where
     pump::Pump: ::sotu::private::BlockingSubmachine,
-    pump::Pump: ::sotu::private::ExitlessSubmachine,
+    pump::Pump: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -479,7 +479,7 @@ where
 impl<'sub> ::sotu::blocking::Superstate<Station> for Superstate<'sub>
 where
     pump::Pump: ::sotu::private::BlockingSubmachine,
-    pump::Pump: ::sotu::private::ExitlessSubmachine,
+    pump::Pump: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -710,13 +710,13 @@ impl ::sotu::private::Submachine for Station {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         Superstate::pumping()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Station {}
-impl ::sotu::private::ExitlessSubmachine for Station {}
+impl ::sotu::private::ExitPointlessSubmachine for Station {}
 impl Station {
     #[doc(hidden)]
     #[allow(unreachable_code)]

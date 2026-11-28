@@ -534,7 +534,7 @@ impl ::sotu::blocking::IntoStateMachine for Counter {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::idle()
     }
@@ -557,13 +557,13 @@ impl ::sotu::private::Submachine for Counter {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::idle()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Counter {}
-impl ::sotu::private::ExitlessSubmachine for Counter {}
+impl ::sotu::private::ExitPointlessSubmachine for Counter {}
 fn assert_serde<T: Serialize + for<'de> Deserialize<'de>>() {}
 fn main() {
     assert_serde::<State>();

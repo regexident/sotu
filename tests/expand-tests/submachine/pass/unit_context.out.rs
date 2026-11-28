@@ -35,7 +35,7 @@ mod lamp {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::off()
         }
@@ -66,13 +66,13 @@ mod lamp {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::off()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
-    impl ::sotu::private::ExitlessSubmachine for Lamp {}
+    impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
 }
 pub struct Room {
     lamp: Option<lamp::Lamp>,
@@ -117,7 +117,7 @@ impl ::sotu::blocking::IntoStateMachine for Room {
     type Context<'ctx, 'data: 'ctx> = u32;
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         Superstate::lit()
     }
@@ -125,7 +125,7 @@ impl ::sotu::blocking::IntoStateMachine for Room {
 impl ::sotu::blocking::State<Room> for State
 where
     lamp::Lamp: ::sotu::private::BlockingSubmachine,
-    lamp::Lamp: ::sotu::private::ExitlessSubmachine,
+    lamp::Lamp: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -453,7 +453,7 @@ where
 impl<'sub> ::sotu::blocking::Superstate<Room> for Superstate<'sub>
 where
     lamp::Lamp: ::sotu::private::BlockingSubmachine,
-    lamp::Lamp: ::sotu::private::ExitlessSubmachine,
+    lamp::Lamp: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -695,13 +695,13 @@ impl ::sotu::private::Submachine for Room {
     type Context<'ctx, 'data: 'ctx> = u32;
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         Superstate::lit()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Room {}
-impl ::sotu::private::ExitlessSubmachine for Room {}
+impl ::sotu::private::ExitPointlessSubmachine for Room {}
 impl Room {
     #[doc(hidden)]
     #[allow(unreachable_code)]

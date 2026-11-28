@@ -4,13 +4,13 @@ error[E0277]: submachine `Door` can exit
 27 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
-help: the trait `ExitlessSubmachine` is not implemented for `Door`
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
   --> /tests/expand-tests/submachine/fail/exiting_child.rs:11:5
    |
 11 |     pub struct Door;
    |     ^^^^^^^^^^^^^^^
    = note: declare `exit_handler = …` on `#[submachine]`
-   = help: the trait `ExitlessSubmachine` is implemented for `House`
+   = help: the trait `ExitPointlessSubmachine` is implemented for `House`
 note: required for `State` to implement `sotu::blocking::State<House>`
   --> /tests/expand-tests/submachine/fail/exiting_child.rs:27:1
    |
@@ -32,13 +32,13 @@ error[E0277]: submachine `Door` can exit
 27 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
-help: the trait `ExitlessSubmachine` is not implemented for `Door`
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
   --> /tests/expand-tests/submachine/fail/exiting_child.rs:11:5
    |
 11 |     pub struct Door;
    |     ^^^^^^^^^^^^^^^
    = note: declare `exit_handler = …` on `#[submachine]`
-   = help: the trait `ExitlessSubmachine` is implemented for `House`
+   = help: the trait `ExitPointlessSubmachine` is implemented for `House`
 note: required for `Superstate<'sub>` to implement `sotu::blocking::Superstate<House>`
   --> /tests/expand-tests/submachine/fail/exiting_child.rs:27:1
    |
@@ -60,13 +60,13 @@ error[E0277]: submachine `Door` can exit
 34 |     #[submachine(machine = door::Door, field = door)]
    |                            ^^^^ unsatisfied trait bound
    |
-help: the trait `ExitlessSubmachine` is not implemented for `Door`
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
   --> /tests/expand-tests/submachine/fail/exiting_child.rs:11:5
    |
 11 |     pub struct Door;
    |     ^^^^^^^^^^^^^^^
    = note: declare `exit_handler = …` on `#[submachine]`
-   = help: the trait `ExitlessSubmachine` is implemented for `House`
+   = help: the trait `ExitPointlessSubmachine` is implemented for `House`
    = help: see issue #48214
 
 error[E0004]: non-exhaustive patterns: `Lock::Engaged` not covered

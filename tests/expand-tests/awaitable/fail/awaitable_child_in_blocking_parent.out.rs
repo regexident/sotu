@@ -27,7 +27,7 @@ mod door {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::closed()
         }
@@ -53,12 +53,12 @@ mod door {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::closed()
         }
     }
-    impl ::sotu::private::ExitlessSubmachine for Door {}
+    impl ::sotu::private::ExitPointlessSubmachine for Door {}
     impl ::sotu::private::AwaitableSubmachine for Door {
         fn state_superstate<'sub>(
             state: &'sub mut <Self as ::sotu::private::Submachine>::State,
@@ -145,7 +145,7 @@ mod door {
         ) -> impl ::core::future::Future<
             Output = ::sotu::private::Dispatched<
                 <Self as ::sotu::private::Submachine>::State,
-                <Self as ::sotu::private::Submachine>::Exit,
+                <Self as ::sotu::private::Submachine>::ExitPoint,
                 <Self as ::sotu::private::Submachine>::Event,
             >,
         > {
@@ -161,7 +161,7 @@ mod door {
         ) -> impl ::core::future::Future<
             Output = ::sotu::private::Dispatched<
                 <Self as ::sotu::private::Submachine>::State,
-                <Self as ::sotu::private::Submachine>::Exit,
+                <Self as ::sotu::private::Submachine>::ExitPoint,
                 <Self as ::sotu::private::Submachine>::Event,
             >,
         >
@@ -384,7 +384,7 @@ impl ::sotu::blocking::IntoStateMachine for Hall {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::idle()
     }
@@ -392,7 +392,7 @@ impl ::sotu::blocking::IntoStateMachine for Hall {
 impl ::sotu::blocking::State<Hall> for State
 where
     door::Door: ::sotu::private::BlockingSubmachine,
-    door::Door: ::sotu::private::ExitlessSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -714,7 +714,7 @@ where
 impl<'sub> ::sotu::blocking::Superstate<Hall> for Superstate<'sub>
 where
     door::Door: ::sotu::private::BlockingSubmachine,
-    door::Door: ::sotu::private::ExitlessSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -945,17 +945,17 @@ impl ::sotu::private::Submachine for Hall {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::idle()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Hall {}
-impl ::sotu::private::ExitlessSubmachine for Hall {}
+impl ::sotu::private::ExitPointlessSubmachine for Hall {}
 impl ::sotu::private::AwaitableSubmachine for Hall
 where
     door::Door: ::sotu::private::BlockingSubmachine,
-    door::Door: ::sotu::private::ExitlessSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
     door::Door: ::sotu::private::AwaitableSubmachine,
 {
     fn state_superstate<'sub>(
@@ -1053,7 +1053,7 @@ where
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::Exit,
+            <Self as ::sotu::private::Submachine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
@@ -1071,7 +1071,7 @@ where
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::Exit,
+            <Self as ::sotu::private::Submachine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >

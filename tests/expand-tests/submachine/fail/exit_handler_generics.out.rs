@@ -30,7 +30,7 @@ mod door {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = DoorExit;
+        type ExitPoint = DoorExit;
         fn initial() -> State {
             State::closed()
         }
@@ -52,7 +52,7 @@ mod door {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type Exit = DoorExit;
+        type ExitPoint = DoorExit;
         fn initial() -> State {
             State::closed()
         }

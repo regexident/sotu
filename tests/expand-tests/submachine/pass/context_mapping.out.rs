@@ -64,7 +64,7 @@ mod printer {
         type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::idle()
         }
@@ -155,13 +155,13 @@ mod printer {
         type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             State::idle()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Printer {}
-    impl ::sotu::private::ExitlessSubmachine for Printer {}
+    impl ::sotu::private::ExitPointlessSubmachine for Printer {}
 }
 /// The context of the office, which the printer borrows for each callback.
 pub struct Writer<'ctx, 'data> {
@@ -218,7 +218,7 @@ impl ::sotu::blocking::IntoStateMachine for Office {
     type Context<'ctx, 'data: 'ctx> = Writer<'ctx, 'data>;
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         Superstate::printing()
     }
@@ -226,7 +226,7 @@ impl ::sotu::blocking::IntoStateMachine for Office {
 impl ::sotu::blocking::State<Office> for State
 where
     printer::Printer: ::sotu::private::BlockingSubmachine,
-    printer::Printer: ::sotu::private::ExitlessSubmachine,
+    printer::Printer: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -556,7 +556,7 @@ where
 impl<'sub> ::sotu::blocking::Superstate<Office> for Superstate<'sub>
 where
     printer::Printer: ::sotu::private::BlockingSubmachine,
-    printer::Printer: ::sotu::private::ExitlessSubmachine,
+    printer::Printer: ::sotu::private::ExitPointlessSubmachine,
 {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
@@ -804,13 +804,13 @@ impl ::sotu::private::Submachine for Office {
     type Context<'ctx, 'data: 'ctx> = Writer<'ctx, 'data>;
     type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         Superstate::printing()
     }
 }
 impl ::sotu::private::BlockingSubmachine for Office {}
-impl ::sotu::private::ExitlessSubmachine for Office {}
+impl ::sotu::private::ExitPointlessSubmachine for Office {}
 impl Office {
     #[doc(hidden)]
     #[allow(unreachable_code)]

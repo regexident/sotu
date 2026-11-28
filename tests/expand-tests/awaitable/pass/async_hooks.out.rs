@@ -49,7 +49,7 @@ impl ::sotu::awaitable::IntoStateMachine for Tracer {
     type Context<'ctx, 'data: 'ctx> = Vec<&'static str>;
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::a()
     }
@@ -140,12 +140,12 @@ impl ::sotu::private::Submachine for Tracer {
     type Context<'ctx, 'data: 'ctx> = Vec<&'static str>;
     type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type Exit = ::core::convert::Infallible;
+    type ExitPoint = ::core::convert::Infallible;
     fn initial() -> State {
         State::a()
     }
 }
-impl ::sotu::private::ExitlessSubmachine for Tracer {}
+impl ::sotu::private::ExitPointlessSubmachine for Tracer {}
 impl ::sotu::private::AwaitableSubmachine for Tracer {
     fn state_superstate<'sub>(
         state: &'sub mut <Self as ::sotu::private::Submachine>::State,
@@ -226,7 +226,7 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::Exit,
+            <Self as ::sotu::private::Submachine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
@@ -242,7 +242,7 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::Exit,
+            <Self as ::sotu::private::Submachine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >

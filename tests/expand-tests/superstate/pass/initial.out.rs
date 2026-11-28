@@ -43,7 +43,7 @@ mod borrowing {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             Superstate::blinking()
         }
@@ -107,13 +107,13 @@ mod borrowing {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             Superstate::blinking()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Blinker {}
-    impl ::sotu::private::ExitlessSubmachine for Blinker {}
+    impl ::sotu::private::ExitPointlessSubmachine for Blinker {}
 }
 mod field_less {
     use sotu::prelude::*;
@@ -154,7 +154,7 @@ mod field_less {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             Superstate::group()
         }
@@ -203,13 +203,13 @@ mod field_less {
         type Context<'ctx, 'data: 'ctx> = ();
         type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type Exit = ::core::convert::Infallible;
+        type ExitPoint = ::core::convert::Infallible;
         fn initial() -> State {
             Superstate::group()
         }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
-    impl ::sotu::private::ExitlessSubmachine for Lamp {}
+    impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
 }
 fn main() {
     let mut blinker = borrowing::Blinker.state_machine();
