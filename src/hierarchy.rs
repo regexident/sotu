@@ -1,10 +1,10 @@
-//! Depth and transition path computations over a state hierarchy.
+//! Depth and transition level computations over a state hierarchy.
 //!
-//! `local_path` and `external_path` hold the path arithmetic, which is the
-//! same in every mode. The walks along the chain of superstates above a leaf
-//! state differ between modes, so a macro generates them in the module that
-//! invokes it, where the names `IntoStateMachine`, `State` and `Superstate`
-//! refer to that mode's traits.
+//! `transition_levels` and `external_path` hold the level arithmetic, which is
+//! the same in every mode. The walks along the chain of superstates above a leaf state differ
+//! between modes, so a macro generates them in the module that invokes it,
+//! where the names `IntoStateMachine`, `State` and `Superstate` refer to that
+//! mode's traits.
 //!
 //! `hierarchy_algorithms!` generates walks for a `superstate` method that
 //! borrows the superstate mutably. Every recursive step borrows the next
@@ -19,37 +19,99 @@
 //! Depths count levels from the top: a top-level node has depth 1 and the
 //! implicit top above all nodes has depth 0.
 //!
-//! A local transition from the leaf `L` to a target exits the levels below the
-//! deepest common ancestor of the two and enters the levels below it again. A
-//! transition to the same node exits and enters exactly that node. An external
-//! transition handled by the node `H` additionally exits and re-enters `H`
-//! when `H` is the source or an ancestor of both source and target.
+//! A transition is handled by a node `H` on the chain of the active leaf and
+//! names a target vertex `T`. Let `A` be the deepest node that is an ancestor
+//! of, or the same node as, both `H` and `T`, or the implicit top if there is
+//! none. An external transition exits and enters every level below a boundary
+//! `b`. The boundary is the parent of `A` when `A` is `H` or `T`, so that `A`
+//! is exited and entered itself, and is `A` otherwise. A local transition from
+//! a composite `H` to a vertex strictly inside it uses `H` as its boundary, so
+//! `H` stays active. A transition between two leaves is the case where `H` is
+//! the active leaf and `T` is the target leaf.
 //!
-//! The deepest common ancestor is found by climbing the deeper chain until
-//! both are equally deep and then climbing both in lockstep, comparing nodes
-//! with `same_state`. Each chain is walked once, so the cost is linear in the
-//! depth of the hierarchy.
+//! The deepest common ancestor of two leaves is found by climbing the deeper
+//! chain until both are equally deep and then climbing both in lockstep,
+//! comparing nodes with `same_state`. Each chain is walked once, so the cost
+//! is linear in the depth of the hierarchy.
 
-// MARK: Path Arithmetic
+use crate::private::TransitionKind;
 
-/// Return how many levels a local transition exits and enters, as
+// MARK: Transition Levels
+
+/// Return how many levels a transition exits and enters, as
 /// `(exit_levels, enter_levels)`.
 ///
-/// `source_depth` and `target_depth` are the depths of the source and target
-/// leaves, and `common_depth` is the depth of their deepest common ancestor,
-/// or `0` if they have none. When `same_leaf` is `true`, the transition exits
-/// and enters exactly the source leaf and the depths are not consulted.
-pub(crate) fn local_path(
-    source_depth: usize,
+/// `leaf_depth` is the depth of the active leaf and `handler_depth` the depth
+/// of the node on its chain that handles the transition. `target_depth` is the
+/// depth of the target vertex and `target_leaf_depth` the depth of the leaf
+/// that entering it ends in. `common_depth` is the depth of the deepest node
+/// that is an ancestor of, or the same node as, both the handling node and the
+/// target vertex, or `0` if there is none.
+///
+/// The exit levels count from the active leaf up to the boundary and the enter
+/// levels count from the boundary down to the target leaf. For an external
+/// transition the boundary is `common_depth - 1` when the common node is the
+/// handling node or the target vertex, so that node is exited and entered, and
+/// `common_depth` otherwise. For a well-formed local transition the boundary
+/// is `handler_depth`.
+///
+/// The arguments must satisfy `1 <= handler_depth <= leaf_depth`,
+/// `1 <= target_depth <= target_leaf_depth` and
+/// `common_depth <= min(handler_depth, target_depth)`.
+///
+/// A local transition is well-formed when the handling node is not a leaf, the
+/// target vertex lies strictly inside it, and so the common node is the
+/// handling node. Violating this is a logic error: debug builds panic, and
+/// release builds treat the transition as an external one.
+///
+/// # Panics
+///
+/// Panics in debug builds if `kind` is [`TransitionKind::Local`] and the
+/// handling node is the active leaf, the target vertex is outside the handling
+/// node, or the target vertex is the handling node.
+pub(crate) fn transition_levels(
+    leaf_depth: usize,
+    target_leaf_depth: usize,
+    handler_depth: usize,
     target_depth: usize,
     common_depth: usize,
-    same_leaf: bool,
+    kind: TransitionKind,
 ) -> (usize, usize) {
-    if same_leaf {
-        return (1, 1);
-    }
+    let external_boundary = if common_depth == handler_depth || common_depth == target_depth {
+        common_depth - 1
+    } else {
+        common_depth
+    };
 
-    (source_depth - common_depth, target_depth - common_depth)
+    let boundary = match kind {
+        TransitionKind::External => external_boundary,
+        TransitionKind::Local => {
+            debug_assert!(
+                handler_depth != leaf_depth,
+                "local transition from a leaf state"
+            );
+            debug_assert!(
+                common_depth == handler_depth,
+                "local transition to a target outside its source"
+            );
+            debug_assert!(
+                target_depth != handler_depth,
+                "local transition to its own source"
+            );
+
+            let well_formed = handler_depth != leaf_depth
+                && common_depth == handler_depth
+                && target_depth > handler_depth;
+
+            if well_formed {
+                handler_depth
+            } else {
+                external_boundary
+            }
+        }
+    };
+
+    (leaf_depth - boundary, target_leaf_depth - boundary)
 }
 
 /// Return how many levels an external transition exits and enters, as
@@ -113,43 +175,23 @@ macro_rules! hierarchy_algorithms {
             source: &mut M::State,
             target: &mut M::State,
         ) -> (usize, usize) {
-            let same_leaf = source.same_state(target);
             let source_depth = state_depth::<M>(source);
             let target_depth = state_depth::<M>(target);
 
-            let common_depth = if same_leaf {
+            let common_depth = if source.same_state(target) {
                 source_depth
             } else {
                 leaf_common_depth::<M>(source, source_depth, target, target_depth)
             };
 
-            crate::hierarchy::local_path(source_depth, target_depth, common_depth, same_leaf)
-        }
-
-        /// Return the depth of the deepest node that is an ancestor of both
-        /// `source` and `target`, or `0` if there is none.
-        ///
-        /// `source` and `target` are distinct leaves at `source_depth` and
-        /// `target_depth`.
-        fn leaf_common_depth<M: IntoStateMachine>(
-            source: &mut M::State,
-            source_depth: usize,
-            target: &mut M::State,
-            target_depth: usize,
-        ) -> usize {
-            // A leaf of depth 1 has no superstate, so its only common ancestor
-            // with any other leaf is the implicit top at depth 0.
-            match (source.superstate(), target.superstate()) {
-                (Some(mut source_superstate), Some(mut target_superstate)) => {
-                    common_ancestor_depth::<M>(
-                        &mut source_superstate,
-                        source_depth - 1,
-                        &mut target_superstate,
-                        target_depth - 1,
-                    )
-                }
-                _ => 0,
-            }
+            crate::hierarchy::transition_levels(
+                source_depth,
+                target_depth,
+                source_depth,
+                target_depth,
+                common_depth,
+                crate::private::TransitionKind::External,
+            )
         }
 
         /// Return how many levels an external transition from `source` to
@@ -196,6 +238,32 @@ macro_rules! hierarchy_algorithms {
                 target_inside_handler,
                 local,
             )
+        }
+
+        /// Return the depth of the deepest node that is an ancestor of both
+        /// `source` and `target`, or `0` if there is none.
+        ///
+        /// `source` and `target` are distinct leaves at `source_depth` and
+        /// `target_depth`.
+        fn leaf_common_depth<M: IntoStateMachine>(
+            source: &mut M::State,
+            source_depth: usize,
+            target: &mut M::State,
+            target_depth: usize,
+        ) -> usize {
+            // A leaf of depth 1 has no superstate, so its only common ancestor
+            // with any other leaf is the implicit top at depth 0.
+            match (source.superstate(), target.superstate()) {
+                (Some(mut source_superstate), Some(mut target_superstate)) => {
+                    common_ancestor_depth::<M>(
+                        &mut source_superstate,
+                        source_depth - 1,
+                        &mut target_superstate,
+                        target_depth - 1,
+                    )
+                }
+                _ => 0,
+            }
         }
 
         /// Return the depth of the deepest superstate that is an ancestor of,
@@ -333,41 +401,23 @@ macro_rules! owned_hierarchy_algorithms {
             source: &mut M::State,
             target: &mut M::State,
         ) -> (usize, usize) {
-            let same_leaf = source.same_state(target);
             let source_depth = state_depth::<M>(source);
             let target_depth = state_depth::<M>(target);
 
-            let common_depth = if same_leaf {
+            let common_depth = if source.same_state(target) {
                 source_depth
             } else {
                 leaf_common_depth::<M>(source, source_depth, target, target_depth)
             };
 
-            crate::hierarchy::local_path(source_depth, target_depth, common_depth, same_leaf)
-        }
-
-        /// Return the depth of the deepest node that is an ancestor of both
-        /// `source` and `target`, or `0` if there is none.
-        ///
-        /// `source` and `target` are distinct leaves at `source_depth` and
-        /// `target_depth`.
-        fn leaf_common_depth<M: IntoStateMachine>(
-            source: &mut M::State,
-            source_depth: usize,
-            target: &mut M::State,
-            target_depth: usize,
-        ) -> usize {
-            // A leaf of depth 1 has no superstate, so its only common ancestor
-            // with any other leaf is the implicit top at depth 0.
-            match (source.superstate(), target.superstate()) {
-                (Some(source_superstate), Some(target_superstate)) => common_ancestor_depth::<M>(
-                    source_superstate,
-                    source_depth - 1,
-                    target_superstate,
-                    target_depth - 1,
-                ),
-                _ => 0,
-            }
+            crate::hierarchy::transition_levels(
+                source_depth,
+                target_depth,
+                source_depth,
+                target_depth,
+                common_depth,
+                crate::private::TransitionKind::External,
+            )
         }
 
         /// Return how many levels an external transition from `source` to
@@ -413,6 +463,30 @@ macro_rules! owned_hierarchy_algorithms {
                 target_inside_handler,
                 local,
             )
+        }
+
+        /// Return the depth of the deepest node that is an ancestor of both
+        /// `source` and `target`, or `0` if there is none.
+        ///
+        /// `source` and `target` are distinct leaves at `source_depth` and
+        /// `target_depth`.
+        fn leaf_common_depth<M: IntoStateMachine>(
+            source: &mut M::State,
+            source_depth: usize,
+            target: &mut M::State,
+            target_depth: usize,
+        ) -> usize {
+            // A leaf of depth 1 has no superstate, so its only common ancestor
+            // with any other leaf is the implicit top at depth 0.
+            match (source.superstate(), target.superstate()) {
+                (Some(source_superstate), Some(target_superstate)) => common_ancestor_depth::<M>(
+                    source_superstate,
+                    source_depth - 1,
+                    target_superstate,
+                    target_depth - 1,
+                ),
+                _ => 0,
+            }
         }
 
         /// Return the ancestor of `superstate` at `depth`, or `None` if the
@@ -474,3 +548,85 @@ macro_rules! owned_hierarchy_algorithms {
 
 #[cfg(feature = "async")]
 pub(crate) use owned_hierarchy_algorithms;
+
+// MARK: Tests
+
+#[cfg(test)]
+mod tests {
+    use super::transition_levels;
+    use crate::private::TransitionKind::{External, Local};
+
+    #[test]
+    fn self_transition_of_a_leaf_takes_one_level() {
+        assert_eq!(transition_levels(3, 3, 3, 3, 3, External), (1, 1));
+    }
+
+    #[test]
+    fn transition_between_leaves_stops_below_common_ancestor() {
+        assert_eq!(transition_levels(3, 2, 3, 2, 1, External), (2, 1));
+    }
+
+    #[test]
+    fn ancestor_target_is_exited_and_entered() {
+        assert_eq!(transition_levels(3, 2, 3, 1, 1, External), (3, 2));
+    }
+
+    #[test]
+    fn external_transition_into_handler_reenters_it() {
+        assert_eq!(transition_levels(3, 3, 1, 3, 1, External), (3, 3));
+    }
+
+    #[test]
+    fn local_transition_stays_inside_handler() {
+        assert_eq!(transition_levels(3, 3, 1, 3, 1, Local), (2, 2));
+    }
+
+    #[test]
+    fn transition_without_common_ancestor_exits_every_level() {
+        assert_eq!(transition_levels(2, 1, 1, 1, 0, External), (2, 1));
+    }
+
+    #[test]
+    fn transition_out_of_handler_stops_below_common_ancestor() {
+        assert_eq!(transition_levels(3, 3, 2, 3, 1, External), (2, 2));
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition from a leaf state")]
+    fn local_transition_from_leaf_panics() {
+        transition_levels(3, 3, 3, 3, 2, Local);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition to a target outside its source")]
+    fn local_transition_to_outside_target_panics() {
+        transition_levels(3, 2, 2, 2, 1, Local);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition to its own source")]
+    fn local_transition_to_own_source_panics() {
+        transition_levels(3, 3, 1, 1, 1, Local);
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_from_leaf_falls_back_to_external() {
+        assert_eq!(transition_levels(3, 3, 3, 3, 2, Local), (1, 1));
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_to_outside_target_falls_back_to_external() {
+        assert_eq!(transition_levels(3, 2, 2, 2, 1, Local), (2, 1));
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_to_own_source_falls_back_to_external() {
+        assert_eq!(transition_levels(3, 3, 1, 1, 1, Local), (3, 3));
+    }
+}
