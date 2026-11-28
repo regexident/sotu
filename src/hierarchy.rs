@@ -1,7 +1,7 @@
 //! Depth and transition level computations over a state hierarchy.
 //!
-//! `transition_levels` and `external_path` hold the level arithmetic, which is
-//! the same in every mode. The walks along the chain of superstates above a leaf state differ
+//! `transition_levels` holds the level arithmetic, which is the same in every
+//! mode. The walks along the chain of superstates above a leaf state differ
 //! between modes, so a macro generates them in the module that invokes it,
 //! where the names `IntoStateMachine`, `State` and `Superstate` refer to that
 //! mode's traits.
@@ -114,35 +114,6 @@ pub(crate) fn transition_levels(
     (leaf_depth - boundary, target_leaf_depth - boundary)
 }
 
-/// Return how many levels an external transition exits and enters, as
-/// `(exit_levels, enter_levels)`.
-///
-/// The transition is handled by the node at `handler_depth` on the chain of
-/// the source leaf, which has depth `source_depth`. A `handler_depth` of `0`
-/// or beyond `source_depth` names no handling node. `target_inside_handler`
-/// reports whether the target leaf, at `target_depth`, is the handling node or
-/// lies below it. In that case the handling node and every level below it are
-/// exited and entered again. Otherwise the transition takes the levels of the
-/// local transition between the same leaves, which `local` holds.
-pub(crate) fn external_path(
-    source_depth: usize,
-    target_depth: usize,
-    handler_depth: usize,
-    target_inside_handler: bool,
-    local: (usize, usize),
-) -> (usize, usize) {
-    let names_handler = handler_depth != 0 && handler_depth <= source_depth;
-
-    if names_handler && target_inside_handler {
-        return (
-            source_depth - handler_depth + 1,
-            target_depth - handler_depth + 1,
-        );
-    }
-
-    local
-}
-
 // MARK: Borrowing Walks
 
 /// Generate the hierarchy algorithms in the invoking module.
@@ -199,7 +170,7 @@ macro_rules! hierarchy_algorithms {
         /// as `(exit_levels, enter_levels)`.
         ///
         /// A `handler_depth` of `0` or beyond the depth of `source` names no
-        /// handling node, so the transition is treated as a local one.
+        /// handling node, so `source` itself is taken as the handling node.
         pub(crate) fn external_transition_path<M: IntoStateMachine>(
             source: &mut M::State,
             target: &mut M::State,
@@ -208,9 +179,15 @@ macro_rules! hierarchy_algorithms {
             let source_depth = state_depth::<M>(source);
             let target_depth = state_depth::<M>(target);
 
+            let handler_depth = if (1..=source_depth).contains(&handler_depth) {
+                handler_depth
+            } else {
+                source_depth
+            };
+
             let target_inside_handler = if handler_depth == source_depth {
                 source.same_state(target)
-            } else if (1..source_depth).contains(&handler_depth) && target_depth > handler_depth {
+            } else if target_depth > handler_depth {
                 // Both depths exceed `handler_depth`, so both leaves have a
                 // superstate.
                 match (source.superstate(), target.superstate()) {
@@ -229,14 +206,19 @@ macro_rules! hierarchy_algorithms {
                 false
             };
 
-            let local = transition_path::<M>(source, target);
+            let common_depth = if target_inside_handler {
+                handler_depth
+            } else {
+                leaf_common_depth::<M>(source, source_depth, target, target_depth)
+            };
 
-            crate::hierarchy::external_path(
+            crate::hierarchy::transition_levels(
                 source_depth,
                 target_depth,
                 handler_depth,
-                target_inside_handler,
-                local,
+                target_depth,
+                common_depth,
+                crate::private::TransitionKind::External,
             )
         }
 
@@ -425,7 +407,7 @@ macro_rules! owned_hierarchy_algorithms {
         /// as `(exit_levels, enter_levels)`.
         ///
         /// A `handler_depth` of `0` or beyond the depth of `source` names no
-        /// handling node, so the transition is treated as a local one.
+        /// handling node, so `source` itself is taken as the handling node.
         pub(crate) fn external_transition_path<M: IntoStateMachine>(
             source: &mut M::State,
             target: &mut M::State,
@@ -434,9 +416,15 @@ macro_rules! owned_hierarchy_algorithms {
             let source_depth = state_depth::<M>(source);
             let target_depth = state_depth::<M>(target);
 
+            let handler_depth = if (1..=source_depth).contains(&handler_depth) {
+                handler_depth
+            } else {
+                source_depth
+            };
+
             let target_inside_handler = if handler_depth == source_depth {
                 source.same_state(target)
-            } else if (1..source_depth).contains(&handler_depth) && target_depth > handler_depth {
+            } else if target_depth > handler_depth {
                 // Both depths exceed `handler_depth`, so both leaves have a
                 // superstate.
                 let source_handler = source.superstate().and_then(|superstate| {
@@ -454,14 +442,19 @@ macro_rules! owned_hierarchy_algorithms {
                 false
             };
 
-            let local = transition_path::<M>(source, target);
+            let common_depth = if target_inside_handler {
+                handler_depth
+            } else {
+                leaf_common_depth::<M>(source, source_depth, target, target_depth)
+            };
 
-            crate::hierarchy::external_path(
+            crate::hierarchy::transition_levels(
                 source_depth,
                 target_depth,
                 handler_depth,
-                target_inside_handler,
-                local,
+                target_depth,
+                common_depth,
+                crate::private::TransitionKind::External,
             )
         }
 
