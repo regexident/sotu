@@ -111,6 +111,23 @@ impl<S> StateTarget<S> {
         (self.leaf, self.vertex)
     }
 
+    /// Return a mutable reference to the leaf state the transition ends in.
+    pub(crate) fn leaf_mut(&mut self) -> &mut S {
+        &mut self.leaf
+    }
+
+    /// Return the depth of the node the target names, given the depth of its
+    /// leaf.
+    ///
+    /// A target that names its leaf has the depth of that leaf. A target that
+    /// names a composite node has the depth stored in the vertex.
+    pub(crate) fn vertex_depth(&self, leaf_depth: usize) -> usize {
+        match self.vertex {
+            Vertex::Leaf => leaf_depth,
+            Vertex::Composite { depth } => depth,
+        }
+    }
+
     /// Return a reference to the leaf state the transition ends in.
     pub fn leaf(&self) -> &S {
         &self.leaf

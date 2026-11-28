@@ -16,9 +16,9 @@ use common::tree::leaf_node;
 use common::tree::state_for;
 use futures::executor::block_on;
 use proptest::prop_assert_eq;
-use sotu::Outcome;
 use sotu::awaitable::StateExt as _;
 use sotu::blocking::StateExt as _;
+use sotu::{Outcome, StateTarget};
 use test_strategy::proptest;
 
 // MARK: Depth
@@ -41,11 +41,11 @@ fn transition_path_matches_blocking(source: Leaf, target: Leaf) {
     let mut async_source = async_state_for(source);
     let mut async_target = async_state_for(target);
     let mut blocking_source = state_for(source);
-    let mut blocking_target = state_for(target);
+    let mut blocking_target = StateTarget::from(state_for(target));
 
     prop_assert_eq!(
         async_source.transition_path(&mut async_target),
-        blocking_source.transition_path(&mut blocking_target)
+        blocking_source.local_transition_path(&mut blocking_target, depth_of(leaf_node(source)))
     );
 }
 
@@ -61,11 +61,11 @@ fn external_transition_path_matches_blocking(
     let mut async_source = async_state_for(source);
     let mut async_target = async_state_for(target);
     let mut blocking_source = state_for(source);
-    let mut blocking_target = state_for(target);
+    let mut blocking_target = StateTarget::from(state_for(target));
 
     prop_assert_eq!(
         async_source.external_transition_path(&mut async_target, handler_depth),
-        blocking_source.external_transition_path(&mut blocking_target, handler_depth)
+        blocking_source.transition_path(&mut blocking_target, handler_depth)
     );
 }
 
