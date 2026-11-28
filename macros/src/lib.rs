@@ -191,7 +191,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `entry_action = action` | none | The `#[action]` that runs when the node is entered. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `exit_action = action` | none | The `#[action]` that runs when the node is left. |
 /// | `#[state]`, `#[superstate]` | `local_storage(field: Type, ...)` | none | Extra fields of the variant that no handler input declares. A `#[superstate]` uses the listed type as written, so it must be the reference that the superstate borrows from the leaf, such as `unit: &'sub mut char` or `unit: &'sub char`. The leaf declares the plain `unit: char` field. |
-/// | `#[superstate]` | `initial = expression` | none | The state that the generated constructor `Superstate::name()` returns. |
+/// | `#[superstate]` | `initial = expression` | none | The state that the generated constructor `Superstate::name()` enters the superstate at. |
 /// | `#[superstate]`, `#[submachine]` | `name = Name` | PascalCase of the function name | The name of the variant. |
 /// | `#[submachine]` | `machine = Type` | none, required | The type of the mounted machine. |
 /// | `#[submachine]` | `field = ident` | none, required | The field of the storage that holds the mounted machine. |
@@ -223,8 +223,10 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///   superstate borrows local storage or the machine has a mount, and the
 ///   superstate type is `()` if the machine has neither superstates nor mounts.
 /// - For each `#[superstate]` with `initial` and for each mount, a constructor
-///   `Superstate::name()` that returns the state to enter the node at. For a
-///   mount it is the child's initial state.
+///   `Superstate::name()` that returns a `StateTarget` naming the node itself,
+///   so that a transition to it exits and re-enters the node. The target
+///   enters the node at the `initial` state, and a mount at the child's
+///   initial state.
 /// - The trait implementations named above, and the implementations that let
 ///   the machine be mounted in another machine.
 ///
@@ -395,9 +397,10 @@ pub fn state(
 /// local storage inputs are borrowed from the active leaf. The keys are `name`,
 /// `superstate`, `entry_action`, `exit_action`, `initial` and
 /// `local_storage(field: Type, ...)`. With `initial = expression`, the macro
-/// generates a constructor `Superstate::name()` that returns the state to enter
-/// the superstate at. The keys, their defaults and the inputs are described in
-/// the documentation of [`state_machine`](macro@state_machine).
+/// generates a constructor `Superstate::name()` that returns a `StateTarget`
+/// naming the superstate and entering it at that state. The keys, their
+/// defaults and the inputs are described in the documentation of
+/// [`state_machine`](macro@state_machine).
 ///
 /// The enclosing `#[state_machine]` attribute interprets the arguments and
 /// removes this attribute from its output. Outside such a block this attribute

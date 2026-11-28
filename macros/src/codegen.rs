@@ -274,13 +274,20 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
                 .map(|mount| mount_variant(mount, &mount.superstate_type)),
         );
 
+    // A superstate constructor names the superstate itself and enters it at the
+    // leaf its `initial` expression yields.
     let initial_states = superstate.variants.iter().filter_map(|variant| {
         let initial = variant.initial.as_ref()?;
+        let leaf = quote! {
+            ::sotu::StateTarget::into_leaf(
+                ::core::convert::Into::<::sotu::StateTarget<#state>>::into(#initial)
+            )
+        };
 
-        Some((&variant.constructor, quote!(#initial)))
+        Some((&variant.constructor, leaf, variant.depth))
     });
 
-    // A mount starts in the initial state of the child.
+    // A mount names itself and enters the initial state of the child.
     let state_name = &superstate.state.name;
 
     let mount_states = mounts.iter().map(|mount| {
@@ -288,26 +295,27 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
             variant,
             constructor,
             machine,
+            depth,
             ..
         } = mount;
 
-        let initial = quote! {
+        let leaf = quote! {
             #state_name::#variant(
                 ::sotu::StateTarget::into_leaf(<#machine as ::sotu::private::Submachine>::initial())
             )
         };
 
-        (constructor, initial)
+        (constructor, leaf, *depth)
     });
 
     let constructors: Vec<TokenStream> = initial_states
         .chain(mount_states)
-        .map(|(constructor, initial)| {
+        .map(|(constructor, leaf, depth)| {
             quote! {
-                #visibility fn #constructor #constructor_generics() -> #state
+                #visibility fn #constructor #constructor_generics() -> ::sotu::StateTarget<#state>
                 #constructor_where_clause
                 {
-                    #initial
+                    ::sotu::private::composite_target(#leaf, #depth)
                 }
             }
         })
