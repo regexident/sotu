@@ -57,7 +57,7 @@ assert_eq!(machine.toggles, 2);
 
 ## Hierarchical State Machine
 
-A washer mounts a door while it loads. The door is a complete machine with its own exit point. The washer lists the door's `Close` event in its own event enum, and its `exit_handler` turns the door's exit into a transition of the washer. The washer holds the door in an `Option` field, so leaving the mount drops it.
+A washer mounts a door while it loads. The door is a complete machine with its own exit point. The washer lists the door's `Close` event in its own event enum, and its `exit_point_handler` turns the door's exit into a transition of the washer. The washer holds the door in an `Option` field, so leaving the mount drops it.
 
 ```rust
 mod door {

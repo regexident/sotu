@@ -133,8 +133,8 @@ pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
 ///
 /// Implemented for machines whose [`Submachine::ExitPoint`] is
 /// [`core::convert::Infallible`]. A parent that mounts a child without an exit
-/// handler requires this trait of the child, since an exit it can not handle
-/// would otherwise go unhandled.
+/// point handler requires this trait of the child, since an exit it can not
+/// handle would otherwise go unhandled.
 #[diagnostic::on_unimplemented(
     message = "submachine `{Self}` has exit points",
     note = "declare `exit_point_handler = …` on `#[submachine]`"

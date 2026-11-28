@@ -95,7 +95,7 @@ mod laundry {
 
     use super::{door, trace};
 
-    /// The outcome with which the exit handler answers the door's exit.
+    /// The outcome with which the exit point handler answers the door's exit.
     pub enum Answer {
         Handle,
         Leave,
@@ -103,7 +103,7 @@ mod laundry {
         Decline,
     }
 
-    /// A parent whose exit handler answers the door's exit as `answer` says.
+    /// A parent whose exit point handler answers the door's exit as `answer` says.
     pub struct Laundry {
         pub answer: Answer,
         pub door: Option<door::Door>,

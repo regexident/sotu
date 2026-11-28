@@ -73,7 +73,7 @@ pub(crate) struct MountIr {
     /// The action to run after the child's exit actions, before the instance
     /// is released.
     pub(crate) exit_action: Option<MountActionIr>,
-    /// The exit handler that answers an exit of the child with an outcome of
+    /// The exit point handler that answers an exit of the child with an outcome of
     /// the parent, or `None` if the child can not exit.
     pub(crate) exit_point_handler: Option<MountActionIr>,
     /// The hidden associated function of the shared storage that projects a
@@ -90,11 +90,11 @@ pub(crate) struct MountIr {
     pub(crate) depth: usize,
 }
 
-/// A call of an action or exit handler attached to a mount.
+/// A call of an action or exit point handler attached to a mount.
 pub(crate) struct MountActionIr {
-    /// The call to the action or exit handler.
+    /// The call to the action or exit point handler.
     pub(crate) call: CallIr,
-    /// Whether the action or exit handler takes the `submachine` input.
+    /// Whether the action or exit point handler takes the `submachine` input.
     pub(crate) takes_submachine: bool,
 }
 
@@ -145,7 +145,7 @@ pub(crate) struct MachineIr {
     /// The type of the exit points of the machine.
     pub(crate) exit_point_type: Type,
     /// Whether the machine declares its exit type, which otherwise is
-    /// `Infallible` and lets the machine be mounted without an exit handler.
+    /// `Infallible` and lets the machine be mounted without an exit point handler.
     pub(crate) declares_exit_point: bool,
     /// The type of the state enum.
     pub(crate) state: NodeTypeIr,
@@ -482,7 +482,7 @@ fn lower_mount_action(actions: &[ActionModel], name: Option<&Ident>) -> Option<M
     })
 }
 
-/// Lower the call of the exit handler that `name` names, or `None` without a
+/// Lower the call of the exit point handler that `name` names, or `None` without a
 /// name.
 fn lower_exit_point_handler(model: &Model, name: Option<&Ident>) -> Option<MountActionIr> {
     let name = name?;

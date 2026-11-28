@@ -662,7 +662,7 @@ fn instances_follow_mount_lifetime_in_awaitable_parent() {
     assert_eq!(trace::take(), ["door created", "enter opened"]);
 }
 
-// MARK: Exit Handlers
+// MARK: Exit Point Handlers
 
 #[test]
 fn async_exit_point_handler_routes_child_exit() {

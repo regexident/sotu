@@ -225,7 +225,7 @@ fn mounted_machine_runs_without_standard_traits() {
     // Initialization enters `idle` (1). `Start` creates the child through the
     // factory (2) and enters `cycle` (3) and `filling` (4). The first `Spin`
     // exits `filling` (5), and the second is handled inside `spinning` (6).
-    // `Stop` reaches the mount handler only (7). `Drain` reaches the exit
+    // `Stop` reaches the mount handler only (7). `Drain` reaches the exit point
     // handler (8), whose exit terminates the parent through `spinning` (9),
     // `cycle` (10) and the mount (11). Restarting enters `idle` again, and
     // `Start` creates and enters a fresh child.
