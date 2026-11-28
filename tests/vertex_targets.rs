@@ -367,6 +367,8 @@ mod awaitable {
         pub enum Event {
             Local,
             External,
+            LeafLocal,
+            Outside,
         }
 
         #[state_machine(initial = State::start(), awaitable)]
@@ -374,21 +376,22 @@ mod awaitable {
             #[state(superstate = inner, entry_action = enter_start, exit_action = exit_start)]
             fn start(event: &Event) -> Outcome<State> {
                 match event {
-                    Event::Local | Event::External => Super,
+                    Event::LeafLocal => LocalTransition(State::goal().into()),
+                    Event::Local | Event::External | Event::Outside => Super,
                 }
             }
 
             #[state(superstate = inner, entry_action = enter_goal, exit_action = exit_goal)]
             fn goal(event: &Event) -> Outcome<State> {
                 match event {
-                    Event::Local | Event::External => Super,
+                    Event::Local | Event::External | Event::LeafLocal | Event::Outside => Super,
                 }
             }
 
             #[superstate(superstate = outer, entry_action = enter_inner, exit_action = exit_inner)]
             fn inner(event: &Event) -> Outcome<State> {
                 match event {
-                    Event::Local | Event::External => Super,
+                    Event::Local | Event::External | Event::LeafLocal | Event::Outside => Super,
                 }
             }
 
@@ -397,6 +400,15 @@ mod awaitable {
                 match event {
                     Event::Local => LocalTransition(State::goal().into()),
                     Event::External => Transition(State::goal().into()),
+                    Event::Outside => LocalTransition(State::away().into()),
+                    Event::LeafLocal => Super,
+                }
+            }
+
+            #[state(entry_action = enter_away, exit_action = exit_away)]
+            fn away(event: &Event) -> Outcome<State> {
+                match event {
+                    Event::Local | Event::External | Event::LeafLocal | Event::Outside => Super,
                 }
             }
 
@@ -418,6 +430,16 @@ mod awaitable {
             #[action]
             fn exit_goal() {
                 trace::record("exit goal");
+            }
+
+            #[action]
+            fn enter_away() {
+                trace::record("enter away");
+            }
+
+            #[action]
+            fn exit_away() {
+                trace::record("exit away");
             }
 
             #[action]
@@ -479,6 +501,47 @@ mod awaitable {
                 "enter inner",
                 "enter goal",
             ]
+        );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition from a leaf state")]
+    fn local_transition_from_leaf_panics() {
+        let mut machine = nested_machine();
+
+        block_on(machine.handle(nested::Event::LeafLocal, &mut ()));
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition to a target outside its source")]
+    fn local_transition_to_outside_target_panics() {
+        let mut machine = nested_machine();
+
+        block_on(machine.handle(nested::Event::Outside, &mut ()));
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_from_leaf_behaves_externally() {
+        let mut machine = nested_machine();
+
+        block_on(machine.handle(nested::Event::LeafLocal, &mut ()));
+
+        assert_eq!(trace::take(), ["exit start", "enter goal"]);
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_to_outside_target_behaves_externally() {
+        let mut machine = nested_machine();
+
+        block_on(machine.handle(nested::Event::Outside, &mut ()));
+
+        assert_eq!(
+            trace::take(),
+            ["exit start", "exit inner", "exit outer", "enter away"]
         );
     }
 }
