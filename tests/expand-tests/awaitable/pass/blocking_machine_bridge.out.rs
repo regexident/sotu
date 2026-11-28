@@ -461,11 +461,14 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn loading() -> State {
-        State::Loading(
-            ::sotu::StateTarget::into_leaf(
-                <door::Door as ::sotu::private::Submachine>::initial(),
+    pub fn loading() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            State::Loading(
+                ::sotu::StateTarget::into_leaf(
+                    <door::Door as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            2usize,
         )
     }
 }

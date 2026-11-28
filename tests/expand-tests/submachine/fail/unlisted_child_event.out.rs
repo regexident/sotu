@@ -209,11 +209,14 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn ringing() -> State {
-        State::Ringing(
-            ::sotu::StateTarget::into_leaf(
-                <bell::Bell as ::sotu::private::Submachine>::initial(),
+    pub fn ringing() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            State::Ringing(
+                ::sotu::StateTarget::into_leaf(
+                    <bell::Bell as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            1usize,
         )
     }
 }

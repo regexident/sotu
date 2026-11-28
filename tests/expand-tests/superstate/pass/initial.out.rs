@@ -34,8 +34,15 @@ mod borrowing {
         WithoutInitial { counter: &'sub mut u32 },
     }
     impl Superstate<'_> {
-        pub fn blinking() -> State {
-            State::on(0)
+        pub fn blinking() -> ::sotu::StateTarget<State> {
+            ::sotu::private::composite_target(
+                ::sotu::StateTarget::into_leaf(
+                    ::core::convert::Into::<
+                        ::sotu::StateTarget<State>,
+                    >::into(State::on(0)),
+                ),
+                1usize,
+            )
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Blinker {
@@ -145,8 +152,15 @@ mod field_less {
         Group {},
     }
     impl Superstate {
-        pub fn group() -> State {
-            State::member()
+        pub fn group() -> ::sotu::StateTarget<State> {
+            ::sotu::private::composite_target(
+                ::sotu::StateTarget::into_leaf(
+                    ::core::convert::Into::<
+                        ::sotu::StateTarget<State>,
+                    >::into(State::member()),
+                ),
+                1usize,
+            )
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {

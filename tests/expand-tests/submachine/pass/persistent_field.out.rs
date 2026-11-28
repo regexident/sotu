@@ -121,11 +121,14 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn logging() -> State {
-        State::Logging(
-            ::sotu::StateTarget::into_leaf(
-                <log::Log as ::sotu::private::Submachine>::initial(),
+    pub fn logging() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            State::Logging(
+                ::sotu::StateTarget::into_leaf(
+                    <log::Log as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            1usize,
         )
     }
 }

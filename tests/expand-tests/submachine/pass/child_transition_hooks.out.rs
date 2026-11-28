@@ -140,11 +140,14 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn pumping() -> State {
-        State::Pumping(
-            ::sotu::StateTarget::into_leaf(
-                <pump::Pump as ::sotu::private::Submachine>::initial(),
+    pub fn pumping() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            State::Pumping(
+                ::sotu::StateTarget::into_leaf(
+                    <pump::Pump as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            1usize,
         )
     }
 }

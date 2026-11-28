@@ -146,11 +146,14 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn cooling() -> State {
-        State::Cooling(
-            ::sotu::StateTarget::into_leaf(
-                <fan::Fan as ::sotu::private::Submachine>::initial(),
+    pub fn cooling() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            State::Cooling(
+                ::sotu::StateTarget::into_leaf(
+                    <fan::Fan as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            2usize,
         )
     }
 }

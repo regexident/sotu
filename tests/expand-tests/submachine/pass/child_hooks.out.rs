@@ -162,11 +162,14 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn lighting() -> State {
-        State::Lighting(
-            ::sotu::StateTarget::into_leaf(
-                <lamp::Lamp as ::sotu::private::Submachine>::initial(),
+    pub fn lighting() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            State::Lighting(
+                ::sotu::StateTarget::into_leaf(
+                    <lamp::Lamp as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            1usize,
         )
     }
 }

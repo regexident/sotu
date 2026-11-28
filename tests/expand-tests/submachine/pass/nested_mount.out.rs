@@ -95,11 +95,14 @@ mod outer {
         ),
     }
     impl Superstate<'_> {
-        pub fn nested() -> State {
-            State::Nested(
-                ::sotu::StateTarget::into_leaf(
-                    <inner::Inner as ::sotu::private::Submachine>::initial(),
+        pub fn nested() -> ::sotu::StateTarget<State> {
+            ::sotu::private::composite_target(
+                State::Nested(
+                    ::sotu::StateTarget::into_leaf(
+                        <inner::Inner as ::sotu::private::Submachine>::initial(),
+                    ),
                 ),
+                1usize,
             )
         }
     }
@@ -737,11 +740,14 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn holding() -> State {
-        State::Holding(
-            ::sotu::StateTarget::into_leaf(
-                <outer::Outer as ::sotu::private::Submachine>::initial(),
+    pub fn holding() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            State::Holding(
+                ::sotu::StateTarget::into_leaf(
+                    <outer::Outer as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            1usize,
         )
     }
 }

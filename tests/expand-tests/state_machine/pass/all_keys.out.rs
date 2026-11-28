@@ -343,11 +343,14 @@ impl<'sub> ::core::fmt::Debug for Group<'sub> {
     }
 }
 impl Group<'_> {
-    pub(crate) fn loading() -> Mode {
-        Mode::Loading(
-            ::sotu::StateTarget::into_leaf(
-                <door::Door as ::sotu::private::Submachine>::initial(),
+    pub(crate) fn loading() -> ::sotu::StateTarget<Mode> {
+        ::sotu::private::composite_target(
+            Mode::Loading(
+                ::sotu::StateTarget::into_leaf(
+                    <door::Door as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            1usize,
         )
     }
 }

@@ -108,11 +108,14 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn lit() -> State {
-        State::Lit(
-            ::sotu::StateTarget::into_leaf(
-                <lamp::Lamp as ::sotu::private::Submachine>::initial(),
+    pub fn lit() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            State::Lit(
+                ::sotu::StateTarget::into_leaf(
+                    <lamp::Lamp as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            1usize,
         )
     }
 }
