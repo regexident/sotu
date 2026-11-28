@@ -224,9 +224,51 @@ mod blocking {
         }
     }
 
+    mod quitter {
+        use sotu::prelude::*;
+
+        use crate::common::trace;
+
+        pub struct Quitter;
+
+        pub enum Event {
+            Quit,
+        }
+
+        #[derive(Debug, PartialEq)]
+        pub enum Finished {
+            Quit,
+        }
+
+        #[state_machine(initial = State::running(), exit_point = Finished)]
+        impl Quitter {
+            #[state(exit_action = exit_running)]
+            fn running(event: &Event) -> Outcome<State, Finished> {
+                match event {
+                    Event::Quit => LocalTransition(Target::ExitPoint(Finished::Quit)),
+                }
+            }
+
+            #[action]
+            fn exit_running() {
+                trace::record("exit running");
+            }
+        }
+    }
+
     /// Return an initialized `Nested` machine in `start`, with an empty trace.
     fn nested_machine() -> InitializedStateMachine<nested::Nested> {
         let machine = nested::Nested.uninitialized_state_machine().init(&mut ());
+
+        trace::take();
+
+        machine
+    }
+
+    /// Return an initialized `Quitter` machine in `running`, with an empty
+    /// trace.
+    fn quitter_machine() -> InitializedStateMachine<quitter::Quitter> {
+        let machine = quitter::Quitter.uninitialized_state_machine().init(&mut ());
 
         trace::take();
 
@@ -346,6 +388,28 @@ mod blocking {
             trace::take(),
             ["exit opened", "exit frame", "enter frame", "enter opened"]
         );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition to an exit point")]
+    fn local_transition_to_exit_point_panics() {
+        let mut machine = quitter_machine();
+
+        machine.handle(quitter::Event::Quit, &mut ());
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_to_exit_point_terminates() {
+        let mut machine = quitter_machine();
+
+        assert_eq!(
+            machine.handle(quitter::Event::Quit, &mut ()),
+            Some(&quitter::Finished::Quit)
+        );
+        assert_eq!(trace::take(), ["exit running"]);
+        assert!(machine.is_terminated());
     }
 }
 
@@ -588,9 +652,51 @@ mod awaitable {
         }
     }
 
+    mod quitter {
+        use sotu::prelude::*;
+
+        use crate::common::trace;
+
+        pub struct Quitter;
+
+        pub enum Event {
+            Quit,
+        }
+
+        #[derive(Debug, PartialEq)]
+        pub enum Finished {
+            Quit,
+        }
+
+        #[state_machine(initial = State::running(), exit_point = Finished, awaitable)]
+        impl Quitter {
+            #[state(exit_action = exit_running)]
+            fn running(event: &Event) -> Outcome<State, Finished> {
+                match event {
+                    Event::Quit => LocalTransition(Target::ExitPoint(Finished::Quit)),
+                }
+            }
+
+            #[action]
+            fn exit_running() {
+                trace::record("exit running");
+            }
+        }
+    }
+
     /// Return an initialized `Nested` machine in `start`, with an empty trace.
     fn nested_machine() -> InitializedStateMachine<nested::Nested> {
         let machine = block_on(nested::Nested.uninitialized_state_machine().init(&mut ()));
+
+        trace::take();
+
+        machine
+    }
+
+    /// Return an initialized `Quitter` machine in `running`, with an empty
+    /// trace.
+    fn quitter_machine() -> InitializedStateMachine<quitter::Quitter> {
+        let machine = block_on(quitter::Quitter.uninitialized_state_machine().init(&mut ()));
 
         trace::take();
 
@@ -743,5 +849,27 @@ mod awaitable {
             trace::take(),
             ["exit opened", "exit frame", "enter frame", "enter opened"]
         );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition to an exit point")]
+    fn local_transition_to_exit_point_panics() {
+        let mut machine = quitter_machine();
+
+        block_on(machine.handle(quitter::Event::Quit, &mut ()));
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_to_exit_point_terminates() {
+        let mut machine = quitter_machine();
+
+        assert_eq!(
+            block_on(machine.handle(quitter::Event::Quit, &mut ())),
+            Some(&quitter::Finished::Quit)
+        );
+        assert_eq!(trace::take(), ["exit running"]);
+        assert!(machine.is_terminated());
     }
 }
