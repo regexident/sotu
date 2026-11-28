@@ -464,9 +464,147 @@ mod awaitable {
         }
     }
 
+    mod framed_door {
+        use sotu::prelude::*;
+
+        use crate::common::trace;
+
+        pub struct Door;
+
+        impl Default for Door {
+            fn default() -> Self {
+                trace::record("door created");
+
+                Self
+            }
+        }
+
+        impl Drop for Door {
+            fn drop(&mut self) {
+                trace::record("door dropped");
+            }
+        }
+
+        pub struct Close;
+
+        #[derive(Event)]
+        pub enum Event {
+            Close(Close),
+        }
+
+        pub enum DoorExit {
+            Closed,
+        }
+
+        #[state_machine(initial = State::opened(), exit_point = DoorExit, awaitable)]
+        impl Door {
+            #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
+            fn opened(event: &Event) -> Outcome<State, DoorExit> {
+                match event {
+                    Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+                }
+            }
+
+            #[superstate(entry_action = enter_frame, exit_action = exit_frame)]
+            fn frame(event: &Event) -> Outcome<State, DoorExit> {
+                match event {
+                    Event::Close(_) => Super,
+                }
+            }
+
+            #[action]
+            fn enter_opened() {
+                trace::record("enter opened");
+            }
+
+            #[action]
+            fn exit_opened() {
+                trace::record("exit opened");
+            }
+
+            #[action]
+            fn enter_frame() {
+                trace::record("enter frame");
+            }
+
+            #[action]
+            fn exit_frame() {
+                trace::record("exit frame");
+            }
+        }
+    }
+
+    mod exit_house {
+        use sotu::prelude::*;
+
+        use super::framed_door;
+
+        /// A parent whose exit point handler answers the door's exit with a
+        /// local transition if `keep` is set and with an external one otherwise.
+        pub struct ExitHouse {
+            pub door: Option<framed_door::Door>,
+            pub keep: bool,
+        }
+
+        pub struct Recreate;
+
+        pub struct Keep;
+
+        #[derive(Event)]
+        pub enum Event {
+            Close(framed_door::Close),
+            Recreate(Recreate),
+            Keep(Keep),
+        }
+
+        #[state_machine(initial = State::loading(framed_door::State::opened()), awaitable)]
+        impl ExitHouse {
+            #[submachine(
+                machine = framed_door::Door,
+                field = door,
+                exit_point_handler = door_exited
+            )]
+            fn loading(event: &Event) -> Outcome<State> {
+                match event {
+                    Event::Close(_) => Handled,
+                    Event::Recreate(_) => {
+                        Transition(State::loading(framed_door::State::opened()).into())
+                    }
+                    Event::Keep(_) => {
+                        LocalTransition(State::loading(framed_door::State::opened()).into())
+                    }
+                }
+            }
+
+            #[exit_point_handler]
+            fn door_exited(&self, exit_point: framed_door::DoorExit) -> Outcome<State> {
+                let target = State::loading(framed_door::State::opened()).into();
+
+                match (exit_point, self.keep) {
+                    (framed_door::DoorExit::Closed, true) => LocalTransition(target),
+                    (framed_door::DoorExit::Closed, false) => Transition(target),
+                }
+            }
+        }
+    }
+
     /// Return an initialized `Nested` machine in `start`, with an empty trace.
     fn nested_machine() -> InitializedStateMachine<nested::Nested> {
         let machine = block_on(nested::Nested.uninitialized_state_machine().init(&mut ()));
+
+        trace::take();
+
+        machine
+    }
+
+    /// Return an initialized `ExitHouse` machine with its door opened, with an
+    /// empty trace.
+    fn exit_house_machine(keep: bool) -> InitializedStateMachine<exit_house::ExitHouse> {
+        let machine = block_on(
+            exit_house::ExitHouse { door: None, keep }
+                .uninitialized_state_machine()
+                .init(&mut ()),
+        );
 
         trace::take();
 
@@ -542,6 +680,68 @@ mod awaitable {
         assert_eq!(
             trace::take(),
             ["exit start", "exit inner", "exit outer", "enter away"]
+        );
+    }
+
+    #[test]
+    fn mount_handler_transition_recreates_instance() {
+        let mut machine = exit_house_machine(false);
+
+        block_on(machine.handle(exit_house::Recreate, &mut ()));
+
+        assert_eq!(
+            trace::take(),
+            [
+                "exit opened",
+                "exit frame",
+                "door dropped",
+                "door created",
+                "enter frame",
+                "enter opened",
+            ]
+        );
+    }
+
+    #[test]
+    fn mount_handler_local_transition_keeps_instance() {
+        let mut machine = exit_house_machine(false);
+
+        block_on(machine.handle(exit_house::Keep, &mut ()));
+
+        assert_eq!(
+            trace::take(),
+            ["exit opened", "exit frame", "enter frame", "enter opened"]
+        );
+    }
+
+    #[test]
+    fn exit_point_handler_transition_recreates_instance() {
+        let mut machine = exit_house_machine(false);
+
+        block_on(machine.handle(framed_door::Close, &mut ()));
+
+        assert_eq!(
+            trace::take(),
+            [
+                "exit opened",
+                "exit frame",
+                "door dropped",
+                "door created",
+                "enter frame",
+                "enter opened",
+            ]
+        );
+    }
+
+    #[test]
+    fn exit_point_handler_local_transition_keeps_instance() {
+        let mut machine = exit_house_machine(true);
+
+        block_on(machine.handle(framed_door::Close, &mut ()));
+
+        assert_eq!(
+            trace::take(),
+            ["exit opened", "exit frame", "enter frame", "enter opened"]
         );
     }
 }
