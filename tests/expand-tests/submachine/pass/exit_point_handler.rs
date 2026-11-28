@@ -19,7 +19,7 @@ mod door {
         Closed,
     }
 
-    #[state_machine(initial = State::opened(), exit = DoorExit)]
+    #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state(superstate = frame)]
         fn opened(event: &Event) -> Outcome<State, DoorExit> {
@@ -62,7 +62,7 @@ impl House {
     }
 
     /// The door's exits go to `door_exited`.
-    #[submachine(machine = door::Door, field = door, exit_handler = door_exited)]
+    #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
     fn loading(event: &Event) -> Outcome<State> {
         match event {
             Event::Start(_) => Handled,
@@ -70,9 +70,9 @@ impl House {
         }
     }
 
-    #[exit_handler]
-    fn door_exited(submachine: &mut door::Door, exit: door::DoorExit) -> Outcome<State> {
-        match exit {
+    #[exit_point_handler]
+    fn door_exited(submachine: &mut door::Door, exit_point: door::DoorExit) -> Outcome<State> {
+        match exit_point {
             door::DoorExit::Closed if submachine.openings > 0 => Transition(State::idle()),
             door::DoorExit::Closed => Super,
         }

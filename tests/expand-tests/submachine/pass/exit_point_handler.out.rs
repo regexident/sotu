@@ -279,8 +279,11 @@ impl House {
             Event::Close(_) => Super,
         }
     }
-    fn door_exited(submachine: &mut door::Door, exit: door::DoorExit) -> Outcome<State> {
-        match exit {
+    fn door_exited(
+        submachine: &mut door::Door,
+        exit_point: door::DoorExit,
+    ) -> Outcome<State> {
+        match exit_point {
             door::DoorExit::Closed if submachine.openings > 0 => {
                 Transition(State::idle())
             }
@@ -490,12 +493,12 @@ where
                                         handler_offset,
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Exit(exit) => {
+                                ::sotu::private::NodeOutcome::Exit(exit_point) => {
                                     match ::sotu::private::MountField::<
                                         door::Door,
                                     >::get_mut(&mut shared_storage.door) {
                                         ::core::option::Option::Some(submachine) => {
-                                            match House::door_exited(submachine, exit) {
+                                            match House::door_exited(submachine, exit_point) {
                                                 ::sotu::Outcome::Handled => {
                                                     ::sotu::private::NodeOutcome::Handled
                                                 }
@@ -873,12 +876,12 @@ where
                                         handler_offset,
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Exit(exit) => {
+                                ::sotu::private::NodeOutcome::Exit(exit_point) => {
                                     match ::sotu::private::MountField::<
                                         door::Door,
                                     >::get_mut(&mut shared_storage.door) {
                                         ::core::option::Option::Some(submachine) => {
-                                            match House::door_exited(submachine, exit) {
+                                            match House::door_exited(submachine, exit_point) {
                                                 ::sotu::Outcome::Handled => {
                                                     ::sotu::private::NodeOutcome::Handled
                                                 }

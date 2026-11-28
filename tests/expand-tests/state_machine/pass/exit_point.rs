@@ -6,7 +6,7 @@ pub enum Done {
     Finished,
 }
 
-#[state_machine(initial = State::running(), exit = Done)]
+#[state_machine(initial = State::running(), exit_point = Done)]
 impl Finisher {
     #[state(superstate = group)]
     fn running() -> Outcome<State, Done> {

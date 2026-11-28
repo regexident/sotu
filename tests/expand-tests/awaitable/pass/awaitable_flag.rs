@@ -14,7 +14,7 @@ pub struct Button {
     pub presses: u32,
 }
 
-#[state_machine(initial = State::idle(), exit = Done, awaitable)]
+#[state_machine(initial = State::idle(), exit_point = Done, awaitable)]
 impl Button {
     #[state(entry_action = count)]
     fn idle(event: &Event) -> Outcome<State, Done> {
