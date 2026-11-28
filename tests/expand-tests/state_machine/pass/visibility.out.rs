@@ -27,8 +27,13 @@ pub(crate) enum Superstate {
     Wired {},
 }
 impl Superstate {
-    pub(crate) fn wired() -> State {
-        State::off()
+    pub(crate) fn wired() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            ::sotu::StateTarget::into_leaf(
+                ::core::convert::Into::<::sotu::StateTarget<State>>::into(State::off()),
+            ),
+            1usize,
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Switch {

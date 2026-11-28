@@ -37,8 +37,13 @@ impl<'sub> ::core::fmt::Debug for Group<'sub> {
     }
 }
 impl Group<'_> {
-    pub fn blinking() -> State {
-        State::on(0)
+    pub fn blinking() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            ::sotu::StateTarget::into_leaf(
+                ::core::convert::Into::<::sotu::StateTarget<State>>::into(State::on(0)),
+            ),
+            1usize,
+        )
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Blinker {

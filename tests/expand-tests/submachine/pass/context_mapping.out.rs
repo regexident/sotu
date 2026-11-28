@@ -209,11 +209,14 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn printing() -> State {
-        State::Printing(
-            ::sotu::StateTarget::into_leaf(
-                <printer::Printer as ::sotu::private::Submachine>::initial(),
+    pub fn printing() -> ::sotu::StateTarget<State> {
+        ::sotu::private::composite_target(
+            State::Printing(
+                ::sotu::StateTarget::into_leaf(
+                    <printer::Printer as ::sotu::private::Submachine>::initial(),
+                ),
             ),
+            1usize,
         )
     }
 }
