@@ -21,18 +21,18 @@ mod mixed {
         fn exclusive(&mut self, event: &Event) -> Outcome<State> {
             self.visits += 1;
             match event {
-                Event::Next => Transition(State::shared()),
+                Event::Next => Transition(State::shared().into()),
             }
         }
         fn shared(&self, event: &Event) -> Outcome<State> {
             match event {
                 Event::Next if self.visits > 1 => Handled,
-                Event::Next => Transition(State::detached()),
+                Event::Next => Transition(State::detached().into()),
             }
         }
         fn detached(event: &Event) -> Outcome<State> {
             match event {
-                Event::Next => Transition(State::exclusive()),
+                Event::Next => Transition(State::exclusive().into()),
             }
         }
     }

@@ -73,7 +73,7 @@ impl ::core::default::Default for House {
 impl House {
     fn idle(context: &mut u16) -> Outcome<State> {
         *context += 1;
-        Transition(Superstate::loading())
+        Transition(Superstate::loading().into())
     }
     fn loading() -> Outcome<State> {
         Handled

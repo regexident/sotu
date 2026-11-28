@@ -349,7 +349,7 @@ impl ::core::default::Default for Hall {
 }
 impl Hall {
     fn idle() -> Outcome<State> {
-        Transition(Superstate::loading())
+        Transition(Superstate::loading().into())
     }
     fn loading() -> Outcome<State> {
         Handled

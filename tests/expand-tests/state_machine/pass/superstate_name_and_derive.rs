@@ -10,7 +10,7 @@ impl Blinker {
     #[state(superstate = blinking)]
     fn on(count: &mut u8) -> Outcome<State> {
         if *count > 9 {
-            Transition(State::on(0))
+            Transition(State::on(0).into())
         } else {
             Super
         }

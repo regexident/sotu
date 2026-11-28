@@ -36,7 +36,7 @@ impl House {
     #[state]
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Enter => Transition(Superstate::loading()),
+            Event::Enter => Transition(Superstate::loading().into()),
             Event::Knock => Handled,
         }
     }

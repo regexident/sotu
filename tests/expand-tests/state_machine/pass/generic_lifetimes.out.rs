@@ -61,7 +61,7 @@ pub struct Reader<'a, 'b> {
 impl<'a, 'b: 'a> Reader<'a, 'b> {
     fn waiting(event: &Input<'a>) -> Outcome<State<'a>> {
         match event {
-            Input::Line(Line(text)) => Transition(State::remembering(*text)),
+            Input::Line(Line(text)) => Transition(State::remembering(*text).into()),
         }
     }
     fn remembering(event: &Input<'a>) -> Outcome<State<'a>> {

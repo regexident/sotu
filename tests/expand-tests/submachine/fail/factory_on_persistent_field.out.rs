@@ -55,7 +55,7 @@ pub struct House {
 }
 impl House {
     fn idle() -> Outcome<State> {
-        Transition(Superstate::loading())
+        Transition(Superstate::loading().into())
     }
     fn loading() -> Outcome<State> {
         Handled

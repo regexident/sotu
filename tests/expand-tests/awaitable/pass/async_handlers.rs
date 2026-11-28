@@ -20,7 +20,7 @@ impl Blinker {
 
                 Handled
             }
-            Event::Reset => Transition(State::off()),
+            Event::Reset => Transition(State::off().into()),
         }
     }
 
@@ -39,7 +39,7 @@ impl Blinker {
     #[state(superstate = blinking)]
     async fn on(counter: &mut u32, event: &Event) -> Outcome<State> {
         match event {
-            Event::Tick if *counter > 3 => Transition(State::off()),
+            Event::Tick if *counter > 3 => Transition(State::off().into()),
             Event::Tick | Event::Reset => Super,
         }
     }
@@ -48,7 +48,7 @@ impl Blinker {
     fn off(event: &Event) -> Outcome<State> {
         match event {
             Event::Tick => Handled,
-            Event::Reset => Transition(State::on(0)),
+            Event::Reset => Transition(State::on(0).into()),
         }
     }
 }

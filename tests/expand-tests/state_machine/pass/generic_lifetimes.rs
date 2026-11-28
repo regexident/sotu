@@ -17,7 +17,7 @@ impl<'a, 'b: 'a> Reader<'a, 'b> {
     #[state]
     fn waiting(event: &Input<'a>) -> Outcome<State<'a>> {
         match event {
-            Input::Line(Line(text)) => Transition(State::remembering(*text)),
+            Input::Line(Line(text)) => Transition(State::remembering(*text).into()),
         }
     }
 

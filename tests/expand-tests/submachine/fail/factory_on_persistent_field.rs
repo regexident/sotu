@@ -22,7 +22,7 @@ pub struct House {
 impl House {
     #[state]
     fn idle() -> Outcome<State> {
-        Transition(Superstate::loading())
+        Transition(Superstate::loading().into())
     }
 
     #[submachine(machine = door::Door, field = door, factory = Self::make_door)]

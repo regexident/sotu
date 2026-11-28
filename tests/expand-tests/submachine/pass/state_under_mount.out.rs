@@ -75,7 +75,7 @@ impl House {
         Super
     }
     fn loading() -> Outcome<State> {
-        Transition(Superstate::loading())
+        LocalTransition(Superstate::loading().into())
     }
 }
 pub enum State {

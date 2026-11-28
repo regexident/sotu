@@ -33,7 +33,7 @@ mod printer {
 
         #[state(superstate = powered, entry_action = warm)]
         fn idle() -> Outcome<State> {
-            Transition(State::printing())
+            Transition(State::printing().into())
         }
 
         #[state(superstate = powered)]

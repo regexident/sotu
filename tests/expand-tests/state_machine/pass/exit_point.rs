@@ -15,7 +15,7 @@ impl Finisher {
 
     #[superstate]
     fn group() -> Outcome<State, Done> {
-        Exit(Done::Finished)
+        Transition(Target::ExitPoint(Done::Finished))
     }
 }
 

@@ -122,7 +122,7 @@ mod door {
                     self.pushes += 1;
                     Super
                 }
-                Event::Close(_) => Exit(Lock::Engaged),
+                Event::Close(_) => Transition(Target::ExitPoint(Lock::Engaged)),
             }
         }
         fn frame() -> Outcome<State, Lock> {
@@ -661,20 +661,20 @@ impl ::core::default::Default for Hall {
 impl Hall {
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Start(_) => Transition(Superstate::loading()),
+            Event::Start(_) => Transition(Superstate::loading().into()),
             _ => Super,
         }
     }
     fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
         match event {
-            Event::Push(_) if submachine.pushes > 3 => Transition(State::idle()),
+            Event::Push(_) if submachine.pushes > 3 => Transition(State::idle().into()),
             _ => Handled,
         }
     }
     async fn door_exited(&mut self, exit_point: door::Lock) -> Outcome<State> {
         let door::Lock::Engaged = exit_point;
         self.entries += 1;
-        Transition(State::idle())
+        Transition(State::idle().into())
     }
     async fn enter_loading(&mut self) {
         self.entries += 1;

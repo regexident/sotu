@@ -40,7 +40,7 @@ impl Tracer {
 
     #[state]
     fn a() -> Outcome<State> {
-        Transition(State::b())
+        Transition(State::b().into())
     }
 
     #[state]

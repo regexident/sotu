@@ -117,10 +117,10 @@ impl Room {
     }
     /// The fan keeps its storage between activations.
     fn cool() -> Outcome<State> {
-        Transition(State::cooling(fan::State::fast()))
+        LocalTransition(State::cooling(fan::State::fast()).into())
     }
     fn powered() -> Outcome<State> {
-        Transition(State::lit())
+        LocalTransition(State::lit().into())
     }
 }
 pub enum State {

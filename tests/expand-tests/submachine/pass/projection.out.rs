@@ -111,13 +111,13 @@ mod door {
     impl Door {
         fn opened(event: &Event) -> Outcome<State> {
             match event {
-                Event::Close(_) => Transition(State::closed()),
+                Event::Close(_) => Transition(State::closed().into()),
                 Event::Open(_) => Super,
             }
         }
         fn closed(event: &Event) -> Outcome<State> {
             match event {
-                Event::Open(_) => Transition(State::opened()),
+                Event::Open(_) => Transition(State::opened().into()),
                 Event::Close(_) => Super,
             }
         }
@@ -356,14 +356,14 @@ impl ::core::default::Default for House {
 impl House {
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Enter(_) => Transition(Superstate::loading()),
+            Event::Enter(_) => Transition(Superstate::loading().into()),
             _ => Handled,
         }
     }
     /// Events the door lists reach the door before the mount handler.
     fn loading(event: &Event) -> Outcome<State> {
         match event {
-            Event::Enter(_) => Transition(State::idle()),
+            Event::Enter(_) => Transition(State::idle().into()),
             _ => Handled,
         }
     }

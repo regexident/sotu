@@ -2,7 +2,7 @@ use sotu::prelude::*;
 pub(crate) struct Switch;
 impl Switch {
     fn off() -> Outcome<State> {
-        Transition(State::on())
+        Transition(State::on().into())
     }
     fn on() -> Outcome<State> {
         Super

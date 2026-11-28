@@ -20,13 +20,13 @@ impl Lamp {
     }
     fn on(lit: &mut bool, event: &Event) -> Outcome<State> {
         match event {
-            Event::Flip if *lit => Transition(State::off()),
+            Event::Flip if *lit => Transition(State::off().into()),
             Event::Flip => Handled,
         }
     }
     fn off(event: &Event) -> Outcome<State> {
         match event {
-            Event::Flip => Transition(State::on(false)),
+            Event::Flip => Transition(State::on(false).into()),
         }
     }
     async fn power_up(&mut self) {

@@ -31,7 +31,7 @@ mod printer {
             context.lines.push("transition");
         }
         fn idle() -> Outcome<State> {
-            Transition(State::printing())
+            Transition(State::printing().into())
         }
         fn printing(context: &mut Sink<'_, '_>) -> Outcome<State> {
             context.lines.push("page");

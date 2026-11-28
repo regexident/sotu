@@ -11,7 +11,7 @@ impl Gate {
     /// The gate stands open.
     fn waiting(ticks: &mut u32) -> Outcome<State> {
         *ticks += 1;
-        Transition(State::closed())
+        Transition(State::closed().into())
     }
     fn shut() -> Outcome<State> {
         Handled

@@ -90,14 +90,14 @@ pub struct House {
 impl House {
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Enter => Transition(Superstate::logging()),
+            Event::Enter => Transition(Superstate::logging().into()),
             Event::Leave => Handled,
         }
     }
     fn logging(event: &Event) -> Outcome<State> {
         match event {
             Event::Enter => Handled,
-            Event::Leave => Transition(State::idle()),
+            Event::Leave => Transition(State::idle().into()),
         }
     }
 }

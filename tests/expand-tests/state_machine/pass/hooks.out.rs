@@ -16,7 +16,7 @@ impl Tracer {
         self.trace.push("after transition");
     }
     fn a() -> Outcome<State> {
-        Transition(State::b())
+        Transition(State::b().into())
     }
     fn b() -> Outcome<State> {
         Handled

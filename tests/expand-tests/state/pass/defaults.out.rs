@@ -10,7 +10,7 @@ impl ::core::default::Default for Dial {
 impl Dial {
     fn all_defaults(lit: &mut bool, level: &u8) -> Outcome<State> {
         *lit = *level > 0;
-        Transition(State::mixed(2, 0, 'a'))
+        Transition(State::mixed(2, 0, 'a').into())
     }
     fn mixed(first: &u8, middle: &mut u16, last: &mut u32) -> Outcome<State> {
         *middle += u16::from(*first);

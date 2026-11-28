@@ -62,7 +62,7 @@ mod door {
     impl Door {
         async fn closed(event: &Event) -> Outcome<State> {
             match event {
-                Event::Open(_) => Transition(State::ajar()),
+                Event::Open(_) => Transition(State::ajar().into()),
             }
         }
         fn ajar(event: &Event) -> Outcome<State> {

@@ -66,7 +66,7 @@ where
         match event {
             Event::Put(Put(item)) => {
                 self.label = U::default();
-                Transition(State::filled([*item; N]))
+                Transition(State::filled([*item; N]).into())
             }
         }
     }

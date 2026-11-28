@@ -26,14 +26,14 @@ impl Meter {
             Event::Next => {
                 *counter += *step;
                 self.readings = *counter;
-                Transition(State::holding(*counter, 0))
+                Transition(State::holding(*counter, 0).into())
             }
         }
     }
     /// The meter holds a value it does not read while handling events.
     fn holding(event: &Event) -> Outcome<State> {
         match event {
-            Event::Next => Transition(State::shadowing(0)),
+            Event::Next => Transition(State::shadowing(0).into()),
         }
     }
     /// A field may share its name with a parameter of the generated methods.

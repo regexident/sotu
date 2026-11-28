@@ -182,7 +182,7 @@ impl ::core::default::Default for House {
 impl House {
     fn idle(event: &Event) -> Outcome<State> {
         match event {
-            Event::Enter(_) => Transition(Superstate::ringing()),
+            Event::Enter(_) => Transition(Superstate::ringing().into()),
         }
     }
     fn ringing() -> Outcome<State> {
