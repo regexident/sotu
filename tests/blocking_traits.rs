@@ -2,7 +2,7 @@ mod common;
 
 use core::convert::Infallible;
 
-use common::tree::{Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate};
+use common::tree::{InnerLeaf, Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate};
 use sotu::blocking::{IntoStateMachine, State, Superstate};
 use sotu::private::{Dispatched, NodeOutcome, TransitionKind, composite_target};
 use sotu::{Outcome, StateTarget, Target};
@@ -56,17 +56,18 @@ fn unit_superstate_defers_and_matches_itself() {
 fn superstate_default_dispatch_calls_handler() {
     let mut tree = Tree::default();
 
-    let dispatched = TreeSuperstate::A.__dispatch(&mut tree, Input::GoFromA(Leaf::C), &mut ());
+    let dispatched =
+        TreeSuperstate::A.__dispatch(&mut tree, Input::LocalFromA(InnerLeaf::A1), &mut ());
 
     assert_eq!(
         dispatched,
         Dispatched {
             outcome: NodeOutcome::Transition {
-                target: StateTarget::from(TreeState::C),
+                target: StateTarget::from(TreeState::A1),
                 kind: TransitionKind::Local,
                 handler_offset: 0,
             },
-            event: Input::GoFromA(Leaf::C),
+            event: Input::LocalFromA(InnerLeaf::A1),
         }
     );
     assert_eq!(tree.trace, vec![Record::Handler(Node::A)]);

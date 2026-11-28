@@ -37,7 +37,7 @@ enum ReferenceOutcome {
 /// Return what the handler of `node` decides for `input`.
 fn reference_outcome(node: Node, input: Input) -> ReferenceOutcome {
     match (node, input) {
-        (Node::A, Input::GoFromA(target)) => ReferenceOutcome::Local(target),
+        (Node::A, Input::LocalFromA(target)) => ReferenceOutcome::Local(target.into()),
         (Node::A, Input::ExternalFromA(target)) | (Node::B, Input::ExternalFromB(target)) => {
             ReferenceOutcome::External(target)
         }

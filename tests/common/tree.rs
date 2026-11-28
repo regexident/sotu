@@ -21,6 +21,25 @@ pub enum Leaf {
     C,
 }
 
+/// The leaves strictly inside the superstate `A`, which are the only targets
+/// a local transition handled by `A` may name.
+#[derive(Copy, Clone, Eq, PartialEq, Debug, Arbitrary)]
+pub enum InnerLeaf {
+    A1,
+    B1,
+    B2,
+}
+
+impl From<InnerLeaf> for Leaf {
+    fn from(leaf: InnerLeaf) -> Leaf {
+        match leaf {
+            InnerLeaf::A1 => Leaf::A1,
+            InnerLeaf::B1 => Leaf::B1,
+            InnerLeaf::B2 => Leaf::B2,
+        }
+    }
+}
+
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum Node {
     A,
@@ -45,7 +64,7 @@ pub enum Record {
 #[derive(Copy, Clone, Eq, PartialEq, Debug, Arbitrary)]
 pub enum Input {
     Go(Leaf),
-    GoFromA(Leaf),
+    LocalFromA(InnerLeaf),
     ExternalFromA(Leaf),
     ExternalFromB(Leaf),
     ExternalFromLeaf(Leaf),
@@ -261,7 +280,9 @@ impl Superstate<Tree> for TreeSuperstate<'_> {
                 shared_storage.trace.push(Record::Handler(Node::A));
 
                 match *event {
-                    Input::GoFromA(leaf) => Outcome::LocalTransition(state_for(leaf).into()),
+                    Input::LocalFromA(leaf) => {
+                        Outcome::LocalTransition(state_for(leaf.into()).into())
+                    }
                     Input::ExternalFromA(leaf) => Outcome::Transition(state_for(leaf).into()),
                     _ => Outcome::Super,
                 }

@@ -3,7 +3,7 @@ mod common;
 use core::convert::Infallible;
 
 use common::tree::{
-    Finished, Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate, state_for,
+    Finished, InnerLeaf, Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate, state_for,
 };
 use sotu::StateOrSuperstate;
 use sotu::blocking::{IntoStateMachine, State, StateExt, Superstate};
@@ -222,9 +222,9 @@ fn event_bubbles_to_top_with_hooks_around_each_node() {
 
 #[test]
 fn first_non_super_outcome_wins() {
-    let (result, trace) = run_tree(Leaf::B1, Input::GoFromA(Leaf::C));
+    let (result, trace) = run_tree(Leaf::B1, Input::LocalFromA(InnerLeaf::A1));
 
-    assert_eq!(result, (Outcome::LocalTransition(TreeState::C.into()), 1));
+    assert_eq!(result, (Outcome::LocalTransition(TreeState::A1.into()), 1));
     assert_eq!(
         trace,
         [
@@ -245,11 +245,11 @@ fn first_non_super_outcome_wins() {
     let result = sotu::blocking::SuperstateExt::handle(
         &mut superstate,
         &mut tree,
-        Input::GoFromA(Leaf::C),
+        Input::LocalFromA(InnerLeaf::A1),
         &mut (),
     );
 
-    assert_eq!(result, (Outcome::LocalTransition(TreeState::C.into()), 1));
+    assert_eq!(result, (Outcome::LocalTransition(TreeState::A1.into()), 1));
     assert_eq!(
         tree.trace,
         [tree_node_records(Node::B), tree_node_records(Node::A)].concat(),
