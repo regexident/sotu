@@ -140,7 +140,7 @@ impl IntoStateMachine for Tree {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = TreeState;
     type Superstate<'sub> = TreeSuperstate<'sub>;
-    type Exit = Finished;
+    type ExitPoint = Finished;
 
     fn initial() -> TreeState {
         TreeState::A1

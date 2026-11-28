@@ -76,7 +76,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// |-----|-------|---------|--------|
 /// | `initial` | expression | none, required | Builds the state the machine starts in, such as `State::idle()`. |
 /// | `context` | type | `()` | The context handed to every handler, action and hook, which becomes `type Context<'ctx, 'data: 'ctx> = Type`. The type may use `'ctx`, `'data` and any lifetime of the impl block. |
-/// | `exit` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type Exit = Type`. Handlers then return `Outcome<State, Type>`. |
+/// | `exit` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type ExitPoint = Type`. Handlers then return `Outcome<State, Type>`. |
 /// | `event_identifier` | identifier | `event` | The name of the event input of handlers. |
 /// | `context_identifier` | identifier | `context` | The name of the context input of handlers, actions and exit handlers. |
 /// | `submachine_identifier` | identifier | `submachine` | The name of the input that borrows a mounted machine's storage. |

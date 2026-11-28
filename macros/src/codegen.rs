@@ -481,7 +481,7 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
     // mounted without an exit handler.
     let exitless = (!machine.declares_exit).then(|| {
         quote! {
-            impl #impl_generics ::sotu::private::ExitlessSubmachine for #shared_storage
+            impl #impl_generics ::sotu::private::ExitPointlessSubmachine for #shared_storage
             #where_clause
             {}
         }
@@ -525,7 +525,7 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
         type Context<'ctx, 'data: 'ctx> = #context_type;
         type State = #state;
         type Superstate<'sub> = #superstate where Self: 'sub;
-        type Exit = #exit_type;
+        type ExitPoint = #exit_type;
 
         fn initial() -> #state {
             #initial
@@ -706,7 +706,7 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
         Mode::Awaitable => call,
     };
 
-    let exit = quote!(<Self as #submachine>::Exit);
+    let exit = quote!(<Self as #submachine>::ExitPoint);
     let context = quote!(<Self as #submachine>::Context<'ctx, 'data>);
     let dispatched = quote!(::sotu::private::Dispatched<#state, #exit, #event>);
     let future = |output: TokenStream| quote!(impl ::core::future::Future<Output = #output>);
@@ -1389,7 +1389,7 @@ fn with_mount_bounds(generics: &Generics, mounts: &[MountIr], mode: Mode) -> Gen
         // the child, so the child must not be able to exit.
         if mount.exit_handler.is_none() {
             predicates.push(parse_quote_spanned! {machine.span()=>
-                #machine: ::sotu::private::ExitlessSubmachine
+                #machine: ::sotu::private::ExitPointlessSubmachine
             });
         }
     }

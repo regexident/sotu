@@ -113,7 +113,7 @@ pub trait Submachine: Sized {
         Self: 'sub;
 
     /// The exit points through which the machine can be left.
-    type Exit;
+    type ExitPoint;
 
     /// Return the state the machine starts in.
     fn initial() -> Self::State;
@@ -131,7 +131,7 @@ pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
 
 /// Marker for generated machines that can not be left through an exit point.
 ///
-/// Implemented for machines whose [`Submachine::Exit`] is
+/// Implemented for machines whose [`Submachine::ExitPoint`] is
 /// [`core::convert::Infallible`]. A parent that mounts a child without an exit
 /// handler requires this trait of the child, since an exit it can not handle
 /// would otherwise go unhandled.
@@ -139,7 +139,7 @@ pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
     message = "submachine `{Self}` can exit",
     note = "declare `exit_handler = …` on `#[submachine]`"
 )]
-pub trait ExitlessSubmachine: Submachine<Exit = core::convert::Infallible> {}
+pub trait ExitPointlessSubmachine: Submachine<ExitPoint = core::convert::Infallible> {}
 
 /// The awaitable view of a generated machine, through which an awaitable
 /// parent calls its mounted children.
@@ -226,7 +226,7 @@ pub trait AwaitableSubmachine: Submachine {
         shared_storage: &mut Self,
         event: Self::Event,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> impl Future<Output = Dispatched<Self::State, Self::Exit, Self::Event>>;
+    ) -> impl Future<Output = Dispatched<Self::State, Self::ExitPoint, Self::Event>>;
 
     /// Dispatch `event` to `superstate` alone.
     ///
@@ -237,7 +237,7 @@ pub trait AwaitableSubmachine: Submachine {
         shared_storage: &mut Self,
         event: Self::Event,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> impl Future<Output = Dispatched<Self::State, Self::Exit, Self::Event>>
+    ) -> impl Future<Output = Dispatched<Self::State, Self::ExitPoint, Self::Event>>
     where
         Self: 'sub;
 

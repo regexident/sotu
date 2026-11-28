@@ -20,7 +20,7 @@ pub trait State<M: IntoStateMachine>: Sized {
         shared_storage: &mut M,
         event: &M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> Outcome<Self, M::Exit>;
+    ) -> Outcome<Self, M::ExitPoint>;
 
     /// Run when the machine enters this state.
     fn call_entry_action<'ctx, 'data: 'ctx>(
@@ -65,7 +65,7 @@ pub trait State<M: IntoStateMachine>: Sized {
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> Dispatched<Self, M::Exit, M::Event> {
+    ) -> Dispatched<Self, M::ExitPoint, M::Event> {
         let outcome = self.call_handler(shared_storage, &event, context);
 
         Dispatched {

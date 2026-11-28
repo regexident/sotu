@@ -23,7 +23,7 @@ pub trait State<M: IntoStateMachine>: Sized {
         shared_storage: &mut M,
         event: &M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> impl Future<Output = Outcome<Self, M::Exit>>;
+    ) -> impl Future<Output = Outcome<Self, M::ExitPoint>>;
 
     /// Run when the machine enters this state.
     ///
@@ -74,7 +74,7 @@ pub trait State<M: IntoStateMachine>: Sized {
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> impl Future<Output = Dispatched<Self, M::Exit, M::Event>> {
+    ) -> impl Future<Output = Dispatched<Self, M::ExitPoint, M::Event>> {
         async move {
             let outcome = self.call_handler(shared_storage, &event, context).await;
 

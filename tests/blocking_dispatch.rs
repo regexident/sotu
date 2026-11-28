@@ -64,7 +64,7 @@ impl IntoStateMachine for Chain {
     type Context<'ctx, 'data: 'ctx> = ();
     type State = ChainState;
     type Superstate<'sub> = ChainSuperstate;
-    type Exit = Infallible;
+    type ExitPoint = Infallible;
 
     fn initial() -> ChainState {
         ChainState::Leaf

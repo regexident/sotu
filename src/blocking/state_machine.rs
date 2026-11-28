@@ -54,7 +54,11 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
     /// The parts are not checked against each other, so the machine is only as
     /// consistent as its source.
     #[cfg(feature = "serde")]
-    pub(crate) fn from_parts(shared_storage: M, state: M::State, exit: Option<M::Exit>) -> Self {
+    pub(crate) fn from_parts(
+        shared_storage: M,
+        state: M::State,
+        exit: Option<M::ExitPoint>,
+    ) -> Self {
         Self {
             inner: Inner {
                 shared_storage,
@@ -66,7 +70,7 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
 
     /// Borrow the shared storage, the leaf state and the recorded exit value.
     #[cfg(feature = "serde")]
-    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&M::Exit>) {
+    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&M::ExitPoint>) {
         (
             &self.inner.shared_storage,
             &self.inner.state,
@@ -125,7 +129,7 @@ impl<M> Debug for UninitializedStateMachine<M>
 where
     M: IntoStateMachine + Debug,
     M::State: Debug,
-    M::Exit: Debug,
+    M::ExitPoint: Debug,
 {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter
@@ -141,7 +145,7 @@ impl<M> PartialEq for UninitializedStateMachine<M>
 where
     M: IntoStateMachine + PartialEq,
     M::State: PartialEq,
-    M::Exit: PartialEq,
+    M::ExitPoint: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         self.inner.shared_storage == other.inner.shared_storage
@@ -154,7 +158,7 @@ impl<M> Eq for UninitializedStateMachine<M>
 where
     M: IntoStateMachine + Eq,
     M::State: Eq,
-    M::Exit: Eq,
+    M::ExitPoint: Eq,
 {
 }
 
@@ -172,7 +176,7 @@ pub struct InitializedStateMachine<M: IntoStateMachine> {
 impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// Borrow the shared storage, the leaf state and the recorded exit value.
     #[cfg(feature = "serde")]
-    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&M::Exit>) {
+    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&M::ExitPoint>) {
         (
             &self.inner.shared_storage,
             &self.inner.state,
@@ -217,7 +221,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///     type Context<'ctx, 'data: 'ctx> = ();
     ///     type State = LightState;
     ///     type Superstate<'sub> = ();
-    ///     type Exit = Infallible;
+    ///     type ExitPoint = Infallible;
     ///
     ///     fn initial() -> LightState {
     ///         LightState::Off
@@ -250,7 +254,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
         &mut self,
         event: impl Into<M::Event>,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&M::Exit> {
+    ) -> Option<&M::ExitPoint> {
         self.inner.handle(event.into(), context)
     }
 
@@ -259,7 +263,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///
     /// Behaves exactly like [`handle`](InitializedStateMachine::handle) called
     /// with `()`.
-    pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&M::Exit>
+    pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&M::ExitPoint>
     where
         M: IntoStateMachine<Event = ()>,
     {
@@ -280,13 +284,13 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     }
 
     /// Return the exit value of a terminated machine, or `None` while it runs.
-    pub fn exit(&self) -> Option<&M::Exit> {
+    pub fn exit(&self) -> Option<&M::ExitPoint> {
         self.inner.exit.as_ref()
     }
 
     /// Consume the machine and return its exit value, or `None` if it has not
     /// terminated.
-    pub fn into_exit(self) -> Option<M::Exit> {
+    pub fn into_exit(self) -> Option<M::ExitPoint> {
         self.inner.exit
     }
 
@@ -333,7 +337,7 @@ impl<M> Debug for InitializedStateMachine<M>
 where
     M: IntoStateMachine + Debug,
     M::State: Debug,
-    M::Exit: Debug,
+    M::ExitPoint: Debug,
 {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter
@@ -349,7 +353,7 @@ impl<M> PartialEq for InitializedStateMachine<M>
 where
     M: IntoStateMachine + PartialEq,
     M::State: PartialEq,
-    M::Exit: PartialEq,
+    M::ExitPoint: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         self.inner.shared_storage == other.inner.shared_storage
@@ -362,7 +366,7 @@ impl<M> Eq for InitializedStateMachine<M>
 where
     M: IntoStateMachine + Eq,
     M::State: Eq,
-    M::Exit: Eq,
+    M::ExitPoint: Eq,
 {
 }
 
@@ -402,7 +406,7 @@ where
 ///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type State = CounterState;
 ///     type Superstate<'sub> = ();
-///     type Exit = Infallible;
+///     type ExitPoint = Infallible;
 ///
 ///     fn initial() -> CounterState {
 ///         CounterState::Counting
@@ -455,7 +459,11 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// The parts are not checked against each other, so the machine is only as
     /// consistent as its source.
     #[cfg(feature = "serde")]
-    pub(crate) fn from_parts(shared_storage: M, state: M::State, exit: Option<M::Exit>) -> Self {
+    pub(crate) fn from_parts(
+        shared_storage: M,
+        state: M::State,
+        exit: Option<M::ExitPoint>,
+    ) -> Self {
         Self {
             inner: Inner {
                 shared_storage,
@@ -468,7 +476,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
 
     /// Borrow the shared storage, the leaf state and the recorded exit value.
     #[cfg(feature = "serde")]
-    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&M::Exit>) {
+    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&M::ExitPoint>) {
         (
             &self.inner.shared_storage,
             &self.inner.state,
@@ -500,7 +508,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
         &mut self,
         event: impl Into<M::Event>,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&M::Exit> {
+    ) -> Option<&M::ExitPoint> {
         self.init(context);
 
         self.inner.handle(event.into(), context)
@@ -511,7 +519,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
     ///
     /// Behaves exactly like [`handle`](StateMachine::handle) called with `()`,
     /// including the initialization of an uninitialized machine.
-    pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&M::Exit>
+    pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&M::ExitPoint>
     where
         M: IntoStateMachine<Event = ()>,
     {
@@ -535,13 +543,13 @@ impl<M: IntoStateMachine> StateMachine<M> {
     }
 
     /// Return the exit value of a terminated machine, or `None` while it runs.
-    pub fn exit(&self) -> Option<&M::Exit> {
+    pub fn exit(&self) -> Option<&M::ExitPoint> {
         self.inner.exit.as_ref()
     }
 
     /// Consume the machine and return its exit value, or `None` if it has not
     /// terminated.
-    pub fn into_exit(self) -> Option<M::Exit> {
+    pub fn into_exit(self) -> Option<M::ExitPoint> {
         self.inner.exit
     }
 
@@ -615,7 +623,7 @@ impl<M> Debug for StateMachine<M>
 where
     M: IntoStateMachine + Debug,
     M::State: Debug,
-    M::Exit: Debug,
+    M::ExitPoint: Debug,
 {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter
@@ -632,7 +640,7 @@ impl<M> PartialEq for StateMachine<M>
 where
     M: IntoStateMachine + PartialEq,
     M::State: PartialEq,
-    M::Exit: PartialEq,
+    M::ExitPoint: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         self.inner.shared_storage == other.inner.shared_storage
@@ -646,6 +654,6 @@ impl<M> Eq for StateMachine<M>
 where
     M: IntoStateMachine + Eq,
     M::State: Eq,
-    M::Exit: Eq,
+    M::ExitPoint: Eq,
 {
 }

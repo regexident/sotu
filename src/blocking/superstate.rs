@@ -23,7 +23,7 @@ pub trait Superstate<M: IntoStateMachine> {
         shared_storage: &mut M,
         event: &M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> Outcome<M::State, M::Exit>;
+    ) -> Outcome<M::State, M::ExitPoint>;
 
     /// Run when the machine enters this superstate.
     fn call_entry_action<'ctx, 'data: 'ctx>(
@@ -69,7 +69,7 @@ pub trait Superstate<M: IntoStateMachine> {
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> Dispatched<M::State, M::Exit, M::Event> {
+    ) -> Dispatched<M::State, M::ExitPoint, M::Event> {
         let outcome = self.call_handler(shared_storage, &event, context);
 
         Dispatched {
@@ -85,7 +85,7 @@ impl<M: IntoStateMachine> Superstate<M> for () {
         _shared_storage: &mut M,
         _event: &M::Event,
         _context: &mut M::Context<'ctx, 'data>,
-    ) -> Outcome<M::State, M::Exit> {
+    ) -> Outcome<M::State, M::ExitPoint> {
         Outcome::Super
     }
 
