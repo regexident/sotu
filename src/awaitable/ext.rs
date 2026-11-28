@@ -31,11 +31,29 @@ pub trait StateExt<M: IntoStateMachine>: State<M> {
     ) -> (usize, usize);
 
     /// Return how many levels a local transition from `self` to `target`
-    /// exits and enters, as `(exit_levels, enter_levels)`.
+    /// exits and enters when the node at `handler_depth` handles it, as
+    /// `(exit_levels, enter_levels)`.
     ///
-    /// The handling node is always `self`, so `handler_depth` does not affect
-    /// the result, which equals [`transition_path`](StateExt::transition_path)
-    /// with a `handler_depth` equal to the depth of `self`.
+    /// A local transition leaves the handling node active. It exits every
+    /// active node below the handling node and enters every node below it on
+    /// the path to the leaf of `target`, even where the source and the target
+    /// share nodes below the handling node.
+    ///
+    /// The transition is well-formed only when the handling node is a
+    /// superstate of `self` and the vertex that `target` names lies strictly
+    /// inside it. A `handler_depth` of `0`, or one greater than the depth of
+    /// `self`, names no handling node and takes `self` as the handling node.
+    ///
+    /// # Panics
+    ///
+    /// In builds with debug assertions, panics if the transition is ill-formed.
+    /// The message is `local transition from a leaf state` if the handling node
+    /// is `self`, otherwise `local transition to a target outside its source` if
+    /// the target vertex lies outside the handling node, otherwise `local
+    /// transition to its own source` if the target vertex is the handling node.
+    /// Without debug assertions an ill-formed transition returns what
+    /// [`transition_path`](StateExt::transition_path) returns for the same
+    /// arguments.
     fn local_transition_path(
         &mut self,
         target: &mut StateTarget<Self>,
@@ -130,11 +148,9 @@ where
     fn local_transition_path(
         &mut self,
         target: &mut StateTarget<Self>,
-        _handler_depth: usize,
+        handler_depth: usize,
     ) -> (usize, usize) {
-        let depth = state_depth::<M>(self);
-
-        target_transition_path::<M>(self, target, depth, TransitionKind::External)
+        target_transition_path::<M>(self, target, handler_depth, TransitionKind::Local)
     }
 
     async fn enter_level<'ctx, 'data: 'ctx>(
