@@ -387,7 +387,10 @@ fn local_transition_from_mount_handler_keeps_instance() {
 
     let entries = trace::take();
 
-    assert_eq!(entries, ["exit opened", "enter closed"]);
+    assert_eq!(
+        entries,
+        ["exit opened", "exit frame", "enter frame", "enter closed"]
+    );
     assert_eq!(door_creations(&entries), 1);
     assert!(matches!(
         machine.state(),

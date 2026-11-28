@@ -420,7 +420,10 @@ fn local_transition_inside_mount_keeps_instance() {
     trace::take();
     machine.handle(Shut, &mut ());
 
-    assert_eq!(trace::take(), ["exit opened", "enter closed"]);
+    assert_eq!(
+        trace::take(),
+        ["exit opened", "exit frame", "enter frame", "enter closed"]
+    );
     assert!(matches!(
         machine.state(),
         house::State::Loading(door::State::Closed {})

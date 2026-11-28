@@ -30,6 +30,7 @@ enum Operation {
 enum ReferenceOutcome {
     Defer,
     Local(Leaf),
+    LocalBelow(Leaf),
     External(Leaf),
     Terminate,
 }
@@ -37,7 +38,7 @@ enum ReferenceOutcome {
 /// Return what the handler of `node` decides for `input`.
 fn reference_outcome(node: Node, input: Input) -> ReferenceOutcome {
     match (node, input) {
-        (Node::A, Input::LocalFromA(target)) => ReferenceOutcome::Local(target.into()),
+        (Node::A, Input::LocalFromA(target)) => ReferenceOutcome::LocalBelow(target.into()),
         (Node::A, Input::ExternalFromA(target)) | (Node::B, Input::ExternalFromB(target)) => {
             ReferenceOutcome::External(target)
         }
@@ -78,6 +79,23 @@ fn local_path(source: Leaf, target: Leaf) -> (Vec<Node>, Vec<Node>) {
         nodes_outside(&source_path, &target_path),
         nodes_outside(&target_path, &source_path),
     )
+}
+
+/// Return the nodes a local transition handled by `handler` exits and enters,
+/// both innermost first.
+///
+/// The handler is neither exited nor entered. Every active node below it is
+/// exited, and every node of the target's path below it is entered, even
+/// where the two paths share nodes.
+fn local_path_below(source: Leaf, target: Leaf, handler: Node) -> (Vec<Node>, Vec<Node>) {
+    let below_handler = |leaf| {
+        active_path(leaf)
+            .into_iter()
+            .filter(|node| depth_of(*node) > depth_of(handler))
+            .collect()
+    };
+
+    (below_handler(source), below_handler(target))
 }
 
 /// Return the nodes an external transition handled by `handler` exits and
@@ -140,6 +158,13 @@ fn expected_dispatch(active: Leaf, input: Input) -> (Vec<Record>, Leaf, bool) {
             ReferenceOutcome::Defer => {}
             ReferenceOutcome::Local(target) => {
                 let path = local_path(active, target);
+
+                records.extend(transition_records(active, target, path));
+
+                return (records, target, false);
+            }
+            ReferenceOutcome::LocalBelow(target) => {
+                let path = local_path_below(active, target, node);
 
                 records.extend(transition_records(active, target, path));
 
