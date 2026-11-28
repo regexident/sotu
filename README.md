@@ -29,7 +29,7 @@ impl Lamp {
             Event::Toggle(_) => {
                 self.toggles += 1;
 
-                Transition(State::on())
+                Transition(State::on().into())
             }
         }
     }
@@ -40,7 +40,7 @@ impl Lamp {
             Event::Toggle(_) => {
                 self.toggles += 1;
 
-                Transition(State::off())
+                Transition(State::off().into())
             }
         }
     }
@@ -82,7 +82,7 @@ mod door {
         #[state]
         fn opened(event: &Event) -> Outcome<State, DoorExit> {
             match event {
-                Event::Close(_) => Exit(DoorExit::Closed),
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
             }
         }
     }
@@ -113,7 +113,7 @@ mod washer {
         #[state]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Start(_) => Transition(Superstate::loading()),
+                Event::Start(_) => Transition(Superstate::loading().into()),
                 Event::Close(_) | Event::Tick(_) => Super,
             }
         }
@@ -128,14 +128,14 @@ mod washer {
         #[exit_point_handler]
         fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
             match exit_point {
-                door::DoorExit::Closed => Transition(State::washing()),
+                door::DoorExit::Closed => Transition(State::washing().into()),
             }
         }
 
         #[state]
         fn washing(event: &Event) -> Outcome<State> {
             match event {
-                Event::Tick(_) => Transition(State::idle()),
+                Event::Tick(_) => Transition(State::idle().into()),
                 Event::Start(_) | Event::Close(_) => Super,
             }
         }

@@ -155,7 +155,10 @@ fn event_bubbles_to_top_with_awaited_hooks() {
 fn first_non_super_outcome_wins() {
     let (result, trace) = run_async_tree(Leaf::B1, Input::GoFromA(Leaf::C));
 
-    assert_eq!(result, (Outcome::Transition(AsyncTreeState::C), 1));
+    assert_eq!(
+        result,
+        (Outcome::LocalTransition(AsyncTreeState::C.into()), 1)
+    );
     assert_eq!(
         trace,
         [

@@ -8,7 +8,7 @@
 
 use sotu::StateOrSuperstate;
 use sotu::blocking::{IntoStateMachine, State, Superstate};
-use sotu::prelude::Outcome;
+use sotu::prelude::{Outcome, Target};
 use test_strategy::Arbitrary;
 
 // MARK: Vocabulary
@@ -199,10 +199,10 @@ impl State<Tree> for TreeState {
             .push(Record::Handler(leaf_node(leaf_of(self))));
 
         match *event {
-            Input::Go(leaf) => Outcome::Transition(state_for(leaf)),
-            Input::ExternalFromLeaf(leaf) => Outcome::ExternalTransition(state_for(leaf)),
+            Input::Go(leaf) => Outcome::Transition(state_for(leaf).into()),
+            Input::ExternalFromLeaf(leaf) => Outcome::Transition(state_for(leaf).into()),
             Input::Finish if matches!(self, TreeState::B1 { .. } | TreeState::C) => {
-                Outcome::Exit(Finished::Done)
+                Outcome::Transition(Target::ExitPoint(Finished::Done))
             }
             _ => Outcome::Super,
         }
@@ -261,8 +261,8 @@ impl Superstate<Tree> for TreeSuperstate<'_> {
                 shared_storage.trace.push(Record::Handler(Node::A));
 
                 match *event {
-                    Input::GoFromA(leaf) => Outcome::Transition(state_for(leaf)),
-                    Input::ExternalFromA(leaf) => Outcome::ExternalTransition(state_for(leaf)),
+                    Input::GoFromA(leaf) => Outcome::LocalTransition(state_for(leaf).into()),
+                    Input::ExternalFromA(leaf) => Outcome::Transition(state_for(leaf).into()),
                     _ => Outcome::Super,
                 }
             }
@@ -270,7 +270,7 @@ impl Superstate<Tree> for TreeSuperstate<'_> {
                 shared_storage.trace.push(Record::Handler(Node::B));
 
                 match *event {
-                    Input::ExternalFromB(leaf) => Outcome::ExternalTransition(state_for(leaf)),
+                    Input::ExternalFromB(leaf) => Outcome::Transition(state_for(leaf).into()),
                     _ => Outcome::Super,
                 }
             }

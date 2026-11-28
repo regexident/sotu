@@ -166,9 +166,10 @@ where
 
 /// A state machine that has entered its initial state and handles events.
 ///
-/// The machine terminates when an [`Outcome::Exit`](crate::Outcome::Exit)
-/// reaches it. A terminated machine keeps its last state for inspection and
-/// ignores events until [`restart`](InitializedStateMachine::restart) is called.
+/// The machine terminates when an [`Outcome`](crate::Outcome) that targets a
+/// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it. A terminated
+/// machine keeps its last state for inspection and ignores events until
+/// [`restart`](InitializedStateMachine::restart) is called.
 pub struct InitializedStateMachine<M: IntoStateMachine> {
     inner: Inner<M>,
 }
@@ -238,8 +239,8 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///         shared_storage.toggles += 1;
     ///
     ///         match self {
-    ///             LightState::Off => Outcome::Transition(LightState::On),
-    ///             LightState::On => Outcome::Transition(LightState::Off),
+    ///             LightState::Off => Outcome::Transition(LightState::On.into()),
+    ///             LightState::On => Outcome::Transition(LightState::Off.into()),
     ///         }
     ///     }
     /// }
@@ -380,9 +381,10 @@ where
 /// [`UninitializedStateMachine`] and [`InitializedStateMachine`] when the type
 /// should record that initialization has happened.
 ///
-/// The machine terminates when an [`Outcome::Exit`](crate::Outcome::Exit)
-/// reaches it. A terminated machine keeps its last state for inspection and
-/// ignores events until [`restart`](StateMachine::restart) is called.
+/// The machine terminates when an [`Outcome`](crate::Outcome) that targets a
+/// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it. A terminated
+/// machine keeps its last state for inspection and ignores events until
+/// [`restart`](StateMachine::restart) is called.
 ///
 /// # Examples
 ///

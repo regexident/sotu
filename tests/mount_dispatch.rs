@@ -42,7 +42,7 @@ mod door {
                 Event::Close(_) => {
                     trace::record("opened handled close");
 
-                    Transition(State::closed())
+                    Transition(State::closed().into())
                 }
                 Event::Open(_) => {
                     trace::record("opened deferred open");
@@ -58,7 +58,7 @@ mod door {
                 Event::Open(_) => {
                     trace::record("closed handled open");
 
-                    Transition(State::opened())
+                    Transition(State::opened().into())
                 }
                 Event::Close(_) => {
                     trace::record("closed deferred close");
@@ -104,7 +104,7 @@ mod washer {
         #[state]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Start(_) => Transition(Superstate::loading()),
+                Event::Start(_) => Transition(Superstate::loading().into()),
                 _ => Handled,
             }
         }
@@ -213,7 +213,7 @@ mod dryer {
         #[state]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Start(_) => Transition(Superstate::loading()),
+                Event::Start(_) => Transition(Superstate::loading().into()),
                 _ => Handled,
             }
         }
@@ -469,7 +469,7 @@ mod shutter {
                 Event::Reset(_) => trace::record("frame handled reset"),
             }
 
-            ExternalTransition(State::opened())
+            Transition(State::opened().into())
         }
 
         #[action]

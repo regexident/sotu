@@ -208,8 +208,8 @@ mod house {
         #[state(entry_action = enter_idle, exit_action = exit_idle)]
         fn idle(event: &Event) -> Outcome<State> {
             match event {
-                Event::Enter(_) => Transition(Superstate::loading()),
-                Event::Light(_) => Transition(Superstate::lighting()),
+                Event::Enter(_) => Transition(Superstate::loading().into()),
+                Event::Light(_) => Transition(Superstate::lighting().into()),
                 _ => Handled,
             }
         }
@@ -222,9 +222,9 @@ mod house {
         #[submachine(machine = door::Door, field = door)]
         fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
             match event {
-                Event::Leave(_) => Transition(State::idle()),
-                Event::Shut(_) => Transition(State::loading(door::State::closed())),
-                Event::Visit(_) => Transition(State::annex()),
+                Event::Leave(_) => Transition(State::idle().into()),
+                Event::Shut(_) => LocalTransition(State::loading(door::State::closed()).into()),
+                Event::Visit(_) => LocalTransition(State::annex().into()),
                 Event::Peek(_) => {
                     trace::record(match submachine.openings {
                         1 => "door opened once",
@@ -247,7 +247,7 @@ mod house {
 
                     Handled
                 }
-                Event::Leave(_) => Transition(State::idle()),
+                Event::Leave(_) => Transition(State::idle().into()),
                 _ => Handled,
             }
         }

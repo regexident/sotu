@@ -66,7 +66,7 @@ mod nested {
                 Event::Bump(_) => {
                     *counter += 1;
 
-                    Transition(State::off())
+                    Transition(State::off().into())
                 }
             }
         }
@@ -100,7 +100,7 @@ mod nested {
                     if *counter == 0 {
                         Handled
                     } else {
-                        Transition(State::off())
+                        Transition(State::off().into())
                     }
                 }
             }
@@ -214,7 +214,7 @@ fn blocking_machine_bridges_dispatch_as_ready_future() {
         Dispatched {
             outcome: NodeOutcome::Transition {
                 target: State::off().into(),
-                kind: TransitionKind::Local,
+                kind: TransitionKind::External,
                 handler_offset: 0,
             },
             event: Event::Bump(Bump),
@@ -277,7 +277,7 @@ fn blocking_machine_bridges_dispatch_as_ready_future() {
         Some(Dispatched {
             outcome: NodeOutcome::Transition {
                 target: State::off().into(),
-                kind: TransitionKind::Local,
+                kind: TransitionKind::External,
                 handler_offset: 0,
             },
             event: Event::Bump(Bump),
@@ -452,7 +452,7 @@ mod awaiting {
                 Event::Bump(_) => {
                     *counter += 1;
 
-                    Transition(State::off())
+                    Transition(State::off().into())
                 }
             }
         }
@@ -484,7 +484,7 @@ mod awaiting {
                     if *counter == 0 {
                         Handled
                     } else {
-                        Transition(State::off())
+                        Transition(State::off().into())
                     }
                 }
             }
@@ -607,7 +607,7 @@ fn awaitable_machine_exposes_boundary() {
         Dispatched {
             outcome: NodeOutcome::Transition {
                 target: State::off().into(),
-                kind: TransitionKind::Local,
+                kind: TransitionKind::External,
                 handler_offset: 0,
             },
             event: Event::Bump(Bump),

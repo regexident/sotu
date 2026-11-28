@@ -229,8 +229,8 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///   the machine be mounted in another machine.
 ///
 /// Machines without exit points have the exit type `Infallible`, and a
-/// handler returns `Outcome<State>`. Handlers that return `Exit` at the root
-/// of a machine terminate it.
+/// handler returns `Outcome<State>`. Handlers that return an exit point at the
+/// root of a machine terminate it.
 ///
 /// # Examples
 ///
@@ -264,14 +264,14 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///     #[state(superstate = powered)]
 ///     fn off(event: &Event) -> Outcome<State> {
 ///         match event {
-///             Event::Toggle(_) => Transition(State::on(100)),
+///             Event::Toggle(_) => Transition(State::on(100).into()),
 ///         }
 ///     }
 ///
 ///     #[state(superstate = powered)]
 ///     fn on(brightness: &mut u8, event: &Event) -> Outcome<State> {
 ///         match event {
-///             Event::Toggle(_) => Transition(State::off()),
+///             Event::Toggle(_) => Transition(State::off().into()),
 ///         }
 ///     }
 ///
@@ -299,7 +299,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///     #[state]
 ///     fn idle(event: &Event) -> Outcome<State> {
 ///         match event {
-///             Event::Start(_) => Transition(Superstate::loading()),
+///             Event::Start(_) => Transition(Superstate::loading().into()),
 ///             Event::Close(_) | Event::Tick(_) => Super,
 ///         }
 ///     }
@@ -319,7 +319,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///     #[exit_point_handler]
 ///     fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
 ///         match exit_point {
-///             door::DoorExit::Closed => Transition(State::idle()),
+///             door::DoorExit::Closed => Transition(State::idle().into()),
 ///         }
 ///     }
 ///
@@ -375,7 +375,7 @@ pub fn state_machine(
 ///
 ///             Handled
 ///         }
-///         Event::Clear(_) => Transition(State::first(0, ' ')),
+///         Event::Clear(_) => Transition(State::first(0, ' ').into()),
 ///         Event::Plus(_) => Super,
 ///     }
 /// }
@@ -409,7 +409,7 @@ pub fn state(
 /// #[superstate(initial = State::idle(), entry_action = enter_powered)]
 /// fn powered(event: &Event) -> Outcome<State> {
 ///     match event {
-///         Event::Reset(_) => Transition(State::idle()),
+///         Event::Reset(_) => LocalTransition(State::idle().into()),
 ///         Event::Press(_) => Super,
 ///     }
 /// }
@@ -448,7 +448,7 @@ pub fn superstate(
 /// )]
 /// fn backup(event: &Event) -> Outcome<State> {
 ///     match event {
-///         Event::Close(_) => Transition(State::idle()),
+///         Event::Close(_) => Transition(State::idle().into()),
 ///         Event::UseLive(_) | Event::UseBackup(_) | Event::Tick(_) => Super,
 ///     }
 /// }
@@ -500,12 +500,12 @@ pub fn action(
 ///
 /// A mount names the exit point handler with `exit_point_handler = name`, and
 /// the handler answers the exit values of the mounted machine with an outcome
-/// of the parent, such as a transition or the parent's own `Exit`. It takes no
-/// arguments itself. Its input of the exit value is passed by value and named
-/// `exit_point` unless `exit_point_identifier` renames it, and it may also take
-/// the receiver, the context and the `submachine` input. Several mounts may
-/// share one exit point handler, and an exit point handler that no mount names
-/// is an error.
+/// of the parent, such as a transition or one of the parent's own exit points.
+/// It takes no arguments itself. Its input of the exit value is passed by value
+/// and named `exit_point` unless `exit_point_identifier` renames it, and it may
+/// also take the receiver, the context and the `submachine` input. Several
+/// mounts may share one exit point handler, and an exit point handler that no
+/// mount names is an error.
 ///
 /// The enclosing `#[state_machine]` attribute interprets the arguments and
 /// removes this attribute from its output. Outside such a block this attribute
@@ -517,7 +517,7 @@ pub fn action(
 /// #[exit_point_handler]
 /// fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
 ///     match exit_point {
-///         door::DoorExit::Closed => Transition(State::washing()),
+///         door::DoorExit::Closed => Transition(State::washing().into()),
 ///     }
 /// }
 /// ```
