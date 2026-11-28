@@ -477,8 +477,8 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
         }
     });
 
-    // Without `exit = Type` the exit type is `Infallible`, so the machine can be
-    // mounted without an exit handler.
+    // Without `exit_point = Type` the exit type is `Infallible`, so the machine can be
+    // mounted without an exit point handler.
     let exitless = (!machine.declares_exit_point).then(|| {
         quote! {
             impl #impl_generics ::sotu::private::ExitPointlessSubmachine for #shared_storage
@@ -1385,7 +1385,7 @@ fn with_mount_bounds(generics: &Generics, mounts: &[MountIr], mode: Mode) -> Gen
             },
         });
 
-        // Without an exit handler, the parent has nowhere to route an exit of
+        // Without an exit point handler, the parent has nowhere to route an exit of
         // the child, so the child must not be able to exit.
         if mount.exit_point_handler.is_none() {
             predicates.push(parse_quote_spanned! {machine.span()=>
@@ -2263,7 +2263,7 @@ fn projection_impl(machine: &MachineIr, mounts: &[MountIr], mode: Mode) -> Optio
 ///
 /// Targets are wrapped in the mount's state variant and offsets are kept,
 /// because they count levels above the visited node, which is the same node in
-/// both machines. An exit of the child goes to the mount's exit handler, and
+/// both machines. An exit of the child goes to the mount's exit point handler, and
 /// without one the child is exitless, so its exit type is uninhabited.
 fn lifted_outcome(
     state_name: &Ident,
@@ -2309,7 +2309,7 @@ fn lifted_outcome(
     }
 }
 
-/// Generate the call of `mount`'s exit handler with the child's exit value
+/// Generate the call of `mount`'s exit point handler with the child's exit value
 /// and the expression that turns its answer into the parent's `NodeOutcome`.
 ///
 /// The visited child node lies `mount_offset` levels below the mount node, so
@@ -2318,7 +2318,7 @@ fn lifted_outcome(
 /// of the parent stays an exit and leaves through the next mount boundary or
 /// terminates the root. The `submachine` input borrows the instance again
 /// after the child's dispatch returned, and without the instance, which only
-/// user code can empty, the exit handler is skipped as if it returned `Super`.
+/// user code can empty, the exit point handler is skipped as if it returned `Super`.
 fn exit_point_handler_answer(
     shared_storage: &Type,
     mount: &MountIr,

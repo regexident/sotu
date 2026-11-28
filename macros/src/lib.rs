@@ -5,7 +5,7 @@
 //!
 //! [`state_machine`] turns an impl block of handlers into a complete state
 //! machine, and the item attributes [`state`], [`superstate`], [`submachine`],
-//! [`action`] and [`exit_handler`] mark the functions it consumes.
+//! [`action`] and [`exit_point_handler`] mark the functions it consumes.
 //! [`derive@Event`] builds the event enum that a machine and its parents share.
 
 mod analyze;
@@ -76,11 +76,11 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// |-----|-------|---------|--------|
 /// | `initial` | expression | none, required | Builds the state the machine starts in, such as `State::idle()`. |
 /// | `context` | type | `()` | The context handed to every handler, action and hook, which becomes `type Context<'ctx, 'data: 'ctx> = Type`. The type may use `'ctx`, `'data` and any lifetime of the impl block. |
-/// | `exit` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type ExitPoint = Type`. Handlers then return `Outcome<State, Type>`. |
+/// | `exit_point` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type ExitPoint = Type`. Handlers then return `Outcome<State, Type>`. |
 /// | `event_identifier` | identifier | `event` | The name of the event input of handlers. |
-/// | `context_identifier` | identifier | `context` | The name of the context input of handlers, actions and exit handlers. |
+/// | `context_identifier` | identifier | `context` | The name of the context input of handlers, actions and exit point handlers. |
 /// | `submachine_identifier` | identifier | `submachine` | The name of the input that borrows a mounted machine's storage. |
-/// | `exit_identifier` | identifier | `exit` | The name of the input of an exit handler that receives the mounted machine's exit value. |
+/// | `exit_point_identifier` | identifier | `exit_point` | The name of the input of an exit point handler that receives the mounted machine's exit value. |
 /// | `before_dispatch` | path | no hook | A function called just before each node handles an event. |
 /// | `after_dispatch` | path | no hook | A function called just after each node handled an event. |
 /// | `before_transition` | path | no hook | A function called just before the first exit action of a transition. |
@@ -116,7 +116,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// # Awaitable machines
 ///
 /// The machine is awaitable when any `#[state]`, `#[superstate]` or
-/// `#[submachine]` handler, `#[action]` or `#[exit_handler]` is an `async fn`,
+/// `#[submachine]` handler, `#[action]` or `#[exit_point_handler]` is an `async fn`,
 /// when a hook names an `async fn` of the impl block as `name` or `Self::name`,
 /// or when `awaitable` is given. An awaitable machine implements the traits of
 /// `sotu::awaitable` in place of those of `sotu::blocking`, awaits its `async`
@@ -133,7 +133,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// machine usable through `step`. The context input has the type
 /// `&mut Ctx<'_, '_>`, where `Ctx` is the type given to `context`.
 ///
-/// Every handler, action and exit handler may take the context input. Two
+/// Every handler, action and exit point handler may take the context input. Two
 /// lifetimes exist because `&'a mut T` is invariant in `T`: with only one,
 /// a context such as `Writer<'a>` holding `&'a mut Vec<&'a str>` could not be
 /// rebuilt for each event inside a loop.
@@ -141,7 +141,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// A handler may declare generics only through the impl block. Inputs are
 /// plain identifiers. The event input must be a shared reference, and every
 /// input other than the receiver, the event, the context and the exit value of
-/// an exit handler must be a reference. A handler's
+/// an exit point handler must be a reference. A handler's
 /// attributes other than the ones of `sotu` stay on the function, and its doc
 /// comments are copied to its variant.
 ///
@@ -168,18 +168,19 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// context, and optionally the `submachine` input, a reference to the child's
 /// storage. The `submachine` input and the receiver cannot be combined, because
 /// the input borrows a field of the storage that the receiver borrows whole.
-/// The same restriction applies to the actions and the exit handler of a mount
-/// that take the `submachine` input. The mount handler takes no local storage.
+/// The same restriction applies to the actions and the exit point handler of a
+/// mount that take the `submachine` input. The mount handler takes no local
+/// storage.
 ///
 /// [`#[action]`](macro@action) declares an entry or exit action. Its inputs are
 /// an optional receiver, an optional context and references to the local
 /// storage of the state or superstate that names it. The actions of a mount
 /// may also take the `submachine` input.
 ///
-/// [`#[exit_handler]`](macro@exit_handler) declares the function that answers
-/// the exit value of a mounted machine with an outcome of the parent. It takes
-/// the exit value by value, named by `exit_identifier`, and may take the
-/// receiver, the context and the `submachine` input.
+/// [`#[exit_point_handler]`](macro@exit_point_handler) declares the function
+/// that answers the exit value of a mounted machine with an outcome of the
+/// parent. It takes the exit value by value, named by `exit_point_identifier`,
+/// and may take the receiver, the context and the `submachine` input.
 ///
 /// The keys of the item attributes are:
 ///
@@ -196,8 +197,8 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[submachine]` | `field = ident` | none, required | The field of the storage that holds the mounted machine. |
 /// | `#[submachine]` | `factory = path` | `Default::default()` | A function `fn(&mut self, &mut Context) -> Machine` that creates the machine. Only valid for an `Option<Machine>` field. |
 /// | `#[submachine]` | `context = path` | the parent's context unchanged | A function from the parent's context to the child's, called for each call into the child. `sotu::event::unit_context` maps any context to `()`. |
-/// | `#[submachine]` | `exit_handler = handler` | none | The `#[exit_handler]` that receives the child's exit values. Required when the child declares an exit type. |
-/// | `#[action]`, `#[exit_handler]` | none | | These attributes take no arguments. |
+/// | `#[submachine]` | `exit_point_handler = handler` | none | The `#[exit_point_handler]` that receives the child's exit values. Required when the child declares an exit type. |
+/// | `#[action]`, `#[exit_point_handler]` | none | | These attributes take no arguments. |
 ///
 /// A mount's entry action runs after the child is created and its exit action
 /// runs before the child is released. The type of the `field` decides how the
@@ -290,7 +291,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// }
 /// ```
 ///
-/// A machine that mounts another machine, with a factory and an exit handler:
+/// A machine that mounts another machine, with a factory and an exit point handler:
 ///
 /// ```ignore
 /// #[state_machine(initial = State::idle())]
@@ -307,7 +308,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///         machine = door::Door,
 ///         field = door,
 ///         factory = Self::new_door,
-///         exit_handler = door_exited
+///         exit_point_handler = door_exited
 ///     )]
 ///     fn loading(event: &Event) -> Outcome<State> {
 ///         match event {
@@ -315,9 +316,9 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///         }
 ///     }
 ///
-///     #[exit_handler]
-///     fn door_exited(exit: door::DoorExit) -> Outcome<State> {
-///         match exit {
+///     #[exit_point_handler]
+///     fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
+///         match exit_point {
 ///             door::DoorExit::Closed => Transition(State::idle()),
 ///         }
 ///     }
@@ -426,7 +427,7 @@ pub fn superstate(
 /// The function is the mount handler. Its name in PascalCase, or the `name`
 /// key, is the name of the variants in both generated enums. The keys are
 /// `machine` and `field`, which are required, and `factory`, `context`, `name`,
-/// `superstate`, `entry_action`, `exit_action` and `exit_handler`. The field
+/// `superstate`, `entry_action`, `exit_action` and `exit_point_handler`. The field
 /// holds the mounted machine inside the parent's storage, as an
 /// `Option<Machine>` that is created and dropped with the mount, or as a plain
 /// `Machine` that persists.
@@ -494,15 +495,17 @@ pub fn action(
     item
 }
 
-/// Mark a function as a submachine exit handler inside a `#[state_machine]` impl block.
+/// Mark a function as a submachine exit point handler inside a `#[state_machine]`
+/// impl block.
 ///
-/// A mount names the exit handler with `exit_handler = name`, and the handler
-/// answers the exit values of the mounted machine with an outcome of the
-/// parent, such as a transition or the parent's own `Exit`. It takes no
+/// A mount names the exit point handler with `exit_point_handler = name`, and
+/// the handler answers the exit values of the mounted machine with an outcome
+/// of the parent, such as a transition or the parent's own `Exit`. It takes no
 /// arguments itself. Its input of the exit value is passed by value and named
-/// `exit` unless `exit_identifier` renames it, and it may also take the
-/// receiver, the context and the `submachine` input. Several mounts may share
-/// one exit handler, and an exit handler that no mount names is an error.
+/// `exit_point` unless `exit_point_identifier` renames it, and it may also take
+/// the receiver, the context and the `submachine` input. Several mounts may
+/// share one exit point handler, and an exit point handler that no mount names
+/// is an error.
 ///
 /// The enclosing `#[state_machine]` attribute interprets the arguments and
 /// removes this attribute from its output. Outside such a block this attribute
@@ -511,9 +514,9 @@ pub fn action(
 /// # Examples
 ///
 /// ```ignore
-/// #[exit_handler]
-/// fn door_exited(exit: door::DoorExit) -> Outcome<State> {
-///     match exit {
+/// #[exit_point_handler]
+/// fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
+///     match exit_point {
 ///         door::DoorExit::Closed => Transition(State::washing()),
 ///     }
 /// }

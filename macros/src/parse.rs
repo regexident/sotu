@@ -139,8 +139,8 @@ pub(crate) struct MachineArgs {
     pub(crate) context_identifier: Option<Ident>,
     /// The name of the input that borrows a mounted machine, replacing `submachine`.
     pub(crate) submachine_identifier: Option<Ident>,
-    /// The name of the exit handler input that receives a mounted machine's
-    /// exit value, replacing `exit`.
+    /// The name of the exit point handler input that receives a mounted machine's
+    /// exit value, replacing `exit_point`.
     pub(crate) exit_point_identifier: Option<Ident>,
     /// The type of the exit points through which the machine can be left.
     pub(crate) exit_point: Option<Type>,
@@ -615,7 +615,7 @@ pub(crate) enum ItemAttribute {
     Submachine(SubmachineArgs),
     /// The item is an entry or exit action.
     Action,
-    /// The item is the exit handler of a mounted submachine.
+    /// The item is the exit point handler of a mounted submachine.
     ExitPointHandler,
 }
 
@@ -670,7 +670,7 @@ pub(crate) struct SubmachineArgs {
     pub(crate) entry_action: Option<Ident>,
     /// The action to run before the mounted machine is released.
     pub(crate) exit_action: Option<Ident>,
-    /// The exit handler that receives the mounted machine's exit values.
+    /// The exit point handler that receives the mounted machine's exit values.
     pub(crate) exit_point_handler: Option<Ident>,
 }
 
@@ -993,7 +993,7 @@ fn parse_local_storage_field(input: ParseStream<'_>) -> syn::Result<(Ident, Type
 /// Parse `attribute` if it is an attribute of `sotu`.
 ///
 /// Returns `Ok(None)` for any attribute whose last path segment is not one of
-/// `state`, `superstate`, `submachine`, `action` or `exit_handler`.
+/// `state`, `superstate`, `submachine`, `action` or `exit_point_handler`.
 pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<ItemAttribute>> {
     let Some(segment) = attribute.path().segments.last() else {
         return Ok(None);

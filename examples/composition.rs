@@ -10,7 +10,7 @@
 //! - While `loading` is active, the washer forwards its events to the door. The
 //!   door handles `Close` itself, and defers `Tick` to the washer, which is why
 //!   both machines list `Tick` in their event enums.
-//! - The `exit_handler` `door_exited` maps the door's exit point to a
+//! - The `exit_point_handler` `door_exited` maps the door's exit point to a
 //!   transition of the washer, here to `washing`. Leaving `loading` releases
 //!   the door.
 //! - `washing` counts a finished cycle on `Tick` and returns to `idle`.

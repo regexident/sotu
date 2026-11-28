@@ -43,7 +43,7 @@ pub(crate) struct Model {
         expect(dead_code, reason = "generated parameters have fixed names")
     )]
     pub(crate) submachine_identifier: Ident,
-    /// The name of the exit handler input that receives a mounted machine's
+    /// The name of the exit point handler input that receives a mounted machine's
     /// exit value.
     #[cfg_attr(
         not(test),
@@ -52,7 +52,7 @@ pub(crate) struct Model {
     pub(crate) exit_point_identifier: Ident,
     /// The type of the exit points through which the machine can be left.
     pub(crate) exit_point_type: Type,
-    /// Whether `#[state_machine]` declares the exit type with `exit = Type`.
+    /// Whether `#[state_machine]` declares the exit type with `exit_point = Type`.
     pub(crate) declares_exit_point: bool,
     /// The functions that observe dispatch and transitions.
     pub(crate) hooks: HooksModel,
@@ -64,7 +64,7 @@ pub(crate) struct Model {
     pub(crate) mounts: Vec<MountModel>,
     /// The entry and exit actions in declaration order.
     pub(crate) actions: Vec<ActionModel>,
-    /// The exit handlers in declaration order.
+    /// The exit point handlers in declaration order.
     pub(crate) exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The impl block with the attributes of `sotu` removed.
     pub(crate) item: ItemImpl,
@@ -197,7 +197,7 @@ pub(crate) struct MountModel {
     pub(crate) entry_action: Option<Ident>,
     /// The action to run before the mounted machine is released.
     pub(crate) exit_action: Option<Ident>,
-    /// The exit handler that receives the mounted machine's exit values, or
+    /// The exit point handler that receives the mounted machine's exit values, or
     /// `None` if the mounted machine can not exit.
     pub(crate) exit_point_handler: Option<Ident>,
     /// The classified inputs of the mount handler, in declaration order.
@@ -228,14 +228,14 @@ pub(crate) struct ActionModel {
     pub(crate) is_async: bool,
 }
 
-/// An exit handler of the machine, which answers a mounted machine's exit
+/// An exit point handler of the machine, which answers a mounted machine's exit
 /// value with an outcome of the machine.
 pub(crate) struct ExitPointHandlerModel {
-    /// The name of the exit handler function.
+    /// The name of the exit point handler function.
     pub(crate) name: Ident,
-    /// The classified inputs of the exit handler, in declaration order.
+    /// The classified inputs of the exit point handler, in declaration order.
     pub(crate) inputs: Vec<InputKind>,
-    /// Whether the exit handler is an `async fn`.
+    /// Whether the exit point handler is an `async fn`.
     pub(crate) is_async: bool,
 }
 
@@ -255,8 +255,8 @@ pub(crate) enum InputKind {
     /// the storage of the mounted machine. It is named `submachine` unless
     /// `submachine_identifier` renames it.
     Submachine,
-    /// The exit value of a mounted machine, which an exit handler takes by
-    /// value. It is named `exit` unless `exit_identifier` renames it.
+    /// The exit value of a mounted machine, which an exit point handler takes by
+    /// value. It is named `exit_point` unless `exit_point_identifier` renames it.
     ExitPoint,
     /// A reference to the local storage field called `name`.
     LocalStorage {
@@ -291,13 +291,13 @@ struct InputNames {
     context: Ident,
     /// The name of the input that borrows a mounted machine.
     submachine: Ident,
-    /// The name of the exit handler input that receives a mounted machine's
+    /// The name of the exit point handler input that receives a mounted machine's
     /// exit value.
     exit: Ident,
 }
 
 /// A function that a mount calls with access to its instance: the mount
-/// handler, one of the mount's actions or its exit handler.
+/// handler, one of the mount's actions or its exit point handler.
 struct Attachment {
     /// The name of the function.
     function: Ident,
@@ -316,7 +316,7 @@ struct Nodes {
     mounts: Vec<MountModel>,
     /// The entry and exit actions.
     actions: Vec<ActionModel>,
-    /// The exit handlers.
+    /// The exit point handlers.
     exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The type behind the first event input.
     event_type: Option<Type>,
@@ -335,7 +335,7 @@ enum Role {
     Submachine,
     /// An `#[action]`.
     Action,
-    /// An `#[exit_handler]`.
+    /// An `#[exit_point_handler]`.
     ExitPointHandler,
 }
 
@@ -472,7 +472,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
     let mut event_type = None;
     let mut context_inputs = Vec::new();
 
-    // Whether an action or exit handler may take `submachine` depends on the
+    // Whether an action or exit point handler may take `submachine` depends on the
     // mount that names it, which may come after the function, so every
     // attribute is taken first.
     let taken: Vec<Option<(ItemAttribute, Attribute)>> = item
@@ -607,7 +607,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
     (nodes, errors)
 }
 
-/// Return the actions and exit handlers that the mounts among `taken` attach,
+/// Return the actions and exit point handlers that the mounts among `taken` attach,
 /// each with the field of its mount.
 fn mount_attachments(taken: &[Option<(ItemAttribute, Attribute)>]) -> Vec<Attachment> {
     let mut attachments = Vec::new();
@@ -725,7 +725,7 @@ fn check_superstate_references(
     }
 }
 
-/// Report every `exit_point_handler` of a mount that names no `#[exit_handler]`.
+/// Report every `exit_point_handler` of a mount that names no `#[exit_point_handler]`.
 fn check_exit_point_handler_references(
     mounts: &[MountModel],
     exit_point_handlers: &[ExitPointHandlerModel],
@@ -747,9 +747,9 @@ fn check_exit_point_handler_references(
     }
 }
 
-/// Report every `#[exit_handler]` that no mount names.
+/// Report every `#[exit_point_handler]` that no mount names.
 ///
-/// Several mounts may share one exit handler, so a handler is used as soon as
+/// Several mounts may share one exit point handler, so a handler is used as soon as
 /// any mount names it.
 fn check_unused_exit_point_handlers(
     mounts: &[MountModel],
@@ -1038,7 +1038,7 @@ fn check_submachine_input(
 
 /// Report every input of `function` named after the exit identifier.
 ///
-/// Only an exit handler receives a mounted machine's exit value, so an input
+/// Only an exit point handler receives a mounted machine's exit value, so an input
 /// of that name is rejected on every other handler and action, whatever its
 /// type, and is not classified as local storage.
 fn check_exit_input(function: &ImplItemFn, names: &InputNames, errors: &mut Option<syn::Error>) {
@@ -1386,12 +1386,12 @@ fn analyze_action(function: &ImplItemFn, names: &InputNames, attached: bool) -> 
     }
 }
 
-/// Classify the inputs of the exit handler `function`.
+/// Classify the inputs of the exit point handler `function`.
 ///
-/// An exit handler takes the mounted machine's exit value by value, so the
+/// An exit point handler takes the mounted machine's exit value by value, so the
 /// input of the exit identifier is classified by name alone. The `submachine`
-/// input is classified whether or not a mount names the exit handler, since
-/// every exit handler belongs to a mount. Inputs that are neither of these,
+/// input is classified whether or not a mount names the exit point handler, since
+/// every exit point handler belongs to a mount. Inputs that are neither of these,
 /// the receiver nor the context are classified as local storage when they are
 /// references and skipped otherwise.
 fn analyze_exit_point_handler(function: &ImplItemFn, names: &InputNames) -> ExitPointHandlerModel {
