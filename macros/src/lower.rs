@@ -143,10 +143,10 @@ pub(crate) struct MachineIr {
     /// The context type of the machine, which may use the lifetimes `'ctx` and `'data`.
     pub(crate) context_type: Type,
     /// The type of the exit points of the machine.
-    pub(crate) exit_type: Type,
+    pub(crate) exit_point_type: Type,
     /// Whether the machine declares its exit type, which otherwise is
     /// `Infallible` and lets the machine be mounted without an exit handler.
-    pub(crate) declares_exit: bool,
+    pub(crate) declares_exit_point: bool,
     /// The type of the state enum.
     pub(crate) state: NodeTypeIr,
     /// The superstate enum, or `None` if the associated type is `()`.
@@ -168,7 +168,7 @@ pub(crate) struct DispatchIr {
     /// The context type of the machine.
     pub(crate) context_type: Type,
     /// The type of the exit points of the machine.
-    pub(crate) exit_type: Type,
+    pub(crate) exit_point_type: Type,
     /// The type of the state enum.
     pub(crate) state: NodeTypeIr,
     /// The name of the shared storage parameter, underscored when unused.
@@ -221,7 +221,7 @@ pub(crate) struct SuperstateIr {
     /// The context type of the machine.
     pub(crate) context_type: Type,
     /// The type of the exit points of the machine.
-    pub(crate) exit_type: Type,
+    pub(crate) exit_point_type: Type,
     /// The type of the state enum.
     pub(crate) state: NodeTypeIr,
     /// The parameters of the state enum that the superstate enum does not
@@ -394,8 +394,8 @@ pub(crate) fn lower(model: &Model) -> Ir {
             generics: model.generics.clone(),
             event_type: model.event_type.clone(),
             context_type: model.context_type.clone(),
-            exit_type: model.exit_type.clone(),
-            declares_exit: model.declares_exit,
+            exit_point_type: model.exit_point_type.clone(),
+            declares_exit_point: model.declares_exit_point,
             state: state.clone(),
             superstate: superstate_type.clone(),
             initial: model.initial.clone(),
@@ -406,7 +406,7 @@ pub(crate) fn lower(model: &Model) -> Ir {
             generics: model.generics.clone(),
             event_type: model.event_type.clone(),
             context_type: model.context_type.clone(),
-            exit_type: model.exit_type.clone(),
+            exit_point_type: model.exit_point_type.clone(),
             state: state.clone(),
             shared_storage_parameter: handler_parameter(
                 model,
@@ -824,7 +824,7 @@ fn lower_superstate(model: &Model, ty: NodeTypeIr, state: NodeTypeIr) -> Superst
         generics: model.generics.clone(),
         event_type: model.event_type.clone(),
         context_type: model.context_type.clone(),
-        exit_type: model.exit_type.clone(),
+        exit_point_type: model.exit_point_type.clone(),
         constructor_generics: constructor_generics(&state.generics, &ty.generics),
         state,
         shared_storage_parameter: parameter(SHARED_STORAGE, takes(&InputKind::Receiver)),
@@ -1109,7 +1109,7 @@ fn lower_pattern(variant: &Ident, fields: &[FieldModel], inputs: &[InputKind]) -
             | InputKind::Event
             | InputKind::Context
             | InputKind::Submachine
-            | InputKind::Exit => None,
+            | InputKind::ExitPoint => None,
         })
         .collect();
 
@@ -1134,7 +1134,7 @@ fn argument(input: &InputKind) -> Ident {
         InputKind::Event => generated_ident(EVENT),
         InputKind::Context => generated_ident(CONTEXT),
         InputKind::Submachine => generated_ident(SUBMACHINE),
-        InputKind::Exit => generated_ident(EXIT),
+        InputKind::ExitPoint => generated_ident(EXIT),
         InputKind::LocalStorage { name, .. } => name.clone(),
     }
 }
