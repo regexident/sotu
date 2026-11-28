@@ -1,5 +1,5 @@
 error: duplicate `initial` item
- --> /tests/expand-tests/state_machine/fail/duplicate_argument.rs:5:39
+ --> /tests/expand-tests/state_machine/fail/duplicate_argument.rs:<ROW>:<COL>
   |
 5 | #[state_machine(initial = State::a(), initial = State::a())]
   |                                       ^^^^^^^

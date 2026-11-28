@@ -1,5 +1,5 @@
 error: state `on` lacks field `counter` required by superstate `group`
- --> /tests/expand-tests/state/fail/missing_superstate_field.rs:8:8
+ --> /tests/expand-tests/state/fail/missing_superstate_field.rs:<ROW>:<COL>
   |
 8 |     fn on() -> Outcome<State> {
   |        ^^

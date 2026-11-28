@@ -1,5 +1,5 @@
 error: missing `field = …`; name the field holding the submachine's storage
-  --> /tests/expand-tests/submachine/fail/missing_field.rs:30:5
+  --> /tests/expand-tests/submachine/fail/missing_field.rs:<ROW>:<COL>
    |
 30 |     #[submachine(machine = door::Door)]
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

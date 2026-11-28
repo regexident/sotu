@@ -1,5 +1,5 @@
 error: context type must be declared with `context = Type` on `#[state_machine]`
- --> /tests/expand-tests/state_machine/fail/undeclared_context.rs:8:11
+ --> /tests/expand-tests/state_machine/fail/undeclared_context.rs:<ROW>:<COL>
   |
 8 |     fn on(context: &mut u32) -> Outcome<State> {
   |           ^^^^^^^^^^^^^^^^^

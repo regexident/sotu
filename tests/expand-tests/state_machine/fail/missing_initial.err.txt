@@ -1,5 +1,5 @@
 error: no initial state defined; add `initial = State::name()` to `#[state_machine]`
- --> /tests/expand-tests/state_machine/fail/missing_initial.rs:5:1
+ --> /tests/expand-tests/state_machine/fail/missing_initial.rs:<ROW>:<COL>
   |
 5 | #[state_machine]
   | ^^^^^^^^^^^^^^^^

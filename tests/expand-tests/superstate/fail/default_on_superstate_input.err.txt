@@ -1,5 +1,5 @@
 error: `#[default]` is only supported on state inputs
-  --> /tests/expand-tests/superstate/fail/default_on_superstate_input.rs:13:14
+  --> /tests/expand-tests/superstate/fail/default_on_superstate_input.rs:<ROW>:<COL>
    |
 13 |     fn group(#[default] counter: &u32) -> Outcome<State> {
    |              ^^^^^^^^^^

@@ -1,5 +1,5 @@
 error: event variants can not hold a bare type parameter
- --> /tests/expand-tests/event/fail/bare_type_parameter.rs:5:11
+ --> /tests/expand-tests/event/fail/bare_type_parameter.rs:<ROW>:<COL>
   |
 5 |     Value(T),
   |           ^

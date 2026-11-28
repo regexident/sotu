@@ -1,5 +1,5 @@
 error: input must be passed as a reference
- --> /tests/expand-tests/state/fail/input_by_value.rs:8:20
+ --> /tests/expand-tests/state/fail/input_by_value.rs:<ROW>:<COL>
   |
 8 |     fn on(counter: u32) -> Outcome<State> {
   |                    ^^^

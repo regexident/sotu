@@ -1,18 +1,18 @@
 error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `BlockingSubmachine` is not implemented for `Door`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:7:5
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
  7 |     pub struct Door;
    |     ^^^^^^^^^^^^^^^
    = note: add `awaitable` to the parent's `#[state_machine]`
    = help: the trait `BlockingSubmachine` is implemented for `Hall`
 note: required for `State` to implement `sotu::blocking::State<Hall>`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -20,27 +20,27 @@ note: required for `State` to implement `sotu::blocking::State<Hall>`
 30 |     #[submachine(machine = door::Door, field = door)]
    |                            ---- unsatisfied trait bound introduced here
 note: required by a bound in `sotu::blocking::IntoStateMachine::State`
-  --> /src/blocking/into_state_machine.rs:31:17
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 31 |     type State: State<Self>;
    |                 ^^^^^^^^^^^ required by this bound in `IntoStateMachine::State`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `BlockingSubmachine` is not implemented for `Door`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:7:5
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
  7 |     pub struct Door;
    |     ^^^^^^^^^^^^^^^
    = note: add `awaitable` to the parent's `#[state_machine]`
    = help: the trait `BlockingSubmachine` is implemented for `Hall`
 note: required for `Superstate<'sub>` to implement `sotu::blocking::Superstate<Hall>`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -48,20 +48,20 @@ note: required for `Superstate<'sub>` to implement `sotu::blocking::Superstate<H
 30 |     #[submachine(machine = door::Door, field = door)]
    |                            ---- unsatisfied trait bound introduced here
 note: required by a bound in `sotu::blocking::IntoStateMachine::Superstate`
-  --> /src/blocking/into_state_machine.rs:38:28
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 38 |     type Superstate<'sub>: Superstate<Self>
    |                            ^^^^^^^^^^^^^^^^ required by this bound in `IntoStateMachine::Superstate`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:30:28
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 30 |     #[submachine(machine = door::Door, field = door)]
    |                            ^^^^ unsatisfied trait bound
    |
 help: the trait `BlockingSubmachine` is not implemented for `Door`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:7:5
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
  7 |     pub struct Door;
    |     ^^^^^^^^^^^^^^^
@@ -70,7 +70,7 @@ help: the trait `BlockingSubmachine` is not implemented for `Door`
    = help: see issue #48214
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
@@ -78,12 +78,12 @@ error[E0308]: arguments to this function are incorrect
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -92,14 +92,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/state.rs:26:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 26 |     fn call_entry_action<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
@@ -107,12 +107,12 @@ error[E0308]: arguments to this function are incorrect
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -121,14 +121,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/state.rs:34:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 34 |     fn call_exit_action<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -139,19 +139,19 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: method defined here
-  --> /src/blocking/state.rs:45:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 45 |     fn superstate(&mut self) -> Option<M::Superstate<'_>> {
    |        ^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -164,19 +164,19 @@ error[E0308]: mismatched types
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 help: the type constructed contains `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` due to the type of the argument passed
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this argument influences the type of `Inner`
 note: tuple variant defined here
-  --> /src/node.rs:41:5
+  --> /src/node.rs:<ROW>:<COL>
    |
 41 |     Inner(S),
    |     ^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -187,26 +187,26 @@ error[E0308]: arguments to this function are incorrect
    = note: expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
               found reference `&door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
    = note: expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
               found reference `&door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: method defined here
-  --> /src/blocking/state.rs:53:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 53 |     fn same_state(&self, other: &Self) -> bool {
    |        ^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&<Door as IntoStateMachine>::State`, found `&State`
@@ -216,7 +216,7 @@ error[E0308]: arguments to this function are incorrect
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected associated type, found `()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -225,14 +225,14 @@ note: expected associated type, found `()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Event` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/state.rs:58:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 58 |     fn __is_addressed(&self, event: M::Event) -> (bool, M::Event) {
    |        ^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `(_, ())`, found `(bool, <... as IntoStateMachine>::Event)`
@@ -244,7 +244,7 @@ error[E0308]: mismatched types
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -255,19 +255,19 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: method defined here
-  --> /src/blocking/ext.rs:17:8
+  --> /src/blocking/ext.rs:<ROW>:<COL>
    |
 17 |     fn depth(&mut self) -> usize;
    |        ^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -280,14 +280,14 @@ error[E0308]: mismatched types
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: tuple variant defined here
-  --> /src/node.rs:16:5
+  --> /src/node.rs:<ROW>:<COL>
    |
 16 |     State(&'a State),
    |     ^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&<Door as IntoStateMachine>::Event`, found `&()`
@@ -297,7 +297,7 @@ error[E0308]: arguments to this function are incorrect
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Event` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -306,14 +306,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/into_state_machine.rs:49:8
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 49 |     fn before_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
@@ -323,7 +323,7 @@ error[E0308]: arguments to this function are incorrect
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected associated type, found `()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -332,7 +332,7 @@ note: expected associated type, found `()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Event` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -341,14 +341,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/state.rs:63:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 63 |     fn __dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -361,14 +361,14 @@ error[E0308]: mismatched types
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/into_state_machine.rs:58:8
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 58 |     fn after_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `()`, found associated type
@@ -380,7 +380,7 @@ error[E0308]: mismatched types
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0631]: type mismatch in function arguments
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -391,7 +391,7 @@ error[E0631]: type mismatch in function arguments
    = note: expected function signature `fn(<Door as sotu::blocking::IntoStateMachine>::State) -> _`
               found function signature `fn(door::State) -> _`
 note: required by a bound in `lift_target`
-  --> /src/private.rs:41:16
+  --> /src/private.rs:<ROW>:<COL>
    |
 39 | pub fn lift_target<S, T>(
    |        ----------- required by a bound in this function
@@ -405,7 +405,7 @@ help: consider wrapping the function in a closure
    | +++++++++++++++++++++++++++++++++++++++++++++++++++++++++                                          +++++++++++++++++++
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
@@ -413,31 +413,31 @@ error[E0308]: arguments to this function are incorrect
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: method defined here
-  --> /src/blocking/state.rs:78:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 78 |     fn __internal_transition_nesting(&mut self, _target: &mut Self, _exit_levels: usize) -> usize {
    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&<Door as IntoStateMachine>::State`, found `&mut State`
@@ -445,24 +445,24 @@ error[E0308]: arguments to this function are incorrect
    = note:      expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
            found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&<Door as IntoStateMachine>::State`, found `&mut State`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note:      expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
            found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -471,14 +471,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/into_state_machine.rs:68:8
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 68 |     fn before_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
@@ -486,24 +486,24 @@ error[E0308]: arguments to this function are incorrect
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -512,14 +512,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/state.rs:83:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 83 |     fn __before_internal_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&<Door as IntoStateMachine>::State`, found `&mut State`
@@ -527,24 +527,24 @@ error[E0308]: arguments to this function are incorrect
    = note:      expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
            found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&<Door as IntoStateMachine>::State`, found `&mut State`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note:      expected reference `&<Door as sotu::blocking::IntoStateMachine>::State`
            found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -553,14 +553,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/into_state_machine.rs:78:8
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 78 |     fn after_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
@@ -568,24 +568,24 @@ error[E0308]: arguments to this function are incorrect
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&mut <Door as IntoStateMachine>::State`, found `&mut State`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::State`
               found mutable reference `&mut door::State`
 help: a method is available that returns `<Door as sotu::blocking::IntoStateMachine>::State`
-  --> /src/blocking/into_state_machine.rs:46:5
+  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 46 |     fn initial() -> Self::State;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ consider calling `sotu::blocking::IntoStateMachine::initial`
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -594,14 +594,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/state.rs:94:8
+  --> /src/blocking/state.rs:<ROW>:<COL>
    |
 94 |     fn __after_internal_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut ...`, found `&mut ()`
@@ -611,7 +611,7 @@ error[E0308]: arguments to this function are incorrect
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -620,14 +620,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/superstate.rs:29:8
+  --> /src/blocking/superstate.rs:<ROW>:<COL>
    |
 29 |     fn call_entry_action<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut ...`, found `&mut ()`
@@ -637,7 +637,7 @@ error[E0308]: arguments to this function are incorrect
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -646,14 +646,14 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/superstate.rs:37:8
+  --> /src/blocking/superstate.rs:<ROW>:<COL>
    |
 37 |     fn call_exit_action<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -666,14 +666,14 @@ error[E0308]: mismatched types
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/superstate.rs:47:8
+  --> /src/blocking/superstate.rs:<ROW>:<COL>
    |
 47 |     fn superstate(&mut self) -> Option<M::Superstate<'_>>
    |        ^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -690,14 +690,14 @@ error[E0308]: arguments to this function are incorrect
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/superstate.rs:59:8
+  --> /src/blocking/superstate.rs:<ROW>:<COL>
    |
 59 |     fn same_state(&self, other: &M::Superstate<'_>) -> bool;
    |        ^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&...`, found `&()`
@@ -707,7 +707,7 @@ error[E0308]: arguments to this function are incorrect
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected associated type, found `()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -716,14 +716,14 @@ note: expected associated type, found `()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Event` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/superstate.rs:62:8
+  --> /src/blocking/superstate.rs:<ROW>:<COL>
    |
 62 |     fn __is_addressed(&self, event: M::Event) -> (bool, M::Event) {
    |        ^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
     |
  23 | #[state_machine(initial = State::idle())]
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -736,14 +736,14 @@ error[E0308]: mismatched types
     = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>`
     = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-   --> /src/blocking/ext.rs:346:8
+   --> /src/blocking/ext.rs:<ROW>:<COL>
     |
-346 |     fn depth(&mut self) -> usize;
+361 |     fn depth(&mut self) -> usize;
     |        ^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -756,14 +756,14 @@ error[E0308]: mismatched types
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: tuple variant defined here
-  --> /src/node.rs:18:5
+  --> /src/node.rs:<ROW>:<COL>
    |
 18 |     Superstate(&'a Superstate),
    |     ^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut ...`, found `&mut ()`
@@ -773,7 +773,7 @@ error[E0308]: arguments to this function are incorrect
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected associated type, found `()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -782,7 +782,7 @@ note: expected associated type, found `()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Event` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: expected `&mut ...`, found `&mut ()`
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -791,7 +791,7 @@ note: expected `&mut ...`, found `&mut ()`
    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()`
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-  --> /src/blocking/superstate.rs:67:8
+  --> /src/blocking/superstate.rs:<ROW>:<COL>
    |
 67 |     fn __dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^

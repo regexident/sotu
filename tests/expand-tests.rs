@@ -1,3 +1,24 @@
+// MARK: Helpers
+
+/// Applies the stderr normalizations shared by every fail test to a `tryexpand`
+/// suite.
+///
+/// Row and column numbers in the compiler output move whenever a fixture or
+/// the crate's source changes, so they are replaced with placeholders. The
+/// number of errors that cargo reports for awaitable and submachine bounds
+/// includes duplicates that rustc suppresses, and how many of those it counts
+/// differs between host platforms, so it is replaced with a placeholder as well.
+///
+/// This is a macro rather than a function because the suite builder types are
+/// private to `tryexpand`, so no function signature can name them.
+macro_rules! apply_filters_stderr {
+    ($suite:expr) => {
+        $suite
+            .filter_stderr(r"\.rs:\d+:\d+", ".rs:<ROW>:<COL>")
+            .filter_stderr(r"due to \d+ previous errors", "due to <N> previous errors")
+    };
+}
+
 mod event {
     #[test]
     pub fn pass() {
@@ -6,9 +27,10 @@ mod event {
 
     #[test]
     pub fn fail() {
-        tryexpand::expand(["tests/expand-tests/event/fail/**/*.rs"])
-            .and_check()
-            .expect_fail();
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/event/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
     }
 }
 
@@ -20,9 +42,10 @@ mod state_machine {
 
     #[test]
     pub fn fail() {
-        tryexpand::expand(["tests/expand-tests/state_machine/fail/**/*.rs"])
-            .and_check()
-            .expect_fail();
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/state_machine/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
     }
 }
 
@@ -34,9 +57,10 @@ mod state {
 
     #[test]
     pub fn fail() {
-        tryexpand::expand(["tests/expand-tests/state/fail/**/*.rs"])
-            .and_check()
-            .expect_fail();
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/state/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
     }
 }
 
@@ -48,9 +72,10 @@ mod superstate {
 
     #[test]
     pub fn fail() {
-        tryexpand::expand(["tests/expand-tests/superstate/fail/**/*.rs"])
-            .and_check()
-            .expect_fail();
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/superstate/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
     }
 }
 
@@ -62,13 +87,10 @@ mod submachine {
 
     #[test]
     pub fn fail() {
-        // The number of errors that cargo reports for the submachine bounds
-        // includes duplicates that rustc suppresses, and how many of those
-        // it counts differs between host platforms.
-        tryexpand::expand(["tests/expand-tests/submachine/fail/**/*.rs"])
-            .and_check()
-            .filter_stderr(r"due to \d+ previous errors", "due to <N> previous errors")
-            .expect_fail();
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/submachine/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
     }
 }
 
@@ -80,9 +102,10 @@ mod action {
 
     #[test]
     pub fn fail() {
-        tryexpand::expand(["tests/expand-tests/action/fail/**/*.rs"])
-            .and_check()
-            .expect_fail();
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/action/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
     }
 }
 
@@ -109,13 +132,11 @@ mod awaitable {
 
     #[test]
     pub fn fail() {
-        // The number of errors that cargo reports for the awaitable bounds
-        // includes duplicates that rustc suppresses, and how many of those
-        // it counts differs between host platforms.
-        tryexpand::expand(["tests/expand-tests/awaitable/fail/**/*.rs"])
-            .args(["--features", "async"])
-            .and_check()
-            .filter_stderr(r"due to \d+ previous errors", "due to <N> previous errors")
-            .expect_fail();
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/awaitable/fail/**/*.rs"])
+                .args(["--features", "async"])
+                .and_check()
+        )
+        .expect_fail();
     }
 }

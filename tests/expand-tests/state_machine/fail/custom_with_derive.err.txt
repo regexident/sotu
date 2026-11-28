@@ -1,5 +1,5 @@
 error: can not use `custom` with derives
- --> /tests/expand-tests/state_machine/fail/custom_with_derive.rs:5:46
+ --> /tests/expand-tests/state_machine/fail/custom_with_derive.rs:<ROW>:<COL>
   |
 5 | #[state_machine(initial = State::on(), state(custom, derive(Debug)))]
   |                                              ^^^^^^

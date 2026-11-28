@@ -1,5 +1,5 @@
 error: superstate cycle detected: first -> second -> first
-  --> /tests/expand-tests/superstate/fail/superstate_cycle.rs:12:31
+  --> /tests/expand-tests/superstate/fail/superstate_cycle.rs:<ROW>:<COL>
    |
 12 |     #[superstate(superstate = second)]
    |                               ^^^^^^

@@ -1,5 +1,5 @@
 error: unused exit point handler
-  --> /tests/expand-tests/submachine/fail/unused_exit_point_handler.rs:47:8
+  --> /tests/expand-tests/submachine/fail/unused_exit_point_handler.rs:<ROW>:<COL>
    |
 47 |     fn spare_exited(exit_point: door::DoorExit) -> Outcome<State> {
    |        ^^^^^^^^^^^^

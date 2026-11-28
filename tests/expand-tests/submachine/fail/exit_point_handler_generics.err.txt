@@ -1,5 +1,5 @@
 error: exit point handlers can not define their generics themselves
-  --> /tests/expand-tests/submachine/fail/exit_point_handler_generics.rs:40:19
+  --> /tests/expand-tests/submachine/fail/exit_point_handler_generics.rs:<ROW>:<COL>
    |
 40 |     fn door_exited<T>(exit_point: door::DoorExit) -> Outcome<State> {
    |                   ^^^
