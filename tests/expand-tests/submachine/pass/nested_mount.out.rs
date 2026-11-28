@@ -257,21 +257,24 @@ mod outer {
                                     ::sotu::private::NodeOutcome::Super => {
                                         ::sotu::private::NodeOutcome::Super
                                     }
-                                    ::sotu::private::NodeOutcome::Transition(target) => {
-                                        ::sotu::private::NodeOutcome::Transition(
-                                            State::Nested(target),
-                                        )
-                                    }
-                                    ::sotu::private::NodeOutcome::ExternalTransition {
+                                    ::sotu::private::NodeOutcome::Transition {
                                         target,
+                                        kind,
                                         handler_offset,
                                     } => {
-                                        ::sotu::private::NodeOutcome::ExternalTransition {
-                                            target: State::Nested(target),
+                                        ::sotu::private::NodeOutcome::Transition {
+                                            target: ::sotu::private::lift_target(
+                                                target,
+                                                State::Nested,
+                                                1usize,
+                                            ),
+                                            kind,
                                             handler_offset,
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::Exit(exit) => match exit {}
+                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                        match exit_point {}
+                                    }
                                     ::sotu::private::NodeOutcome::DeferToMount {
                                         mount_offset,
                                     } => {
@@ -603,21 +606,24 @@ mod outer {
                                     ::sotu::private::NodeOutcome::Super => {
                                         ::sotu::private::NodeOutcome::Super
                                     }
-                                    ::sotu::private::NodeOutcome::Transition(target) => {
-                                        ::sotu::private::NodeOutcome::Transition(
-                                            State::Nested(target),
-                                        )
-                                    }
-                                    ::sotu::private::NodeOutcome::ExternalTransition {
+                                    ::sotu::private::NodeOutcome::Transition {
                                         target,
+                                        kind,
                                         handler_offset,
                                     } => {
-                                        ::sotu::private::NodeOutcome::ExternalTransition {
-                                            target: State::Nested(target),
+                                        ::sotu::private::NodeOutcome::Transition {
+                                            target: ::sotu::private::lift_target(
+                                                target,
+                                                State::Nested,
+                                                1usize,
+                                            ),
+                                            kind,
                                             handler_offset,
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::Exit(exit) => match exit {}
+                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                        match exit_point {}
+                                    }
                                     ::sotu::private::NodeOutcome::DeferToMount {
                                         mount_offset,
                                     } => {
@@ -887,21 +893,24 @@ where
                                 ::sotu::private::NodeOutcome::Super => {
                                     ::sotu::private::NodeOutcome::Super
                                 }
-                                ::sotu::private::NodeOutcome::Transition(target) => {
-                                    ::sotu::private::NodeOutcome::Transition(
-                                        State::Holding(target),
-                                    )
-                                }
-                                ::sotu::private::NodeOutcome::ExternalTransition {
+                                ::sotu::private::NodeOutcome::Transition {
                                     target,
+                                    kind,
                                     handler_offset,
                                 } => {
-                                    ::sotu::private::NodeOutcome::ExternalTransition {
-                                        target: State::Holding(target),
+                                    ::sotu::private::NodeOutcome::Transition {
+                                        target: ::sotu::private::lift_target(
+                                            target,
+                                            State::Holding,
+                                            1usize,
+                                        ),
+                                        kind,
                                         handler_offset,
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Exit(exit) => match exit {}
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                    match exit_point {}
+                                }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
                                 } => {
@@ -1227,21 +1236,24 @@ where
                                 ::sotu::private::NodeOutcome::Super => {
                                     ::sotu::private::NodeOutcome::Super
                                 }
-                                ::sotu::private::NodeOutcome::Transition(target) => {
-                                    ::sotu::private::NodeOutcome::Transition(
-                                        State::Holding(target),
-                                    )
-                                }
-                                ::sotu::private::NodeOutcome::ExternalTransition {
+                                ::sotu::private::NodeOutcome::Transition {
                                     target,
+                                    kind,
                                     handler_offset,
                                 } => {
-                                    ::sotu::private::NodeOutcome::ExternalTransition {
-                                        target: State::Holding(target),
+                                    ::sotu::private::NodeOutcome::Transition {
+                                        target: ::sotu::private::lift_target(
+                                            target,
+                                            State::Holding,
+                                            1usize,
+                                        ),
+                                        kind,
                                         handler_offset,
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Exit(exit) => match exit {}
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                    match exit_point {}
+                                }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
                                 } => {

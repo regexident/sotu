@@ -288,21 +288,24 @@ where
                                 ::sotu::private::NodeOutcome::Super => {
                                     ::sotu::private::NodeOutcome::Super
                                 }
-                                ::sotu::private::NodeOutcome::Transition(target) => {
-                                    ::sotu::private::NodeOutcome::Transition(
-                                        State::Logging(target),
-                                    )
-                                }
-                                ::sotu::private::NodeOutcome::ExternalTransition {
+                                ::sotu::private::NodeOutcome::Transition {
                                     target,
+                                    kind,
                                     handler_offset,
                                 } => {
-                                    ::sotu::private::NodeOutcome::ExternalTransition {
-                                        target: State::Logging(target),
+                                    ::sotu::private::NodeOutcome::Transition {
+                                        target: ::sotu::private::lift_target(
+                                            target,
+                                            State::Logging,
+                                            1usize,
+                                        ),
+                                        kind,
                                         handler_offset,
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Exit(exit) => match exit {}
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                    match exit_point {}
+                                }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
                                 } => {
@@ -636,21 +639,24 @@ where
                                 ::sotu::private::NodeOutcome::Super => {
                                     ::sotu::private::NodeOutcome::Super
                                 }
-                                ::sotu::private::NodeOutcome::Transition(target) => {
-                                    ::sotu::private::NodeOutcome::Transition(
-                                        State::Logging(target),
-                                    )
-                                }
-                                ::sotu::private::NodeOutcome::ExternalTransition {
+                                ::sotu::private::NodeOutcome::Transition {
                                     target,
+                                    kind,
                                     handler_offset,
                                 } => {
-                                    ::sotu::private::NodeOutcome::ExternalTransition {
-                                        target: State::Logging(target),
+                                    ::sotu::private::NodeOutcome::Transition {
+                                        target: ::sotu::private::lift_target(
+                                            target,
+                                            State::Logging,
+                                            1usize,
+                                        ),
+                                        kind,
                                         handler_offset,
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Exit(exit) => match exit {}
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                    match exit_point {}
+                                }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
                                 } => {

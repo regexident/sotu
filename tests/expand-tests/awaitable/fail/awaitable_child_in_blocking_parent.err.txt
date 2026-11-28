@@ -379,25 +379,30 @@ error[E0308]: mismatched types
    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0308]: mismatched types
+error[E0631]: type mismatch in function arguments
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    | |
-   | expected `State`, found associated type
-   | arguments to this enum variant are incorrect
+   | expected due to this
+   | found signature defined here
    |
-   = note:         expected enum `door::State`
-           found associated type `<Door as sotu::blocking::IntoStateMachine>::State`
-   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::State` to `door::State`
-   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: tuple variant defined here
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:31:8
+   = note: expected function signature `fn(<Door as sotu::blocking::IntoStateMachine>::State) -> _`
+              found function signature `fn(door::State) -> _`
+note: required by a bound in `lift_target`
+  --> /src/private.rs:41:16
    |
-31 |     fn loading() -> Outcome<State> {
-   |        ^^^^^^^
+39 | pub fn lift_target<S, T>(
+   |        ----------- required by a bound in this function
+40 |     target: StateTarget<S>,
+41 |     wrap: impl FnOnce(S) -> T,
+   |                ^^^^^^^^^^^^^^ required by this bound in `lift_target`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider wrapping the function in a closure
+   |
+23 | |arg0: <Door as sotu::blocking::IntoStateMachine>::State| #[state_machine(initial = State::idle())](/* door::State */)
+   | +++++++++++++++++++++++++++++++++++++++++++++++++++++++++                                          +++++++++++++++++++
 
 error[E0308]: arguments to this function are incorrect
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:23:1
@@ -731,9 +736,9 @@ error[E0308]: mismatched types
     = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>`
     = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
 note: method defined here
-   --> /src/blocking/ext.rs:336:8
+   --> /src/blocking/ext.rs:346:8
     |
-336 |     fn depth(&mut self) -> usize;
+346 |     fn depth(&mut self) -> usize;
     |        ^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -792,6 +797,6 @@ note: method defined here
    |        ^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-Some errors have detailed explanations: E0277, E0308.
+Some errors have detailed explanations: E0277, E0308, E0631.
 For more information about an error, try `rustc --explain E0277`.
 error: could not compile `<CRATE>` (bin "<BIN>") due to <N> previous errors
