@@ -162,33 +162,6 @@ impl<S, X> NodeOutcome<S, X> {
             other => other,
         }
     }
-
-    /// Map the leaf of the target of a `Transition` with `map`.
-    ///
-    /// The vertex, kind and handler offset of the transition are kept, and all
-    /// other variants are returned unchanged.
-    pub fn map_state<T>(self, map: impl FnOnce(S) -> T) -> NodeOutcome<T, X> {
-        match self {
-            Self::Handled => NodeOutcome::Handled,
-            Self::Super => NodeOutcome::Super,
-            Self::Transition {
-                target,
-                kind,
-                handler_offset,
-            } => {
-                let (leaf, vertex) = target.into_parts();
-
-                NodeOutcome::Transition {
-                    target: StateTarget::new(map(leaf), vertex),
-                    kind,
-                    handler_offset,
-                }
-            }
-            Self::ExitPoint(exit_point) => NodeOutcome::ExitPoint(exit_point),
-            Self::Terminate => NodeOutcome::Terminate,
-            Self::DeferToMount { mount_offset } => NodeOutcome::DeferToMount { mount_offset },
-        }
-    }
 }
 
 /// The mode-neutral view of a generated machine.
