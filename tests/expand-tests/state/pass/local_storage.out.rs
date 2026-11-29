@@ -65,15 +65,17 @@ impl State {
         Self::Shadowing { shared_storage }
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Meter {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Meter {
     type State = State;
-    type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::counting(0, 1, false))
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Meter {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Meter> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -96,12 +98,7 @@ impl ::sotu::blocking::State<Meter> for State {
 impl ::sotu::private::Submachine for Meter {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::counting(0, 1, false))
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Meter {}
 impl ::sotu::private::ExitPointlessSubmachine for Meter {}

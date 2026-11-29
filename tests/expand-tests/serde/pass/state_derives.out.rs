@@ -529,15 +529,17 @@ impl State {
         Self::Counting { total }
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Counter {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Counter {
     type State = State;
-    type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::idle())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Counter {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Counter> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -555,12 +557,7 @@ impl ::sotu::blocking::State<Counter> for State {
 impl ::sotu::private::Submachine for Counter {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::idle())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Counter {}
 impl ::sotu::private::ExitPointlessSubmachine for Counter {}

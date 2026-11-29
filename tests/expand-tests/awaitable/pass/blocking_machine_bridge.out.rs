@@ -42,15 +42,17 @@ mod door {
     pub enum Superstate {
         Frame {},
     }
-    impl ::sotu::blocking::IntoStateMachine for Door {
-        type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Door {
         type State = State;
-        type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::opened())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Door {
+        type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = Superstate where Self: 'sub;
     }
     impl ::sotu::blocking::State<Door> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -94,33 +96,28 @@ mod door {
     impl ::sotu::private::Submachine for Door {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::opened())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
     impl ::sotu::private::ExitPointlessSubmachine for Door {}
     impl ::sotu::private::AwaitableSubmachine for Door {
         fn state_superstate<'sub>(
-            state: &'sub mut <Self as ::sotu::private::Submachine>::State,
+            state: &'sub mut <Self as ::sotu::Machine>::State,
         ) -> ::core::option::Option<
             <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         >
         where
             Self: 'sub,
         {
-            <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+            <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Door,
             >>::superstate(state)
         }
         fn state_same(
-            first: &<Self as ::sotu::private::Submachine>::State,
-            second: &<Self as ::sotu::private::Submachine>::State,
+            first: &<Self as ::sotu::Machine>::State,
+            second: &<Self as ::sotu::Machine>::State,
         ) -> bool {
-            <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+            <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Door,
             >>::same_state(first, second)
         }
@@ -135,18 +132,16 @@ mod door {
                 '_,
             > as ::sotu::blocking::Superstate<Door>>::same_state(first, second)
         }
-        fn state_depth(
-            state: &mut <Self as ::sotu::private::Submachine>::State,
-        ) -> usize {
-            <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+        fn state_depth(state: &mut <Self as ::sotu::Machine>::State) -> usize {
+            <<Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                 Door,
             >>::depth(state)
         }
         fn state_is_addressed(
-            state: &<Self as ::sotu::private::Submachine>::State,
+            state: &<Self as ::sotu::Machine>::State,
             event: <Self as ::sotu::private::Submachine>::Event,
         ) -> (bool, <Self as ::sotu::private::Submachine>::Event) {
-            <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+            <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Door,
             >>::__is_addressed(state, event)
         }
@@ -182,19 +177,19 @@ mod door {
             }
         }
         fn dispatch_state<'ctx, 'data: 'ctx>(
-            state: &mut <Self as ::sotu::private::Submachine>::State,
+            state: &mut <Self as ::sotu::Machine>::State,
             shared_storage: &mut Self,
             event: <Self as ::sotu::private::Submachine>::Event,
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<
             Output = ::sotu::private::Dispatched<
-                <Self as ::sotu::private::Submachine>::State,
-                <Self as ::sotu::private::Submachine>::ExitPoint,
+                <Self as ::sotu::Machine>::State,
+                <Self as ::sotu::Machine>::ExitPoint,
                 <Self as ::sotu::private::Submachine>::Event,
             >,
         > {
             ::core::future::ready(
-                <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     Door,
                 >>::__dispatch(state, shared_storage, event, context),
             )
@@ -206,8 +201,8 @@ mod door {
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<
             Output = ::sotu::private::Dispatched<
-                <Self as ::sotu::private::Submachine>::State,
-                <Self as ::sotu::private::Submachine>::ExitPoint,
+                <Self as ::sotu::Machine>::State,
+                <Self as ::sotu::Machine>::ExitPoint,
                 <Self as ::sotu::private::Submachine>::Event,
             >,
         >
@@ -223,23 +218,23 @@ mod door {
             )
         }
         fn enter_state<'ctx, 'data: 'ctx>(
-            state: &mut <Self as ::sotu::private::Submachine>::State,
+            state: &mut <Self as ::sotu::Machine>::State,
             shared_storage: &mut Self,
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
-                <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     Door,
                 >>::call_entry_action(state, shared_storage, context),
             )
         }
         fn exit_state<'ctx, 'data: 'ctx>(
-            state: &mut <Self as ::sotu::private::Submachine>::State,
+            state: &mut <Self as ::sotu::Machine>::State,
             shared_storage: &mut Self,
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
-                <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     Door,
                 >>::call_exit_action(state, shared_storage, context),
             )
@@ -293,7 +288,7 @@ mod door {
             shared_storage: &mut Self,
             node: ::sotu::StateOrSuperstate<
                 '_,
-                <Self as ::sotu::private::Submachine>::State,
+                <Self as ::sotu::Machine>::State,
                 <Self as ::sotu::private::Submachine>::Superstate<'sub>,
             >,
             event: &<Self as ::sotu::private::Submachine>::Event,
@@ -315,7 +310,7 @@ mod door {
             shared_storage: &mut Self,
             node: ::sotu::StateOrSuperstate<
                 '_,
-                <Self as ::sotu::private::Submachine>::State,
+                <Self as ::sotu::Machine>::State,
                 <Self as ::sotu::private::Submachine>::Superstate<'sub>,
             >,
             event: &<Self as ::sotu::private::Submachine>::Event,
@@ -335,8 +330,8 @@ mod door {
         }
         fn before_transition<'ctx, 'data: 'ctx>(
             shared_storage: &mut Self,
-            source: &<Self as ::sotu::private::Submachine>::State,
-            target: &<Self as ::sotu::private::Submachine>::State,
+            source: &<Self as ::sotu::Machine>::State,
+            target: &<Self as ::sotu::Machine>::State,
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
@@ -350,8 +345,8 @@ mod door {
         }
         fn after_transition<'ctx, 'data: 'ctx>(
             shared_storage: &mut Self,
-            source: &<Self as ::sotu::private::Submachine>::State,
-            target: &<Self as ::sotu::private::Submachine>::State,
+            source: &<Self as ::sotu::Machine>::State,
+            target: &<Self as ::sotu::Machine>::State,
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
@@ -364,24 +359,24 @@ mod door {
             )
         }
         fn internal_transition_nesting(
-            source: &mut <Self as ::sotu::private::Submachine>::State,
-            target: &mut <Self as ::sotu::private::Submachine>::State,
+            source: &mut <Self as ::sotu::Machine>::State,
+            target: &mut <Self as ::sotu::Machine>::State,
             exit_levels: usize,
         ) -> usize {
-            <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+            <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Door,
             >>::__internal_transition_nesting(source, target, exit_levels)
         }
         fn before_internal_transition<'ctx, 'data: 'ctx>(
-            source: &mut <Self as ::sotu::private::Submachine>::State,
-            target: &mut <Self as ::sotu::private::Submachine>::State,
+            source: &mut <Self as ::sotu::Machine>::State,
+            target: &mut <Self as ::sotu::Machine>::State,
             exit_levels: usize,
             nesting: usize,
             shared_storage: &mut Self,
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
-                <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     Door,
                 >>::__before_internal_transition(
                     source,
@@ -394,15 +389,15 @@ mod door {
             )
         }
         fn after_internal_transition<'ctx, 'data: 'ctx>(
-            source: &mut <Self as ::sotu::private::Submachine>::State,
-            target: &mut <Self as ::sotu::private::Submachine>::State,
+            source: &mut <Self as ::sotu::Machine>::State,
+            target: &mut <Self as ::sotu::Machine>::State,
             exit_levels: usize,
             nesting: usize,
             shared_storage: &mut Self,
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
-                <<Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     Door,
                 >>::__after_internal_transition(
                     source,
@@ -454,13 +449,13 @@ impl Hall {
 }
 pub enum State {
     Idle { visits: u32 },
-    Loading(<door::Door as ::sotu::private::Submachine>::State),
+    Loading(<door::Door as ::sotu::Machine>::State),
 }
 impl State {
     pub fn idle(visits: u32) -> Self {
         Self::Idle { visits }
     }
-    pub fn loading(state: <door::Door as ::sotu::private::Submachine>::State) -> Self {
+    pub fn loading(state: <door::Door as ::sotu::Machine>::State) -> Self {
         Self::Loading(state)
     }
 }
@@ -478,22 +473,24 @@ impl Superstate<'_> {
         ::sotu::private::composite_target(
             State::Loading(
                 ::sotu::StateTarget::into_leaf(
-                    <door::Door as ::sotu::private::Submachine>::initial(),
+                    <door::Door as ::sotu::Machine>::initial(),
                 ),
             ),
             2usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Hall {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Hall {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::idle(0))
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Hall {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Hall> for State
 where
@@ -522,7 +519,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     door::Door,
                 >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                         door::Door,
                     >>::call_entry_action(state, submachine, context);
                 }
@@ -540,7 +537,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     door::Door,
                 >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                         door::Door,
                     >>::call_exit_action(state, submachine, context);
                 }
@@ -555,7 +552,7 @@ where
             State::Loading(state) => {
                 ::core::option::Option::Some(
                     Superstate::Loading(
-                        match <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -572,7 +569,7 @@ where
         match (self, other) {
             (State::Idle { .. }, State::Idle { .. }) => true,
             (State::Loading(first), State::Loading(second)) => {
-                <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     door::Door,
                 >>::same_state(first, second)
             }
@@ -585,7 +582,7 @@ where
                 match Hall::__project_into_loading(
                     event,
                     |event| {
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__is_addressed(node, event)
                     },
@@ -606,7 +603,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
         match self {
             State::Loading(node) => {
-                let mount_offset = <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     door::Door,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -628,7 +625,7 @@ where
                             &event,
                             context,
                         );
-                        let ::sotu::private::Dispatched { outcome, event } = <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        let ::sotu::private::Dispatched { outcome, event } = <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__dispatch(node, submachine, event, context);
                         <door::Door as ::sotu::blocking::IntoStateMachine>::after_dispatch(
@@ -711,12 +708,12 @@ where
         match (self, target) {
             (State::Loading(source), State::Loading(target)) => {
                 if exit_levels
-                    <= <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         door::Door,
                     >>::depth(source)
                 {
                     1
-                        + <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -737,7 +734,7 @@ where
         match (self, target) {
             (State::Loading(source), State::Loading(target)) => {
                 if exit_levels
-                    > <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         door::Door,
                     >>::depth(source)
                 {
@@ -758,7 +755,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__before_internal_transition(
                             source,
@@ -786,7 +783,7 @@ where
         match (self, target) {
             (State::Loading(source), State::Loading(target)) => {
                 if exit_levels
-                    > <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         door::Door,
                     >>::depth(source)
                 {
@@ -807,7 +804,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__after_internal_transition(
                             source,
@@ -1096,12 +1093,7 @@ where
 impl ::sotu::private::Submachine for Hall {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::idle(0))
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Hall {}
 impl ::sotu::private::ExitPointlessSubmachine for Hall {}
@@ -1112,20 +1104,20 @@ where
     door::Door: ::sotu::private::AwaitableSubmachine,
 {
     fn state_superstate<'sub>(
-        state: &'sub mut <Self as ::sotu::private::Submachine>::State,
+        state: &'sub mut <Self as ::sotu::Machine>::State,
     ) -> ::core::option::Option<<Self as ::sotu::private::Submachine>::Superstate<'sub>>
     where
         Self: 'sub,
     {
-        <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+        <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
             Hall,
         >>::superstate(state)
     }
     fn state_same(
-        first: &<Self as ::sotu::private::Submachine>::State,
-        second: &<Self as ::sotu::private::Submachine>::State,
+        first: &<Self as ::sotu::Machine>::State,
+        second: &<Self as ::sotu::Machine>::State,
     ) -> bool {
-        <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+        <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
             Hall,
         >>::same_state(first, second)
     }
@@ -1140,16 +1132,16 @@ where
             '_,
         > as ::sotu::blocking::Superstate<Hall>>::same_state(first, second)
     }
-    fn state_depth(state: &mut <Self as ::sotu::private::Submachine>::State) -> usize {
-        <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+    fn state_depth(state: &mut <Self as ::sotu::Machine>::State) -> usize {
+        <<Hall as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
             Hall,
         >>::depth(state)
     }
     fn state_is_addressed(
-        state: &<Self as ::sotu::private::Submachine>::State,
+        state: &<Self as ::sotu::Machine>::State,
         event: <Self as ::sotu::private::Submachine>::Event,
     ) -> (bool, <Self as ::sotu::private::Submachine>::Event) {
-        <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+        <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
             Hall,
         >>::__is_addressed(state, event)
     }
@@ -1203,19 +1195,19 @@ where
         }
     }
     fn dispatch_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         event: <Self as ::sotu::private::Submachine>::Event,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::ExitPoint,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::Machine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
         ::core::future::ready(
-            <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+            <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Hall,
             >>::__dispatch(state, shared_storage, event, context),
         )
@@ -1227,8 +1219,8 @@ where
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::ExitPoint,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::Machine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >
@@ -1244,23 +1236,23 @@ where
         )
     }
     fn enter_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         ::core::future::ready(
-            <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+            <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Hall,
             >>::call_entry_action(state, shared_storage, context),
         )
     }
     fn exit_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         ::core::future::ready(
-            <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+            <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Hall,
             >>::call_exit_action(state, shared_storage, context),
         )
@@ -1314,7 +1306,7 @@ where
         shared_storage: &mut Self,
         node: ::sotu::StateOrSuperstate<
             '_,
-            <Self as ::sotu::private::Submachine>::State,
+            <Self as ::sotu::Machine>::State,
             <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
@@ -1336,7 +1328,7 @@ where
         shared_storage: &mut Self,
         node: ::sotu::StateOrSuperstate<
             '_,
-            <Self as ::sotu::private::Submachine>::State,
+            <Self as ::sotu::Machine>::State,
             <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
@@ -1356,8 +1348,8 @@ where
     }
     fn before_transition<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        source: &<Self as ::sotu::private::Submachine>::State,
-        target: &<Self as ::sotu::private::Submachine>::State,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         ::core::future::ready(
@@ -1371,8 +1363,8 @@ where
     }
     fn after_transition<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        source: &<Self as ::sotu::private::Submachine>::State,
-        target: &<Self as ::sotu::private::Submachine>::State,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         ::core::future::ready(
@@ -1385,24 +1377,24 @@ where
         )
     }
     fn internal_transition_nesting(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
     ) -> usize {
-        <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+        <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
             Hall,
         >>::__internal_transition_nesting(source, target, exit_levels)
     }
     fn before_internal_transition<'ctx, 'data: 'ctx>(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         ::core::future::ready(
-            <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+            <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Hall,
             >>::__before_internal_transition(
                 source,
@@ -1415,15 +1407,15 @@ where
         )
     }
     fn after_internal_transition<'ctx, 'data: 'ctx>(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         ::core::future::ready(
-            <<Hall as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+            <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Hall,
             >>::__after_internal_transition(
                 source,

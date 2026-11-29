@@ -26,15 +26,17 @@ mod door {
             Self::Closed {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Door {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Door {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::closed())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Door {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Door> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -51,12 +53,7 @@ mod door {
     impl ::sotu::private::Submachine for Door {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::closed())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
     impl ::sotu::private::ExitPointlessSubmachine for Door {}

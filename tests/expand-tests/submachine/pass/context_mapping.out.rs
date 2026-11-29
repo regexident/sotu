@@ -59,15 +59,17 @@ mod printer {
     pub enum Superstate {
         Powered {},
     }
-    impl ::sotu::blocking::IntoStateMachine for Printer {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
+    impl ::sotu::Machine for Printer {
         type State = State;
-        type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::idle())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Printer {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
+        type Superstate<'sub> = Superstate where Self: 'sub;
         fn before_dispatch<'ctx, 'data: 'ctx>(
             &mut self,
             node: ::sotu::StateOrSuperstate<'_, State, Superstate>,
@@ -153,12 +155,7 @@ mod printer {
     impl ::sotu::private::Submachine for Printer {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
-        type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::idle())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Printer {}
     impl ::sotu::private::ExitPointlessSubmachine for Printer {}
@@ -192,12 +189,10 @@ impl Office {
     }
 }
 pub enum State {
-    Printing(<printer::Printer as ::sotu::private::Submachine>::State),
+    Printing(<printer::Printer as ::sotu::Machine>::State),
 }
 impl State {
-    pub fn printing(
-        state: <printer::Printer as ::sotu::private::Submachine>::State,
-    ) -> Self {
+    pub fn printing(state: <printer::Printer as ::sotu::Machine>::State) -> Self {
         Self::Printing(state)
     }
 }
@@ -213,22 +208,24 @@ impl Superstate<'_> {
         ::sotu::private::composite_target(
             State::Printing(
                 ::sotu::StateTarget::into_leaf(
-                    <printer::Printer as ::sotu::private::Submachine>::initial(),
+                    <printer::Printer as ::sotu::Machine>::initial(),
                 ),
             ),
             1usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Office {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = Writer<'ctx, 'data>;
+impl ::sotu::Machine for Office {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(Superstate::printing())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Office {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = Writer<'ctx, 'data>;
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Office> for State
 where
@@ -257,7 +254,7 @@ where
                 >::get_mut(&mut shared_storage.printer) {
                     {
                         let mut child_context = (map_context)(context);
-                        <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             printer::Printer,
                         >>::call_entry_action(state, submachine, &mut child_context)
                     };
@@ -277,7 +274,7 @@ where
                 >::get_mut(&mut shared_storage.printer) {
                     {
                         let mut child_context = (map_context)(context);
-                        <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             printer::Printer,
                         >>::call_exit_action(state, submachine, &mut child_context)
                     };
@@ -290,7 +287,7 @@ where
             State::Printing(state) => {
                 ::core::option::Option::Some(
                     Superstate::Printing(
-                        match <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             printer::Printer,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -306,7 +303,7 @@ where
     fn same_state(&self, other: &Self) -> bool {
         match (self, other) {
             (State::Printing(first), State::Printing(second)) => {
-                <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                     printer::Printer,
                 >>::same_state(first, second)
             }
@@ -318,7 +315,7 @@ where
                 match Office::__project_into_printing(
                     event,
                     |event| {
-                        <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             printer::Printer,
                         >>::__is_addressed(node, event)
                     },
@@ -338,7 +335,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
         match self {
             State::Printing(node) => {
-                let mount_offset = <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     printer::Printer,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -365,7 +362,7 @@ where
                         };
                         let ::sotu::private::Dispatched { outcome, event } = {
                             let mut child_context = (map_context)(context);
-                            <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 printer::Printer,
                             >>::__dispatch(node, submachine, event, &mut child_context)
                         };
@@ -443,12 +440,12 @@ where
         match (self, target) {
             (State::Printing(source), State::Printing(target)) => {
                 if exit_levels
-                    <= <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         printer::Printer,
                     >>::depth(source)
                 {
                     1
-                        + <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             printer::Printer,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -468,7 +465,7 @@ where
         match (self, target) {
             (State::Printing(source), State::Printing(target)) => {
                 if exit_levels
-                    > <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         printer::Printer,
                     >>::depth(source)
                 {
@@ -494,7 +491,7 @@ where
                     ::core::option::Option::Some(deeper) => {
                         {
                             let mut child_context = (map_context)(context);
-                            <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 printer::Printer,
                             >>::__before_internal_transition(
                                 source,
@@ -522,7 +519,7 @@ where
         match (self, target) {
             (State::Printing(source), State::Printing(target)) => {
                 if exit_levels
-                    > <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         printer::Printer,
                     >>::depth(source)
                 {
@@ -548,7 +545,7 @@ where
                     ::core::option::Option::Some(deeper) => {
                         {
                             let mut child_context = (map_context)(context);
-                            <<printer::Printer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 printer::Printer,
                             >>::__after_internal_transition(
                                 source,
@@ -841,12 +838,7 @@ where
 impl ::sotu::private::Submachine for Office {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = Writer<'ctx, 'data>;
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(Superstate::printing())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Office {}
 impl ::sotu::private::ExitPointlessSubmachine for Office {}

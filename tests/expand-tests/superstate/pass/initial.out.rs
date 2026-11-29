@@ -45,15 +45,17 @@ mod borrowing {
             )
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Blinker {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Blinker {
         type State = State;
-        type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(Superstate::blinking())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Blinker {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     }
     impl ::sotu::blocking::State<Blinker> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -112,12 +114,7 @@ mod borrowing {
     impl ::sotu::private::Submachine for Blinker {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(Superstate::blinking())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Blinker {}
     impl ::sotu::private::ExitPointlessSubmachine for Blinker {}
@@ -163,15 +160,17 @@ mod field_less {
             )
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Lamp {
         type State = State;
-        type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(Superstate::group())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Lamp {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = Superstate where Self: 'sub;
     }
     impl ::sotu::blocking::State<Lamp> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -215,12 +214,7 @@ mod field_less {
     impl ::sotu::private::Submachine for Lamp {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(Superstate::group())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
     impl ::sotu::private::ExitPointlessSubmachine for Lamp {}

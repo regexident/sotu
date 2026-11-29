@@ -63,15 +63,17 @@ pub enum Superstate<'sub> {
     Outer { counter: &'sub u32 },
     Blinking { counter: &'sub mut u32 },
 }
-impl ::sotu::awaitable::IntoStateMachine for Blinker {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Blinker {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::on(0))
     }
+}
+impl ::sotu::awaitable::IntoStateMachine for Blinker {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::awaitable::State<Blinker> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -137,30 +139,25 @@ impl<'sub> ::sotu::awaitable::Superstate<Blinker> for Superstate<'sub> {
 impl ::sotu::private::Submachine for Blinker {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::on(0))
-    }
 }
 impl ::sotu::private::ExitPointlessSubmachine for Blinker {}
 impl ::sotu::private::AwaitableSubmachine for Blinker {
     fn state_superstate<'sub>(
-        state: &'sub mut <Self as ::sotu::private::Submachine>::State,
+        state: &'sub mut <Self as ::sotu::Machine>::State,
     ) -> ::core::option::Option<<Self as ::sotu::private::Submachine>::Superstate<'sub>>
     where
         Self: 'sub,
     {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
         >>::superstate(state)
     }
     fn state_same(
-        first: &<Self as ::sotu::private::Submachine>::State,
-        second: &<Self as ::sotu::private::Submachine>::State,
+        first: &<Self as ::sotu::Machine>::State,
+        second: &<Self as ::sotu::Machine>::State,
     ) -> bool {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
         >>::same_state(first, second)
     }
@@ -175,16 +172,16 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
             '_,
         > as ::sotu::awaitable::Superstate<Blinker>>::same_state(first, second)
     }
-    fn state_depth(state: &mut <Self as ::sotu::private::Submachine>::State) -> usize {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::StateExt<
+    fn state_depth(state: &mut <Self as ::sotu::Machine>::State) -> usize {
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::StateExt<
             Blinker,
         >>::depth(state)
     }
     fn state_is_addressed(
-        state: &<Self as ::sotu::private::Submachine>::State,
+        state: &<Self as ::sotu::Machine>::State,
         event: <Self as ::sotu::private::Submachine>::Event,
     ) -> (bool, <Self as ::sotu::private::Submachine>::Event) {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
         >>::__is_addressed(state, event)
     }
@@ -218,18 +215,18 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
         > as ::sotu::awaitable::Superstate<Blinker>>::superstate(superstate)
     }
     fn dispatch_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         event: <Self as ::sotu::private::Submachine>::Event,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::ExitPoint,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::Machine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
         >>::__dispatch(state, shared_storage, event, context)
     }
@@ -240,8 +237,8 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::ExitPoint,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::Machine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >
@@ -255,20 +252,20 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
         >>::__dispatch(superstate, shared_storage, event, context)
     }
     fn enter_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
         >>::call_entry_action(state, shared_storage, context)
     }
     fn exit_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
         >>::call_exit_action(state, shared_storage, context)
     }
@@ -317,7 +314,7 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
         shared_storage: &mut Self,
         node: ::sotu::StateOrSuperstate<
             '_,
-            <Self as ::sotu::private::Submachine>::State,
+            <Self as ::sotu::Machine>::State,
             <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
@@ -337,7 +334,7 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
         shared_storage: &mut Self,
         node: ::sotu::StateOrSuperstate<
             '_,
-            <Self as ::sotu::private::Submachine>::State,
+            <Self as ::sotu::Machine>::State,
             <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
@@ -355,8 +352,8 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
     }
     fn before_transition<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        source: &<Self as ::sotu::private::Submachine>::State,
-        target: &<Self as ::sotu::private::Submachine>::State,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Blinker as ::sotu::awaitable::IntoStateMachine>::before_transition(
@@ -368,8 +365,8 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
     }
     fn after_transition<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        source: &<Self as ::sotu::private::Submachine>::State,
-        target: &<Self as ::sotu::private::Submachine>::State,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Blinker as ::sotu::awaitable::IntoStateMachine>::after_transition(
@@ -380,23 +377,23 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
         )
     }
     fn internal_transition_nesting(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
     ) -> usize {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
         >>::__internal_transition_nesting(source, target, exit_levels)
     }
     fn before_internal_transition<'ctx, 'data: 'ctx>(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
         >>::__before_internal_transition(
             source,
@@ -408,14 +405,14 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
         )
     }
     fn after_internal_transition<'ctx, 'data: 'ctx>(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Blinker as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
         >>::__after_internal_transition(
             source,

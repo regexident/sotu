@@ -35,15 +35,17 @@ mod fan {
     pub enum Superstate {
         Spinning {},
     }
-    impl ::sotu::blocking::IntoStateMachine for Fan {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Fan {
         type State = State;
-        type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::slow())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Fan {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = Superstate where Self: 'sub;
     }
     impl ::sotu::blocking::State<Fan> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -89,12 +91,7 @@ mod fan {
     impl ::sotu::private::Submachine for Fan {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::slow())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Fan {}
     impl ::sotu::private::ExitPointlessSubmachine for Fan {}
@@ -126,13 +123,13 @@ impl Room {
 pub enum State {
     Lit {},
     /// The fan keeps its storage between activations.
-    Cooling(<fan::Fan as ::sotu::private::Submachine>::State),
+    Cooling(<fan::Fan as ::sotu::Machine>::State),
 }
 impl State {
     pub fn lit() -> Self {
         Self::Lit {}
     }
-    pub fn cooling(state: <fan::Fan as ::sotu::private::Submachine>::State) -> Self {
+    pub fn cooling(state: <fan::Fan as ::sotu::Machine>::State) -> Self {
         Self::Cooling(state)
     }
 }
@@ -149,23 +146,23 @@ impl Superstate<'_> {
     pub fn cooling() -> ::sotu::StateTarget<State> {
         ::sotu::private::composite_target(
             State::Cooling(
-                ::sotu::StateTarget::into_leaf(
-                    <fan::Fan as ::sotu::private::Submachine>::initial(),
-                ),
+                ::sotu::StateTarget::into_leaf(<fan::Fan as ::sotu::Machine>::initial()),
             ),
             2usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Room {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Room {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::cooling(fan::State::slow()))
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Room {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Room> for State
 where
@@ -194,7 +191,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     fan::Fan,
                 >::get_mut(&mut shared_storage.fan) {
-                    <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
                         fan::Fan,
                     >>::call_entry_action(state, submachine, context);
                 }
@@ -212,7 +209,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     fan::Fan,
                 >::get_mut(&mut shared_storage.fan) {
-                    <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
                         fan::Fan,
                     >>::call_exit_action(state, submachine, context);
                 }
@@ -225,7 +222,7 @@ where
             State::Cooling(state) => {
                 ::core::option::Option::Some(
                     Superstate::Cooling(
-                        match <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
                             fan::Fan,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -242,7 +239,7 @@ where
         match (self, other) {
             (State::Lit { .. }, State::Lit { .. }) => true,
             (State::Cooling(first), State::Cooling(second)) => {
-                <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
                     fan::Fan,
                 >>::same_state(first, second)
             }
@@ -255,7 +252,7 @@ where
                 match Room::__project_into_cooling(
                     event,
                     |event| {
-                        <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
                             fan::Fan,
                         >>::__is_addressed(node, event)
                     },
@@ -276,7 +273,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
         match self {
             State::Cooling(node) => {
-                let mount_offset = <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     fan::Fan,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -298,7 +295,7 @@ where
                             &event,
                             context,
                         );
-                        let ::sotu::private::Dispatched { outcome, event } = <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        let ::sotu::private::Dispatched { outcome, event } = <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
                             fan::Fan,
                         >>::__dispatch(node, submachine, event, context);
                         <fan::Fan as ::sotu::blocking::IntoStateMachine>::after_dispatch(
@@ -381,12 +378,12 @@ where
         match (self, target) {
             (State::Cooling(source), State::Cooling(target)) => {
                 if exit_levels
-                    <= <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         fan::Fan,
                     >>::depth(source)
                 {
                     1
-                        + <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
                             fan::Fan,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -407,7 +404,7 @@ where
         match (self, target) {
             (State::Cooling(source), State::Cooling(target)) => {
                 if exit_levels
-                    > <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         fan::Fan,
                     >>::depth(source)
                 {
@@ -428,7 +425,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
                             fan::Fan,
                         >>::__before_internal_transition(
                             source,
@@ -456,7 +453,7 @@ where
         match (self, target) {
             (State::Cooling(source), State::Cooling(target)) => {
                 if exit_levels
-                    > <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         fan::Fan,
                     >>::depth(source)
                 {
@@ -477,7 +474,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<fan::Fan as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
                             fan::Fan,
                         >>::__after_internal_transition(
                             source,
@@ -755,12 +752,7 @@ where
 impl ::sotu::private::Submachine for Room {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::cooling(fan::State::slow()))
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Room {}
 impl ::sotu::private::ExitPointlessSubmachine for Room {}

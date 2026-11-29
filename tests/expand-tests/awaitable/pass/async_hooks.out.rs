@@ -44,15 +44,17 @@ impl State {
         Self::B {}
     }
 }
-impl ::sotu::awaitable::IntoStateMachine for Tracer {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = Vec<&'static str>;
+impl ::sotu::Machine for Tracer {
     type State = State;
-    type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::a())
     }
+}
+impl ::sotu::awaitable::IntoStateMachine for Tracer {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = Vec<&'static str>;
+    type Superstate<'sub> = () where Self: 'sub;
     fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
         node: ::sotu::StateOrSuperstate<
@@ -138,30 +140,25 @@ impl ::sotu::awaitable::State<Tracer> for State {
 impl ::sotu::private::Submachine for Tracer {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = Vec<&'static str>;
-    type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::a())
-    }
 }
 impl ::sotu::private::ExitPointlessSubmachine for Tracer {}
 impl ::sotu::private::AwaitableSubmachine for Tracer {
     fn state_superstate<'sub>(
-        state: &'sub mut <Self as ::sotu::private::Submachine>::State,
+        state: &'sub mut <Self as ::sotu::Machine>::State,
     ) -> ::core::option::Option<<Self as ::sotu::private::Submachine>::Superstate<'sub>>
     where
         Self: 'sub,
     {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Tracer,
         >>::superstate(state)
     }
     fn state_same(
-        first: &<Self as ::sotu::private::Submachine>::State,
-        second: &<Self as ::sotu::private::Submachine>::State,
+        first: &<Self as ::sotu::Machine>::State,
+        second: &<Self as ::sotu::Machine>::State,
     ) -> bool {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Tracer,
         >>::same_state(first, second)
     }
@@ -176,16 +173,16 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
             '_,
         > as ::sotu::awaitable::Superstate<Tracer>>::same_state(first, second)
     }
-    fn state_depth(state: &mut <Self as ::sotu::private::Submachine>::State) -> usize {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::StateExt<
+    fn state_depth(state: &mut <Self as ::sotu::Machine>::State) -> usize {
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::StateExt<
             Tracer,
         >>::depth(state)
     }
     fn state_is_addressed(
-        state: &<Self as ::sotu::private::Submachine>::State,
+        state: &<Self as ::sotu::Machine>::State,
         event: <Self as ::sotu::private::Submachine>::Event,
     ) -> (bool, <Self as ::sotu::private::Submachine>::Event) {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Tracer,
         >>::__is_addressed(state, event)
     }
@@ -219,18 +216,18 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
         > as ::sotu::awaitable::Superstate<Tracer>>::superstate(superstate)
     }
     fn dispatch_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         event: <Self as ::sotu::private::Submachine>::Event,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::ExitPoint,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::Machine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Tracer,
         >>::__dispatch(state, shared_storage, event, context)
     }
@@ -241,8 +238,8 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::ExitPoint,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::Machine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >
@@ -256,20 +253,20 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
         >>::__dispatch(superstate, shared_storage, event, context)
     }
     fn enter_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Tracer,
         >>::call_entry_action(state, shared_storage, context)
     }
     fn exit_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Tracer,
         >>::call_exit_action(state, shared_storage, context)
     }
@@ -318,7 +315,7 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
         shared_storage: &mut Self,
         node: ::sotu::StateOrSuperstate<
             '_,
-            <Self as ::sotu::private::Submachine>::State,
+            <Self as ::sotu::Machine>::State,
             <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
@@ -338,7 +335,7 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
         shared_storage: &mut Self,
         node: ::sotu::StateOrSuperstate<
             '_,
-            <Self as ::sotu::private::Submachine>::State,
+            <Self as ::sotu::Machine>::State,
             <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
@@ -356,8 +353,8 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
     }
     fn before_transition<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        source: &<Self as ::sotu::private::Submachine>::State,
-        target: &<Self as ::sotu::private::Submachine>::State,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Tracer as ::sotu::awaitable::IntoStateMachine>::before_transition(
@@ -369,8 +366,8 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
     }
     fn after_transition<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        source: &<Self as ::sotu::private::Submachine>::State,
-        target: &<Self as ::sotu::private::Submachine>::State,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Tracer as ::sotu::awaitable::IntoStateMachine>::after_transition(
@@ -381,23 +378,23 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
         )
     }
     fn internal_transition_nesting(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
     ) -> usize {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Tracer,
         >>::__internal_transition_nesting(source, target, exit_levels)
     }
     fn before_internal_transition<'ctx, 'data: 'ctx>(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Tracer,
         >>::__before_internal_transition(
             source,
@@ -409,14 +406,14 @@ impl ::sotu::private::AwaitableSubmachine for Tracer {
         )
     }
     fn after_internal_transition<'ctx, 'data: 'ctx>(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Tracer as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Tracer as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Tracer,
         >>::__after_internal_transition(
             source,

@@ -46,15 +46,17 @@ impl Group<'_> {
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Blinker {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Blinker {
     type State = State;
-    type Superstate<'sub> = Group<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::on(0))
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Blinker {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Group<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Blinker> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -100,12 +102,7 @@ impl<'sub> ::sotu::blocking::Superstate<Blinker> for Group<'sub> {
 impl ::sotu::private::Submachine for Blinker {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::on(0))
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Blinker {}
 impl ::sotu::private::ExitPointlessSubmachine for Blinker {}

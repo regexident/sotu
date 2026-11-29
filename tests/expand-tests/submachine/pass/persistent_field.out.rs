@@ -36,15 +36,17 @@ mod log {
             Self::Writing {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Log {
-        type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Log {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::writing())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Log {
+        type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Log> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -70,12 +72,7 @@ mod log {
     impl ::sotu::private::Submachine for Log {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::writing())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Log {}
     impl ::sotu::private::ExitPointlessSubmachine for Log {}
@@ -103,13 +100,13 @@ impl House {
 }
 pub enum State {
     Idle {},
-    Logging(<log::Log as ::sotu::private::Submachine>::State),
+    Logging(<log::Log as ::sotu::Machine>::State),
 }
 impl State {
     pub fn idle() -> Self {
         Self::Idle {}
     }
-    pub fn logging(state: <log::Log as ::sotu::private::Submachine>::State) -> Self {
+    pub fn logging(state: <log::Log as ::sotu::Machine>::State) -> Self {
         Self::Logging(state)
     }
 }
@@ -124,23 +121,23 @@ impl Superstate<'_> {
     pub fn logging() -> ::sotu::StateTarget<State> {
         ::sotu::private::composite_target(
             State::Logging(
-                ::sotu::StateTarget::into_leaf(
-                    <log::Log as ::sotu::private::Submachine>::initial(),
-                ),
+                ::sotu::StateTarget::into_leaf(<log::Log as ::sotu::Machine>::initial()),
             ),
             1usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for House {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for House {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::idle())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for House {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<House> for State
 where
@@ -169,7 +166,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     log::Log,
                 >::get_mut(&mut shared_storage.log) {
-                    <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
                         log::Log,
                     >>::call_entry_action(state, submachine, context);
                 }
@@ -187,7 +184,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     log::Log,
                 >::get_mut(&mut shared_storage.log) {
-                    <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
                         log::Log,
                     >>::call_exit_action(state, submachine, context);
                 }
@@ -200,7 +197,7 @@ where
             State::Logging(state) => {
                 ::core::option::Option::Some(
                     Superstate::Logging(
-                        match <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
                             log::Log,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -217,7 +214,7 @@ where
         match (self, other) {
             (State::Idle { .. }, State::Idle { .. }) => true,
             (State::Logging(first), State::Logging(second)) => {
-                <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
                     log::Log,
                 >>::same_state(first, second)
             }
@@ -230,7 +227,7 @@ where
                 match House::__project_into_logging(
                     event,
                     |event| {
-                        <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
                             log::Log,
                         >>::__is_addressed(node, event)
                     },
@@ -251,7 +248,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, Event> {
         match self {
             State::Logging(node) => {
-                let mount_offset = <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     log::Log,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -273,7 +270,7 @@ where
                             &event,
                             context,
                         );
-                        let ::sotu::private::Dispatched { outcome, event } = <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        let ::sotu::private::Dispatched { outcome, event } = <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
                             log::Log,
                         >>::__dispatch(node, submachine, event, context);
                         <log::Log as ::sotu::blocking::IntoStateMachine>::after_dispatch(
@@ -356,12 +353,12 @@ where
         match (self, target) {
             (State::Logging(source), State::Logging(target)) => {
                 if exit_levels
-                    <= <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         log::Log,
                     >>::depth(source)
                 {
                     1
-                        + <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
                             log::Log,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -382,7 +379,7 @@ where
         match (self, target) {
             (State::Logging(source), State::Logging(target)) => {
                 if exit_levels
-                    > <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         log::Log,
                     >>::depth(source)
                 {
@@ -403,7 +400,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
                             log::Log,
                         >>::__before_internal_transition(
                             source,
@@ -431,7 +428,7 @@ where
         match (self, target) {
             (State::Logging(source), State::Logging(target)) => {
                 if exit_levels
-                    > <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         log::Log,
                     >>::depth(source)
                 {
@@ -452,7 +449,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<log::Log as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
                             log::Log,
                         >>::__after_internal_transition(
                             source,
@@ -724,12 +721,7 @@ where
 impl ::sotu::private::Submachine for House {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::idle())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for House {}
 impl ::sotu::private::ExitPointlessSubmachine for House {}

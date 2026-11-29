@@ -79,15 +79,17 @@ mod bell {
             Self::Silent {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Bell {
-        type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Bell {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::silent())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Bell {
+        type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Bell> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -104,12 +106,7 @@ mod bell {
     impl ::sotu::private::Submachine for Bell {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::silent())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Bell {}
     impl ::sotu::private::ExitPointlessSubmachine for Bell {}
@@ -191,13 +188,13 @@ impl House {
 }
 pub enum State {
     Idle {},
-    Ringing(<bell::Bell as ::sotu::private::Submachine>::State),
+    Ringing(<bell::Bell as ::sotu::Machine>::State),
 }
 impl State {
     pub fn idle() -> Self {
         Self::Idle {}
     }
-    pub fn ringing(state: <bell::Bell as ::sotu::private::Submachine>::State) -> Self {
+    pub fn ringing(state: <bell::Bell as ::sotu::Machine>::State) -> Self {
         Self::Ringing(state)
     }
 }
@@ -213,22 +210,24 @@ impl Superstate<'_> {
         ::sotu::private::composite_target(
             State::Ringing(
                 ::sotu::StateTarget::into_leaf(
-                    <bell::Bell as ::sotu::private::Submachine>::initial(),
+                    <bell::Bell as ::sotu::Machine>::initial(),
                 ),
             ),
             1usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for House {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for House {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::idle())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for House {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<House> for State
 where
@@ -257,7 +256,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     bell::Bell,
                 >::get_mut(&mut shared_storage.bell) {
-                    <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
                         bell::Bell,
                     >>::call_entry_action(state, submachine, context);
                 }
@@ -275,7 +274,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     bell::Bell,
                 >::get_mut(&mut shared_storage.bell) {
-                    <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
                         bell::Bell,
                     >>::call_exit_action(state, submachine, context);
                 }
@@ -288,7 +287,7 @@ where
             State::Ringing(state) => {
                 ::core::option::Option::Some(
                     Superstate::Ringing(
-                        match <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
                             bell::Bell,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -305,7 +304,7 @@ where
         match (self, other) {
             (State::Idle { .. }, State::Idle { .. }) => true,
             (State::Ringing(first), State::Ringing(second)) => {
-                <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
                     bell::Bell,
                 >>::same_state(first, second)
             }
@@ -318,7 +317,7 @@ where
                 match House::__project_into_ringing(
                     event,
                     |event| {
-                        <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
                             bell::Bell,
                         >>::__is_addressed(node, event)
                     },
@@ -339,7 +338,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, Event> {
         match self {
             State::Ringing(node) => {
-                let mount_offset = <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     bell::Bell,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -361,7 +360,7 @@ where
                             &event,
                             context,
                         );
-                        let ::sotu::private::Dispatched { outcome, event } = <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        let ::sotu::private::Dispatched { outcome, event } = <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
                             bell::Bell,
                         >>::__dispatch(node, submachine, event, context);
                         <bell::Bell as ::sotu::blocking::IntoStateMachine>::after_dispatch(
@@ -444,12 +443,12 @@ where
         match (self, target) {
             (State::Ringing(source), State::Ringing(target)) => {
                 if exit_levels
-                    <= <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         bell::Bell,
                     >>::depth(source)
                 {
                     1
-                        + <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
                             bell::Bell,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -470,7 +469,7 @@ where
         match (self, target) {
             (State::Ringing(source), State::Ringing(target)) => {
                 if exit_levels
-                    > <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         bell::Bell,
                     >>::depth(source)
                 {
@@ -491,7 +490,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
                             bell::Bell,
                         >>::__before_internal_transition(
                             source,
@@ -519,7 +518,7 @@ where
         match (self, target) {
             (State::Ringing(source), State::Ringing(target)) => {
                 if exit_levels
-                    > <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         bell::Bell,
                     >>::depth(source)
                 {
@@ -540,7 +539,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<bell::Bell as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
                             bell::Bell,
                         >>::__after_internal_transition(
                             source,
@@ -816,12 +815,7 @@ where
 impl ::sotu::private::Submachine for House {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::idle())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for House {}
 impl ::sotu::private::ExitPointlessSubmachine for House {}

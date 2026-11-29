@@ -39,15 +39,17 @@ impl State {
         Self::Idle {}
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Probe {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Probe {
     type State = State;
-    type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::measuring(1, 2))
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Probe {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Probe> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -87,12 +89,7 @@ impl ::sotu::blocking::State<Probe> for State {
 impl ::sotu::private::Submachine for Probe {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::measuring(1, 2))
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Probe {}
 impl ::sotu::private::ExitPointlessSubmachine for Probe {}
@@ -123,15 +120,17 @@ mod no_receiver {
             Self::Only { count }
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Silent {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Silent {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::only(0))
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Silent {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Silent> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -166,12 +165,7 @@ mod no_receiver {
     impl ::sotu::private::Submachine for Silent {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::only(0))
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Silent {}
     impl ::sotu::private::ExitPointlessSubmachine for Silent {}

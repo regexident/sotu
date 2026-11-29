@@ -44,15 +44,17 @@ impl State {
 pub enum Superstate<'sub> {
     Group { count: &'sub u32 },
 }
-impl ::sotu::blocking::IntoStateMachine for Linked {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Linked {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::member(0))
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Linked {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Linked> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -100,12 +102,7 @@ impl<'sub> ::sotu::blocking::Superstate<Linked> for Superstate<'sub> {
 impl ::sotu::private::Submachine for Linked {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::member(0))
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Linked {}
 impl ::sotu::private::ExitPointlessSubmachine for Linked {}

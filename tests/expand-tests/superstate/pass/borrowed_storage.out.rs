@@ -67,15 +67,17 @@ pub enum Superstate<'sub> {
     /// A superstate at the top that borrows nothing.
     Stopping {},
 }
-impl ::sotu::blocking::IntoStateMachine for Gauge {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Gauge {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::measuring(0, 1, 'a'))
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Gauge {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Gauge> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -142,12 +144,7 @@ impl<'sub> ::sotu::blocking::Superstate<Gauge> for Superstate<'sub> {
 impl ::sotu::private::Submachine for Gauge {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::measuring(0, 1, 'a'))
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Gauge {}
 impl ::sotu::private::ExitPointlessSubmachine for Gauge {}
