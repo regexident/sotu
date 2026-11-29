@@ -342,6 +342,23 @@ fn superstate_at_level<M: IntoStateMachine>(
     Some(superstate)
 }
 
+/// Leave every superstate above `state` without running any exit action,
+/// innermost first.
+///
+/// Each superstate releases what it owns, which is the instance of a mount
+/// node, so the instances of nested mounts are released before the instances
+/// that contain them. Each superstate is consumed to obtain its parent, and
+/// nothing is awaited.
+pub(crate) fn leave_silently<M: IntoStateMachine>(state: &mut M::State, shared_storage: &mut M) {
+    let mut current = state.superstate();
+
+    while let Some(mut superstate) = current {
+        superstate.__leave_silently(shared_storage);
+
+        current = superstate.superstate();
+    }
+}
+
 /// Hierarchy queries for superstates.
 ///
 /// Implemented for every superstate type of every awaitable machine.
