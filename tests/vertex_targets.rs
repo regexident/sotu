@@ -17,6 +17,7 @@ mod blocking {
             External,
             LeafLocal,
             Outside,
+            OwnSource,
         }
 
         #[state_machine(initial = State::start(), state(derive(Debug, PartialEq)))]
@@ -25,21 +26,29 @@ mod blocking {
             fn start(event: &Event) -> Outcome<State> {
                 match event {
                     Event::LeafLocal => LocalTransition(State::goal().into()),
-                    Event::Local | Event::External | Event::Outside => Super,
+                    Event::Local | Event::External | Event::Outside | Event::OwnSource => Super,
                 }
             }
 
             #[state(superstate = inner, entry_action = enter_goal, exit_action = exit_goal)]
             fn goal(event: &Event) -> Outcome<State> {
                 match event {
-                    Event::Local | Event::External | Event::LeafLocal | Event::Outside => Super,
+                    Event::Local
+                    | Event::External
+                    | Event::LeafLocal
+                    | Event::Outside
+                    | Event::OwnSource => Super,
                 }
             }
 
             #[superstate(superstate = outer, entry_action = enter_inner, exit_action = exit_inner)]
             fn inner(event: &Event) -> Outcome<State> {
                 match event {
-                    Event::Local | Event::External | Event::LeafLocal | Event::Outside => Super,
+                    Event::Local
+                    | Event::External
+                    | Event::LeafLocal
+                    | Event::Outside
+                    | Event::OwnSource => Super,
                 }
             }
 
@@ -53,6 +62,7 @@ mod blocking {
                     Event::Local => LocalTransition(State::goal().into()),
                     Event::External => Transition(State::goal().into()),
                     Event::Outside => LocalTransition(State::away().into()),
+                    Event::OwnSource => LocalTransition(Superstate::outer().into()),
                     Event::LeafLocal => Super,
                 }
             }
@@ -60,7 +70,11 @@ mod blocking {
             #[state(entry_action = enter_away, exit_action = exit_away)]
             fn away(event: &Event) -> Outcome<State> {
                 match event {
-                    Event::Local | Event::External | Event::LeafLocal | Event::Outside => Super,
+                    Event::Local
+                    | Event::External
+                    | Event::LeafLocal
+                    | Event::Outside
+                    | Event::OwnSource => Super,
                 }
             }
 
@@ -555,6 +569,35 @@ mod blocking {
             ]
         );
     }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition to its own source")]
+    fn local_transition_to_own_source_panics() {
+        let mut machine = nested_machine();
+
+        machine.handle(nested::Event::OwnSource, &mut ());
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_to_own_source_behaves_externally() {
+        let mut machine = nested_machine();
+
+        machine.handle(nested::Event::OwnSource, &mut ());
+
+        assert_eq!(
+            trace::take(),
+            [
+                "exit start",
+                "exit inner",
+                "exit outer",
+                "enter outer",
+                "enter inner",
+                "enter start",
+            ]
+        );
+    }
 }
 
 #[cfg(feature = "async")]
@@ -577,6 +620,7 @@ mod awaitable {
             External,
             LeafLocal,
             Outside,
+            OwnSource,
         }
 
         #[state_machine(
@@ -589,21 +633,29 @@ mod awaitable {
             fn start(event: &Event) -> Outcome<State> {
                 match event {
                     Event::LeafLocal => LocalTransition(State::goal().into()),
-                    Event::Local | Event::External | Event::Outside => Super,
+                    Event::Local | Event::External | Event::Outside | Event::OwnSource => Super,
                 }
             }
 
             #[state(superstate = inner, entry_action = enter_goal, exit_action = exit_goal)]
             fn goal(event: &Event) -> Outcome<State> {
                 match event {
-                    Event::Local | Event::External | Event::LeafLocal | Event::Outside => Super,
+                    Event::Local
+                    | Event::External
+                    | Event::LeafLocal
+                    | Event::Outside
+                    | Event::OwnSource => Super,
                 }
             }
 
             #[superstate(superstate = outer, entry_action = enter_inner, exit_action = exit_inner)]
             fn inner(event: &Event) -> Outcome<State> {
                 match event {
-                    Event::Local | Event::External | Event::LeafLocal | Event::Outside => Super,
+                    Event::Local
+                    | Event::External
+                    | Event::LeafLocal
+                    | Event::Outside
+                    | Event::OwnSource => Super,
                 }
             }
 
@@ -617,6 +669,7 @@ mod awaitable {
                     Event::Local => LocalTransition(State::goal().into()),
                     Event::External => Transition(State::goal().into()),
                     Event::Outside => LocalTransition(State::away().into()),
+                    Event::OwnSource => LocalTransition(Superstate::outer().into()),
                     Event::LeafLocal => Super,
                 }
             }
@@ -624,7 +677,11 @@ mod awaitable {
             #[state(entry_action = enter_away, exit_action = exit_away)]
             fn away(event: &Event) -> Outcome<State> {
                 match event {
-                    Event::Local | Event::External | Event::LeafLocal | Event::Outside => Super,
+                    Event::Local
+                    | Event::External
+                    | Event::LeafLocal
+                    | Event::Outside
+                    | Event::OwnSource => Super,
                 }
             }
 
@@ -1167,6 +1224,35 @@ mod awaitable {
                 "exit outer",
                 "enter outer",
                 "enter default_leaf",
+            ]
+        );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition to its own source")]
+    fn local_transition_to_own_source_panics() {
+        let mut machine = nested_machine();
+
+        block_on(machine.handle(nested::Event::OwnSource, &mut ()));
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_to_own_source_behaves_externally() {
+        let mut machine = nested_machine();
+
+        block_on(machine.handle(nested::Event::OwnSource, &mut ()));
+
+        assert_eq!(
+            trace::take(),
+            [
+                "exit start",
+                "exit inner",
+                "exit outer",
+                "enter outer",
+                "enter inner",
+                "enter start",
             ]
         );
     }
