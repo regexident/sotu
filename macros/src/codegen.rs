@@ -892,6 +892,16 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
             #exit_superstate
         }
 
+        fn leave_superstate_silently<'sub>(
+            superstate: &mut #superstate_sub,
+            shared_storage: &mut Self,
+        )
+        where
+            Self: 'sub,
+        {
+            #superstate_trait::__leave_silently(superstate, shared_storage)
+        }
+
         fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
             shared_storage: &mut Self,
             node: ::sotu::StateOrSuperstate<'_, #state, #superstate_sub>,
@@ -1280,6 +1290,9 @@ enum ChildCall {
     StateExit,
     SuperstateEntry,
     SuperstateExit,
+    /// Leaving a child superstate without its exit action, which releases
+    /// the instance of a mount node.
+    SuperstateLeaveSilently,
     BeforeDispatch,
     AfterDispatch,
     BeforeTransition,
@@ -1331,6 +1344,10 @@ fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
         ChildCall::SuperstateExit => (
             quote!(#superstate_trait::call_exit_action),
             "exit_superstate",
+        ),
+        ChildCall::SuperstateLeaveSilently => (
+            quote!(#superstate_trait::__leave_silently),
+            "leave_superstate_silently",
         ),
         ChildCall::BeforeDispatch => (quote!(#machine_trait::before_dispatch), "before_dispatch"),
         ChildCall::AfterDispatch => (quote!(#machine_trait::after_dispatch), "after_dispatch"),
@@ -1514,6 +1531,9 @@ fn superstate_dispatch_impl(
     let different_variants =
         (variants.len() > 1 || !mounts.is_empty()).then(|| quote!(_ => false,));
 
+    let leave_silently =
+        (!mounts.is_empty()).then(|| superstate_leave_silently_method(superstate, mounts, mode));
+
     let boundary =
         (!mounts.is_empty()).then(|| superstate_boundary_methods(superstate, mounts, mode));
 
@@ -1559,7 +1579,57 @@ fn superstate_dispatch_impl(
                 }
             }
 
+            #leave_silently
+
             #boundary
+        }
+    }
+}
+
+/// Generate `Superstate::__leave_silently` of the superstate enum.
+///
+/// The mount node releases the instance of its field without running the
+/// exit action, since the instance is discarded together with the whole
+/// machine. A superstate of the child forwards to the child's storage, so the
+/// instances of nested mounts are released as well. Neither mode passes a
+/// context or awaits anything, which lets a terminating machine finish
+/// without suspending. Every other superstate variant is left as it is, and
+/// the wildcard arm that covers them is emitted only if they exist, since an
+/// unreachable arm would be reported in the user's crate.
+fn superstate_leave_silently_method(
+    superstate: &SuperstateIr,
+    mounts: &[MountIr],
+    mode: Mode,
+) -> TokenStream {
+    let name = &superstate.ty.name;
+    let shared_storage = &superstate.shared_storage;
+    let shared_storage_parameter = generated_ident("shared_storage");
+    let submachine = generated_ident("submachine");
+
+    let arms = mounts.iter().map(|mount| {
+        let variant = &mount.variant;
+        let release = field_call(mount, "MountField", "release");
+        let storage = field_call(mount, "MountField", "get_mut");
+        let child_leave = child_call(&mount.machine, mode, ChildCall::SuperstateLeaveSilently);
+
+        quote! {
+            #name::#variant(::sotu::SubmachineNode::Mount) => #release,
+            #name::#variant(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(#submachine) = #storage {
+                    #child_leave(state, #submachine);
+                }
+            }
+        }
+    });
+
+    let other_variants = (!superstate.variants.is_empty()).then(|| quote!(_ => {}));
+
+    quote! {
+        fn __leave_silently(&mut self, #shared_storage_parameter: &mut #shared_storage) {
+            match self {
+                #(#arms)*
+                #other_variants
+            }
         }
     }
 }

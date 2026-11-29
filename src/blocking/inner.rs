@@ -2,6 +2,7 @@ use core::mem;
 
 use crate::{Outcome, Target, Termination};
 
+use super::ext::leave_silently;
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the machine wrappers.
@@ -165,11 +166,14 @@ impl<M: IntoStateMachine> Inner<M> {
         self.termination.as_ref()
     }
 
-    /// Record the termination through the terminate pseudostate.
+    /// Release the mounted instances of the active path and record the
+    /// termination through the terminate pseudostate.
     ///
     /// The state stays in place for inspection, and no exit action or
     /// transition hook runs.
     fn terminate_silently(&mut self) -> Option<&Termination<M::ExitPoint>> {
+        leave_silently::<M>(&mut self.state, &mut self.shared_storage);
+
         self.termination = Some(Termination::Terminated);
 
         self.termination.as_ref()
