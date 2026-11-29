@@ -77,6 +77,13 @@ pub trait Superstate<M: IntoStateMachine> {
         (true, event)
     }
 
+    /// Leave this node without running its exit action.
+    ///
+    /// Releases the instance of a mount node and does nothing for every other
+    /// node. It never awaits.
+    #[doc(hidden)]
+    fn __leave_silently(&mut self, _shared_storage: &mut M) {}
+
     #[doc(hidden)]
     fn __dispatch<'ctx, 'data: 'ctx>(
         &mut self,

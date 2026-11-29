@@ -380,6 +380,16 @@ pub trait AwaitableSubmachine: Submachine {
     where
         Self: 'sub;
 
+    /// Leave `superstate` without running its exit action.
+    ///
+    /// The instance of a mount node is released, and every other node is left
+    /// as it is. Nothing is awaited.
+    fn leave_superstate_silently<'sub>(
+        superstate: &mut Self::Superstate<'sub>,
+        shared_storage: &mut Self,
+    ) where
+        Self: 'sub;
+
     /// Run the dispatch hook that observes `event` just before `node` handles
     /// it.
     fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
