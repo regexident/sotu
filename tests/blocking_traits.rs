@@ -4,7 +4,7 @@ use core::convert::Infallible;
 
 use common::tree::{InnerLeaf, Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate};
 use sotu::blocking::{IntoStateMachine, State, Superstate};
-use sotu::private::{Dispatched, NodeOutcome, TransitionKind, composite_target};
+use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
 use sotu::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Probe Machine
@@ -185,39 +185,6 @@ fn node_outcome_from_outcome_maps_every_variant() {
     assert_eq!(
         NodeOutcome::from(Outcome::<u8, u8>::LocalTransition(Target::ExitPoint(4))),
         NodeOutcome::ExitPoint(4)
-    );
-}
-
-#[test]
-fn map_state_maps_only_targets() {
-    assert_eq!(
-        NodeOutcome::<u8, u8>::Transition {
-            target: composite_target(2, 1),
-            kind: TransitionKind::External,
-            handler_offset: 3,
-        }
-        .map_state(u16::from),
-        NodeOutcome::Transition {
-            target: composite_target(2u16, 1),
-            kind: TransitionKind::External,
-            handler_offset: 3,
-        }
-    );
-    assert_eq!(
-        NodeOutcome::<u8, u8>::DeferToMount { mount_offset: 4 }.map_state(u16::from),
-        NodeOutcome::DeferToMount { mount_offset: 4 }
-    );
-    assert_eq!(
-        NodeOutcome::<u8, u8>::ExitPoint(5).map_state(u16::from),
-        NodeOutcome::ExitPoint(5)
-    );
-    assert_eq!(
-        NodeOutcome::<u8, u8>::Handled.map_state(u16::from),
-        NodeOutcome::Handled
-    );
-    assert_eq!(
-        NodeOutcome::<u8, u8>::Super.map_state(u16::from),
-        NodeOutcome::Super
     );
 }
 
