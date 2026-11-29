@@ -8,7 +8,7 @@ use sotu::blocking::{
     InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State, StateMachine,
     UninitializedStateMachine,
 };
-use sotu::prelude::{Outcome, StateTarget};
+use sotu::prelude::{Outcome, StateTarget, Termination};
 
 // MARK: Probe Machine
 
@@ -71,7 +71,7 @@ fn tree_machine_after(inputs: &[Input]) -> StateMachine<Tree> {
 fn state_machine_debug_lists_fields() {
     assert_eq!(
         format!("{:?}", Probe { value: 3 }.state_machine()),
-        "StateMachine { shared_storage: Probe { value: 3 }, state: Only, exit: None, initialized: false }"
+        "StateMachine { shared_storage: Probe { value: 3 }, state: Only, termination: None, initialized: false }"
     );
 }
 
@@ -81,14 +81,14 @@ fn initialized_debug_lists_fields() {
 
     assert_eq!(
         format!("{uninitialized:?}"),
-        "UninitializedStateMachine { shared_storage: Probe { value: 3 }, state: Only, exit: None }"
+        "UninitializedStateMachine { shared_storage: Probe { value: 3 }, state: Only, termination: None }"
     );
 
     let initialized = uninitialized.init(&mut ());
 
     assert_eq!(
         format!("{initialized:?}"),
-        "InitializedStateMachine { shared_storage: Probe { value: 3 }, state: Only, exit: None }"
+        "InitializedStateMachine { shared_storage: Probe { value: 3 }, state: Only, termination: None }"
     );
 }
 
@@ -162,7 +162,7 @@ fn bare_machine_runs_without_standard_traits() {
 
     assert!(matches!(
         machine.handle(BareEvent::Stop, &mut ()),
-        Some(BareExit::Stopped)
+        Some(Termination::Exited(BareExit::Stopped))
     ));
 
     machine.restart(&mut ());

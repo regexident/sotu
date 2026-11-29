@@ -336,7 +336,7 @@ fn terminated_plant() -> InitializedStateMachine<plant::Plant> {
     assert_eq!(trace::take(), ["outer created", "inner created"]);
     assert_eq!(
         machine.handle(inner::Finish, &mut ()),
-        Some(&plant::RootExit::Done)
+        Some(&Termination::Exited(plant::RootExit::Done))
     );
 
     trace::take();
@@ -446,7 +446,7 @@ fn root_termination_from_nested_mount_resets_fields() {
 
     assert_eq!(
         machine.handle(inner::Finish, &mut ()),
-        Some(&plant::RootExit::Done)
+        Some(&Termination::Exited(plant::RootExit::Done))
     );
     assert_eq!(
         trace::take(),

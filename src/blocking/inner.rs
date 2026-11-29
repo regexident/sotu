@@ -1,16 +1,16 @@
 use core::mem;
 
-use crate::{Outcome, Target};
+use crate::{Outcome, Target, Termination};
 
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the machine wrappers.
 ///
-/// `exit` is `Some` exactly when the machine has terminated.
+/// `termination` is `Some` exactly when the machine has terminated.
 pub(crate) struct Inner<M: IntoStateMachine> {
     pub(crate) shared_storage: M,
     pub(crate) state: M::State,
-    pub(crate) exit: Option<M::ExitPoint>,
+    pub(crate) termination: Option<Termination<M::ExitPoint>>,
 }
 
 impl<M: IntoStateMachine> Inner<M> {
@@ -19,7 +19,7 @@ impl<M: IntoStateMachine> Inner<M> {
         Self {
             shared_storage,
             state: M::initial().into_leaf(),
-            exit: None,
+            termination: None,
         }
     }
 
@@ -27,7 +27,7 @@ impl<M: IntoStateMachine> Inner<M> {
     ///
     /// Runs no actions on a terminated machine.
     pub(crate) fn init(&mut self, context: &mut M::Context<'_, '_>) {
-        if self.exit.is_some() {
+        if self.termination.is_some() {
             return;
         }
 
@@ -38,14 +38,14 @@ impl<M: IntoStateMachine> Inner<M> {
 
     /// Dispatch `event` and carry out the deciding outcome.
     ///
-    /// Returns the recorded exit value if this call terminated the machine. A
+    /// Returns the recorded termination if this call terminated the machine. A
     /// terminated machine returns `None` without dispatching.
     pub(crate) fn handle(
         &mut self,
         event: M::Event,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&M::ExitPoint> {
-        if self.exit.is_some() {
+    ) -> Option<&Termination<M::ExitPoint>> {
+        if self.termination.is_some() {
             return None;
         }
 
@@ -83,12 +83,12 @@ impl<M: IntoStateMachine> Inner<M> {
     ///
     /// Does nothing on a running machine.
     pub(crate) fn restart(&mut self, context: &mut M::Context<'_, '_>) {
-        if self.exit.is_none() {
+        if self.termination.is_none() {
             return;
         }
 
         self.state = M::initial().into_leaf();
-        self.exit = None;
+        self.termination = None;
 
         self.init(context);
     }
@@ -145,7 +145,8 @@ impl<M: IntoStateMachine> Inner<M> {
             .after_transition(&source, &self.state, context);
     }
 
-    /// Leave every level of the active leaf and record `exit`.
+    /// Leave every level of the active leaf and record `exit` as the exit point
+    /// that ended the machine.
     ///
     /// The state stays in place for inspection, and no transition hook fires
     /// because no target exists.
@@ -153,12 +154,12 @@ impl<M: IntoStateMachine> Inner<M> {
         &mut self,
         exit: M::ExitPoint,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&M::ExitPoint> {
+    ) -> Option<&Termination<M::ExitPoint>> {
         let levels = StateExt::<M>::depth(&mut self.state);
 
         self.state.exit(&mut self.shared_storage, context, levels);
-        self.exit = Some(exit);
+        self.termination = Some(Termination::Exited(exit));
 
-        self.exit.as_ref()
+        self.termination.as_ref()
     }
 }
