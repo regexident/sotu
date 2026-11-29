@@ -52,7 +52,10 @@
 //! first, replaces the state, runs the entry actions outermost first and then
 //! runs the `after_transition` hook. Reaching an exit point runs the exit
 //! actions of every active level and terminates the machine, which then
-//! ignores events until it is restarted.
+//! ignores events until it is restarted. A handler or an exit point handler at
+//! any depth can instead return [`Target::Terminate`](crate::Target::Terminate),
+//! which terminates the root machine without running any exit action, exit
+//! point handler or transition hook.
 //!
 //! A machine without handlers that take an event has the event type `()`,
 //! which is the tick event, and is driven with `step` instead of `handle`.

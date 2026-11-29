@@ -240,7 +240,9 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// Machines without exit points have `Infallible` as their exit point type, and
 /// a handler returns `Outcome<State>`. A handler that returns
 /// `Transition(Target::ExitPoint(value))` at the root of a machine terminates
-/// it.
+/// it. A handler or an exit point handler that returns
+/// `Transition(Target::Terminate)` from any depth terminates the root machine
+/// without running exit actions.
 ///
 /// # Examples
 ///

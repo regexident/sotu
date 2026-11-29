@@ -48,6 +48,9 @@
 //! loses the event, because nothing is resumed for it. Progress is not part of
 //! the serialized form of a machine.
 //!
+//! Reaching [`Target::Terminate`](crate::Target::Terminate) runs no action, so
+//! it has no await point and cannot be interrupted.
+//!
 //! # Examples
 //!
 //! The handlers of an awaitable machine are written as in the blocking mode,
