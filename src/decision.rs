@@ -1,0 +1,78 @@
+use crate::{Machine, Target};
+
+/// The result of dispatching an event along the active path of the machine `M`.
+///
+/// [`StateExt::handle`](crate::blocking::StateExt::handle) and
+/// [`SuperstateExt::handle`](crate::blocking::SuperstateExt::handle) return a
+/// `Decision`. It records what the deciding node chose: the depth at which the
+/// event is handled and the transition, if any. The transition has not been
+/// carried out, so no exit action, entry action or transition hook has run for
+/// it.
+pub struct Decision<M: Machine> {
+    decided: Decided<M>,
+    handler_depth: usize,
+}
+
+/// What the deciding node of a dispatch chose.
+pub(crate) enum Decided<M: Machine> {
+    /// The event is consumed without a transition.
+    Handled,
+    /// The machine is to move to `target`.
+    Transition {
+        /// The destination of the transition.
+        target: Target<M>,
+        /// Whether the transition is local, which only a state target can be.
+        local: bool,
+    },
+}
+
+impl<M: Machine> Decision<M> {
+    /// Return the depth of the node that handled the event or handles the
+    /// transition, where a top-level node has depth 1.
+    ///
+    /// Returns `0` when the event was dropped past the top-level node or by an
+    /// oversized mount deferral.
+    pub fn handler_depth(&self) -> usize {
+        self.handler_depth
+    }
+
+    /// Return the target of the transition, or `None` if the event was handled
+    /// without a transition.
+    pub fn target(&self) -> Option<&Target<M>> {
+        match &self.decided {
+            Decided::Handled => None,
+            Decided::Transition { target, .. } => Some(target),
+        }
+    }
+
+    /// Return `true` if the decision is a
+    /// [`LocalTransition`](crate::Outcome::LocalTransition) to a state target.
+    pub fn is_local(&self) -> bool {
+        matches!(self.decided, Decided::Transition { local: true, .. })
+    }
+
+    /// Return the decision to consume an event at `handler_depth` without a
+    /// transition.
+    pub(crate) fn handled(handler_depth: usize) -> Self {
+        Self {
+            decided: Decided::Handled,
+            handler_depth,
+        }
+    }
+
+    /// Return the decision to move to `target`, handled by the node at
+    /// `handler_depth`.
+    ///
+    /// `local` must be `false` unless `target` is a state target.
+    pub(crate) fn transition(target: Target<M>, local: bool, handler_depth: usize) -> Self {
+        Self {
+            decided: Decided::Transition { target, local },
+            handler_depth,
+        }
+    }
+
+    /// Split the decision into what was chosen and the handler depth.
+    pub(crate) fn into_parts(self) -> (Decided<M>, usize) {
+        (self.decided, self.handler_depth)
+    }
+}

@@ -1,7 +1,9 @@
 use core::ops::ControlFlow;
 
+#[cfg(doc)]
+use crate::Outcome;
 use crate::private::{Dispatched, NodeOutcome, TransitionKind};
-use crate::{Outcome, StateOrSuperstate, StateTarget, Target};
+use crate::{Decision, StateOrSuperstate, StateTarget, Target};
 
 use super::{IntoStateMachine, State, Superstate};
 
@@ -105,25 +107,29 @@ pub trait StateExt<M: IntoStateMachine>: State<M> {
     /// dispatched node, in that order, and `after_dispatch` receives the event
     /// the node handed back.
     ///
-    /// Returns the first outcome other than [`Outcome::Super`] together with
-    /// the depth of the node that decided it, so [`Outcome::Super`] is never
-    /// returned. An [`Outcome::Transition`] or [`Outcome::LocalTransition`]
-    /// reports the depth of the node that handles it, which may lie above the node
-    /// that returned it. A `Super` past the top-level node drops the event, which
-    /// counts as handled and returns `(Outcome::Handled, 0)`.
+    /// The first outcome other than [`Outcome::Super`] determines the returned
+    /// [`Decision`]. Its [`target`](Decision::target) is `None` for
+    /// [`Outcome::Handled`] and otherwise the target of the
+    /// [`Outcome::Transition`] or [`Outcome::LocalTransition`], and
+    /// [`is_local`](Decision::is_local) is `true` for a `LocalTransition` to a
+    /// state target. Its [`handler_depth`](Decision::handler_depth) is the depth
+    /// of the node that decided, except that a transition reports the depth of
+    /// the node that handles it, which may lie above the node that returned it.
+    /// A `Super` past the top-level node drops the event, which counts as
+    /// handled: the decision has no target and a handler depth of `0`.
     ///
     /// A node that reports the event as not addressed to it is skipped without
     /// hooks or handler, and the event continues upward. A node at depth `d`
     /// that defers `mount_offset` levels up skips every node deeper than
     /// `d - mount_offset` without hooks, and dispatch continues normally at
-    /// that depth. An offset of `d` or more skips every remaining node and
-    /// returns `(Outcome::Handled, 0)`.
+    /// that depth. An offset of `d` or more skips every remaining node and drops
+    /// the event in the same way.
     fn handle<'ctx, 'data: 'ctx>(
         &mut self,
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> (Outcome<M>, usize);
+    ) -> Decision<M>;
 }
 
 impl<M, S> StateExt<M> for S
@@ -204,7 +210,7 @@ where
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> (Outcome<M>, usize) {
+    ) -> Decision<M> {
         let depth = state_depth::<M>(self);
         let (is_addressed, event) = self.__is_addressed(event);
 
@@ -232,13 +238,10 @@ where
                 depth - 1,
                 skip_to,
             ),
-            None => (Outcome::Handled, 0),
+            None => Decision::handled(0),
         }
     }
 }
-
-/// The deciding outcome of a dispatch and the depth of the node that decided it.
-type Decision<M> = (Outcome<M>, usize);
 
 /// Decide how dispatch proceeds after the node at `depth` returned `outcome`.
 ///
@@ -249,7 +252,7 @@ fn resolve_node_outcome<M: IntoStateMachine>(
     depth: usize,
 ) -> ControlFlow<Decision<M>, Option<usize>> {
     match outcome {
-        NodeOutcome::Handled => ControlFlow::Break((Outcome::Handled, depth)),
+        NodeOutcome::Handled => ControlFlow::Break(Decision::handled(depth)),
         NodeOutcome::Super => ControlFlow::Continue(None),
         // An offset beyond the top names no handling node, which depth `0`
         // expresses to the transition path computations.
@@ -257,26 +260,30 @@ fn resolve_node_outcome<M: IntoStateMachine>(
             target,
             kind: TransitionKind::Local,
             handler_offset,
-        } => ControlFlow::Break((
-            Outcome::LocalTransition(target.into()),
+        } => ControlFlow::Break(Decision::transition(
+            target.into(),
+            true,
             depth.saturating_sub(handler_offset),
         )),
         NodeOutcome::Transition {
             target,
             kind: TransitionKind::External,
             handler_offset,
-        } => ControlFlow::Break((
-            Outcome::Transition(target.into()),
+        } => ControlFlow::Break(Decision::transition(
+            target.into(),
+            false,
             depth.saturating_sub(handler_offset),
         )),
-        NodeOutcome::ExitPoint(exit_point) => {
-            ControlFlow::Break((Outcome::Transition(Target::ExitPoint(exit_point)), depth))
-        }
+        NodeOutcome::ExitPoint(exit_point) => ControlFlow::Break(Decision::transition(
+            Target::ExitPoint(exit_point),
+            false,
+            depth,
+        )),
         NodeOutcome::Terminate => {
-            ControlFlow::Break((Outcome::Transition(Target::Terminate), depth))
+            ControlFlow::Break(Decision::transition(Target::Terminate, false, depth))
         }
         NodeOutcome::DeferToMount { mount_offset } if mount_offset >= depth => {
-            ControlFlow::Break((Outcome::Handled, 0))
+            ControlFlow::Break(Decision::handled(0))
         }
         NodeOutcome::DeferToMount { mount_offset } => {
             ControlFlow::Continue(Some(depth - mount_offset))
@@ -336,7 +343,7 @@ fn dispatch_superstate<'ctx, 'data: 'ctx, M: IntoStateMachine>(
             depth - 1,
             skip_to,
         ),
-        None => (Outcome::Handled, 0),
+        None => Decision::handled(0),
     }
 }
 
@@ -404,16 +411,18 @@ pub trait SuperstateExt<M: IntoStateMachine>: Superstate<M> {
     /// Dispatch `event` along the active path, starting at this superstate.
     ///
     /// Follows the rules of [`StateExt::handle`], with depths computed from
-    /// this superstate: the first outcome other than [`Outcome::Super`] is
-    /// returned with the depth of the node that decided it, and a `Super` past
-    /// the top-level node counts as handled and returns
-    /// `(Outcome::Handled, 0)`.
+    /// this superstate. The first outcome other than [`Outcome::Super`]
+    /// determines the [`target`](Decision::target),
+    /// [`is_local`](Decision::is_local) and
+    /// [`handler_depth`](Decision::handler_depth) of the returned
+    /// [`Decision`], and a `Super` past the top-level node counts as handled,
+    /// with no target and a handler depth of `0`.
     fn handle<'ctx, 'data: 'ctx>(
         &mut self,
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> (Outcome<M>, usize);
+    ) -> Decision<M>;
 }
 
 // The associated type `IntoStateMachine::Superstate<'sub>` can only be named
@@ -433,7 +442,7 @@ where
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> (Outcome<M>, usize) {
+    ) -> Decision<M> {
         let depth = superstate_depth::<M>(self);
 
         dispatch_superstate::<M>(self, shared_storage, event, context, depth, None)
