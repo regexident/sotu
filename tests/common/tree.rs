@@ -8,7 +8,7 @@
 
 use sotu::StateOrSuperstate;
 use sotu::blocking::{IntoStateMachine, State, Superstate};
-use sotu::prelude::{Outcome, StateTarget, Target};
+use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 use test_strategy::Arbitrary;
 
 // MARK: Vocabulary
@@ -154,16 +154,19 @@ fn node_of(node: StateOrSuperstate<'_, TreeState, TreeSuperstate<'_>>) -> Node {
 
 // MARK: Machine Implementation
 
-impl IntoStateMachine for Tree {
-    type Event = Input;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl Machine for Tree {
     type State = TreeState;
-    type Superstate<'sub> = TreeSuperstate<'sub>;
     type ExitPoint = Finished;
 
     fn initial() -> StateTarget<TreeState> {
         TreeState::A1.into()
     }
+}
+
+impl IntoStateMachine for Tree {
+    type Event = Input;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = TreeSuperstate<'sub>;
 
     fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,

@@ -7,7 +7,7 @@
 //! [`Bare::log`], and exit actions push ten more than the entry value.
 
 use sotu::blocking::{IntoStateMachine, State, Superstate};
-use sotu::prelude::{Outcome, StateTarget, Target};
+use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Machine
 
@@ -37,16 +37,19 @@ pub struct Token(pub u8);
 
 // MARK: Machine Implementation
 
-impl IntoStateMachine for Bare {
-    type Event = BareEvent;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl Machine for Bare {
     type State = BareState;
-    type Superstate<'sub> = BareSuperstate<'sub>;
     type ExitPoint = BareExit;
 
     fn initial() -> StateTarget<BareState> {
         BareState::First { local: Token(0) }.into()
     }
+}
+
+impl IntoStateMachine for Bare {
+    type Event = BareEvent;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = BareSuperstate<'sub>;
 }
 
 // MARK: Leaf States

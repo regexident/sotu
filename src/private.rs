@@ -193,17 +193,16 @@ impl<S, X> NodeOutcome<S, X> {
 
 /// The mode-neutral view of a generated machine.
 ///
-/// Parent code names a child's types through this trait, as in
-/// `<C as Submachine>::State`, regardless of the mode of either machine.
-pub trait Submachine: Sized {
+/// Parent code names a child's event, context and superstate types through this
+/// trait, as in `<C as Submachine>::Event`, and its state type, exit points and
+/// initial target through [`Machine`](crate::Machine), regardless of the mode
+/// of either machine.
+pub trait Submachine: crate::Machine {
     /// The event type handled by the machine.
     type Event;
 
     /// The context handed to every handler, entry action and exit action.
     type Context<'ctx, 'data: 'ctx>;
-
-    /// The leaf states of the machine.
-    type State;
 
     /// The superstates of the machine, borrowing local storage from the active
     /// leaf state for `'sub`.
@@ -213,17 +212,6 @@ pub trait Submachine: Sized {
     type Superstate<'sub>
     where
         Self: 'sub;
-
-    /// The exit points through which the machine can be left.
-    type ExitPoint;
-
-    /// Return the vertex the machine starts in.
-    ///
-    /// The target holds the leaf state the machine is in once it has started.
-    /// The machine enters only that leaf and the superstates above it, so a
-    /// target that names a composite node starts the machine in the node's
-    /// leaf.
-    fn initial() -> StateTarget<Self::State>;
 }
 
 /// Marker for generated machines that run in blocking mode.
@@ -238,7 +226,7 @@ pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
 
 /// Marker for generated machines that can not be left through an exit point.
 ///
-/// Implemented for machines whose [`Submachine::ExitPoint`] is
+/// Implemented for machines whose [`Machine::ExitPoint`](crate::Machine::ExitPoint) is
 /// [`core::convert::Infallible`]. A parent that mounts a child without an exit
 /// point handler requires this trait of the child, since an exit it can not
 /// handle would otherwise go unhandled.
@@ -246,7 +234,10 @@ pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
     message = "submachine `{Self}` has exit points",
     note = "declare `exit_point_handler = …` on `#[submachine]`"
 )]
-pub trait ExitPointlessSubmachine: Submachine<ExitPoint = core::convert::Infallible> {}
+pub trait ExitPointlessSubmachine:
+    Submachine + crate::Machine<ExitPoint = core::convert::Infallible>
+{
+}
 
 /// The awaitable view of a generated machine, through which an awaitable
 /// parent calls its mounted children.

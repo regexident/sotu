@@ -5,7 +5,7 @@ use core::convert::Infallible;
 use common::tree::{InnerLeaf, Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate};
 use sotu::blocking::{IntoStateMachine, State, Superstate};
 use sotu::private::{Dispatched, NodeOutcome, TransitionKind, composite_target};
-use sotu::{Outcome, StateTarget, Target};
+use sotu::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Probe Machine
 
@@ -17,16 +17,19 @@ enum ProbeState {
     Only,
 }
 
-impl IntoStateMachine for Probe {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl Machine for Probe {
     type State = ProbeState;
-    type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
     fn initial() -> StateTarget<ProbeState> {
         ProbeState::Only.into()
     }
+}
+
+impl IntoStateMachine for Probe {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = ();
 }
 
 impl State<Probe> for ProbeState {

@@ -276,7 +276,7 @@ where
 
 /// The deciding outcome of a dispatch and the depth of the node that decided it.
 type Decision<M> = (
-    Outcome<<M as IntoStateMachine>::State, <M as IntoStateMachine>::ExitPoint>,
+    Outcome<<M as crate::Machine>::State, <M as crate::Machine>::ExitPoint>,
     usize,
 );
 

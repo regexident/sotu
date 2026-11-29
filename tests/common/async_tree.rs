@@ -12,7 +12,7 @@ use std::cell::Cell;
 
 use sotu::StateOrSuperstate;
 use sotu::awaitable::{IntoStateMachine, State, Superstate};
-use sotu::prelude::{Outcome, StateTarget, Target};
+use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 
 use super::pending_once::pending_once;
 use super::tree::{Finished, Input, Leaf, Node, Record, leaf_node};
@@ -95,16 +95,19 @@ fn node_of(node: StateOrSuperstate<'_, AsyncTreeState, AsyncTreeSuperstate<'_>>)
 
 // MARK: Machine Implementation
 
-impl IntoStateMachine for AsyncTree {
-    type Event = Input;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl Machine for AsyncTree {
     type State = AsyncTreeState;
-    type Superstate<'sub> = AsyncTreeSuperstate<'sub>;
     type ExitPoint = Finished;
 
     fn initial() -> StateTarget<AsyncTreeState> {
         AsyncTreeState::A1.into()
     }
+}
+
+impl IntoStateMachine for AsyncTree {
+    type Event = Input;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = AsyncTreeSuperstate<'sub>;
 
     async fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,

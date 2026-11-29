@@ -1,0 +1,71 @@
+use crate::StateTarget;
+
+/// Name the leaf states, the exit points and the initial target of a machine.
+///
+/// Blocking and awaitable machines share this trait, and `#[state_machine]`
+/// implements it for every machine it generates. The traits that run a machine,
+/// [`blocking::IntoStateMachine`](crate::blocking::IntoStateMachine) and its
+/// counterpart in the `awaitable` module, build on it. Code that only needs the
+/// items below can therefore be generic over `Machine` and accept a machine of
+/// either mode.
+///
+/// # Examples
+///
+/// A hand-written blocking machine with a single state:
+///
+/// ```
+/// use core::convert::Infallible;
+///
+/// use sotu::blocking::{IntoStateMachine, State};
+/// use sotu::{Machine, Outcome, StateTarget};
+///
+/// struct Lamp;
+///
+/// #[derive(Eq, PartialEq, Debug)]
+/// enum LampState {
+///     Off,
+/// }
+///
+/// impl Machine for Lamp {
+///     type State = LampState;
+///     type ExitPoint = Infallible;
+///
+///     fn initial() -> StateTarget<LampState> {
+///         LampState::Off.into()
+///     }
+/// }
+///
+/// impl IntoStateMachine for Lamp {
+///     type Event = ();
+///     type Context<'ctx, 'data: 'ctx> = ();
+///     type Superstate<'sub> = ();
+/// }
+///
+/// impl State<Lamp> for LampState {
+///     fn call_handler<'ctx, 'data: 'ctx>(
+///         &mut self,
+///         _shared_storage: &mut Lamp,
+///         _event: &(),
+///         _context: &mut (),
+///     ) -> Outcome<LampState, Infallible> {
+///         Outcome::Handled
+///     }
+/// }
+///
+/// assert_eq!(Lamp::initial().into_leaf(), LampState::Off);
+/// ```
+pub trait Machine: Sized {
+    /// The leaf states of the machine.
+    type State;
+
+    /// The exit points through which the machine can be left.
+    type ExitPoint;
+
+    /// Return the vertex the machine starts in.
+    ///
+    /// The target holds the leaf state the machine is in once it has started.
+    /// The machine enters only that leaf and the superstates above it, so a
+    /// target that names a composite node starts the machine in the node's
+    /// leaf.
+    fn initial() -> StateTarget<Self::State>;
+}
