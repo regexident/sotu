@@ -23,6 +23,7 @@ mod outcome;
 pub mod private;
 #[cfg(feature = "serde")]
 mod serde_support;
+mod termination;
 
 pub use node::{StateOrSuperstate, SubmachineNode};
 pub use outcome::{Outcome, StateTarget, Target};
@@ -30,6 +31,7 @@ pub use outcome::{Outcome, StateTarget, Target};
 pub use sotu_macros::{
     Event, action, exit_point_handler, state, state_machine, submachine, superstate,
 };
+pub use termination::Termination;
 
 // Compiles and runs the Rust samples of "README.md" as doc tests.
 #[cfg(doctest)]
@@ -48,6 +50,7 @@ pub mod prelude {
     pub use crate::node::{StateOrSuperstate, SubmachineNode};
     pub use crate::outcome::Outcome::{self, *};
     pub use crate::outcome::{StateTarget, Target};
+    pub use crate::termination::Termination;
 
     #[cfg(feature = "macros")]
     pub use sotu_macros::{

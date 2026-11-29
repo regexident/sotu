@@ -104,6 +104,42 @@ fn target_conversions_agree_through_prelude() {
 }
 
 #[test]
+fn termination_exposes_exit_point_only_when_exited() {
+    // `Termination` resolves through the prelude only.
+    use sotu::prelude::*;
+
+    assert_eq!(Termination::<u8>::Exited(7).exit_point(), Some(&7));
+    assert_eq!(Termination::<u8>::Terminated.exit_point(), None);
+    assert_eq!(Termination::<u8>::Exited(7).into_exit_point(), Some(7));
+    assert_eq!(Termination::<u8>::Terminated.into_exit_point(), None);
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn termination_serializes_externally_tagged() -> Result<(), serde_json::Error> {
+    use sotu::Termination;
+
+    assert_eq!(
+        serde_json::to_value(Termination::<u8>::Exited(3))?,
+        serde_json::json!({ "Exited": 3 })
+    );
+    assert_eq!(
+        serde_json::to_value(Termination::<u8>::Terminated)?,
+        serde_json::json!("Terminated")
+    );
+    assert_eq!(
+        serde_json::from_value::<Termination<u8>>(serde_json::json!({ "Exited": 3 }))?,
+        Termination::Exited(3)
+    );
+    assert_eq!(
+        serde_json::from_value::<Termination<u8>>(serde_json::json!("Terminated"))?,
+        Termination::Terminated
+    );
+
+    Ok(())
+}
+
+#[test]
 fn state_targets_naming_different_vertices_differ() {
     use sotu::StateTarget;
 
