@@ -71,8 +71,8 @@ pub enum Outcome<S, X = core::convert::Infallible> {
 
 // MARK: Targets
 
-/// The destination of a transition: a state of the machine or one of its exit
-/// points.
+/// The destination of a transition: a state of the machine, one of its exit
+/// points or the terminate pseudostate.
 ///
 /// A leaf state or a [`StateTarget`] converts into a `Target` through [`From`],
 /// so a handler can write `leaf.into()` wherever a target is expected. A mounted
@@ -80,6 +80,12 @@ pub enum Outcome<S, X = core::convert::Infallible> {
 /// parent, and an exit point that reaches the root machine terminates it. The
 /// exit point type `X` defaults to [`Infallible`](core::convert::Infallible) for
 /// machines without exit points.
+///
+/// [`Terminate`](Target::Terminate) ends the root machine from any depth. It
+/// passes every mount boundary unchanged and skips the exit point handlers on
+/// the way. It runs no exit action, no exit point handler and no transition
+/// hook, and the machine records
+/// [`Termination::Terminated`](crate::Termination::Terminated).
 ///
 /// # Examples
 ///
@@ -97,6 +103,10 @@ pub enum Target<S, X = core::convert::Infallible> {
     State(StateTarget<S>),
     /// Leave the machine through the given exit point.
     ExitPoint(X),
+    /// Reach the terminate pseudostate, which every machine has.
+    ///
+    /// Terminates the root machine without running any exit action.
+    Terminate,
 }
 
 /// A transition target that names a state of the machine.

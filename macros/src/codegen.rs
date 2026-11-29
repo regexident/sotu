@@ -2276,7 +2276,8 @@ fn projection_impl(machine: &MachineIr, mounts: &[MountIr], mode: Mode) -> Optio
 /// count levels above the visited node, which is the same node in both
 /// machines. An exit point of the child goes to the mount's exit point
 /// handler, and without one the child is exit pointless, so its exit point type
-/// is uninhabited.
+/// is uninhabited. The terminate pseudostate passes the mount boundary
+/// unchanged without calling the exit point handler.
 fn lifted_outcome(
     state_name: &Ident,
     shared_storage: &Type,
@@ -2314,6 +2315,7 @@ fn lifted_outcome(
                 handler_offset,
             },
             #exit_point_arm
+            ::sotu::private::NodeOutcome::Terminate => ::sotu::private::NodeOutcome::Terminate,
             ::sotu::private::NodeOutcome::DeferToMount { mount_offset } => {
                 ::sotu::private::NodeOutcome::DeferToMount { mount_offset }
             }

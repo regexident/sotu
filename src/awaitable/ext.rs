@@ -312,6 +312,9 @@ fn resolve_node_outcome<M: IntoStateMachine>(
         NodeOutcome::ExitPoint(exit_point) => {
             ControlFlow::Break((Outcome::Transition(Target::ExitPoint(exit_point)), depth))
         }
+        NodeOutcome::Terminate => {
+            ControlFlow::Break((Outcome::Transition(Target::Terminate), depth))
+        }
         NodeOutcome::DeferToMount { mount_offset } if mount_offset >= depth => {
             ControlFlow::Break((Outcome::Handled, 0))
         }
