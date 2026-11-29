@@ -401,6 +401,9 @@ where
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
                                     match exit_point {}
                                 }
+                                ::sotu::private::NodeOutcome::Terminate => {
+                                    ::sotu::private::NodeOutcome::Terminate
+                                }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
                                 } => {
@@ -753,6 +756,9 @@ where
                                 }
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
                                     match exit_point {}
+                                }
+                                ::sotu::private::NodeOutcome::Terminate => {
+                                    ::sotu::private::NodeOutcome::Terminate
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,

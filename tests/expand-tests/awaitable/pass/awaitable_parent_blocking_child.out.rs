@@ -951,6 +951,9 @@ where
                                             }
                                         }
                                     }
+                                    ::sotu::private::NodeOutcome::Terminate => {
+                                        ::sotu::private::NodeOutcome::Terminate
+                                    }
                                     ::sotu::private::NodeOutcome::DeferToMount {
                                         mount_offset,
                                     } => {
@@ -1395,6 +1398,9 @@ where
                                                     .with_handler_offset(mount_offset)
                                             }
                                         }
+                                    }
+                                    ::sotu::private::NodeOutcome::Terminate => {
+                                        ::sotu::private::NodeOutcome::Terminate
                                     }
                                     ::sotu::private::NodeOutcome::DeferToMount {
                                         mount_offset,
