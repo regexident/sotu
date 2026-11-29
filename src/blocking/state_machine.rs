@@ -169,9 +169,14 @@ where
 /// A state machine that has entered its initial state and handles events.
 ///
 /// The machine terminates when an [`Outcome`](crate::Outcome) that targets a
-/// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it. A terminated
-/// machine keeps its last state for inspection and ignores events until
-/// [`restart`](InitializedStateMachine::restart) is called.
+/// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it, which runs the
+/// exit actions of every active level. It also terminates when a handler or an
+/// exit point handler at any depth returns
+/// [`Target::Terminate`](crate::Target::Terminate), which runs no exit action,
+/// exit point handler or transition hook. The machine records how it ended as a
+/// [`Termination`](crate::Termination), keeps its last state for inspection and
+/// ignores events until [`restart`](InitializedStateMachine::restart) is
+/// called.
 pub struct InitializedStateMachine<M: IntoStateMachine> {
     inner: Inner<M>,
 }
@@ -190,17 +195,23 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// Dispatch `event` along the active path and perform the resulting
     /// transition or termination.
     ///
-    /// Returns the termination record if this call terminated the machine,
-    /// borrowed from the record that
-    /// [`termination`](InitializedStateMachine::termination) also returns.
-    /// Returns `None` otherwise, and in particular on a terminated machine,
-    /// which does not dispatch the event at all.
+    /// Returns the [`Termination`](crate::Termination) record if this call
+    /// terminated the machine, borrowed from the record that
+    /// [`termination`](InitializedStateMachine::termination) also returns. The
+    /// record is [`Exited`](crate::Termination::Exited) with the exit point
+    /// value after a root exit point, and
+    /// [`Terminated`](crate::Termination::Terminated) after
+    /// [`Target::Terminate`](crate::Target::Terminate). Returns `None`
+    /// otherwise, and in particular on a terminated machine, which does not
+    /// dispatch the event at all.
     ///
     /// A transition runs the root's `before_transition` hook, the exit actions
     /// innermost first on the old state, the replacement of the state, the entry
     /// actions outermost first on the new state, and the root's
-    /// `after_transition` hook. Termination runs the exit actions of every level
-    /// of the active leaf, innermost first, and fires no transition hook.
+    /// `after_transition` hook. A root exit point runs the exit actions of every
+    /// level of the active leaf, innermost first, and fires no transition hook.
+    /// [`Target::Terminate`](crate::Target::Terminate) runs no exit action,
+    /// exit point handler or transition hook.
     ///
     /// # Examples
     ///
@@ -386,9 +397,13 @@ where
 /// should record that initialization has happened.
 ///
 /// The machine terminates when an [`Outcome`](crate::Outcome) that targets a
-/// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it. A terminated
-/// machine keeps its last state for inspection and ignores events until
-/// [`restart`](StateMachine::restart) is called.
+/// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it, which runs the
+/// exit actions of every active level. It also terminates when a handler or an
+/// exit point handler at any depth returns
+/// [`Target::Terminate`](crate::Target::Terminate), which runs no exit action,
+/// exit point handler or transition hook. The machine records how it ended as a
+/// [`Termination`](crate::Termination), keeps its last state for inspection and
+/// ignores events until [`restart`](StateMachine::restart) is called.
 ///
 /// # Examples
 ///
@@ -506,10 +521,14 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// Initialize the machine if needed, then dispatch `event` along the active
     /// path and perform the resulting transition or termination.
     ///
-    /// Returns the termination record if this call terminated the machine,
-    /// borrowed from the record that [`termination`](StateMachine::termination)
-    /// also returns. Returns `None` otherwise, and in particular on a terminated
-    /// machine, which does not dispatch the event at all.
+    /// Returns the [`Termination`](crate::Termination) record if this call
+    /// terminated the machine, borrowed from the record that
+    /// [`termination`](StateMachine::termination) also returns. The record is
+    /// [`Exited`](crate::Termination::Exited) with the exit point value after a
+    /// root exit point, and [`Terminated`](crate::Termination::Terminated) after
+    /// [`Target::Terminate`](crate::Target::Terminate). Returns `None`
+    /// otherwise, and in particular on a terminated machine, which does not
+    /// dispatch the event at all.
     pub fn handle(
         &mut self,
         event: impl Into<M::Event>,
