@@ -9,7 +9,7 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state]
-        fn opened() -> Outcome<State> {
+        fn opened() -> Outcome<Self> {
             Handled
         }
     }
@@ -24,12 +24,12 @@ pub struct House {
 impl House {
     /// A leaf of the parent that keeps the door mounted.
     #[state(superstate = loading)]
-    fn annex() -> Outcome<State> {
+    fn annex() -> Outcome<Self> {
         Super
     }
 
     #[submachine(machine = door::Door, field = door)]
-    fn loading() -> Outcome<State> {
+    fn loading() -> Outcome<Self> {
         LocalTransition(Superstate::loading().into())
     }
 }

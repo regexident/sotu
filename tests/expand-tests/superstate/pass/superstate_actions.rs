@@ -11,17 +11,17 @@ mod borrowing {
     #[state_machine(initial = State::heating(0, 0))]
     impl Heater {
         #[state(superstate = powered, local_storage(level: u32, spare: u8))]
-        fn heating() -> Outcome<State> {
+        fn heating() -> Outcome<Self> {
             Super
         }
 
         #[state]
-        fn cold() -> Outcome<State> {
+        fn cold() -> Outcome<Self> {
             Handled
         }
 
         #[superstate(entry_action = power_on, exit_action = power_off)]
-        fn powered(level: &mut u32) -> Outcome<State> {
+        fn powered(level: &mut u32) -> Outcome<Self> {
             *level += 1;
 
             Transition(State::cold().into())
@@ -51,17 +51,17 @@ mod field_less {
     #[state_machine(initial = State::spinning())]
     impl Fan {
         #[state(superstate = running)]
-        fn spinning() -> Outcome<State> {
+        fn spinning() -> Outcome<Self> {
             Super
         }
 
         #[superstate(superstate = powered, exit_action = stop)]
-        fn running() -> Outcome<State> {
+        fn running() -> Outcome<Self> {
             Super
         }
 
         #[superstate(entry_action = start)]
-        fn powered() -> Outcome<State> {
+        fn powered() -> Outcome<Self> {
             Handled
         }
 

@@ -104,14 +104,14 @@ mod task {
     #[state_machine(initial = State::t1())]
     impl Task {
         #[state(entry_action = enter_t1, exit_action = exit_t1)]
-        fn t1(event: &Event) -> Outcome<State> {
+        fn t1(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip(_) => Transition(State::t2().into()),
             }
         }
 
         #[state(entry_action = enter_t2, exit_action = exit_t2)]
-        fn t2(event: &Event) -> Outcome<State> {
+        fn t2(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip(_) => Transition(State::t1().into()),
             }
@@ -180,7 +180,7 @@ mod worker {
     #[state_machine(initial = State::a())]
     impl Worker {
         #[state(superstate = group, entry_action = enter_a, exit_action = exit_a)]
-        fn a(event: &Event) -> Outcome<State> {
+        fn a(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Swap(_) => Transition(State::b().into()),
                 Event::Dive(_) | Event::Surface(_) | Event::Reset(_) | Event::Flip(_) => Super,
@@ -188,7 +188,7 @@ mod worker {
         }
 
         #[state(superstate = group, entry_action = enter_b, exit_action = exit_b)]
-        fn b(event: &Event) -> Outcome<State> {
+        fn b(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Swap(_) => Transition(State::a().into()),
                 Event::Dive(_) | Event::Surface(_) | Event::Reset(_) | Event::Flip(_) => Super,
@@ -202,7 +202,7 @@ mod worker {
             entry_action = enter_task_mount,
             exit_action = exit_task_mount
         )]
-        fn task(event: &Event) -> Outcome<State> {
+        fn task(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Surface(_) => Transition(State::a().into()),
                 Event::Swap(_) | Event::Dive(_) | Event::Reset(_) | Event::Flip(_) => Super,
@@ -210,7 +210,7 @@ mod worker {
         }
 
         #[superstate(entry_action = enter_group, exit_action = exit_group)]
-        fn group(event: &Event) -> Outcome<State> {
+        fn group(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Dive(_) => LocalTransition(Superstate::task().into()),
                 Event::Reset(_) => Transition(State::a().into()),
@@ -289,7 +289,7 @@ mod plant {
     #[state_machine(initial = State::idle())]
     impl Plant {
         #[state(entry_action = enter_idle, exit_action = exit_idle)]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter(_) => Transition(Superstate::work().into()),
                 _ => Super,
@@ -302,7 +302,7 @@ mod plant {
             entry_action = enter_work_mount,
             exit_action = exit_work_mount
         )]
-        fn work(event: &Event) -> Outcome<State> {
+        fn work(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Leave(_) => Transition(State::idle().into()),
                 _ => Super,

@@ -14,12 +14,12 @@ struct Lamp;
 #[state_machine(initial = State::second())]
 impl Lamp {
     #[state]
-    fn first(&mut self) -> Outcome<State> {
+    fn first(&mut self) -> Outcome<Self> {
         Handled
     }
 
     #[state]
-    fn second(&mut self) -> Outcome<State> {
+    fn second(&mut self) -> Outcome<Self> {
         Handled
     }
 }
@@ -33,12 +33,12 @@ mod awaitable_lamp {
     #[state_machine(initial = State::second(), awaitable)]
     impl Lamp {
         #[state]
-        fn first(&mut self) -> Outcome<State> {
+        fn first(&mut self) -> Outcome<Self> {
             Handled
         }
 
         #[state]
-        fn second(&mut self) -> Outcome<State> {
+        fn second(&mut self) -> Outcome<Self> {
             Handled
         }
     }

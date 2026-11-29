@@ -13,12 +13,12 @@ struct Lamp;
 #[state_machine(initial = State::on())]
 impl Lamp {
     #[state]
-    fn on(event: &Event) -> Outcome<State> {
+    fn on(event: &Event) -> Outcome<Self> {
         Handled
     }
 
     #[state]
-    fn off(event: &Other) -> Outcome<State> {
+    fn off(event: &Other) -> Outcome<Self> {
         Handled
     }
 }

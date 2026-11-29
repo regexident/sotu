@@ -18,7 +18,7 @@ mod deferring {
     #[state_machine(initial = State::leaf())]
     impl Deferring {
         #[state(superstate = group)]
-        fn leaf(&mut self, event: &Event) -> Outcome<State> {
+        fn leaf(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Ping(_) => {
                     self.log.push("leaf");
@@ -29,7 +29,7 @@ mod deferring {
         }
 
         #[superstate]
-        fn group(&mut self, event: &Event) -> Outcome<State> {
+        fn group(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Ping(_) => {
                     self.log.push("superstate");
@@ -59,28 +59,28 @@ mod nested {
     #[state_machine(initial = State::leaf())]
     impl Nested {
         #[state(superstate = inner, entry_action = enter_leaf, exit_action = exit_leaf)]
-        fn leaf(event: &Event) -> Outcome<State> {
+        fn leaf(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Leave(_) => Super,
             }
         }
 
         #[state(entry_action = enter_sibling)]
-        fn sibling(event: &Event) -> Outcome<State> {
+        fn sibling(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Leave(_) => Handled,
             }
         }
 
         #[superstate(superstate = outer, entry_action = enter_inner, exit_action = exit_inner)]
-        fn inner(event: &Event) -> Outcome<State> {
+        fn inner(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Leave(_) => Super,
             }
         }
 
         #[superstate(entry_action = enter_outer, exit_action = exit_outer)]
-        fn outer(event: &Event) -> Outcome<State> {
+        fn outer(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Leave(_) => Transition(State::sibling().into()),
             }
@@ -142,14 +142,14 @@ mod blinker {
     #[state_machine(initial = Superstate::blinking())]
     impl Blinker {
         #[state(superstate = blinking, local_storage(counter: u32))]
-        fn on(event: &Event) -> Outcome<State> {
+        fn on(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) | Event::Boost(_) => Super,
             }
         }
 
         #[superstate(superstate = outer, initial = State::on(0))]
-        fn blinking(counter: &mut u32, event: &Event) -> Outcome<State> {
+        fn blinking(counter: &mut u32, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     *counter += 1;
@@ -161,7 +161,7 @@ mod blinker {
         }
 
         #[superstate]
-        fn outer(counter: &mut u32, event: &Event) -> Outcome<State> {
+        fn outer(counter: &mut u32, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Boost(_) => {
                     *counter += 10;
@@ -205,7 +205,7 @@ mod dishwasher {
     #[state_machine(initial = State::idle())]
     impl Dishwasher {
         #[superstate]
-        fn door_closed(event: &Event) -> Outcome<State> {
+        fn door_closed(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Opened(_) => Transition(State::door_open().into()),
                 Event::Start(_) | Event::Closed(_) => Super,
@@ -213,7 +213,7 @@ mod dishwasher {
         }
 
         #[state(superstate = door_closed, entry_action = remember_idle)]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(State::washing().into()),
                 Event::Opened(_) | Event::Closed(_) => Super,
@@ -221,14 +221,14 @@ mod dishwasher {
         }
 
         #[state(superstate = door_closed, entry_action = remember_washing)]
-        fn washing(event: &Event) -> Outcome<State> {
+        fn washing(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) | Event::Opened(_) | Event::Closed(_) => Super,
             }
         }
 
         #[state]
-        fn door_open(&mut self, event: &Event) -> Outcome<State> {
+        fn door_open(&mut self, event: &Event) -> Outcome<Self> {
             match (event, &self.resume) {
                 (Event::Closed(_), Resume::Idle) => Transition(State::idle().into()),
                 (Event::Closed(_), Resume::Washing) => Transition(State::washing().into()),

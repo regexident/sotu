@@ -9,19 +9,19 @@ pub struct Writer;
 #[state_machine(initial = State::writing(), context = Sink<'ctx, 'data>)]
 impl Writer {
     #[state(superstate = group, entry_action = enter, exit_action = leave)]
-    fn writing(context: &mut Sink<'_, '_>) -> Outcome<State> {
+    fn writing(context: &mut Sink<'_, '_>) -> Outcome<Self> {
         context.output.push("writing");
 
         Super
     }
 
     #[state]
-    fn idle() -> Outcome<State> {
+    fn idle() -> Outcome<Self> {
         Handled
     }
 
     #[superstate]
-    fn group(&mut self, context: &mut Sink<'_, '_>) -> Outcome<State> {
+    fn group(&mut self, context: &mut Sink<'_, '_>) -> Outcome<Self> {
         context.output.push("group");
 
         Transition(State::idle().into())

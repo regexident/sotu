@@ -139,7 +139,7 @@ impl Washer {
 
     /// The washer waits; starting it mounts the door.
     #[state]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Start(_) => Transition(Superstate::loading().into()),
             _ => Super,
@@ -149,7 +149,7 @@ impl Washer {
     /// The door is mounted while the washer loads; once the door has been
     /// opened more than three times, a tick abandons loading.
     #[submachine(machine = sotu_test_door::Door, field = door, exit_point_handler = door_exited)]
-    fn loading(submachine: &mut sotu_test_door::Door, event: &Event) -> Outcome<State> {
+    fn loading(submachine: &mut sotu_test_door::Door, event: &Event) -> Outcome<Self> {
         match event {
             Event::Tick(_) if submachine.openings > 3 => Transition(State::idle().into()),
             _ => Super,
@@ -157,7 +157,7 @@ impl Washer {
     }
 
     #[exit_point_handler]
-    fn door_exited(exit_point: sotu_test_door::DoorExit) -> Outcome<State> {
+    fn door_exited(exit_point: sotu_test_door::DoorExit) -> Outcome<Self> {
         match exit_point {
             sotu_test_door::DoorExit::Closed => Transition(State::washing().into()),
         }
@@ -165,7 +165,7 @@ impl Washer {
 
     /// The washer washes; a tick finishes the cycle.
     #[state]
-    fn washing(&mut self, event: &Event) -> Outcome<State> {
+    fn washing(&mut self, event: &Event) -> Outcome<Self> {
         match event {
             Event::Tick(_) => {
                 self.cycles += 1;

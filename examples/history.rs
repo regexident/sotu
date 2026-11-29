@@ -57,7 +57,7 @@ enum Event {
 )]
 impl Dishwasher {
     #[superstate]
-    fn door_closed(event: &Event) -> Outcome<State> {
+    fn door_closed(event: &Event) -> Outcome<Self> {
         match event {
             Event::Opened(_) => Transition(State::door_open().into()),
             Event::Start(_) | Event::Closed(_) | Event::Elapsed(_) => Super,
@@ -65,7 +65,7 @@ impl Dishwasher {
     }
 
     #[state(superstate = door_closed)]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Start(_) => Transition(State::washing().into()),
             Event::Opened(_) | Event::Closed(_) | Event::Elapsed(_) => Super,
@@ -73,7 +73,7 @@ impl Dishwasher {
     }
 
     #[state(superstate = door_closed)]
-    fn washing(event: &Event) -> Outcome<State> {
+    fn washing(event: &Event) -> Outcome<Self> {
         match event {
             Event::Elapsed(_) => Transition(State::idle().into()),
             Event::Start(_) | Event::Opened(_) | Event::Closed(_) => Super,
@@ -81,7 +81,7 @@ impl Dishwasher {
     }
 
     #[state]
-    fn door_open(&mut self, event: &Event) -> Outcome<State> {
+    fn door_open(&mut self, event: &Event) -> Outcome<Self> {
         match (event, &self.resume) {
             (Event::Closed(_), Resume::Idle) => Transition(State::idle().into()),
             (Event::Closed(_), Resume::Washing) => Transition(State::washing().into()),

@@ -16,7 +16,7 @@ mod bell {
     #[state_machine(initial = State::silent())]
     impl Bell {
         #[state]
-        fn silent(event: &Event) -> Outcome<State> {
+        fn silent(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Ring(_) => Handled,
             }
@@ -39,14 +39,14 @@ pub struct House {
 #[state_machine(initial = State::idle())]
 impl House {
     #[state]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter(_) => Transition(Superstate::ringing().into()),
         }
     }
 
     #[submachine(machine = bell::Bell, field = bell)]
-    fn ringing() -> Outcome<State> {
+    fn ringing() -> Outcome<Self> {
         Handled
     }
 }

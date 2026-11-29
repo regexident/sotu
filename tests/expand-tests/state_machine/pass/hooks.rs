@@ -29,12 +29,12 @@ impl Tracer {
     }
 
     #[state]
-    fn a() -> Outcome<State> {
+    fn a() -> Outcome<Self> {
         Transition(State::b().into())
     }
 
     #[state]
-    fn b() -> Outcome<State> {
+    fn b() -> Outcome<Self> {
         Handled
     }
 }

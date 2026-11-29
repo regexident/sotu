@@ -71,7 +71,7 @@ mod leaf {
         }
 
         #[state(entry_action = enter_idle, exit_action = exit_idle)]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Ping(_) => {
                     trace::record("leaf-leaf handled");
@@ -83,7 +83,7 @@ mod leaf {
         }
 
         #[state(entry_action = enter_active)]
-        fn active() -> Outcome<State> {
+        fn active() -> Outcome<Self> {
             Handled
         }
 
@@ -199,7 +199,7 @@ mod middle {
         }
 
         #[state(superstate = group, entry_action = enter_busy, exit_action = exit_busy)]
-        fn busy(event: &Event) -> Outcome<State> {
+        fn busy(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Work(_) => {
                     trace::record("middle-leaf handled");
@@ -217,12 +217,12 @@ mod middle {
         }
 
         #[state(entry_action = enter_rest)]
-        fn rest() -> Outcome<State> {
+        fn rest() -> Outcome<Self> {
             Handled
         }
 
         #[superstate(entry_action = enter_group, exit_action = exit_group)]
-        fn group(event: &Event) -> Outcome<State> {
+        fn group(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Defer(_) => trace::record("middle-superstate handled"),
                 _ => trace::record("middle-superstate saw other"),
@@ -232,7 +232,7 @@ mod middle {
         }
 
         #[submachine(machine = leaf::Leaf, field = leaf)]
-        fn nesting(event: &Event) -> Outcome<State> {
+        fn nesting(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Ping(_) => trace::record("nesting saw ping"),
                 _ => trace::record("nesting saw other"),
@@ -352,12 +352,12 @@ mod root {
         }
 
         #[state(entry_action = enter_outside)]
-        fn outside() -> Outcome<State> {
+        fn outside() -> Outcome<Self> {
             Handled
         }
 
         #[submachine(machine = middle::Middle, field = middle)]
-        fn mount(event: &Event) -> Outcome<State> {
+        fn mount(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     trace::record("mount handled tick");
@@ -636,7 +636,7 @@ mod dishwasher {
         }
 
         #[superstate]
-        fn door_closed(event: &Event) -> Outcome<State> {
+        fn door_closed(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Opened(_) => Transition(State::door_open().into()),
                 Event::Start(_) | Event::Closed(_) => Super,
@@ -644,7 +644,7 @@ mod dishwasher {
         }
 
         #[state(superstate = door_closed)]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(State::washing().into()),
                 Event::Opened(_) | Event::Closed(_) => Super,
@@ -652,12 +652,12 @@ mod dishwasher {
         }
 
         #[state(superstate = door_closed)]
-        fn washing() -> Outcome<State> {
+        fn washing() -> Outcome<Self> {
             Super
         }
 
         #[state]
-        fn door_open(&self, event: &Event) -> Outcome<State> {
+        fn door_open(&self, event: &Event) -> Outcome<Self> {
             match (event, &self.resume) {
                 (Event::Closed(_), Resume::Idle) => Transition(State::idle().into()),
                 (Event::Closed(_), Resume::Washing) => Transition(State::washing().into()),
@@ -687,7 +687,7 @@ mod kitchen {
     #[state_machine(initial = Superstate::appliance())]
     impl Kitchen {
         #[submachine(machine = dishwasher::Dishwasher, field = dishwasher)]
-        fn appliance(event: &Event) -> Outcome<State> {
+        fn appliance(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) | Event::Opened(_) | Event::Closed(_) => Handled,
             }

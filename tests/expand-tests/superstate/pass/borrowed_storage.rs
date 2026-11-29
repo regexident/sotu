@@ -13,14 +13,14 @@ pub struct Gauge {
 impl Gauge {
     /// The leaf holds more fields than its superstates borrow.
     #[state(superstate = writing, local_storage(unit: char))]
-    fn measuring(reading: &mut u32, scale: &u32) -> Outcome<State> {
+    fn measuring(reading: &mut u32, scale: &u32) -> Outcome<Self> {
         *reading += *scale;
 
         Super
     }
 
     #[state]
-    fn stopped(event: &Event) -> Outcome<State> {
+    fn stopped(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Handled,
         }
@@ -28,7 +28,7 @@ impl Gauge {
 
     /// A mutable borrow of `reading` and a shared borrow of `scale`.
     #[superstate(superstate = reading_only, local_storage(unit: &'sub mut char))]
-    fn writing(reading: &mut u32, scale: &u32) -> Outcome<State> {
+    fn writing(reading: &mut u32, scale: &u32) -> Outcome<Self> {
         *reading *= *scale;
 
         Super
@@ -36,7 +36,7 @@ impl Gauge {
 
     /// Reborrows `reading` for reading only and does not borrow the other fields.
     #[superstate(superstate = stopping)]
-    fn reading_only(&mut self, reading: &u32) -> Outcome<State> {
+    fn reading_only(&mut self, reading: &u32) -> Outcome<Self> {
         self.total = *reading;
 
         Super
@@ -44,7 +44,7 @@ impl Gauge {
 
     /// A superstate at the top that borrows nothing.
     #[superstate]
-    fn stopping(event: &Event) -> Outcome<State> {
+    fn stopping(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Transition(State::stopped().into()),
         }

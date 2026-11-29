@@ -8,7 +8,7 @@ struct Ticker {
 #[state_machine(initial = State::ticking())]
 impl Ticker {
     #[state]
-    fn ticking(&mut self) -> Outcome<State> {
+    fn ticking(&mut self) -> Outcome<Self> {
         self.ticks += 1;
 
         Handled

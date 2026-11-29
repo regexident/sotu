@@ -9,12 +9,12 @@ pub enum Done {
 #[state_machine(initial = State::running(), exit_point = Done)]
 impl Finisher {
     #[state(superstate = group)]
-    fn running() -> Outcome<State, Done> {
+    fn running() -> Outcome<Self> {
         Super
     }
 
     #[superstate]
-    fn group() -> Outcome<State, Done> {
+    fn group() -> Outcome<Self> {
         Transition(Target::ExitPoint(Done::Finished))
     }
 }

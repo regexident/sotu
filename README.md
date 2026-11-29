@@ -24,7 +24,7 @@ enum Event {
 #[state_machine(initial = State::off(), state(derive(PartialEq, Debug)))]
 impl Lamp {
     #[state]
-    fn off(&mut self, event: &Event) -> Outcome<State> {
+    fn off(&mut self, event: &Event) -> Outcome<Self> {
         match event {
             Event::Toggle(_) => {
                 self.toggles += 1;
@@ -35,7 +35,7 @@ impl Lamp {
     }
 
     #[state]
-    fn on(&mut self, event: &Event) -> Outcome<State> {
+    fn on(&mut self, event: &Event) -> Outcome<Self> {
         match event {
             Event::Toggle(_) => {
                 self.toggles += 1;
@@ -80,7 +80,7 @@ mod door {
     #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state]
-        fn opened(event: &Event) -> Outcome<State, DoorExit> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
             }
@@ -111,7 +111,7 @@ mod washer {
     #[state_machine(initial = State::idle())]
     impl Washer {
         #[state]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(Superstate::loading().into()),
                 Event::Close(_) | Event::Tick(_) => Super,
@@ -119,21 +119,21 @@ mod washer {
         }
 
         #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) | Event::Close(_) | Event::Tick(_) => Super,
             }
         }
 
         #[exit_point_handler]
-        fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
+        fn door_exited(exit_point: door::DoorExit) -> Outcome<Self> {
             match exit_point {
                 door::DoorExit::Closed => Transition(State::washing().into()),
             }
         }
 
         #[state]
-        fn washing(event: &Event) -> Outcome<State> {
+        fn washing(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => Transition(State::idle().into()),
                 Event::Start(_) | Event::Close(_) => Super,

@@ -9,7 +9,7 @@ struct Lamp;
 #[state_machine(initial = State::on())]
 impl Lamp {
     #[state]
-    fn on(#[default] event: &Event) -> Outcome<State> {
+    fn on(#[default] event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Handled,
         }

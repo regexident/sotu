@@ -48,21 +48,21 @@ mod lamp {
     )]
     impl Lamp {
         #[state(superstate = powered, entry_action = enter_dim, exit_action = exit_dim)]
-        fn dim(event: &Event) -> Outcome<State, Ended> {
+        fn dim(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Brighten(_) => Transition(State::bright().into()),
             }
         }
 
         #[state(superstate = powered, entry_action = enter_bright)]
-        fn bright(event: &Event) -> Outcome<State, Ended> {
+        fn bright(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Brighten(_) => Handled,
             }
         }
 
         #[superstate(entry_action = enter_powered)]
-        fn powered(event: &Event) -> Outcome<State, Ended> {
+        fn powered(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Brighten(_) => Handled,
             }

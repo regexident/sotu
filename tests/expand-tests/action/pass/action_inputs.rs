@@ -8,14 +8,14 @@ pub struct Probe {
 #[state_machine(initial = State::measuring(1, 2))]
 impl Probe {
     #[state(entry_action = prepare, exit_action = sample)]
-    fn measuring(&mut self, first: &mut u32, second: &mut u32) -> Outcome<State> {
+    fn measuring(&mut self, first: &mut u32, second: &mut u32) -> Outcome<Self> {
         self.seen += *first + *second;
 
         Transition(State::idle().into())
     }
 
     #[state(entry_action = prepare_nothing)]
-    fn idle() -> Outcome<State> {
+    fn idle() -> Outcome<Self> {
         Handled
     }
 
@@ -42,7 +42,7 @@ mod no_receiver {
     #[state_machine(initial = State::only(0))]
     impl Silent {
         #[state(entry_action = bump, exit_action = bump)]
-        fn only(count: &mut u32) -> Outcome<State> {
+        fn only(count: &mut u32) -> Outcome<Self> {
             *count += 1;
 
             Handled

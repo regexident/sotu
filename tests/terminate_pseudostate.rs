@@ -35,7 +35,7 @@ mod blocking {
             }
 
             #[state(superstate = outer, entry_action = enter_running, exit_action = exit_running)]
-            fn running(event: &Event) -> Outcome<State> {
+            fn running(event: &Event) -> Outcome<Self> {
                 trace::record("running handles");
 
                 match event {
@@ -46,7 +46,7 @@ mod blocking {
             }
 
             #[superstate(entry_action = enter_outer, exit_action = exit_outer)]
-            fn outer(event: &Event) -> Outcome<State> {
+            fn outer(event: &Event) -> Outcome<Self> {
                 trace::record("outer handles");
 
                 match event {
@@ -56,7 +56,7 @@ mod blocking {
             }
 
             #[state(entry_action = enter_resting, exit_action = exit_resting)]
-            fn resting() -> Outcome<State> {
+            fn resting() -> Outcome<Self> {
                 Handled
             }
 
@@ -214,7 +214,7 @@ mod blocking {
         )]
         impl Gear {
             #[state(exit_action = exit_turning)]
-            fn turning(event: &Event) -> Outcome<State, GearExit> {
+            fn turning(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Halt(_) => Transition(Target::Terminate),
                     Event::Slip(_) => Transition(Target::ExitPoint(GearExit::Slipped)),
@@ -278,14 +278,14 @@ mod blocking {
                 exit_point_handler = gear_exited,
                 exit_action = exit_engaged
             )]
-            fn engaged(event: &Event) -> Outcome<State, GearboxExit> {
+            fn engaged(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Halt(_) | Event::Slip(_) | Event::Jam(_) => Super,
                 }
             }
 
             #[exit_point_handler]
-            fn gear_exited(exit_point: gear::GearExit) -> Outcome<State, GearboxExit> {
+            fn gear_exited(exit_point: gear::GearExit) -> Outcome<Self> {
                 trace::record("gear exit point handler");
 
                 match exit_point {
@@ -340,14 +340,14 @@ mod blocking {
                 exit_point_handler = gearbox_exited,
                 exit_action = exit_running
             )]
-            fn running(event: &Event) -> Outcome<State> {
+            fn running(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Halt(_) | Event::Slip(_) | Event::Jam(_) => Super,
                 }
             }
 
             #[exit_point_handler]
-            fn gearbox_exited(exit_point: gearbox::GearboxExit) -> Outcome<State> {
+            fn gearbox_exited(exit_point: gearbox::GearboxExit) -> Outcome<Self> {
                 trace::record("gearbox exit point handler");
 
                 match exit_point {
@@ -356,7 +356,7 @@ mod blocking {
             }
 
             #[state]
-            fn parked() -> Outcome<State> {
+            fn parked() -> Outcome<Self> {
                 Handled
             }
 
@@ -455,7 +455,7 @@ mod awaitable {
             }
 
             #[state(superstate = outer, entry_action = enter_running, exit_action = exit_running)]
-            fn running(event: &Event) -> Outcome<State> {
+            fn running(event: &Event) -> Outcome<Self> {
                 trace::record("running handles");
 
                 match event {
@@ -466,7 +466,7 @@ mod awaitable {
             }
 
             #[superstate(entry_action = enter_outer, exit_action = exit_outer)]
-            fn outer(event: &Event) -> Outcome<State> {
+            fn outer(event: &Event) -> Outcome<Self> {
                 trace::record("outer handles");
 
                 match event {
@@ -476,7 +476,7 @@ mod awaitable {
             }
 
             #[state(entry_action = enter_resting, exit_action = exit_resting)]
-            fn resting() -> Outcome<State> {
+            fn resting() -> Outcome<Self> {
                 Handled
             }
 
@@ -639,7 +639,7 @@ mod awaitable {
         )]
         impl Gear {
             #[state(exit_action = exit_turning)]
-            fn turning(event: &Event) -> Outcome<State, GearExit> {
+            fn turning(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Halt(_) => Transition(Target::Terminate),
                     Event::Slip(_) => Transition(Target::ExitPoint(GearExit::Slipped)),
@@ -706,14 +706,14 @@ mod awaitable {
                 exit_point_handler = gear_exited,
                 exit_action = exit_engaged
             )]
-            fn engaged(event: &Event) -> Outcome<State, GearboxExit> {
+            fn engaged(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Halt(_) | Event::Slip(_) | Event::Jam(_) => Super,
                 }
             }
 
             #[exit_point_handler]
-            fn gear_exited(exit_point: gear::GearExit) -> Outcome<State, GearboxExit> {
+            fn gear_exited(exit_point: gear::GearExit) -> Outcome<Self> {
                 trace::record("gear exit point handler");
 
                 match exit_point {
@@ -773,14 +773,14 @@ mod awaitable {
                 exit_point_handler = gearbox_exited,
                 exit_action = exit_running
             )]
-            fn running(event: &Event) -> Outcome<State> {
+            fn running(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Halt(_) | Event::Slip(_) | Event::Jam(_) => Super,
                 }
             }
 
             #[exit_point_handler]
-            fn gearbox_exited(exit_point: gearbox::GearboxExit) -> Outcome<State> {
+            fn gearbox_exited(exit_point: gearbox::GearboxExit) -> Outcome<Self> {
                 trace::record("gearbox exit point handler");
 
                 match exit_point {
@@ -789,7 +789,7 @@ mod awaitable {
             }
 
             #[state]
-            fn parked() -> Outcome<State> {
+            fn parked() -> Outcome<Self> {
                 Handled
             }
 

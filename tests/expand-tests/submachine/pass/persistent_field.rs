@@ -15,7 +15,7 @@ mod log {
     #[state_machine(initial = State::writing())]
     impl Log {
         #[state(entry_action = count)]
-        fn writing(event: &Event) -> Outcome<State> {
+        fn writing(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
@@ -38,7 +38,7 @@ pub struct House {
 #[state_machine(initial = State::idle())]
 impl House {
     #[state]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Transition(Superstate::logging().into()),
             Event::Leave => Handled,
@@ -46,7 +46,7 @@ impl House {
     }
 
     #[submachine(machine = log::Log, field = log)]
-    fn logging(event: &Event) -> Outcome<State> {
+    fn logging(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Handled,
             Event::Leave => Transition(State::idle().into()),

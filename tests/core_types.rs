@@ -1,5 +1,8 @@
+mod common;
+
+use common::bytes::{Bytes, Words};
 use sotu::private::{composite_target, lift_target};
-use sotu::{Outcome, StateOrSuperstate, SubmachineNode, Target};
+use sotu::{Outcome, StateOrSuperstate, StateTarget, SubmachineNode, Target};
 use test_strategy::proptest;
 
 #[test]
@@ -14,36 +17,38 @@ fn state_or_superstate_from_superstate_reference() {
 #[proptest]
 fn outcome_equality_follows_payload(first: u8, second: u8) {
     proptest::prop_assert_eq!(
-        Outcome::<u8, u8>::Transition(first.into()) == Outcome::Transition(second.into()),
+        Outcome::<Bytes>::Transition(StateTarget::new(first).into())
+            == Outcome::Transition(StateTarget::new(second).into()),
         first == second
     );
     proptest::prop_assert_eq!(
-        Outcome::<u8, u8>::LocalTransition(first.into()) == Outcome::LocalTransition(second.into()),
+        Outcome::<Bytes>::LocalTransition(StateTarget::new(first).into())
+            == Outcome::LocalTransition(StateTarget::new(second).into()),
         first == second
     );
     proptest::prop_assert_eq!(
-        Outcome::<u8, u8>::Transition(Target::ExitPoint(first))
+        Outcome::<Bytes>::Transition(Target::ExitPoint(first))
             == Outcome::Transition(Target::ExitPoint(second)),
         first == second
     );
     proptest::prop_assert_ne!(
-        Outcome::<u8, u8>::Transition(first.into()),
-        Outcome::LocalTransition(first.into())
+        Outcome::<Bytes>::Transition(StateTarget::new(first).into()),
+        Outcome::LocalTransition(StateTarget::new(first).into())
     );
 }
 
 #[test]
 fn outcome_is_copy_and_hashable() {
-    let outcome: Outcome<u8> = Outcome::Transition(3.into());
+    let outcome: Outcome<Bytes> = Outcome::Transition(StateTarget::new(3).into());
     let copied = outcome;
 
     assert_eq!(outcome, copied);
 
     let set: std::collections::HashSet<_> = [
-        Outcome::<u8>::Handled,
+        Outcome::<Bytes>::Handled,
         Outcome::Super,
-        Outcome::Transition(1.into()),
-        Outcome::Transition(1.into()),
+        Outcome::Transition(StateTarget::new(1).into()),
+        Outcome::Transition(StateTarget::new(1).into()),
     ]
     .into_iter()
     .collect();
@@ -62,23 +67,24 @@ fn submachine_node_equality() {
 fn prelude_exposes_outcome_variants() {
     use sotu::prelude::*;
 
-    let outcomes: [Outcome<u8>; 4] = [
+    let outcomes: [Outcome<Bytes>; 4] = [
         Handled,
         Super,
-        Transition(1.into()),
-        LocalTransition(2.into()),
+        Transition(StateTarget::new(1).into()),
+        LocalTransition(StateTarget::new(2).into()),
     ];
 
-    assert_eq!(outcomes[2], Outcome::Transition(1.into()));
-    assert_eq!(outcomes[3], Outcome::LocalTransition(2.into()));
+    assert_eq!(outcomes[2], Outcome::Transition(StateTarget::new(1).into()));
+    assert_eq!(
+        outcomes[3],
+        Outcome::LocalTransition(StateTarget::new(2).into())
+    );
 }
 
 #[test]
 fn state_target_from_leaf_exposes_leaf() {
-    use sotu::StateTarget;
-
-    assert_eq!(StateTarget::from(7u8).leaf(), &7u8);
-    assert_eq!(StateTarget::from(7u8).into_leaf(), 7u8);
+    assert_eq!(StateTarget::<Bytes>::new(7).leaf(), &7u8);
+    assert_eq!(StateTarget::<Bytes>::new(7).into_leaf(), 7u8);
 }
 
 #[test]
@@ -86,20 +92,23 @@ fn target_conversions_agree_through_prelude() {
     // Both `Target` and `StateTarget` resolve through the prelude only.
     use sotu::prelude::*;
 
-    fn convert<S: Copy, X>(leaf: S) -> [Target<S, X>; 2] {
-        [leaf.into(), StateTarget::from(leaf).into()]
+    fn convert(leaf: u8) -> [Target<Bytes>; 2] {
+        [
+            Target::State(StateTarget::new(leaf)),
+            StateTarget::new(leaf).into(),
+        ]
     }
 
     assert_eq!(
-        convert::<u8, u8>(3),
+        convert(3),
         [
-            Target::State(StateTarget::from(3)),
-            Target::State(StateTarget::from(3))
+            Target::State(StateTarget::new(3)),
+            Target::State(StateTarget::new(3))
         ]
     );
     assert_ne!(
-        Target::<u8, u8>::ExitPoint(3),
-        Target::State(StateTarget::from(3))
+        Target::<Bytes>::ExitPoint(3),
+        Target::State(StateTarget::new(3))
     );
 }
 
@@ -141,24 +150,26 @@ fn termination_serializes_externally_tagged() -> Result<(), serde_json::Error> {
 
 #[test]
 fn state_targets_naming_different_vertices_differ() {
-    use sotu::StateTarget;
-
-    assert_ne!(composite_target(3u8, 1), StateTarget::from(3u8));
-    assert_ne!(composite_target(3u8, 1), composite_target(3u8, 2));
-    assert_eq!(composite_target(3u8, 1), composite_target(3u8, 1));
-    assert_eq!(composite_target(3u8, 1).leaf(), &3u8);
+    assert_ne!(composite_target::<Bytes>(3, 1), StateTarget::new(3));
+    assert_ne!(
+        composite_target::<Bytes>(3, 1),
+        composite_target::<Bytes>(3, 2)
+    );
+    assert_eq!(
+        composite_target::<Bytes>(3, 1),
+        composite_target::<Bytes>(3, 1)
+    );
+    assert_eq!(composite_target::<Bytes>(3, 1).leaf(), &3u8);
 }
 
 #[test]
 fn lift_target_shifts_composite_vertices_by_mount_depth() {
-    use sotu::StateTarget;
-
     assert_eq!(
-        lift_target(composite_target(3u8, 2), u16::from, 3),
-        composite_target(3u16, 5)
+        lift_target::<Bytes, Words>(composite_target::<Bytes>(3, 2), u16::from, 3),
+        composite_target::<Words>(3, 5)
     );
     assert_eq!(
-        lift_target(StateTarget::from(3u8), u16::from, 3),
-        StateTarget::from(3u16)
+        lift_target::<Bytes, Words>(StateTarget::new(3), u16::from, 3),
+        StateTarget::<Words>::new(3)
     );
 }

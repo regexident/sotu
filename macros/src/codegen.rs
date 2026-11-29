@@ -261,7 +261,7 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
     let generics = &superstate.ty.generics;
     let where_clause = &generics.where_clause;
     let elided = superstate_type(&superstate.ty, &quote!('_));
-    let state = state_type(&superstate.state);
+    let shared_storage = &superstate.shared_storage;
     let constructor_generics = &superstate.constructor_generics;
     let constructor_where_clause = &constructor_generics.where_clause;
     let visibility = &superstate.visibility;
@@ -283,7 +283,7 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
         let initial = variant.initial.as_ref()?;
         let leaf = quote! {
             ::sotu::StateTarget::into_leaf(
-                ::core::convert::Into::<::sotu::StateTarget<#state>>::into(#initial)
+                ::core::convert::Into::<::sotu::StateTarget<#shared_storage>>::into(#initial)
             )
         };
 
@@ -315,10 +315,11 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
         .chain(mount_states)
         .map(|(constructor, leaf, depth)| {
             quote! {
-                #visibility fn #constructor #constructor_generics() -> ::sotu::StateTarget<#state>
+                #visibility fn #constructor #constructor_generics()
+                    -> ::sotu::StateTarget<#shared_storage>
                 #constructor_where_clause
                 {
-                    ::sotu::private::composite_target(#leaf, #depth)
+                    ::sotu::private::composite_target::<#shared_storage>(#leaf, #depth)
                 }
             }
         })
@@ -353,7 +354,12 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
 
 // MARK: Machine Traits
 
-/// Generate the `Machine` impl, which machines of both modes share.
+/// Generate the `Machine` impl, which machines of both modes share, and the
+/// conversions of a leaf state into the targets of the machine.
+///
+/// The conversions are generated per machine because a blanket impl over
+/// `Machine::State` would overlap with the reflexive `From` impl. They sit next
+/// to the `Machine` impl so that a `custom` state enum receives them too.
 fn machine_impl(machine: &MachineIr) -> TokenStream {
     let MachineIr {
         shared_storage,
@@ -372,8 +378,24 @@ fn machine_impl(machine: &MachineIr) -> TokenStream {
             type State = #state;
             type ExitPoint = #exit_point_type;
 
-            fn initial() -> ::sotu::StateTarget<#state> {
+            fn initial() -> ::sotu::StateTarget<Self> {
                 ::core::convert::Into::into(#initial)
+            }
+        }
+
+        impl #impl_generics ::core::convert::From<#state>
+            for ::sotu::StateTarget<#shared_storage> #where_clause
+        {
+            fn from(leaf: #state) -> Self {
+                ::sotu::StateTarget::new(leaf)
+            }
+        }
+
+        impl #impl_generics ::core::convert::From<#state>
+            for ::sotu::Target<#shared_storage> #where_clause
+        {
+            fn from(leaf: #state) -> Self {
+                ::sotu::Target::State(::sotu::StateTarget::new(leaf))
             }
         }
     }
@@ -737,9 +759,8 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
         Mode::Awaitable => call,
     };
 
-    let exit = quote!(<Self as ::sotu::Machine>::ExitPoint);
     let context = quote!(<Self as #submachine>::Context<'ctx, 'data>);
-    let dispatched = quote!(::sotu::private::Dispatched<#state, #exit, #event>);
+    let dispatched = quote!(::sotu::private::Dispatched<Self, #event>);
     let future = |output: TokenStream| quote!(impl ::core::future::Future<Output = #output>);
     let dispatched_future = future(dispatched);
     let unit_future = future(quote!(()));
@@ -1104,7 +1125,6 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
         generics,
         event_type,
         context_type,
-        exit_point_type,
         state,
         shared_storage_parameter,
         event_parameter,
@@ -1179,7 +1199,7 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
     let generics = with_mount_bounds(generics, mounts, mode);
     let (impl_generics, _, where_clause) = generics.split_for_impl();
     let module = mode_module(mode);
-    let output = method_output(mode, Some(&quote!(::sotu::Outcome<Self, #exit_point_type>)));
+    let output = method_output(mode, Some(&quote!(::sotu::Outcome<#shared_storage>)));
 
     let body = method_body(
         mode,
@@ -1461,8 +1481,7 @@ fn superstate_dispatch_impl(
         generics,
         event_type,
         context_type,
-        exit_point_type,
-        state,
+        state: _,
         constructor_generics: _,
         shared_storage_parameter,
         event_parameter,
@@ -1477,7 +1496,6 @@ fn superstate_dispatch_impl(
     let name = &ty.name;
     let declared = superstate_type(ty, &quote!('sub));
     let elided = superstate_type(ty, &quote!('_));
-    let state = state_type(state);
     let mut generics = generics.clone();
 
     if has_lifetime(ty) {
@@ -1559,10 +1577,7 @@ fn superstate_dispatch_impl(
         (!mounts.is_empty()).then(|| superstate_boundary_methods(superstate, mounts, mode));
 
     let module = mode_module(mode);
-    let output = method_output(
-        mode,
-        Some(&quote!(::sotu::Outcome<#state, #exit_point_type>)),
-    );
+    let output = method_output(mode, Some(&quote!(::sotu::Outcome<#shared_storage>)));
 
     let body = method_body(
         mode,
@@ -2376,6 +2391,7 @@ fn lifted_outcome(
     outcome: &Ident,
 ) -> TokenStream {
     let variant = &mount.variant;
+    let machine = &mount.machine;
     let mount_depth = mount.depth;
 
     let exit_point_arm = match &mount.exit_point_handler {
@@ -2401,7 +2417,11 @@ fn lifted_outcome(
                 kind,
                 handler_offset,
             } => ::sotu::private::NodeOutcome::Transition {
-                target: ::sotu::private::lift_target(target, #state_name::#variant, #mount_depth),
+                target: ::sotu::private::lift_target::<#machine, #shared_storage>(
+                    target,
+                    #state_name::#variant,
+                    #mount_depth,
+                ),
                 kind,
                 handler_offset,
             },
@@ -2461,9 +2481,6 @@ struct BoundaryContext<'ir> {
     shared_storage: &'ir Type,
     event_type: &'ir Type,
     context_type: &'ir Type,
-    exit_point_type: &'ir Type,
-    /// The type `Dispatched` carries as the target of transitions.
-    target_type: TokenStream,
     /// The trait whose `call_handler` handles the variants without a child.
     node_trait: TokenStream,
     /// The mode of the parent, which decides how it calls its children.
@@ -2632,8 +2649,6 @@ fn boundary_methods(
         shared_storage,
         event_type,
         context_type,
-        exit_point_type,
-        target_type,
         node_trait,
         mode,
         ..
@@ -2665,8 +2680,7 @@ fn boundary_methods(
         }
     });
 
-    let dispatched =
-        quote!(::sotu::private::Dispatched<#target_type, #exit_point_type, #event_type>);
+    let dispatched = quote!(::sotu::private::Dispatched<#shared_storage, #event_type>);
     let output = method_output(*mode, Some(&dispatched));
 
     let body = method_body(
@@ -2714,8 +2728,6 @@ fn state_boundary_methods(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode)
         shared_storage,
         event_type: &dispatch.event_type,
         context_type: &dispatch.context_type,
-        exit_point_type: &dispatch.exit_point_type,
-        target_type: quote!(Self),
         node_trait: quote!(#module::State::<#shared_storage>),
         mode,
         node_calls: NodeCalls {
@@ -2764,8 +2776,6 @@ fn superstate_boundary_methods(
         shared_storage,
         event_type: &superstate.event_type,
         context_type: &superstate.context_type,
-        exit_point_type: &superstate.exit_point_type,
-        target_type: state_type(&superstate.state),
         node_trait: quote!(#module::Superstate::<#shared_storage>),
         mode,
         node_calls: NodeCalls {

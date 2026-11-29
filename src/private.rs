@@ -2,6 +2,8 @@
 //!
 //! Nothing in this module is public API, and it may change in any release.
 
+use core::fmt;
+
 use crate::Outcome;
 use crate::outcome::Vertex;
 use crate::{StateTarget, Target};
@@ -27,8 +29,8 @@ pub struct AsyncWithoutContext;
 ///
 /// `depth` is the depth of the named node in the machine that builds the
 /// target, where a top-level node has depth 1.
-pub fn composite_target<S>(leaf: S, depth: usize) -> StateTarget<S> {
-    StateTarget::new(leaf, Vertex::Composite { depth })
+pub fn composite_target<M: crate::Machine>(leaf: M::State, depth: usize) -> StateTarget<M> {
+    StateTarget::with_vertex(leaf, Vertex::Composite { depth })
 }
 
 /// Return `target` as seen from a machine that mounts the target's machine at
@@ -36,11 +38,11 @@ pub fn composite_target<S>(leaf: S, depth: usize) -> StateTarget<S> {
 ///
 /// The leaf is wrapped with `wrap`. A composite vertex moves down by
 /// `mount_depth` levels, and a leaf vertex stays a leaf vertex.
-pub fn lift_target<S, T>(
-    target: StateTarget<S>,
-    wrap: impl FnOnce(S) -> T,
+pub fn lift_target<C: crate::Machine, P: crate::Machine>(
+    target: StateTarget<C>,
+    wrap: impl FnOnce(C::State) -> P::State,
     mount_depth: usize,
-) -> StateTarget<T> {
+) -> StateTarget<P> {
     let (leaf, vertex) = target.into_parts();
     let vertex = match vertex {
         Vertex::Leaf => Vertex::Leaf,
@@ -49,7 +51,7 @@ pub fn lift_target<S, T>(
         },
     };
 
-    StateTarget::new(wrap(leaf), vertex)
+    StateTarget::with_vertex(wrap(leaf), vertex)
 }
 
 /// Whether a transition leaves and re-enters the node it is handled at.
@@ -68,8 +70,7 @@ pub enum TransitionKind {
 ///
 /// Extends [`Outcome`] with the offsets that mounted child machines need to
 /// report where a transition is handled or where dispatch continues.
-#[derive(Eq, PartialEq, Debug)]
-pub enum NodeOutcome<S, X> {
+pub enum NodeOutcome<M: crate::Machine> {
     /// Consume the event.
     Handled,
     /// Defer the event to the parent node.
@@ -77,7 +78,7 @@ pub enum NodeOutcome<S, X> {
     /// Transition to the target.
     Transition {
         /// The state to transition to, with the vertex it names.
-        target: StateTarget<S>,
+        target: StateTarget<M>,
         /// Whether the transition is local or external.
         kind: TransitionKind,
         /// Levels between the visited node and the handling node, where `0` is
@@ -85,7 +86,7 @@ pub enum NodeOutcome<S, X> {
         handler_offset: usize,
     },
     /// Leave the machine through the given exit point.
-    ExitPoint(X),
+    ExitPoint(M::ExitPoint),
     /// Terminate the root machine through the terminate pseudostate.
     Terminate,
     /// Skip nodes and continue dispatch `mount_offset` levels above the
@@ -96,7 +97,81 @@ pub enum NodeOutcome<S, X> {
     },
 }
 
-impl<S, X> From<Outcome<S, X>> for NodeOutcome<S, X> {
+impl<M: crate::Machine> fmt::Debug for NodeOutcome<M>
+where
+    M::State: fmt::Debug,
+    M::ExitPoint: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Handled => f.write_str("Handled"),
+            Self::Super => f.write_str("Super"),
+            Self::Transition {
+                target,
+                kind,
+                handler_offset,
+            } => f
+                .debug_struct("Transition")
+                .field("target", target)
+                .field("kind", kind)
+                .field("handler_offset", handler_offset)
+                .finish(),
+            Self::ExitPoint(exit_point) => f.debug_tuple("ExitPoint").field(exit_point).finish(),
+            Self::Terminate => f.write_str("Terminate"),
+            Self::DeferToMount { mount_offset } => f
+                .debug_struct("DeferToMount")
+                .field("mount_offset", mount_offset)
+                .finish(),
+        }
+    }
+}
+
+impl<M: crate::Machine> PartialEq for NodeOutcome<M>
+where
+    M::State: PartialEq,
+    M::ExitPoint: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Handled, Self::Handled)
+            | (Self::Super, Self::Super)
+            | (Self::Terminate, Self::Terminate) => true,
+            (
+                Self::Transition {
+                    target,
+                    kind,
+                    handler_offset,
+                },
+                Self::Transition {
+                    target: other_target,
+                    kind: other_kind,
+                    handler_offset: other_handler_offset,
+                },
+            ) => {
+                target == other_target
+                    && kind == other_kind
+                    && handler_offset == other_handler_offset
+            }
+            (Self::ExitPoint(first), Self::ExitPoint(second)) => first == second,
+            (
+                Self::DeferToMount { mount_offset },
+                Self::DeferToMount {
+                    mount_offset: other_mount_offset,
+                },
+            ) => mount_offset == other_mount_offset,
+            _ => false,
+        }
+    }
+}
+
+impl<M: crate::Machine> Eq for NodeOutcome<M>
+where
+    M::State: Eq,
+    M::ExitPoint: Eq,
+{
+}
+
+impl<M: crate::Machine> From<Outcome<M>> for NodeOutcome<M> {
     /// Convert the outcome of a handler into the outcome of its node.
     ///
     /// A local transition to an exit point or to the terminate pseudostate is
@@ -109,7 +184,7 @@ impl<S, X> From<Outcome<S, X>> for NodeOutcome<S, X> {
     /// point, with the message `local transition to an exit point`, or to the
     /// terminate pseudostate, with the message
     /// `local transition to the terminate pseudostate`.
-    fn from(outcome: Outcome<S, X>) -> Self {
+    fn from(outcome: Outcome<M>) -> Self {
         match outcome {
             Outcome::Handled => Self::Handled,
             Outcome::Super => Self::Super,
@@ -130,13 +205,13 @@ impl<S, X> From<Outcome<S, X>> for NodeOutcome<S, X> {
     }
 }
 
-impl<S, X> NodeOutcome<S, X> {
+impl<M: crate::Machine> NodeOutcome<M> {
     /// Return the outcome of a transition of the given `kind` to `target`.
     ///
     /// A target that names an exit point or the terminate pseudostate leaves
     /// the machine regardless of the kind. The handler offset of a state
     /// transition is `0`.
-    fn from_target(target: Target<S, X>, kind: TransitionKind) -> Self {
+    fn from_target(target: Target<M>, kind: TransitionKind) -> Self {
         match target {
             Target::State(target) => Self::Transition {
                 target,
@@ -297,7 +372,7 @@ pub trait AwaitableSubmachine: Submachine {
         shared_storage: &mut Self,
         event: Self::Event,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> impl Future<Output = Dispatched<Self::State, Self::ExitPoint, Self::Event>>;
+    ) -> impl Future<Output = Dispatched<Self, Self::Event>>;
 
     /// Dispatch `event` to `superstate` alone.
     ///
@@ -308,7 +383,7 @@ pub trait AwaitableSubmachine: Submachine {
         shared_storage: &mut Self,
         event: Self::Event,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> impl Future<Output = Dispatched<Self::State, Self::ExitPoint, Self::Event>>
+    ) -> impl Future<Output = Dispatched<Self, Self::Event>>
     where
         Self: 'sub;
 
@@ -438,12 +513,41 @@ pub trait AwaitableSubmachine: Submachine {
 ///
 /// Dispatch hooks take the event by value so that mount boundaries can move it
 /// into a child's event type, and they hand it back through this type.
-#[derive(Eq, PartialEq, Debug)]
-pub struct Dispatched<S, X, E> {
+pub struct Dispatched<M: crate::Machine, E> {
     /// What the visited node decided to do with the event.
-    pub outcome: NodeOutcome<S, X>,
+    pub outcome: NodeOutcome<M>,
     /// The event that was dispatched.
     pub event: E,
+}
+
+impl<M: crate::Machine, E: fmt::Debug> fmt::Debug for Dispatched<M, E>
+where
+    M::State: fmt::Debug,
+    M::ExitPoint: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Dispatched")
+            .field("outcome", &self.outcome)
+            .field("event", &self.event)
+            .finish()
+    }
+}
+
+impl<M: crate::Machine, E: PartialEq> PartialEq for Dispatched<M, E>
+where
+    M::State: PartialEq,
+    M::ExitPoint: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        self.outcome == other.outcome && self.event == other.event
+    }
+}
+
+impl<M: crate::Machine, E: Eq> Eq for Dispatched<M, E>
+where
+    M::State: Eq,
+    M::ExitPoint: Eq,
+{
 }
 
 // MARK: Mount Fields

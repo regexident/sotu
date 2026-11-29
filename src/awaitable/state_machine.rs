@@ -254,8 +254,20 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///     type State = LightState;
     ///     type ExitPoint = Infallible;
     ///
-    ///     fn initial() -> StateTarget<LightState> {
+    ///     fn initial() -> StateTarget<Self> {
     ///         LightState::Off.into()
+    ///     }
+    /// }
+    ///
+    /// impl From<LightState> for StateTarget<Light> {
+    ///     fn from(leaf: LightState) -> Self {
+    ///         StateTarget::new(leaf)
+    ///     }
+    /// }
+    ///
+    /// impl From<LightState> for Target<Light> {
+    ///     fn from(leaf: LightState) -> Self {
+    ///         Target::State(StateTarget::new(leaf))
     ///     }
     /// }
     ///
@@ -271,7 +283,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///         shared_storage: &mut Light,
     ///         _event: &(),
     ///         _context: &mut (),
-    ///     ) -> Outcome<LightState, Infallible> {
+    ///     ) -> Outcome<Light> {
     ///         shared_storage.toggles += 1;
     ///
     ///         match self {
@@ -477,8 +489,20 @@ where
 ///     type State = CounterState;
 ///     type ExitPoint = Infallible;
 ///
-///     fn initial() -> StateTarget<CounterState> {
+///     fn initial() -> StateTarget<Self> {
 ///         CounterState::Counting.into()
+///     }
+/// }
+///
+/// impl From<CounterState> for StateTarget<Counter> {
+///     fn from(leaf: CounterState) -> Self {
+///         StateTarget::new(leaf)
+///     }
+/// }
+///
+/// impl From<CounterState> for Target<Counter> {
+///     fn from(leaf: CounterState) -> Self {
+///         Target::State(StateTarget::new(leaf))
 ///     }
 /// }
 ///
@@ -494,7 +518,7 @@ where
 ///         shared_storage: &mut Counter,
 ///         _event: &(),
 ///         _context: &mut (),
-///     ) -> Outcome<CounterState, Infallible> {
+///     ) -> Outcome<Counter> {
 ///         shared_storage.events += 1;
 ///
 ///         Outcome::Handled

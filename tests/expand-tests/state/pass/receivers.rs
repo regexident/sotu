@@ -17,7 +17,7 @@ mod mixed {
     #[state_machine(initial = State::exclusive())]
     impl Mixed {
         #[state]
-        fn exclusive(&mut self, event: &Event) -> Outcome<State> {
+        fn exclusive(&mut self, event: &Event) -> Outcome<Self> {
             self.visits += 1;
 
             match event {
@@ -26,7 +26,7 @@ mod mixed {
         }
 
         #[state]
-        fn shared(&self, event: &Event) -> Outcome<State> {
+        fn shared(&self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Next if self.visits > 1 => Handled,
                 Event::Next => Transition(State::detached().into()),
@@ -34,7 +34,7 @@ mod mixed {
         }
 
         #[state]
-        fn detached(event: &Event) -> Outcome<State> {
+        fn detached(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Next => Transition(State::exclusive().into()),
             }
@@ -53,7 +53,7 @@ mod stateless {
     #[state_machine(initial = State::only())]
     impl Stateless {
         #[state]
-        fn only(event: &Event) -> Outcome<State> {
+        fn only(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Next => Handled,
             }

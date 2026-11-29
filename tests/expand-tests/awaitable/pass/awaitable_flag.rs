@@ -17,7 +17,7 @@ pub struct Button {
 #[state_machine(initial = State::idle(), exit_point = Done, awaitable)]
 impl Button {
     #[state(entry_action = count)]
-    fn idle(event: &Event) -> Outcome<State, Done> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Press => Transition(State::idle().into()),
             Event::Finish => Transition(Target::ExitPoint(Done::Finished)),

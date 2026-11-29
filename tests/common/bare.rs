@@ -41,8 +41,20 @@ impl Machine for Bare {
     type State = BareState;
     type ExitPoint = BareExit;
 
-    fn initial() -> StateTarget<BareState> {
+    fn initial() -> StateTarget<Self> {
         BareState::First { local: Token(0) }.into()
+    }
+}
+
+impl From<BareState> for StateTarget<Bare> {
+    fn from(leaf: BareState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<BareState> for Target<Bare> {
+    fn from(leaf: BareState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -60,7 +72,7 @@ impl State<Bare> for BareState {
         _shared_storage: &mut Bare,
         event: &BareEvent,
         _context: &mut (),
-    ) -> Outcome<BareState, BareExit> {
+    ) -> Outcome<Bare> {
         match (event, self) {
             (BareEvent::Advance, BareState::First { .. }) => {
                 Outcome::Transition(BareState::Second { local: Token(0) }.into())
@@ -111,7 +123,7 @@ impl Superstate<Bare> for BareSuperstate<'_> {
         _shared_storage: &mut Bare,
         _event: &BareEvent,
         _context: &mut (),
-    ) -> Outcome<BareState, BareExit> {
+    ) -> Outcome<Bare> {
         Outcome::Super
     }
 

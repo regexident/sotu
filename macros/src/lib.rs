@@ -74,9 +74,9 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// | Key | Value | Default | Effect |
 /// |-----|-------|---------|--------|
-/// | `initial` | expression | none, required | Builds the vertex the machine starts in, such as `State::idle()` or `Superstate::powered()`. Any value that implements `Into<StateTarget<State>>` is accepted, and only its leaf and the superstates above it are entered. |
+/// | `initial` | expression | none, required | Builds the vertex the machine starts in, such as `State::idle()` or `Superstate::powered()`. Any value that implements `Into<StateTarget<Self>>` is accepted, and only its leaf and the superstates above it are entered. |
 /// | `context` | type | `()` | The context handed to every handler, action and hook, which becomes `type Context<'ctx, 'data: 'ctx> = Type`. The type may use `'ctx`, `'data` and any lifetime of the impl block. |
-/// | `exit_point` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type ExitPoint = Type`. Handlers then return `Outcome<State, Type>`. |
+/// | `exit_point` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type ExitPoint = Type`. A handler leaves through one with `Target::ExitPoint`. |
 /// | `event_identifier` | identifier | `event` | The name of the event input of handlers. |
 /// | `context_identifier` | identifier | `context` | The name of the context input of handlers, actions and exit point handlers. |
 /// | `submachine_identifier` | identifier | `submachine` | The name of the input that borrows a mounted machine's storage. |
@@ -145,7 +145,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// attributes other than the ones of `sotu` stay on the function, and its doc
 /// comments are copied to its variant.
 ///
-/// A handler returns a `sotu::Outcome`. `Transition(target)` and
+/// A handler returns `sotu::Outcome<Self>`. `Transition(target)` and
 /// `LocalTransition(target)` take a `sotu::Target`, which a leaf state or the
 /// `StateTarget` of a generated `Superstate::name()` constructor converts into
 /// with `.into()`. `Transition` is the external kind and `LocalTransition` the
@@ -198,7 +198,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `entry_action = action` | none | The `#[action]` that runs when the node is entered. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `exit_action = action` | none | The `#[action]` that runs when the node is left. |
 /// | `#[state]`, `#[superstate]` | `local_storage(field: Type, ...)` | none | Extra fields of the variant that no handler input declares. A `#[superstate]` uses the listed type as written, so it must be the reference that the superstate borrows from the leaf, such as `unit: &'sub mut char` or `unit: &'sub char`. The leaf declares the plain `unit: char` field. |
-/// | `#[superstate]` | `initial = expression` | none | The state that the generated constructor `Superstate::name()` enters the superstate at. Any value that implements `Into<StateTarget<State>>` is accepted, and its leaf is the state entered. |
+/// | `#[superstate]` | `initial = expression` | none | The state that the generated constructor `Superstate::name()` enters the superstate at. Any value that implements `Into<StateTarget<Self>>` is accepted, and its leaf is the state entered. |
 /// | `#[superstate]`, `#[submachine]` | `name = Name` | PascalCase of the function name | The name of the variant. |
 /// | `#[submachine]` | `machine = Type` | none, required | The type of the mounted machine. |
 /// | `#[submachine]` | `field = ident` | none, required | The field of the storage that holds the mounted machine. |
@@ -234,13 +234,14 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///   so that a transition to it exits and re-enters the node. The target
 ///   enters the node at the `initial` state, and a mount at the child's
 ///   initial state.
+/// - `From<State>` for `StateTarget<Self>` and for `Target<Self>`, also for a
+///   `custom` state enum. Both build a target that names the leaf itself.
 /// - The trait implementations named above, and the implementations that let
 ///   the machine be mounted in another machine.
 ///
-/// Machines without exit points have `Infallible` as their exit point type, and
-/// a handler returns `Outcome<State>`. A handler that returns
-/// `Transition(Target::ExitPoint(value))` at the root of a machine terminates
-/// it. A handler or an exit point handler that returns
+/// Machines without exit points have `Infallible` as their exit point type. A
+/// handler that returns `Transition(Target::ExitPoint(value))` at the root of a
+/// machine terminates it. A handler or an exit point handler that returns
 /// `Transition(Target::Terminate)` from any depth terminates the root machine
 /// without running exit actions.
 ///
@@ -267,21 +268,21 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// #[state_machine(initial = State::off(), after_transition = Self::count)]
 /// impl Lamp {
 ///     #[superstate(entry_action = enter_powered, exit_action = exit_powered)]
-///     fn powered(event: &Event) -> Outcome<State> {
+///     fn powered(event: &Event) -> Outcome<Self> {
 ///         match event {
 ///             Event::Toggle(_) => Super,
 ///         }
 ///     }
 ///
 ///     #[state(superstate = powered)]
-///     fn off(event: &Event) -> Outcome<State> {
+///     fn off(event: &Event) -> Outcome<Self> {
 ///         match event {
 ///             Event::Toggle(_) => Transition(State::on(100).into()),
 ///         }
 ///     }
 ///
 ///     #[state(superstate = powered)]
-///     fn on(brightness: &mut u8, event: &Event) -> Outcome<State> {
+///     fn on(brightness: &mut u8, event: &Event) -> Outcome<Self> {
 ///         match event {
 ///             Event::Toggle(_) => Transition(State::off().into()),
 ///         }
@@ -309,7 +310,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// #[state_machine(initial = State::idle())]
 /// impl Washer {
 ///     #[state]
-///     fn idle(event: &Event) -> Outcome<State> {
+///     fn idle(event: &Event) -> Outcome<Self> {
 ///         match event {
 ///             Event::Start(_) => Transition(Superstate::loading().into()),
 ///             Event::Close(_) | Event::Tick(_) => Super,
@@ -322,14 +323,14 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///         factory = Self::new_door,
 ///         exit_point_handler = door_exited
 ///     )]
-///     fn loading(event: &Event) -> Outcome<State> {
+///     fn loading(event: &Event) -> Outcome<Self> {
 ///         match event {
 ///             Event::Start(_) | Event::Close(_) | Event::Tick(_) => Super,
 ///         }
 ///     }
 ///
 ///     #[exit_point_handler]
-///     fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
+///     fn door_exited(exit_point: door::DoorExit) -> Outcome<Self> {
 ///         match exit_point {
 ///             door::DoorExit::Closed => Transition(State::idle().into()),
 ///         }
@@ -380,7 +381,7 @@ pub fn state_machine(
 ///
 /// ```ignore
 /// #[state(superstate = keypad, entry_action = clear_display, local_storage(unit: char))]
-/// fn first(value: &mut i64, event: &Event) -> Outcome<State> {
+/// fn first(value: &mut i64, event: &Event) -> Outcome<Self> {
 ///     match event {
 ///         Event::Digit(Digit(digit)) => {
 ///             *value = *value * 10 + i64::from(*digit);
@@ -420,7 +421,7 @@ pub fn state(
 ///
 /// ```ignore
 /// #[superstate(initial = State::idle(), entry_action = enter_powered)]
-/// fn powered(event: &Event) -> Outcome<State> {
+/// fn powered(event: &Event) -> Outcome<Self> {
 ///     match event {
 ///         Event::Reset(_) => LocalTransition(State::idle().into()),
 ///         Event::Press(_) => Super,
@@ -459,7 +460,7 @@ pub fn superstate(
 ///     field = backup,
 ///     context = sotu::event::unit_context
 /// )]
-/// fn backup(event: &Event) -> Outcome<State> {
+/// fn backup(event: &Event) -> Outcome<Self> {
 ///     match event {
 ///         Event::Close(_) => Transition(State::idle().into()),
 ///         Event::UseLive(_) | Event::UseBackup(_) | Event::Tick(_) => Super,
@@ -491,7 +492,7 @@ pub fn submachine(
 ///
 /// ```ignore
 /// #[state(entry_action = enter_on, local_storage(started: bool))]
-/// fn on(event: &Event) -> Outcome<State> {
+/// fn on(event: &Event) -> Outcome<Self> {
 ///     Handled
 /// }
 ///
@@ -528,7 +529,7 @@ pub fn action(
 ///
 /// ```ignore
 /// #[exit_point_handler]
-/// fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
+/// fn door_exited(exit_point: door::DoorExit) -> Outcome<Self> {
 ///     match exit_point {
 ///         door::DoorExit::Closed => Transition(State::washing().into()),
 ///     }

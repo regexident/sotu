@@ -23,7 +23,7 @@ mod writer {
     #[state_machine(initial = State::a(), context = Sink<'ctx, 'data>)]
     impl Writer {
         #[state(superstate = group, entry_action = enter)]
-        fn a(context: &mut Sink<'_, '_>, event: &Event) -> Outcome<State> {
+        fn a(context: &mut Sink<'_, '_>, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     context.output.push("handler a");
@@ -34,7 +34,7 @@ mod writer {
         }
 
         #[superstate]
-        fn group(event: &Event, context: &mut Sink<'_, '_>) -> Outcome<State> {
+        fn group(event: &Event, context: &mut Sink<'_, '_>) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     context.output.push("superstate a");
@@ -68,7 +68,7 @@ mod echo {
     #[state_machine(initial = State::echoing(), context = Sink<'ctx, 'data>)]
     impl Echo {
         #[state]
-        fn echoing(event: &Event, context: &mut Sink<'_, '_>) -> Outcome<State> {
+        fn echoing(event: &Event, context: &mut Sink<'_, '_>) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     context.output.push(context.prefix);
@@ -102,7 +102,7 @@ mod lamp {
     )]
     impl Lamp {
         #[state]
-        fn off(input: &Event, sink: &mut Sink<'_, '_>) -> Outcome<State> {
+        fn off(input: &Event, sink: &mut Sink<'_, '_>) -> Outcome<Self> {
             match input {
                 Event::Toggle(_) => {
                     sink.output.push(sink.prefix);
@@ -113,7 +113,7 @@ mod lamp {
         }
 
         #[state(entry_action = light)]
-        fn on(input: &Event) -> Outcome<State> {
+        fn on(input: &Event) -> Outcome<Self> {
             match input {
                 Event::Toggle(_) => Transition(State::off().into()),
             }

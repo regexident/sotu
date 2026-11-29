@@ -11,7 +11,7 @@ mod door {
     #[state_machine(initial = State::closed())]
     impl Door {
         #[state]
-        fn closed() -> Outcome<State> {
+        fn closed() -> Outcome<Self> {
             Handled
         }
     }
@@ -25,14 +25,14 @@ pub struct House {
 #[state_machine(initial = State::idle())]
 impl House {
     #[state]
-    fn idle(submachine: &mut door::Door) -> Outcome<State> {
+    fn idle(submachine: &mut door::Door) -> Outcome<Self> {
         submachine.openings += 1;
 
         Transition(Superstate::loading().into())
     }
 
     #[submachine(machine = door::Door, field = door)]
-    fn loading(submachine: &mut door::Door) -> Outcome<State> {
+    fn loading(submachine: &mut door::Door) -> Outcome<Self> {
         submachine.openings += 1;
 
         Handled

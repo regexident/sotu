@@ -21,7 +21,7 @@ mod switch {
     #[state_machine(initial = State::off())]
     impl Switch {
         #[state]
-        fn off(&mut self, event: &Event) -> Outcome<State> {
+        fn off(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip(_) => {
                     self.flips += 1;
@@ -33,7 +33,7 @@ mod switch {
         }
 
         #[state]
-        fn on(&mut self, event: &Event) -> Outcome<State> {
+        fn on(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip(_) => {
                     self.flips += 1;
@@ -57,7 +57,7 @@ mod latch {
     #[state_machine(initial = State::off())]
     impl Latch {
         #[state]
-        fn off(event: &Event) -> Outcome<State> {
+        fn off(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip(_) => Transition(State::on().into()),
                 Event::Noop(_) => Super,
@@ -65,7 +65,7 @@ mod latch {
         }
 
         #[state]
-        fn on(event: &Event) -> Outcome<State> {
+        fn on(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip(_) => Transition(State::off().into()),
                 Event::Noop(_) => Super,
@@ -85,7 +85,7 @@ mod ticker {
     #[state_machine(initial = State::ticking())]
     impl Ticker {
         #[state]
-        fn ticking(&mut self) -> Outcome<State> {
+        fn ticking(&mut self) -> Outcome<Self> {
             self.ticks += 1;
 
             Handled

@@ -22,7 +22,7 @@ mod door {
     #[state_machine(initial = State::opened(), exit_point = DoorExit, state(derive(Debug)))]
     impl Door {
         #[state]
-        fn opened(event: &Event) -> Outcome<State, DoorExit> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
             }
@@ -86,7 +86,7 @@ impl Washer {
     fn after_transition(&mut self, _source: &Mode, _target: &Mode) {}
 
     #[state]
-    fn idle(input: &Event) -> Outcome<Mode, Done> {
+    fn idle(input: &Event) -> Outcome<Self> {
         match input {
             Event::Start(_) => Transition(Group::loading().into()),
             Event::Close(_) => Handled,
@@ -99,7 +99,7 @@ impl Washer {
         context = sotu::event::unit_context,
         exit_point_handler = door_exited
     )]
-    fn loading(child: &mut door::Door, input: &Event) -> Outcome<Mode, Done> {
+    fn loading(child: &mut door::Door, input: &Event) -> Outcome<Self> {
         match input {
             Event::Start(_) if child.openings > 0 => Handled,
             _ => Super,
@@ -111,7 +111,7 @@ impl Washer {
         child: &mut door::Door,
         reason: door::DoorExit,
         sink: &mut Sink<'_, '_>,
-    ) -> Outcome<Mode, Done> {
+    ) -> Outcome<Self> {
         sink.output.push("door exited");
 
         match reason {

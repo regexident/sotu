@@ -14,14 +14,14 @@ pub struct Lamp;
 )]
 impl Lamp {
     #[state(superstate = powered)]
-    fn dim(event: &Event) -> Outcome<State> {
+    fn dim(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Super,
         }
     }
 
     #[superstate]
-    fn powered(event: &Event) -> Outcome<State> {
+    fn powered(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Handled,
         }

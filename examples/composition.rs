@@ -55,7 +55,7 @@ mod door {
     #[state_machine(initial = State::opened(), exit_point = DoorExit, state(derive(Debug)))]
     impl Door {
         #[state(entry_action = count_opening)]
-        fn opened(event: &Event) -> Outcome<State, DoorExit> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
                 Event::Tick(_) => Super,
@@ -99,7 +99,7 @@ mod washer {
     #[state_machine(initial = State::idle(), state(derive(Debug)))]
     impl Washer {
         #[state]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(Superstate::loading().into()),
                 Event::Close(_) | Event::Tick(_) => Super,
@@ -107,21 +107,21 @@ mod washer {
         }
 
         #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) | Event::Close(_) | Event::Tick(_) => Super,
             }
         }
 
         #[exit_point_handler]
-        fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
+        fn door_exited(exit_point: door::DoorExit) -> Outcome<Self> {
             match exit_point {
                 door::DoorExit::Closed => Transition(State::washing().into()),
             }
         }
 
         #[state]
-        fn washing(&mut self, event: &Event) -> Outcome<State> {
+        fn washing(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     self.cycles += 1;

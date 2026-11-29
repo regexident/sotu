@@ -37,7 +37,7 @@ mod door {
     )]
     impl Door {
         #[state(entry_action = enter_opened)]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Open(_) => Handled,
                 Event::Close(_) => Transition(State::ajar().into()),
@@ -45,7 +45,7 @@ mod door {
         }
 
         #[state]
-        fn ajar(event: &Event) -> Outcome<State> {
+        fn ajar(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Open(_) => Transition(State::opened().into()),
                 Event::Close(_) => Handled,
@@ -100,7 +100,7 @@ mod washer {
     )]
     impl Washer {
         #[state]
-        fn idle(event: &Event) -> Outcome<State, Ending> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(Superstate::loading().into()),
                 _ => Super,
@@ -113,7 +113,7 @@ mod washer {
             factory = Self::make_door,
             entry_action = enter_loading
         )]
-        fn loading(event: &Event) -> Outcome<State, Ending> {
+        fn loading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Wash(_) => Transition(State::washing().into()),
                 _ => Super,
@@ -121,7 +121,7 @@ mod washer {
         }
 
         #[state(entry_action = enter_washing)]
-        fn washing(event: &Event) -> Outcome<State, Ending> {
+        fn washing(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Finish(_) => Transition(Target::ExitPoint(Ending::Done)),
                 _ => Super,

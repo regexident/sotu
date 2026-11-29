@@ -34,7 +34,7 @@ impl Dishwasher {
     }
 
     #[superstate]
-    fn door_closed(event: &Event) -> Outcome<State> {
+    fn door_closed(event: &Event) -> Outcome<Self> {
         match event {
             Event::Opened(_) => Transition(State::door_open().into()),
             _ => Super,
@@ -42,7 +42,7 @@ impl Dishwasher {
     }
 
     #[state(superstate = door_closed)]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Start(_) => Transition(State::washing().into()),
             _ => Super,
@@ -50,7 +50,7 @@ impl Dishwasher {
     }
 
     #[state(superstate = door_closed)]
-    fn washing(event: &Event) -> Outcome<State> {
+    fn washing(event: &Event) -> Outcome<Self> {
         match event {
             Event::Elapsed(_) => Transition(State::idle().into()),
             _ => Super,
@@ -58,7 +58,7 @@ impl Dishwasher {
     }
 
     #[state]
-    fn door_open(&self, event: &Event) -> Outcome<State> {
+    fn door_open(&self, event: &Event) -> Outcome<Self> {
         match event {
             Event::Closed(_) => match self.resume {
                 Resume::Idle => Transition(State::idle().into()),
@@ -88,7 +88,7 @@ mod finisher {
     #[state_machine(initial = State::running(), exit_point = Done)]
     impl Finisher {
         #[state]
-        fn running(event: &Event) -> Outcome<State, Done> {
+        fn running(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Finish(_) => Transition(Target::ExitPoint(Done::Finished)),
             }
@@ -136,7 +136,7 @@ mod deferrer {
         }
 
         #[state(superstate = group)]
-        fn leaf(&mut self, event: &Event) -> Outcome<State> {
+        fn leaf(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     self.trace.push("leaf");
@@ -147,7 +147,7 @@ mod deferrer {
         }
 
         #[superstate]
-        fn group(&mut self, event: &Event) -> Outcome<State> {
+        fn group(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     self.trace.push("group");
@@ -198,14 +198,14 @@ mod mover {
         }
 
         #[state(exit_action = leave_a)]
-        fn a(event: &Event) -> Outcome<State> {
+        fn a(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Go(_) => Transition(State::b().into()),
             }
         }
 
         #[state(entry_action = enter_b)]
-        fn b(event: &Event) -> Outcome<State> {
+        fn b(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Go(_) => Handled,
             }
@@ -300,7 +300,7 @@ mod recorder {
         }
 
         #[state(exit_action = leave_a)]
-        fn a(event: &Event, context: &mut Vec<&'static str>) -> Outcome<State> {
+        fn a(event: &Event, context: &mut Vec<&'static str>) -> Outcome<Self> {
             match event {
                 Event::Go(_) => {
                     context.push("a");
@@ -311,7 +311,7 @@ mod recorder {
         }
 
         #[state(entry_action = enter_b)]
-        fn b(event: &Event) -> Outcome<State> {
+        fn b(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Go(_) => Handled,
             }

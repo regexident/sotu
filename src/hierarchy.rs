@@ -153,7 +153,7 @@ macro_rules! hierarchy_algorithms {
         /// handling node, so `source` itself is taken as the handling node.
         pub(crate) fn target_transition_path<M: IntoStateMachine>(
             source: &mut M::State,
-            target: &mut crate::StateTarget<M::State>,
+            target: &mut crate::StateTarget<M>,
             handler_depth: usize,
             kind: crate::private::TransitionKind,
         ) -> (usize, usize) {
@@ -311,7 +311,7 @@ macro_rules! owned_hierarchy_algorithms {
         /// handling node, so `source` itself is taken as the handling node.
         pub(crate) fn target_transition_path<M: IntoStateMachine>(
             source: &mut M::State,
-            target: &mut crate::StateTarget<M::State>,
+            target: &mut crate::StateTarget<M>,
             handler_depth: usize,
             kind: crate::private::TransitionKind,
         ) -> (usize, usize) {

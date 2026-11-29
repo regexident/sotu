@@ -15,7 +15,7 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match *event {}
         }
     }
@@ -34,7 +34,7 @@ pub struct House {
 #[state_machine(initial = State::idle(), submachine_identifier = child)]
 impl House {
     #[state]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Transition(Superstate::loading().into()),
             Event::Knock => Handled,
@@ -42,7 +42,7 @@ impl House {
     }
 
     #[submachine(machine = door::Door, field = door)]
-    fn loading(child: &mut door::Door, event: &Event) -> Outcome<State> {
+    fn loading(child: &mut door::Door, event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Handled,
             Event::Knock => {

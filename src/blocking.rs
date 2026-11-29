@@ -80,7 +80,7 @@
 //! #[state_machine(initial = State::counting(), exit_point = Liftoff)]
 //! impl Countdown {
 //!     #[state(entry_action = arm)]
-//!     fn counting(&mut self) -> Outcome<State, Liftoff> {
+//!     fn counting(&mut self) -> Outcome<Self> {
 //!         self.remaining = self.remaining.saturating_sub(1);
 //!
 //!         if self.remaining == 0 {

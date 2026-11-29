@@ -23,7 +23,7 @@ mod blocking {
         #[state_machine(initial = State::start(), state(derive(Debug, PartialEq)))]
         impl Nested {
             #[state(superstate = inner, entry_action = enter_start, exit_action = exit_start)]
-            fn start(event: &Event) -> Outcome<State> {
+            fn start(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::LeafLocal => LocalTransition(State::goal().into()),
                     Event::Local | Event::External | Event::Outside | Event::OwnSource => Super,
@@ -31,7 +31,7 @@ mod blocking {
             }
 
             #[state(superstate = inner, entry_action = enter_goal, exit_action = exit_goal)]
-            fn goal(event: &Event) -> Outcome<State> {
+            fn goal(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Local
                     | Event::External
@@ -42,7 +42,7 @@ mod blocking {
             }
 
             #[superstate(superstate = outer, entry_action = enter_inner, exit_action = exit_inner)]
-            fn inner(event: &Event) -> Outcome<State> {
+            fn inner(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Local
                     | Event::External
@@ -57,7 +57,7 @@ mod blocking {
                 entry_action = enter_outer,
                 exit_action = exit_outer
             )]
-            fn outer(event: &Event) -> Outcome<State> {
+            fn outer(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Local => LocalTransition(State::goal().into()),
                     Event::External => Transition(State::goal().into()),
@@ -68,7 +68,7 @@ mod blocking {
             }
 
             #[state(entry_action = enter_away, exit_action = exit_away)]
-            fn away(event: &Event) -> Outcome<State> {
+            fn away(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Local
                     | Event::External
@@ -165,14 +165,14 @@ mod blocking {
         #[state_machine(initial = State::opened(), exit_point = DoorExit)]
         impl Door {
             #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
-            fn opened(event: &Event) -> Outcome<State, DoorExit> {
+            fn opened(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
                 }
             }
 
             #[superstate(entry_action = enter_frame, exit_action = exit_frame)]
-            fn frame(event: &Event) -> Outcome<State, DoorExit> {
+            fn frame(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Close(_) => Super,
                 }
@@ -224,14 +224,14 @@ mod blocking {
                 field = door,
                 exit_point_handler = door_exited
             )]
-            fn loading(event: &Event) -> Outcome<State> {
+            fn loading(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Close(_) => Handled,
                 }
             }
 
             #[exit_point_handler]
-            fn door_exited(&self, exit_point: framed_door::DoorExit) -> Outcome<State> {
+            fn door_exited(&self, exit_point: framed_door::DoorExit) -> Outcome<Self> {
                 let target = State::loading(framed_door::State::opened()).into();
 
                 match (exit_point, self.keep) {
@@ -261,7 +261,7 @@ mod blocking {
         #[state_machine(initial = State::running(), exit_point = Finished)]
         impl Quitter {
             #[state(exit_action = exit_running)]
-            fn running(event: &Event) -> Outcome<State, Finished> {
+            fn running(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Quit => LocalTransition(Target::ExitPoint(Finished::Quit)),
                 }
@@ -288,14 +288,14 @@ mod blocking {
         #[state_machine(initial = State::deep(), state(derive(Debug, PartialEq)))]
         impl Ancestor {
             #[state(superstate = inner, entry_action = enter_deep, exit_action = exit_deep)]
-            fn deep(event: &Event) -> Outcome<State> {
+            fn deep(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Restart => Transition(Superstate::outer().into()),
                 }
             }
 
             #[superstate(superstate = outer, entry_action = enter_inner, exit_action = exit_inner)]
-            fn inner(event: &Event) -> Outcome<State> {
+            fn inner(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Restart => Super,
                 }
@@ -306,7 +306,7 @@ mod blocking {
                 entry_action = enter_outer,
                 exit_action = exit_outer
             )]
-            fn outer(event: &Event) -> Outcome<State> {
+            fn outer(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Restart => Super,
                 }
@@ -317,7 +317,7 @@ mod blocking {
                 entry_action = enter_default_leaf,
                 exit_action = exit_default_leaf
             )]
-            fn default_leaf(event: &Event) -> Outcome<State> {
+            fn default_leaf(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Restart => Super,
                 }
@@ -630,7 +630,7 @@ mod awaitable {
         )]
         impl Nested {
             #[state(superstate = inner, entry_action = enter_start, exit_action = exit_start)]
-            fn start(event: &Event) -> Outcome<State> {
+            fn start(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::LeafLocal => LocalTransition(State::goal().into()),
                     Event::Local | Event::External | Event::Outside | Event::OwnSource => Super,
@@ -638,7 +638,7 @@ mod awaitable {
             }
 
             #[state(superstate = inner, entry_action = enter_goal, exit_action = exit_goal)]
-            fn goal(event: &Event) -> Outcome<State> {
+            fn goal(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Local
                     | Event::External
@@ -649,7 +649,7 @@ mod awaitable {
             }
 
             #[superstate(superstate = outer, entry_action = enter_inner, exit_action = exit_inner)]
-            fn inner(event: &Event) -> Outcome<State> {
+            fn inner(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Local
                     | Event::External
@@ -664,7 +664,7 @@ mod awaitable {
                 entry_action = enter_outer,
                 exit_action = exit_outer
             )]
-            fn outer(event: &Event) -> Outcome<State> {
+            fn outer(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Local => LocalTransition(State::goal().into()),
                     Event::External => Transition(State::goal().into()),
@@ -675,7 +675,7 @@ mod awaitable {
             }
 
             #[state(entry_action = enter_away, exit_action = exit_away)]
-            fn away(event: &Event) -> Outcome<State> {
+            fn away(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Local
                     | Event::External
@@ -772,14 +772,14 @@ mod awaitable {
         #[state_machine(initial = State::opened(), exit_point = DoorExit, awaitable)]
         impl Door {
             #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
-            fn opened(event: &Event) -> Outcome<State, DoorExit> {
+            fn opened(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
                 }
             }
 
             #[superstate(entry_action = enter_frame, exit_action = exit_frame)]
-            fn frame(event: &Event) -> Outcome<State, DoorExit> {
+            fn frame(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Close(_) => Super,
                 }
@@ -837,7 +837,7 @@ mod awaitable {
                 field = door,
                 exit_point_handler = door_exited
             )]
-            fn loading(event: &Event) -> Outcome<State> {
+            fn loading(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Close(_) => Handled,
                     Event::Recreate(_) => {
@@ -850,7 +850,7 @@ mod awaitable {
             }
 
             #[exit_point_handler]
-            fn door_exited(&self, exit_point: framed_door::DoorExit) -> Outcome<State> {
+            fn door_exited(&self, exit_point: framed_door::DoorExit) -> Outcome<Self> {
                 let target = State::loading(framed_door::State::opened()).into();
 
                 match (exit_point, self.keep) {
@@ -880,7 +880,7 @@ mod awaitable {
         #[state_machine(initial = State::running(), exit_point = Finished, awaitable)]
         impl Quitter {
             #[state(exit_action = exit_running)]
-            fn running(event: &Event) -> Outcome<State, Finished> {
+            fn running(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Quit => LocalTransition(Target::ExitPoint(Finished::Quit)),
                 }
@@ -911,14 +911,14 @@ mod awaitable {
         )]
         impl Ancestor {
             #[state(superstate = inner, entry_action = enter_deep, exit_action = exit_deep)]
-            fn deep(event: &Event) -> Outcome<State> {
+            fn deep(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Restart => Transition(Superstate::outer().into()),
                 }
             }
 
             #[superstate(superstate = outer, entry_action = enter_inner, exit_action = exit_inner)]
-            fn inner(event: &Event) -> Outcome<State> {
+            fn inner(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Restart => Super,
                 }
@@ -929,7 +929,7 @@ mod awaitable {
                 entry_action = enter_outer,
                 exit_action = exit_outer
             )]
-            fn outer(event: &Event) -> Outcome<State> {
+            fn outer(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Restart => Super,
                 }
@@ -940,7 +940,7 @@ mod awaitable {
                 entry_action = enter_default_leaf,
                 exit_action = exit_default_leaf
             )]
-            fn default_leaf(event: &Event) -> Outcome<State> {
+            fn default_leaf(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Restart => Super,
                 }

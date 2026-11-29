@@ -12,7 +12,7 @@ pub struct Tagger<'a> {
 #[state_machine(initial = State::tagging(), context = Tagged<'ctx, 'data, 'a>)]
 impl<'a> Tagger<'a> {
     #[state]
-    fn tagging(&mut self, context: &mut Tagged<'_, '_, 'a>) -> Outcome<State> {
+    fn tagging(&mut self, context: &mut Tagged<'_, '_, 'a>) -> Outcome<Self> {
         if context.tag == self.tag {
             context.output.push("match");
         }

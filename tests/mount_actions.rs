@@ -33,7 +33,7 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state(entry_action = enter_opened, exit_action = exit_opened)]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
@@ -69,7 +69,7 @@ mod house {
     #[state_machine(initial = State::idle())]
     impl House {
         #[state]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter => Transition(Superstate::loading().into()),
                 Event::Leave => Handled,
@@ -77,7 +77,7 @@ mod house {
         }
 
         #[submachine(machine = door::Door, field = door, entry_action = greet, exit_action = part)]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter => Handled,
                 Event::Leave => Transition(State::idle().into()),
@@ -119,7 +119,7 @@ mod garage {
     #[state_machine(initial = State::idle(), submachine_identifier = child)]
     impl Garage {
         #[state]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter => Transition(Superstate::loading().into()),
                 Event::Knock => Handled,
@@ -127,7 +127,7 @@ mod garage {
         }
 
         #[submachine(machine = door::Door, field = door, entry_action = prepare)]
-        fn loading(child: &mut door::Door, event: &Event) -> Outcome<State> {
+        fn loading(child: &mut door::Door, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter => Handled,
                 Event::Knock => {

@@ -19,12 +19,12 @@ mod pump {
         }
 
         #[state]
-        fn off() -> Outcome<State> {
+        fn off() -> Outcome<Self> {
             Transition(State::on().into())
         }
 
         #[state]
-        fn on() -> Outcome<State> {
+        fn on() -> Outcome<Self> {
             Transition(State::off().into())
         }
     }
@@ -38,12 +38,12 @@ pub struct Station {
 #[state_machine(initial = Superstate::pumping())]
 impl Station {
     #[submachine(machine = pump::Pump, field = pump)]
-    fn pumping() -> Outcome<State> {
+    fn pumping() -> Outcome<Self> {
         Handled
     }
 
     #[state]
-    fn closed() -> Outcome<State> {
+    fn closed() -> Outcome<Self> {
         Handled
     }
 }

@@ -5,12 +5,12 @@ struct Lamp;
 #[state_machine(initial = State::a())]
 impl Lamp {
     #[state]
-    fn a() -> Outcome<State> {
+    fn a() -> Outcome<Self> {
         Handled
     }
 
     #[superstate(initial = State::a(), initial = State::a())]
-    fn powered() -> Outcome<State> {
+    fn powered() -> Outcome<Self> {
         Handled
     }
 }

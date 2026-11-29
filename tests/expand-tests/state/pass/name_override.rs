@@ -7,14 +7,14 @@ pub struct Gate;
 impl Gate {
     /// The gate stands open.
     #[state(name = DoorOpen)]
-    fn waiting(ticks: &mut u32) -> Outcome<State> {
+    fn waiting(ticks: &mut u32) -> Outcome<Self> {
         *ticks += 1;
 
         Transition(State::closed().into())
     }
 
     #[state(name = Closed)]
-    fn shut() -> Outcome<State> {
+    fn shut() -> Outcome<Self> {
         Handled
     }
 }

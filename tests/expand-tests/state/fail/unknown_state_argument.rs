@@ -5,7 +5,7 @@ struct Lamp;
 #[state_machine(initial = State::a())]
 impl Lamp {
     #[state(bogus)]
-    fn a() -> Outcome<State> {
+    fn a() -> Outcome<Self> {
         Handled
     }
 }

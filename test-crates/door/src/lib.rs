@@ -112,7 +112,7 @@ impl Door {
     /// The door stands open; closing it leaves the machine, and a tick is
     /// left to the machine that mounts the door.
     #[state(entry_action = count_opening)]
-    fn opened(event: &Event) -> Outcome<State, DoorExit> {
+    fn opened(event: &Event) -> Outcome<Self> {
         match event {
             Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
             Event::Open(_) => Handled,
@@ -122,7 +122,7 @@ impl Door {
 
     /// The door is ajar; opening it fully enters `opened`.
     #[state]
-    fn ajar(event: &Event) -> Outcome<State, DoorExit> {
+    fn ajar(event: &Event) -> Outcome<Self> {
         match event {
             Event::Open(_) => Transition(State::opened().into()),
             Event::Close(_) | Event::Tick(_) => Super,

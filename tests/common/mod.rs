@@ -5,6 +5,7 @@
 #[cfg(feature = "async")]
 pub mod async_tree;
 pub mod bare;
+pub mod bytes;
 #[cfg(feature = "async")]
 pub mod interrupt;
 #[cfg(feature = "async")]
