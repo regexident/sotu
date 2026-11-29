@@ -37,15 +37,17 @@ impl State {
         Self::Idle {}
     }
 }
-impl ::sotu::awaitable::IntoStateMachine for Button {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Button {
     type State = State;
-    type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = Done;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::idle())
     }
+}
+impl ::sotu::awaitable::IntoStateMachine for Button {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::awaitable::State<Button> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -75,29 +77,24 @@ impl ::sotu::awaitable::State<Button> for State {
 impl ::sotu::private::Submachine for Button {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type ExitPoint = Done;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::idle())
-    }
 }
 impl ::sotu::private::AwaitableSubmachine for Button {
     fn state_superstate<'sub>(
-        state: &'sub mut <Self as ::sotu::private::Submachine>::State,
+        state: &'sub mut <Self as ::sotu::Machine>::State,
     ) -> ::core::option::Option<<Self as ::sotu::private::Submachine>::Superstate<'sub>>
     where
         Self: 'sub,
     {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
         >>::superstate(state)
     }
     fn state_same(
-        first: &<Self as ::sotu::private::Submachine>::State,
-        second: &<Self as ::sotu::private::Submachine>::State,
+        first: &<Self as ::sotu::Machine>::State,
+        second: &<Self as ::sotu::Machine>::State,
     ) -> bool {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
         >>::same_state(first, second)
     }
@@ -112,16 +109,16 @@ impl ::sotu::private::AwaitableSubmachine for Button {
             '_,
         > as ::sotu::awaitable::Superstate<Button>>::same_state(first, second)
     }
-    fn state_depth(state: &mut <Self as ::sotu::private::Submachine>::State) -> usize {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::StateExt<
+    fn state_depth(state: &mut <Self as ::sotu::Machine>::State) -> usize {
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::StateExt<
             Button,
         >>::depth(state)
     }
     fn state_is_addressed(
-        state: &<Self as ::sotu::private::Submachine>::State,
+        state: &<Self as ::sotu::Machine>::State,
         event: <Self as ::sotu::private::Submachine>::Event,
     ) -> (bool, <Self as ::sotu::private::Submachine>::Event) {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
         >>::__is_addressed(state, event)
     }
@@ -155,18 +152,18 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         > as ::sotu::awaitable::Superstate<Button>>::superstate(superstate)
     }
     fn dispatch_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         event: <Self as ::sotu::private::Submachine>::Event,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::ExitPoint,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::Machine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
         >>::__dispatch(state, shared_storage, event, context)
     }
@@ -177,8 +174,8 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::private::Submachine>::State,
-            <Self as ::sotu::private::Submachine>::ExitPoint,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::Machine>::ExitPoint,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >
@@ -192,20 +189,20 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         >>::__dispatch(superstate, shared_storage, event, context)
     }
     fn enter_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
         >>::call_entry_action(state, shared_storage, context)
     }
     fn exit_state<'ctx, 'data: 'ctx>(
-        state: &mut <Self as ::sotu::private::Submachine>::State,
+        state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
         >>::call_exit_action(state, shared_storage, context)
     }
@@ -254,7 +251,7 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         shared_storage: &mut Self,
         node: ::sotu::StateOrSuperstate<
             '_,
-            <Self as ::sotu::private::Submachine>::State,
+            <Self as ::sotu::Machine>::State,
             <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
@@ -274,7 +271,7 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         shared_storage: &mut Self,
         node: ::sotu::StateOrSuperstate<
             '_,
-            <Self as ::sotu::private::Submachine>::State,
+            <Self as ::sotu::Machine>::State,
             <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
@@ -292,8 +289,8 @@ impl ::sotu::private::AwaitableSubmachine for Button {
     }
     fn before_transition<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        source: &<Self as ::sotu::private::Submachine>::State,
-        target: &<Self as ::sotu::private::Submachine>::State,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Button as ::sotu::awaitable::IntoStateMachine>::before_transition(
@@ -305,8 +302,8 @@ impl ::sotu::private::AwaitableSubmachine for Button {
     }
     fn after_transition<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        source: &<Self as ::sotu::private::Submachine>::State,
-        target: &<Self as ::sotu::private::Submachine>::State,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Button as ::sotu::awaitable::IntoStateMachine>::after_transition(
@@ -317,23 +314,23 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         )
     }
     fn internal_transition_nesting(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
     ) -> usize {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
         >>::__internal_transition_nesting(source, target, exit_levels)
     }
     fn before_internal_transition<'ctx, 'data: 'ctx>(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
         >>::__before_internal_transition(
             source,
@@ -345,14 +342,14 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         )
     }
     fn after_internal_transition<'ctx, 'data: 'ctx>(
-        source: &mut <Self as ::sotu::private::Submachine>::State,
-        target: &mut <Self as ::sotu::private::Submachine>::State,
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<Output = ()> {
-        <<Button as ::sotu::awaitable::IntoStateMachine>::State as ::sotu::awaitable::State<
+        <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
         >>::__after_internal_transition(
             source,

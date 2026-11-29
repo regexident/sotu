@@ -13,15 +13,17 @@ impl Lamp {
         Handled
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Lamp {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Lamp {
     type State = Light;
-    type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<Light> {
         ::core::convert::Into::into(Light::Off {})
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Lamp {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Lamp> for Light {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -39,12 +41,7 @@ impl ::sotu::blocking::State<Lamp> for Light {
 impl ::sotu::private::Submachine for Lamp {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = Light;
     type Superstate<'sub> = () where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<Light> {
-        ::core::convert::Into::into(Light::Off {})
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Lamp {}
 impl ::sotu::private::ExitPointlessSubmachine for Lamp {}

@@ -22,15 +22,17 @@ impl State {
 pub enum Superstate {
     Group {},
 }
-impl ::sotu::blocking::IntoStateMachine for Finisher {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Finisher {
     type State = State;
-    type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = Done;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::running())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Finisher {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate where Self: 'sub;
 }
 impl ::sotu::blocking::State<Finisher> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -74,12 +76,7 @@ impl ::sotu::blocking::Superstate<Finisher> for Superstate {
 impl ::sotu::private::Submachine for Finisher {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type ExitPoint = Done;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::running())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Finisher {}
 fn main() {

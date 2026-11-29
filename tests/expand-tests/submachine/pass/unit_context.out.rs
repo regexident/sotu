@@ -30,15 +30,17 @@ mod lamp {
             Self::Off {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Lamp {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::off())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Lamp {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Lamp> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -64,12 +66,7 @@ mod lamp {
     impl ::sotu::private::Submachine for Lamp {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::off())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
     impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
@@ -93,10 +90,10 @@ impl Room {
     }
 }
 pub enum State {
-    Lit(<lamp::Lamp as ::sotu::private::Submachine>::State),
+    Lit(<lamp::Lamp as ::sotu::Machine>::State),
 }
 impl State {
-    pub fn lit(state: <lamp::Lamp as ::sotu::private::Submachine>::State) -> Self {
+    pub fn lit(state: <lamp::Lamp as ::sotu::Machine>::State) -> Self {
         Self::Lit(state)
     }
 }
@@ -112,22 +109,24 @@ impl Superstate<'_> {
         ::sotu::private::composite_target(
             State::Lit(
                 ::sotu::StateTarget::into_leaf(
-                    <lamp::Lamp as ::sotu::private::Submachine>::initial(),
+                    <lamp::Lamp as ::sotu::Machine>::initial(),
                 ),
             ),
             1usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Room {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = u32;
+impl ::sotu::Machine for Room {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(Superstate::lit())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Room {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = u32;
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Room> for State
 where
@@ -156,7 +155,7 @@ where
                 >::get_mut(&mut shared_storage.lamp) {
                     {
                         let mut child_context = (sotu::event::unit_context)(context);
-                        <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
                             lamp::Lamp,
                         >>::call_entry_action(state, submachine, &mut child_context)
                     };
@@ -176,7 +175,7 @@ where
                 >::get_mut(&mut shared_storage.lamp) {
                     {
                         let mut child_context = (sotu::event::unit_context)(context);
-                        <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
                             lamp::Lamp,
                         >>::call_exit_action(state, submachine, &mut child_context)
                     };
@@ -189,7 +188,7 @@ where
             State::Lit(state) => {
                 ::core::option::Option::Some(
                     Superstate::Lit(
-                        match <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
                             lamp::Lamp,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -205,7 +204,7 @@ where
     fn same_state(&self, other: &Self) -> bool {
         match (self, other) {
             (State::Lit(first), State::Lit(second)) => {
-                <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
                     lamp::Lamp,
                 >>::same_state(first, second)
             }
@@ -217,7 +216,7 @@ where
                 match Room::__project_into_lit(
                     event,
                     |event| {
-                        <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
                             lamp::Lamp,
                         >>::__is_addressed(node, event)
                     },
@@ -237,7 +236,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
         match self {
             State::Lit(node) => {
-                let mount_offset = <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     lamp::Lamp,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -264,7 +263,7 @@ where
                         };
                         let ::sotu::private::Dispatched { outcome, event } = {
                             let mut child_context = (sotu::event::unit_context)(context);
-                            <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 lamp::Lamp,
                             >>::__dispatch(node, submachine, event, &mut child_context)
                         };
@@ -342,12 +341,12 @@ where
         match (self, target) {
             (State::Lit(source), State::Lit(target)) => {
                 if exit_levels
-                    <= <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         lamp::Lamp,
                     >>::depth(source)
                 {
                     1
-                        + <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
                             lamp::Lamp,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -367,7 +366,7 @@ where
         match (self, target) {
             (State::Lit(source), State::Lit(target)) => {
                 if exit_levels
-                    > <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         lamp::Lamp,
                     >>::depth(source)
                 {
@@ -393,7 +392,7 @@ where
                     ::core::option::Option::Some(deeper) => {
                         {
                             let mut child_context = (sotu::event::unit_context)(context);
-                            <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 lamp::Lamp,
                             >>::__before_internal_transition(
                                 source,
@@ -421,7 +420,7 @@ where
         match (self, target) {
             (State::Lit(source), State::Lit(target)) => {
                 if exit_levels
-                    > <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         lamp::Lamp,
                     >>::depth(source)
                 {
@@ -447,7 +446,7 @@ where
                     ::core::option::Option::Some(deeper) => {
                         {
                             let mut child_context = (sotu::event::unit_context)(context);
-                            <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 lamp::Lamp,
                             >>::__after_internal_transition(
                                 source,
@@ -736,12 +735,7 @@ where
 impl ::sotu::private::Submachine for Room {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = u32;
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(Superstate::lit())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Room {}
 impl ::sotu::private::ExitPointlessSubmachine for Room {}

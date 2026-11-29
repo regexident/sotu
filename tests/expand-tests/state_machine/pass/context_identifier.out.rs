@@ -20,15 +20,17 @@ impl State {
         Self::Writing {}
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Writer {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
+impl ::sotu::Machine for Writer {
     type State = State;
-    type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::writing())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Writer {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
+    type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Writer> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -54,12 +56,7 @@ impl ::sotu::blocking::State<Writer> for State {
 impl ::sotu::private::Submachine for Writer {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
-    type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::writing())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Writer {}
 impl ::sotu::private::ExitPointlessSubmachine for Writer {}

@@ -38,15 +38,17 @@ impl State {
 pub enum Superstate {
     Group {},
 }
-impl ::sotu::blocking::IntoStateMachine for Tracer {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
+impl ::sotu::Machine for Tracer {
     type State = State;
-    type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::a())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Tracer {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
+    type Superstate<'sub> = Superstate where Self: 'sub;
     fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
         node: ::sotu::StateOrSuperstate<'_, State, Superstate>,
@@ -118,12 +120,7 @@ impl ::sotu::blocking::Superstate<Tracer> for Superstate {
 impl ::sotu::private::Submachine for Tracer {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
-    type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::a())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Tracer {}
 impl ::sotu::private::ExitPointlessSubmachine for Tracer {}

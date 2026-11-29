@@ -48,7 +48,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-54 |     fn before_dispatch<'ctx, 'data: 'ctx>(
+42 |     fn before_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -84,7 +84,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-63 |     fn after_dispatch<'ctx, 'data: 'ctx>(
+51 |     fn after_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -102,7 +102,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-73 |     fn before_transition<'ctx, 'data: 'ctx>(
+61 |     fn before_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -138,7 +138,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-83 |     fn after_transition<'ctx, 'data: 'ctx>(
+71 |     fn after_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 

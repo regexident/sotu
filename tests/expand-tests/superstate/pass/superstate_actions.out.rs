@@ -47,15 +47,17 @@ mod borrowing {
     pub enum Superstate<'sub> {
         Powered { level: &'sub mut u32 },
     }
-    impl ::sotu::blocking::IntoStateMachine for Heater {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Heater {
         type State = State;
-        type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::heating(0, 0))
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Heater {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     }
     impl ::sotu::blocking::State<Heater> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -121,12 +123,7 @@ mod borrowing {
     impl ::sotu::private::Submachine for Heater {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::heating(0, 0))
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Heater {}
     impl ::sotu::private::ExitPointlessSubmachine for Heater {}
@@ -172,15 +169,17 @@ mod field_less {
         Running {},
         Powered {},
     }
-    impl ::sotu::blocking::IntoStateMachine for Fan {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Fan {
         type State = State;
-        type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::spinning())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Fan {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = Superstate where Self: 'sub;
     }
     impl ::sotu::blocking::State<Fan> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -252,12 +251,7 @@ mod field_less {
     impl ::sotu::private::Submachine for Fan {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::spinning())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Fan {}
     impl ::sotu::private::ExitPointlessSubmachine for Fan {}

@@ -54,15 +54,17 @@ pub enum Superstate {
     /// The outermost superstate, renamed.
     Outermost {},
 }
-impl ::sotu::blocking::IntoStateMachine for Hierarchy {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Hierarchy {
     type State = State;
-    type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::leaf())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Hierarchy {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate where Self: 'sub;
 }
 impl ::sotu::blocking::State<Hierarchy> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -114,12 +116,7 @@ impl ::sotu::blocking::Superstate<Hierarchy> for Superstate {
 impl ::sotu::private::Submachine for Hierarchy {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::leaf())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Hierarchy {}
 impl ::sotu::private::ExitPointlessSubmachine for Hierarchy {}

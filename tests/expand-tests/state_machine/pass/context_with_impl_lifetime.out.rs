@@ -22,15 +22,17 @@ impl State {
         Self::Tagging {}
     }
 }
-impl<'a> ::sotu::blocking::IntoStateMachine for Tagger<'a> {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = Tagged<'ctx, 'data, 'a>;
+impl<'a> ::sotu::Machine for Tagger<'a> {
     type State = State;
-    type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::tagging())
     }
+}
+impl<'a> ::sotu::blocking::IntoStateMachine for Tagger<'a> {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = Tagged<'ctx, 'data, 'a>;
+    type Superstate<'sub> = () where Self: 'sub;
 }
 impl<'a> ::sotu::blocking::State<Tagger<'a>> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -47,12 +49,7 @@ impl<'a> ::sotu::blocking::State<Tagger<'a>> for State {
 impl<'a> ::sotu::private::Submachine for Tagger<'a> {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = Tagged<'ctx, 'data, 'a>;
-    type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::tagging())
-    }
 }
 impl<'a> ::sotu::private::BlockingSubmachine for Tagger<'a> {}
 impl<'a> ::sotu::private::ExitPointlessSubmachine for Tagger<'a> {}

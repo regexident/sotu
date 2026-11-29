@@ -36,15 +36,17 @@ impl Superstate {
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Switch {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Switch {
     type State = State;
-    type Superstate<'sub> = Superstate where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::off())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Switch {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate where Self: 'sub;
 }
 impl ::sotu::blocking::State<Switch> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -90,12 +92,7 @@ impl ::sotu::blocking::Superstate<Switch> for Superstate {
 impl ::sotu::private::Submachine for Switch {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::off())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Switch {}
 impl ::sotu::private::ExitPointlessSubmachine for Switch {}

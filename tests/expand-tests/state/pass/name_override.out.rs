@@ -30,15 +30,17 @@ impl State {
         Self::Closed {}
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Gate {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Gate {
     type State = State;
-    type Superstate<'sub> = () where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::door_open(0))
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Gate {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Gate> for State {
     fn call_handler<'ctx, 'data: 'ctx>(
@@ -56,12 +58,7 @@ impl ::sotu::blocking::State<Gate> for State {
 impl ::sotu::private::Submachine for Gate {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = () where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::door_open(0))
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Gate {}
 impl ::sotu::private::ExitPointlessSubmachine for Gate {}

@@ -110,6 +110,17 @@ where
 {
     Stocked { items: &'sub mut [T; N] },
 }
+impl<T, U, const N: usize> ::sotu::Machine for Shelf<T, U, N>
+where
+    T: Copy,
+    U: Default,
+{
+    type State = State<T, N>;
+    type ExitPoint = ::core::convert::Infallible;
+    fn initial() -> ::sotu::StateTarget<State<T, N>> {
+        ::core::convert::Into::into(State::empty())
+    }
+}
 impl<T, U, const N: usize> ::sotu::blocking::IntoStateMachine for Shelf<T, U, N>
 where
     T: Copy,
@@ -117,12 +128,7 @@ where
 {
     type Event = Event<T>;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State<T, N>;
     type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State<T, N>> {
-        ::core::convert::Into::into(State::empty())
-    }
 }
 impl<T, U, const N: usize> ::sotu::blocking::State<Shelf<T, U, N>> for State<T, N>
 where
@@ -183,12 +189,7 @@ where
 {
     type Event = Event<T>;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State<T, N>;
     type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State<T, N>> {
-        ::core::convert::Into::into(State::empty())
-    }
 }
 impl<T, U, const N: usize> ::sotu::private::BlockingSubmachine for Shelf<T, U, N>
 where

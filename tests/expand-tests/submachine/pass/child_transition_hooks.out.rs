@@ -36,15 +36,17 @@ mod pump {
             Self::On {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Pump {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Pump {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::off())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Pump {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
         fn before_transition<'ctx, 'data: 'ctx>(
             &mut self,
             source: &State,
@@ -90,12 +92,7 @@ mod pump {
     impl ::sotu::private::Submachine for Pump {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::off())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Pump {}
     impl ::sotu::private::ExitPointlessSubmachine for Pump {}
@@ -122,13 +119,13 @@ impl Station {
 }
 pub enum State {
     Closed {},
-    Pumping(<pump::Pump as ::sotu::private::Submachine>::State),
+    Pumping(<pump::Pump as ::sotu::Machine>::State),
 }
 impl State {
     pub fn closed() -> Self {
         Self::Closed {}
     }
-    pub fn pumping(state: <pump::Pump as ::sotu::private::Submachine>::State) -> Self {
+    pub fn pumping(state: <pump::Pump as ::sotu::Machine>::State) -> Self {
         Self::Pumping(state)
     }
 }
@@ -144,22 +141,24 @@ impl Superstate<'_> {
         ::sotu::private::composite_target(
             State::Pumping(
                 ::sotu::StateTarget::into_leaf(
-                    <pump::Pump as ::sotu::private::Submachine>::initial(),
+                    <pump::Pump as ::sotu::Machine>::initial(),
                 ),
             ),
             1usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Station {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Station {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(Superstate::pumping())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Station {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Station> for State
 where
@@ -188,7 +187,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     pump::Pump,
                 >::get_mut(&mut shared_storage.pump) {
-                    <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                         pump::Pump,
                     >>::call_entry_action(state, submachine, context);
                 }
@@ -206,7 +205,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     pump::Pump,
                 >::get_mut(&mut shared_storage.pump) {
-                    <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                         pump::Pump,
                     >>::call_exit_action(state, submachine, context);
                 }
@@ -219,7 +218,7 @@ where
             State::Pumping(state) => {
                 ::core::option::Option::Some(
                     Superstate::Pumping(
-                        match <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                             pump::Pump,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -236,7 +235,7 @@ where
         match (self, other) {
             (State::Closed { .. }, State::Closed { .. }) => true,
             (State::Pumping(first), State::Pumping(second)) => {
-                <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                     pump::Pump,
                 >>::same_state(first, second)
             }
@@ -249,7 +248,7 @@ where
                 match Station::__project_into_pumping(
                     event,
                     |event| {
-                        <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                             pump::Pump,
                         >>::__is_addressed(node, event)
                     },
@@ -270,7 +269,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
         match self {
             State::Pumping(node) => {
-                let mount_offset = <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     pump::Pump,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -292,7 +291,7 @@ where
                             &event,
                             context,
                         );
-                        let ::sotu::private::Dispatched { outcome, event } = <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        let ::sotu::private::Dispatched { outcome, event } = <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                             pump::Pump,
                         >>::__dispatch(node, submachine, event, context);
                         <pump::Pump as ::sotu::blocking::IntoStateMachine>::after_dispatch(
@@ -375,12 +374,12 @@ where
         match (self, target) {
             (State::Pumping(source), State::Pumping(target)) => {
                 if exit_levels
-                    <= <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         pump::Pump,
                     >>::depth(source)
                 {
                     1
-                        + <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                             pump::Pump,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -401,7 +400,7 @@ where
         match (self, target) {
             (State::Pumping(source), State::Pumping(target)) => {
                 if exit_levels
-                    > <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         pump::Pump,
                     >>::depth(source)
                 {
@@ -422,7 +421,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                             pump::Pump,
                         >>::__before_internal_transition(
                             source,
@@ -450,7 +449,7 @@ where
         match (self, target) {
             (State::Pumping(source), State::Pumping(target)) => {
                 if exit_levels
-                    > <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         pump::Pump,
                     >>::depth(source)
                 {
@@ -471,7 +470,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<pump::Pump as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                             pump::Pump,
                         >>::__after_internal_transition(
                             source,
@@ -747,12 +746,7 @@ where
 impl ::sotu::private::Submachine for Station {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(Superstate::pumping())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Station {}
 impl ::sotu::private::ExitPointlessSubmachine for Station {}

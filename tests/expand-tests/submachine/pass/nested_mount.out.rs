@@ -22,15 +22,17 @@ mod inner {
             Self::Leaf {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Inner {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Inner {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::leaf())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Inner {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Inner> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -47,12 +49,7 @@ mod inner {
     impl ::sotu::private::Submachine for Inner {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::leaf())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Inner {}
     impl ::sotu::private::ExitPointlessSubmachine for Inner {}
@@ -78,12 +75,10 @@ mod outer {
         }
     }
     pub enum State {
-        Nested(<inner::Inner as ::sotu::private::Submachine>::State),
+        Nested(<inner::Inner as ::sotu::Machine>::State),
     }
     impl State {
-        pub fn nested(
-            state: <inner::Inner as ::sotu::private::Submachine>::State,
-        ) -> Self {
+        pub fn nested(state: <inner::Inner as ::sotu::Machine>::State) -> Self {
             Self::Nested(state)
         }
     }
@@ -99,22 +94,24 @@ mod outer {
             ::sotu::private::composite_target(
                 State::Nested(
                     ::sotu::StateTarget::into_leaf(
-                        <inner::Inner as ::sotu::private::Submachine>::initial(),
+                        <inner::Inner as ::sotu::Machine>::initial(),
                     ),
                 ),
                 1usize,
             )
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Outer {
-        type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Outer {
         type State = State;
-        type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(Superstate::nested())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Outer {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     }
     impl ::sotu::blocking::State<Outer> for State
     where
@@ -141,7 +138,7 @@ mod outer {
                     if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                         inner::Inner,
                     >::get_mut(&mut shared_storage.inner) {
-                        <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
                             inner::Inner,
                         >>::call_entry_action(state, submachine, context);
                     }
@@ -158,7 +155,7 @@ mod outer {
                     if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                         inner::Inner,
                     >::get_mut(&mut shared_storage.inner) {
-                        <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
                             inner::Inner,
                         >>::call_exit_action(state, submachine, context);
                     }
@@ -170,7 +167,7 @@ mod outer {
                 State::Nested(state) => {
                     ::core::option::Option::Some(
                         Superstate::Nested(
-                            match <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            match <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 inner::Inner,
                             >>::superstate(state) {
                                 ::core::option::Option::Some(superstate) => {
@@ -188,7 +185,7 @@ mod outer {
         fn same_state(&self, other: &Self) -> bool {
             match (self, other) {
                 (State::Nested(first), State::Nested(second)) => {
-                    <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
                         inner::Inner,
                     >>::same_state(first, second)
                 }
@@ -200,7 +197,7 @@ mod outer {
                     match Outer::__project_into_nested(
                         event,
                         |event| {
-                            <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 inner::Inner,
                             >>::__is_addressed(node, event)
                         },
@@ -220,7 +217,7 @@ mod outer {
         ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
             match self {
                 State::Nested(node) => {
-                    let mount_offset = <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    let mount_offset = <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         inner::Inner,
                     >>::depth(node);
                     let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -242,7 +239,7 @@ mod outer {
                                 &event,
                                 context,
                             );
-                            let ::sotu::private::Dispatched { outcome, event } = <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            let ::sotu::private::Dispatched { outcome, event } = <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 inner::Inner,
                             >>::__dispatch(node, submachine, event, context);
                             <inner::Inner as ::sotu::blocking::IntoStateMachine>::after_dispatch(
@@ -316,12 +313,12 @@ mod outer {
             match (self, target) {
                 (State::Nested(source), State::Nested(target)) => {
                     if exit_levels
-                        <= <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                        <= <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                             inner::Inner,
                         >>::depth(source)
                     {
                         1
-                            + <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            + <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 inner::Inner,
                             >>::__internal_transition_nesting(
                                 source,
@@ -345,7 +342,7 @@ mod outer {
             match (self, target) {
                 (State::Nested(source), State::Nested(target)) => {
                     if exit_levels
-                        > <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                        > <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                             inner::Inner,
                         >>::depth(source)
                     {
@@ -366,7 +363,7 @@ mod outer {
                             );
                         }
                         ::core::option::Option::Some(deeper) => {
-                            <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 inner::Inner,
                             >>::__before_internal_transition(
                                 source,
@@ -393,7 +390,7 @@ mod outer {
             match (self, target) {
                 (State::Nested(source), State::Nested(target)) => {
                     if exit_levels
-                        > <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                        > <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                             inner::Inner,
                         >>::depth(source)
                     {
@@ -414,7 +411,7 @@ mod outer {
                             );
                         }
                         ::core::option::Option::Some(deeper) => {
-                            <<inner::Inner as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 inner::Inner,
                             >>::__after_internal_transition(
                                 source,
@@ -693,12 +690,7 @@ mod outer {
     impl ::sotu::private::Submachine for Outer {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(Superstate::nested())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Outer {}
     impl ::sotu::private::ExitPointlessSubmachine for Outer {}
@@ -751,10 +743,10 @@ impl Nest {
     }
 }
 pub enum State {
-    Holding(<outer::Outer as ::sotu::private::Submachine>::State),
+    Holding(<outer::Outer as ::sotu::Machine>::State),
 }
 impl State {
-    pub fn holding(state: <outer::Outer as ::sotu::private::Submachine>::State) -> Self {
+    pub fn holding(state: <outer::Outer as ::sotu::Machine>::State) -> Self {
         Self::Holding(state)
     }
 }
@@ -770,22 +762,24 @@ impl Superstate<'_> {
         ::sotu::private::composite_target(
             State::Holding(
                 ::sotu::StateTarget::into_leaf(
-                    <outer::Outer as ::sotu::private::Submachine>::initial(),
+                    <outer::Outer as ::sotu::Machine>::initial(),
                 ),
             ),
             1usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Nest {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for Nest {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(Superstate::holding())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Nest {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Nest> for State
 where
@@ -812,7 +806,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     outer::Outer,
                 >::get_mut(&mut shared_storage.outer) {
-                    <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
                         outer::Outer,
                     >>::call_entry_action(state, submachine, context);
                 }
@@ -829,7 +823,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     outer::Outer,
                 >::get_mut(&mut shared_storage.outer) {
-                    <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
                         outer::Outer,
                     >>::call_exit_action(state, submachine, context);
                 }
@@ -841,7 +835,7 @@ where
             State::Holding(state) => {
                 ::core::option::Option::Some(
                     Superstate::Holding(
-                        match <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             outer::Outer,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -857,7 +851,7 @@ where
     fn same_state(&self, other: &Self) -> bool {
         match (self, other) {
             (State::Holding(first), State::Holding(second)) => {
-                <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
                     outer::Outer,
                 >>::same_state(first, second)
             }
@@ -869,7 +863,7 @@ where
                 match Nest::__project_into_holding(
                     event,
                     |event| {
-                        <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             outer::Outer,
                         >>::__is_addressed(node, event)
                     },
@@ -889,7 +883,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
         match self {
             State::Holding(node) => {
-                let mount_offset = <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     outer::Outer,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -911,7 +905,7 @@ where
                             &event,
                             context,
                         );
-                        let ::sotu::private::Dispatched { outcome, event } = <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        let ::sotu::private::Dispatched { outcome, event } = <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             outer::Outer,
                         >>::__dispatch(node, submachine, event, context);
                         <outer::Outer as ::sotu::blocking::IntoStateMachine>::after_dispatch(
@@ -985,12 +979,12 @@ where
         match (self, target) {
             (State::Holding(source), State::Holding(target)) => {
                 if exit_levels
-                    <= <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         outer::Outer,
                     >>::depth(source)
                 {
                     1
-                        + <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             outer::Outer,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -1010,7 +1004,7 @@ where
         match (self, target) {
             (State::Holding(source), State::Holding(target)) => {
                 if exit_levels
-                    > <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         outer::Outer,
                     >>::depth(source)
                 {
@@ -1031,7 +1025,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             outer::Outer,
                         >>::__before_internal_transition(
                             source,
@@ -1058,7 +1052,7 @@ where
         match (self, target) {
             (State::Holding(source), State::Holding(target)) => {
                 if exit_levels
-                    > <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         outer::Outer,
                     >>::depth(source)
                 {
@@ -1079,7 +1073,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<outer::Outer as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
                             outer::Outer,
                         >>::__after_internal_transition(
                             source,
@@ -1356,12 +1350,7 @@ where
 impl ::sotu::private::Submachine for Nest {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(Superstate::holding())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Nest {}
 impl ::sotu::private::ExitPointlessSubmachine for Nest {}

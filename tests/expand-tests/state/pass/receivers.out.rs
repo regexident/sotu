@@ -52,15 +52,17 @@ mod mixed {
             Self::Detached {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Mixed {
-        type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Mixed {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::exclusive())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Mixed {
+        type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Mixed> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -79,12 +81,7 @@ mod mixed {
     impl ::sotu::private::Submachine for Mixed {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::exclusive())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Mixed {}
     impl ::sotu::private::ExitPointlessSubmachine for Mixed {}
@@ -115,15 +112,17 @@ mod stateless {
             Self::Only {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Stateless {
-        type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Stateless {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::only())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Stateless {
+        type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Stateless> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -140,12 +139,7 @@ mod stateless {
     impl ::sotu::private::Submachine for Stateless {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::only())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Stateless {}
     impl ::sotu::private::ExitPointlessSubmachine for Stateless {}

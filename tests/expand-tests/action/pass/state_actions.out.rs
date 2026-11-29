@@ -59,15 +59,17 @@ mod entry_only {
             Self::Off {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Lamp {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::on(0, false))
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Lamp {
+        type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Lamp> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -97,12 +99,7 @@ mod entry_only {
     impl ::sotu::private::Submachine for Lamp {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::on(0, false))
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
     impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
@@ -153,15 +150,17 @@ mod exit_only {
             }
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Latch {
-        type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Latch {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::first(1))
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Latch {
+        type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Latch> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -189,12 +188,7 @@ mod exit_only {
     impl ::sotu::private::Submachine for Latch {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::first(1))
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Latch {}
     impl ::sotu::private::ExitPointlessSubmachine for Latch {}

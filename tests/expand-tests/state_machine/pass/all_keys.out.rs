@@ -93,15 +93,17 @@ mod door {
             Self::Opened {}
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Door {
-        type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Door {
         type State = State;
-        type Superstate<'sub> = () where Self: 'sub;
         type ExitPoint = DoorExit;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::opened())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Door {
+        type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Door> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -118,12 +120,7 @@ mod door {
     impl ::sotu::private::Submachine for Door {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = () where Self: 'sub;
-        type ExitPoint = DoorExit;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::opened())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
 }
@@ -292,7 +289,7 @@ impl Washer {
 }
 pub(crate) enum Mode {
     Idle {},
-    Loading(<door::Door as ::sotu::private::Submachine>::State),
+    Loading(<door::Door as ::sotu::Machine>::State),
 }
 #[automatically_derived]
 impl ::core::fmt::Debug for Mode {
@@ -314,9 +311,7 @@ impl Mode {
     pub(crate) fn idle() -> Self {
         Self::Idle {}
     }
-    pub(crate) fn loading(
-        state: <door::Door as ::sotu::private::Submachine>::State,
-    ) -> Self {
+    pub(crate) fn loading(state: <door::Door as ::sotu::Machine>::State) -> Self {
         Self::Loading(state)
     }
 }
@@ -347,22 +342,24 @@ impl Group<'_> {
         ::sotu::private::composite_target(
             Mode::Loading(
                 ::sotu::StateTarget::into_leaf(
-                    <door::Door as ::sotu::private::Submachine>::initial(),
+                    <door::Door as ::sotu::Machine>::initial(),
                 ),
             ),
             1usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Washer {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
+impl ::sotu::Machine for Washer {
     type State = Mode;
-    type Superstate<'sub> = Group<'sub> where Self: 'sub;
     type ExitPoint = Done;
     fn initial() -> ::sotu::StateTarget<Mode> {
         ::core::convert::Into::into(Mode::idle())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for Washer {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
+    type Superstate<'sub> = Group<'sub> where Self: 'sub;
     fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
         node: ::sotu::StateOrSuperstate<'_, Mode, Group<'_>>,
@@ -448,7 +445,7 @@ where
                 >::get_mut(&mut shared_storage.door) {
                     {
                         let mut child_context = (sotu::event::unit_context)(context);
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::call_entry_action(state, submachine, &mut child_context)
                     };
@@ -469,7 +466,7 @@ where
                 >::get_mut(&mut shared_storage.door) {
                     {
                         let mut child_context = (sotu::event::unit_context)(context);
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::call_exit_action(state, submachine, &mut child_context)
                     };
@@ -483,7 +480,7 @@ where
             Mode::Loading(state) => {
                 ::core::option::Option::Some(
                     Group::Loading(
-                        match <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -500,7 +497,7 @@ where
         match (self, other) {
             (Mode::Idle { .. }, Mode::Idle { .. }) => true,
             (Mode::Loading(first), Mode::Loading(second)) => {
-                <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     door::Door,
                 >>::same_state(first, second)
             }
@@ -513,7 +510,7 @@ where
                 match Washer::__project_into_loading(
                     event,
                     |event| {
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__is_addressed(node, event)
                     },
@@ -534,7 +531,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, Done, Event> {
         match self {
             Mode::Loading(node) => {
-                let mount_offset = <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     door::Door,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -561,7 +558,7 @@ where
                         };
                         let ::sotu::private::Dispatched { outcome, event } = {
                             let mut child_context = (sotu::event::unit_context)(context);
-                            <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 door::Door,
                             >>::__dispatch(node, submachine, event, &mut child_context)
                         };
@@ -669,12 +666,12 @@ where
         match (self, target) {
             (Mode::Loading(source), Mode::Loading(target)) => {
                 if exit_levels
-                    <= <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         door::Door,
                     >>::depth(source)
                 {
                     1
-                        + <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -695,7 +692,7 @@ where
         match (self, target) {
             (Mode::Loading(source), Mode::Loading(target)) => {
                 if exit_levels
-                    > <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         door::Door,
                     >>::depth(source)
                 {
@@ -721,7 +718,7 @@ where
                     ::core::option::Option::Some(deeper) => {
                         {
                             let mut child_context = (sotu::event::unit_context)(context);
-                            <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 door::Door,
                             >>::__before_internal_transition(
                                 source,
@@ -750,7 +747,7 @@ where
         match (self, target) {
             (Mode::Loading(source), Mode::Loading(target)) => {
                 if exit_levels
-                    > <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         door::Door,
                     >>::depth(source)
                 {
@@ -776,7 +773,7 @@ where
                     ::core::option::Option::Some(deeper) => {
                         {
                             let mut child_context = (sotu::event::unit_context)(context);
-                            <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                            <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 door::Door,
                             >>::__after_internal_transition(
                                 source,
@@ -1093,12 +1090,7 @@ where
 impl ::sotu::private::Submachine for Washer {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
-    type State = Mode;
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
-    type ExitPoint = Done;
-    fn initial() -> ::sotu::StateTarget<Mode> {
-        ::core::convert::Into::into(Mode::idle())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for Washer {}
 impl Washer {

@@ -140,15 +140,17 @@ mod door {
     pub enum Superstate {
         Frame {},
     }
-    impl ::sotu::blocking::IntoStateMachine for Door {
-        type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
+    impl ::sotu::Machine for Door {
         type State = State;
-        type Superstate<'sub> = Superstate where Self: 'sub;
         type ExitPoint = ::core::convert::Infallible;
         fn initial() -> ::sotu::StateTarget<State> {
             ::core::convert::Into::into(State::opened())
         }
+    }
+    impl ::sotu::blocking::IntoStateMachine for Door {
+        type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = Superstate where Self: 'sub;
     }
     impl ::sotu::blocking::State<Door> for State {
         fn call_handler<'ctx, 'data: 'ctx>(
@@ -194,12 +196,7 @@ mod door {
     impl ::sotu::private::Submachine for Door {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
-        type State = State;
         type Superstate<'sub> = Superstate where Self: 'sub;
-        type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
-            ::core::convert::Into::into(State::opened())
-        }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
     impl ::sotu::private::ExitPointlessSubmachine for Door {}
@@ -371,13 +368,13 @@ impl House {
 pub enum State {
     Idle {},
     /// Events the door lists reach the door before the mount handler.
-    Loading(<door::Door as ::sotu::private::Submachine>::State),
+    Loading(<door::Door as ::sotu::Machine>::State),
 }
 impl State {
     pub fn idle() -> Self {
         Self::Idle {}
     }
-    pub fn loading(state: <door::Door as ::sotu::private::Submachine>::State) -> Self {
+    pub fn loading(state: <door::Door as ::sotu::Machine>::State) -> Self {
         Self::Loading(state)
     }
 }
@@ -394,22 +391,24 @@ impl Superstate<'_> {
         ::sotu::private::composite_target(
             State::Loading(
                 ::sotu::StateTarget::into_leaf(
-                    <door::Door as ::sotu::private::Submachine>::initial(),
+                    <door::Door as ::sotu::Machine>::initial(),
                 ),
             ),
             1usize,
         )
     }
 }
-impl ::sotu::blocking::IntoStateMachine for House {
-    type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl ::sotu::Machine for House {
     type State = State;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     type ExitPoint = ::core::convert::Infallible;
     fn initial() -> ::sotu::StateTarget<State> {
         ::core::convert::Into::into(State::idle())
     }
+}
+impl ::sotu::blocking::IntoStateMachine for House {
+    type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<House> for State
 where
@@ -438,7 +437,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     door::Door,
                 >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                         door::Door,
                     >>::call_entry_action(state, submachine, context);
                 }
@@ -456,7 +455,7 @@ where
                 if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
                     door::Door,
                 >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                    <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                         door::Door,
                     >>::call_exit_action(state, submachine, context);
                 }
@@ -469,7 +468,7 @@ where
             State::Loading(state) => {
                 ::core::option::Option::Some(
                     Superstate::Loading(
-                        match <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        match <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::superstate(state) {
                             ::core::option::Option::Some(superstate) => {
@@ -486,7 +485,7 @@ where
         match (self, other) {
             (State::Idle { .. }, State::Idle { .. }) => true,
             (State::Loading(first), State::Loading(second)) => {
-                <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     door::Door,
                 >>::same_state(first, second)
             }
@@ -499,7 +498,7 @@ where
                 match House::__project_into_loading(
                     event,
                     |event| {
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__is_addressed(node, event)
                     },
@@ -520,7 +519,7 @@ where
     ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, Event> {
         match self {
             State::Loading(node) => {
-                let mount_offset = <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                let mount_offset = <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                     door::Door,
                 >>::depth(node);
                 let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
@@ -542,7 +541,7 @@ where
                             &event,
                             context,
                         );
-                        let ::sotu::private::Dispatched { outcome, event } = <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        let ::sotu::private::Dispatched { outcome, event } = <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__dispatch(node, submachine, event, context);
                         <door::Door as ::sotu::blocking::IntoStateMachine>::after_dispatch(
@@ -625,12 +624,12 @@ where
         match (self, target) {
             (State::Loading(source), State::Loading(target)) => {
                 if exit_levels
-                    <= <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    <= <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         door::Door,
                     >>::depth(source)
                 {
                     1
-                        + <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        + <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__internal_transition_nesting(source, target, exit_levels)
                 } else {
@@ -651,7 +650,7 @@ where
         match (self, target) {
             (State::Loading(source), State::Loading(target)) => {
                 if exit_levels
-                    > <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         door::Door,
                     >>::depth(source)
                 {
@@ -672,7 +671,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__before_internal_transition(
                             source,
@@ -700,7 +699,7 @@ where
         match (self, target) {
             (State::Loading(source), State::Loading(target)) => {
                 if exit_levels
-                    > <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::StateExt<
+                    > <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
                         door::Door,
                     >>::depth(source)
                 {
@@ -721,7 +720,7 @@ where
                         );
                     }
                     ::core::option::Option::Some(deeper) => {
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::State as ::sotu::blocking::State<
+                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
                         >>::__after_internal_transition(
                             source,
@@ -997,12 +996,7 @@ where
 impl ::sotu::private::Submachine for House {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
-    type State = State;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
-    type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
-        ::core::convert::Into::into(State::idle())
-    }
 }
 impl ::sotu::private::BlockingSubmachine for House {}
 impl ::sotu::private::ExitPointlessSubmachine for House {}
