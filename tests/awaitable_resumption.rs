@@ -11,6 +11,7 @@ use futures::executor::block_on;
 use proptest::prop_assert_eq;
 use proptest::test_runner::TestCaseError;
 use sotu::awaitable::{InitializedStateMachine, IntoStateMachineExt, StateMachine};
+use sotu::prelude::Termination;
 use test_strategy::proptest;
 
 // Every step of `AsyncTree` counts its start before its only await, so the
@@ -94,7 +95,7 @@ fn check_interrupted_handle(
         prop_assert_eq!(&machine.trace, &records);
         prop_assert_eq!(started, step_starts);
         prop_assert_eq!(machine.state(), reference.state());
-        prop_assert_eq!(machine.exit(), reference.exit());
+        prop_assert_eq!(machine.termination(), reference.termination());
 
         return Ok((machine, false));
     }
@@ -112,14 +113,14 @@ fn check_interrupted_handle(
         prop_assert_eq!(&machine.trace, &expected_records);
         prop_assert_eq!(starts(), started + lost_ignore_starts);
         prop_assert_eq!(machine.state(), lost_reference.state());
-        prop_assert_eq!(machine.exit(), lost_reference.exit());
+        prop_assert_eq!(machine.termination(), lost_reference.termination());
     } else {
         let expected_records = [&records[..], &ignore_records[..]].concat();
 
         prop_assert_eq!(&machine.trace, &expected_records);
         prop_assert_eq!(starts(), step_starts + 1 + ignore_starts);
         prop_assert_eq!(machine.state(), reference.state());
-        prop_assert_eq!(machine.exit(), reference.exit());
+        prop_assert_eq!(machine.termination(), reference.termination());
     }
 
     Ok((machine, lost))
@@ -175,9 +176,13 @@ fn interrupted_transition_resumes(#[strategy(0usize..24)] polls: usize) {
 fn interrupted_termination_resumes(#[strategy(0usize..12)] polls: usize) {
     let (machine, lost) = check_interrupted_handle(&[Input::Go(Leaf::B1)], Input::Finish, polls)?;
 
-    let expected_exit = if lost { None } else { Some(&Finished::Done) };
+    let expected_termination = if lost {
+        None
+    } else {
+        Some(&Termination::Exited(Finished::Done))
+    };
 
-    prop_assert_eq!(machine.exit(), expected_exit);
+    prop_assert_eq!(machine.termination(), expected_termination);
     prop_assert_eq!(machine.is_terminated(), !lost);
 }
 

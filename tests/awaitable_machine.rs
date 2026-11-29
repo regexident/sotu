@@ -6,6 +6,7 @@ use common::async_tree::{AsyncTree, AsyncTreeState};
 use common::tree::{Finished, Input, Leaf, Node, Record};
 use futures::executor::block_on;
 use sotu::awaitable::{InitializedStateMachine, IntoStateMachineExt};
+use sotu::prelude::Termination;
 
 // MARK: Helpers
 
@@ -128,7 +129,7 @@ fn termination_runs_every_exit_action_and_reports_exit() {
 
         assert_eq!(
             machine.handle(Input::Finish, &mut ()).await,
-            Some(&Finished::Done)
+            Some(&Termination::Exited(Finished::Done))
         );
         assert_eq!(
             machine.trace,
@@ -142,7 +143,10 @@ fn termination_runs_every_exit_action_and_reports_exit() {
             ],
         );
         assert!(machine.is_terminated());
-        assert_eq!(machine.exit(), Some(&Finished::Done));
+        assert_eq!(
+            machine.termination(),
+            Some(&Termination::Exited(Finished::Done))
+        );
     });
 }
 
@@ -158,7 +162,10 @@ fn terminated_machine_ignores_events() {
         assert_eq!(machine.handle(Input::Go(Leaf::A1), &mut ()).await, None);
         assert_eq!(machine.trace, trace_at_termination);
         assert_eq!(machine.state(), &AsyncTreeState::C);
-        assert_eq!(machine.exit(), Some(&Finished::Done));
+        assert_eq!(
+            machine.termination(),
+            Some(&Termination::Exited(Finished::Done))
+        );
     });
 }
 
@@ -173,19 +180,19 @@ fn restart_reenters_initial_state() {
             machine.trace,
             [Record::Entry(Node::A), Record::Entry(Node::A1)],
         );
-        assert_eq!(machine.exit(), None);
+        assert_eq!(machine.termination(), None);
         assert!(!machine.is_terminated());
         assert_eq!(machine.state(), &AsyncTreeState::A1);
     });
 }
 
 #[test]
-fn into_exit_returns_owned_exit() {
+fn into_termination_returns_owned_record() {
     block_on(async {
         assert_eq!(
-            terminated_at(Leaf::C).await.into_exit(),
-            Some(Finished::Done)
+            terminated_at(Leaf::C).await.into_termination(),
+            Some(Termination::Exited(Finished::Done))
         );
-        assert_eq!(machine_at(Leaf::C).await.into_exit(), None);
+        assert_eq!(machine_at(Leaf::C).await.into_termination(), None);
     });
 }

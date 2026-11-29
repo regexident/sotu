@@ -181,6 +181,6 @@ fn step_dispatches_unit_event() {
 fn debug_lists_fields() {
     assert_eq!(
         format!("{:?}", Probe { value: 3 }.state_machine()),
-        "StateMachine { shared_storage: Probe { value: 3 }, state: Only, exit: None, initialized: false }"
+        "StateMachine { shared_storage: Probe { value: 3 }, state: Only, termination: None, initialized: false }"
     );
 }

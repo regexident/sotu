@@ -1,19 +1,19 @@
 use core::mem;
 
-use crate::{Outcome, Target};
+use crate::{Outcome, Target, Termination};
 
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the awaitable machine wrappers.
 ///
-/// `exit` is `Some` exactly when the machine has terminated. `pending` records
-/// how far an initialization, transition or termination has progressed, so a
-/// future that is dropped while it awaits an action or hook leaves a record
-/// from which the next call resumes the work.
+/// `termination` is `Some` exactly when the machine has terminated. `pending`
+/// records how far an initialization, transition or termination has progressed,
+/// so a future that is dropped while it awaits an action or hook leaves a
+/// record from which the next call resumes the work.
 pub(crate) struct Inner<M: IntoStateMachine> {
     pub(crate) shared_storage: M,
     pub(crate) state: M::State,
-    pub(crate) exit: Option<M::ExitPoint>,
+    pub(crate) termination: Option<Termination<M::ExitPoint>>,
     /// The state replaced by a transition, kept until its after-hooks ran.
     source: Option<M::State>,
     pending: Option<Pending<M::State, M::ExitPoint>>,
@@ -40,9 +40,9 @@ pub(crate) enum Pending<S, X> {
         nesting: usize,
         phase: Phase,
     },
-    /// Leaving every level of the active leaf before recording `exit`.
+    /// Leaving every level of the active leaf before recording `termination`.
     Terminate {
-        exit: X,
+        termination: Termination<X>,
         exited: usize,
         levels: usize,
     },
@@ -69,7 +69,7 @@ impl<M: IntoStateMachine> Inner<M> {
         Self {
             shared_storage,
             state: M::initial().into_leaf(),
-            exit: None,
+            termination: None,
             source: None,
             pending: None,
         }
@@ -84,12 +84,12 @@ impl<M: IntoStateMachine> Inner<M> {
     pub(crate) fn from_parts(
         shared_storage: M,
         state: M::State,
-        exit: Option<M::ExitPoint>,
+        termination: Option<Termination<M::ExitPoint>>,
     ) -> Self {
         Self {
             shared_storage,
             state,
-            exit,
+            termination,
             source: None,
             pending: None,
         }
@@ -102,7 +102,7 @@ impl<M: IntoStateMachine> Inner<M> {
     pub(crate) async fn init(&mut self, context: &mut M::Context<'_, '_>) {
         self.drive_pending(context).await;
 
-        if self.exit.is_some() {
+        if self.termination.is_some() {
             return;
         }
 
@@ -113,7 +113,7 @@ impl<M: IntoStateMachine> Inner<M> {
     /// Complete any pending work, then dispatch `event` and carry out the
     /// deciding outcome.
     ///
-    /// Returns the recorded exit value if this call's event terminated the
+    /// Returns the termination record if this call's event terminated the
     /// machine. A terminated machine returns `None` without dispatching, and so
     /// does a call that only completed a pending termination.
     ///
@@ -123,10 +123,10 @@ impl<M: IntoStateMachine> Inner<M> {
         &mut self,
         event: M::Event,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&M::ExitPoint> {
+    ) -> Option<&Termination<M::ExitPoint>> {
         self.drive_pending(context).await;
 
-        if self.exit.is_some() {
+        if self.termination.is_some() {
             return None;
         }
 
@@ -163,13 +163,13 @@ impl<M: IntoStateMachine> Inner<M> {
                 let levels = StateExt::<M>::depth(&mut self.state);
 
                 self.pending = Some(Pending::Terminate {
-                    exit,
+                    termination: Termination::Exited(exit),
                     exited: 0,
                     levels,
                 });
                 self.drive_pending(context).await;
 
-                self.exit.as_ref()
+                self.termination.as_ref()
             }
         }
     }
@@ -181,12 +181,12 @@ impl<M: IntoStateMachine> Inner<M> {
     pub(crate) async fn restart(&mut self, context: &mut M::Context<'_, '_>) {
         self.drive_pending(context).await;
 
-        if self.exit.is_none() {
+        if self.termination.is_none() {
             return;
         }
 
         self.state = M::initial().into_leaf();
-        self.exit = None;
+        self.termination = None;
 
         self.begin_init();
         self.drive_pending(context).await;
@@ -334,8 +334,9 @@ impl<M: IntoStateMachine> Inner<M> {
                             .exit_level(&mut self.shared_storage, context, *exited)
                             .await;
                         *exited += 1;
-                    } else if let Some(Pending::Terminate { exit, .. }) = self.pending.take() {
-                        self.exit = Some(exit);
+                    } else if let Some(Pending::Terminate { termination, .. }) = self.pending.take()
+                    {
+                        self.termination = Some(termination);
                     }
                 }
             }
