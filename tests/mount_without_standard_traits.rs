@@ -211,7 +211,7 @@ fn mounted_machine_runs_without_standard_traits() {
 
     assert!(matches!(
         machine.handle(Drain, &mut log),
-        Some(ParentExit::Stopped { spins: 1 })
+        Some(Termination::Exited(ParentExit::Stopped { spins: 1 }))
     ));
     assert!(machine.is_terminated());
     assert!(machine.child.is_none());

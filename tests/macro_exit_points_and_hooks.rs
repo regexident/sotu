@@ -340,7 +340,7 @@ fn exit_terminates_macro_machine() {
 
     assert!(matches!(
         machine.handle(Finish, &mut ()),
-        Some(&Done::Finished)
+        Some(&Termination::Exited(Done::Finished))
     ));
     assert!(machine.is_terminated());
 }

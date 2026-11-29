@@ -1,6 +1,8 @@
 use core::fmt::{self, Debug, Formatter};
 use core::ops::Deref;
 
+use crate::Termination;
+
 use super::IntoStateMachine;
 use super::inner::Inner;
 
@@ -57,24 +59,24 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
     pub(crate) fn from_parts(
         shared_storage: M,
         state: M::State,
-        exit: Option<M::ExitPoint>,
+        termination: Option<Termination<M::ExitPoint>>,
     ) -> Self {
         Self {
             inner: Inner {
                 shared_storage,
                 state,
-                exit,
+                termination,
             },
         }
     }
 
-    /// Borrow the shared storage, the leaf state and the recorded exit value.
+    /// Borrow the shared storage, the leaf state and the termination record.
     #[cfg(feature = "serde")]
-    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&M::ExitPoint>) {
+    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&Termination<M::ExitPoint>>) {
         (
             &self.inner.shared_storage,
             &self.inner.state,
-            self.inner.exit.as_ref(),
+            self.inner.termination.as_ref(),
         )
     }
 
@@ -136,7 +138,7 @@ where
             .debug_struct("UninitializedStateMachine")
             .field("shared_storage", &self.inner.shared_storage)
             .field("state", &self.inner.state)
-            .field("exit", &self.inner.exit)
+            .field("termination", &self.inner.termination)
             .finish()
     }
 }
@@ -150,7 +152,7 @@ where
     fn eq(&self, other: &Self) -> bool {
         self.inner.shared_storage == other.inner.shared_storage
             && self.inner.state == other.inner.state
-            && self.inner.exit == other.inner.exit
+            && self.inner.termination == other.inner.termination
     }
 }
 
@@ -175,23 +177,24 @@ pub struct InitializedStateMachine<M: IntoStateMachine> {
 }
 
 impl<M: IntoStateMachine> InitializedStateMachine<M> {
-    /// Borrow the shared storage, the leaf state and the recorded exit value.
+    /// Borrow the shared storage, the leaf state and the termination record.
     #[cfg(feature = "serde")]
-    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&M::ExitPoint>) {
+    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&Termination<M::ExitPoint>>) {
         (
             &self.inner.shared_storage,
             &self.inner.state,
-            self.inner.exit.as_ref(),
+            self.inner.termination.as_ref(),
         )
     }
 
     /// Dispatch `event` along the active path and perform the resulting
     /// transition or termination.
     ///
-    /// Returns the exit value if this call terminated the machine, borrowed from
-    /// the recorded value that [`exit`](InitializedStateMachine::exit) also
-    /// returns. Returns `None` otherwise, and in particular on a terminated
-    /// machine, which does not dispatch the event at all.
+    /// Returns the termination record if this call terminated the machine,
+    /// borrowed from the record that
+    /// [`termination`](InitializedStateMachine::termination) also returns.
+    /// Returns `None` otherwise, and in particular on a terminated machine,
+    /// which does not dispatch the event at all.
     ///
     /// A transition runs the root's `before_transition` hook, the exit actions
     /// innermost first on the old state, the replacement of the state, the entry
@@ -255,7 +258,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
         &mut self,
         event: impl Into<M::Event>,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&M::ExitPoint> {
+    ) -> Option<&Termination<M::ExitPoint>> {
         self.inner.handle(event.into(), context)
     }
 
@@ -264,7 +267,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///
     /// Behaves exactly like [`handle`](InitializedStateMachine::handle) called
     /// with `()`.
-    pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&M::ExitPoint>
+    pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&Termination<M::ExitPoint>>
     where
         M: IntoStateMachine<Event = ()>,
     {
@@ -272,7 +275,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     }
 
     /// Reset a terminated machine to [`IntoStateMachine::initial`], clear its
-    /// exit value and run the initial entry actions again.
+    /// termination record and run the initial entry actions again.
     ///
     /// Does nothing on a running machine. The shared storage is kept.
     pub fn restart(&mut self, context: &mut M::Context<'_, '_>) {
@@ -281,18 +284,19 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
 
     /// Return whether the machine has terminated.
     pub fn is_terminated(&self) -> bool {
-        self.inner.exit.is_some()
+        self.inner.termination.is_some()
     }
 
-    /// Return the exit value of a terminated machine, or `None` while it runs.
-    pub fn exit(&self) -> Option<&M::ExitPoint> {
-        self.inner.exit.as_ref()
+    /// Return the termination record of a terminated machine, or `None` while
+    /// it runs.
+    pub fn termination(&self) -> Option<&Termination<M::ExitPoint>> {
+        self.inner.termination.as_ref()
     }
 
-    /// Consume the machine and return its exit value, or `None` if it has not
-    /// terminated.
-    pub fn into_exit(self) -> Option<M::ExitPoint> {
-        self.inner.exit
+    /// Consume the machine and return its termination record, or `None` if it
+    /// has not terminated.
+    pub fn into_termination(self) -> Option<Termination<M::ExitPoint>> {
+        self.inner.termination
     }
 
     /// Return a reference to the current leaf state.
@@ -345,7 +349,7 @@ where
             .debug_struct("InitializedStateMachine")
             .field("shared_storage", &self.inner.shared_storage)
             .field("state", &self.inner.state)
-            .field("exit", &self.inner.exit)
+            .field("termination", &self.inner.termination)
             .finish()
     }
 }
@@ -359,7 +363,7 @@ where
     fn eq(&self, other: &Self) -> bool {
         self.inner.shared_storage == other.inner.shared_storage
             && self.inner.state == other.inner.state
-            && self.inner.exit == other.inner.exit
+            && self.inner.termination == other.inner.termination
     }
 }
 
@@ -464,25 +468,25 @@ impl<M: IntoStateMachine> StateMachine<M> {
     pub(crate) fn from_parts(
         shared_storage: M,
         state: M::State,
-        exit: Option<M::ExitPoint>,
+        termination: Option<Termination<M::ExitPoint>>,
     ) -> Self {
         Self {
             inner: Inner {
                 shared_storage,
                 state,
-                exit,
+                termination,
             },
             initialized: false,
         }
     }
 
-    /// Borrow the shared storage, the leaf state and the recorded exit value.
+    /// Borrow the shared storage, the leaf state and the termination record.
     #[cfg(feature = "serde")]
-    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&M::ExitPoint>) {
+    pub(crate) fn parts(&self) -> (&M, &M::State, Option<&Termination<M::ExitPoint>>) {
         (
             &self.inner.shared_storage,
             &self.inner.state,
-            self.inner.exit.as_ref(),
+            self.inner.termination.as_ref(),
         )
     }
 
@@ -502,15 +506,15 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// Initialize the machine if needed, then dispatch `event` along the active
     /// path and perform the resulting transition or termination.
     ///
-    /// Returns the exit value if this call terminated the machine, borrowed from
-    /// the recorded value that [`exit`](StateMachine::exit) also returns. Returns
-    /// `None` otherwise, and in particular on a terminated machine, which does
-    /// not dispatch the event at all.
+    /// Returns the termination record if this call terminated the machine,
+    /// borrowed from the record that [`termination`](StateMachine::termination)
+    /// also returns. Returns `None` otherwise, and in particular on a terminated
+    /// machine, which does not dispatch the event at all.
     pub fn handle(
         &mut self,
         event: impl Into<M::Event>,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&M::ExitPoint> {
+    ) -> Option<&Termination<M::ExitPoint>> {
         self.init(context);
 
         self.inner.handle(event.into(), context)
@@ -521,7 +525,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
     ///
     /// Behaves exactly like [`handle`](StateMachine::handle) called with `()`,
     /// including the initialization of an uninitialized machine.
-    pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&M::ExitPoint>
+    pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&Termination<M::ExitPoint>>
     where
         M: IntoStateMachine<Event = ()>,
     {
@@ -529,7 +533,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
     }
 
     /// Reset a terminated machine to [`IntoStateMachine::initial`], clear its
-    /// exit value and run the initial entry actions again.
+    /// termination record and run the initial entry actions again.
     ///
     /// Does nothing on a running machine or on an uninitialized machine. The
     /// shared storage is kept.
@@ -541,18 +545,19 @@ impl<M: IntoStateMachine> StateMachine<M> {
 
     /// Return whether the machine has terminated.
     pub fn is_terminated(&self) -> bool {
-        self.inner.exit.is_some()
+        self.inner.termination.is_some()
     }
 
-    /// Return the exit value of a terminated machine, or `None` while it runs.
-    pub fn exit(&self) -> Option<&M::ExitPoint> {
-        self.inner.exit.as_ref()
+    /// Return the termination record of a terminated machine, or `None` while
+    /// it runs.
+    pub fn termination(&self) -> Option<&Termination<M::ExitPoint>> {
+        self.inner.termination.as_ref()
     }
 
-    /// Consume the machine and return its exit value, or `None` if it has not
-    /// terminated.
-    pub fn into_exit(self) -> Option<M::ExitPoint> {
-        self.inner.exit
+    /// Consume the machine and return its termination record, or `None` if it
+    /// has not terminated.
+    pub fn into_termination(self) -> Option<Termination<M::ExitPoint>> {
+        self.inner.termination
     }
 
     /// Return a reference to the current leaf state.
@@ -632,7 +637,7 @@ where
             .debug_struct("StateMachine")
             .field("shared_storage", &self.inner.shared_storage)
             .field("state", &self.inner.state)
-            .field("exit", &self.inner.exit)
+            .field("termination", &self.inner.termination)
             .field("initialized", &self.initialized)
             .finish()
     }
@@ -647,7 +652,7 @@ where
     fn eq(&self, other: &Self) -> bool {
         self.inner.shared_storage == other.inner.shared_storage
             && self.inner.state == other.inner.state
-            && self.inner.exit == other.inner.exit
+            && self.inner.termination == other.inner.termination
             && self.initialized == other.initialized
     }
 }

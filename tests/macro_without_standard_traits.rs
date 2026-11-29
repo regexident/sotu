@@ -91,7 +91,7 @@ fn macro_machine_runs_without_standard_traits() {
     assert!(matches!(machine.state(), Phase::Counting { count: 2 }));
     assert!(matches!(
         machine.handle(Finish, &mut ()),
-        Some(Done::Finished { count: 2 })
+        Some(Termination::Exited(Done::Finished { count: 2 }))
     ));
     assert!(machine.is_terminated());
 
@@ -101,7 +101,7 @@ fn macro_machine_runs_without_standard_traits() {
     assert!(matches!(machine.state(), Phase::Idle {}));
     assert!(matches!(
         machine.handle(Finish, &mut ()),
-        Some(Done::Finished { count: 0 })
+        Some(Termination::Exited(Done::Finished { count: 0 }))
     ));
     assert_eq!(
         machine.log,

@@ -546,7 +546,7 @@ mod blocking {
 
         assert_eq!(
             machine.handle(quitter::Event::Quit, &mut ()),
-            Some(&quitter::Finished::Quit)
+            Some(&Termination::Exited(quitter::Finished::Quit))
         );
         assert_eq!(trace::take(), ["exit running"]);
         assert!(machine.is_terminated());

@@ -263,7 +263,7 @@ fn deserialized_exit_yields_terminated_machine() -> Result<(), serde_json::Error
     let value = json!({
         "shared_storage": { "factory_calls": 0, "door": null },
         "state": { "Washing": {} },
-        "exit": "Done",
+        "exit": { "Exited": "Done" },
     });
 
     let mut restored: StateMachine<Washer> = serde_json::from_value(value)?;
@@ -271,7 +271,10 @@ fn deserialized_exit_yields_terminated_machine() -> Result<(), serde_json::Error
     restored.init(&mut ());
 
     assert!(restored.is_terminated());
-    assert_eq!(restored.exit(), Some(&Ending::Done));
+    assert_eq!(
+        restored.termination(),
+        Some(&Termination::Exited(Ending::Done))
+    );
     assert!(trace::take().is_empty());
 
     Ok(())
@@ -284,7 +287,7 @@ fn round_trip_preserves_state_for_any_leaf(leaf: Leaf) -> Result<(), TestCaseErr
     let restored: StateMachine<Washer> = serde_json::from_str(&serialized)?;
 
     proptest::prop_assert_eq!(restored.state(), machine.state());
-    proptest::prop_assert_eq!(restored.exit(), machine.exit());
+    proptest::prop_assert_eq!(restored.termination(), machine.termination());
     proptest::prop_assert_eq!(restored.factory_calls, machine.factory_calls);
     proptest::prop_assert_eq!(restored.door.is_some(), machine.door.is_some());
 

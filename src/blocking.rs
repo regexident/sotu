@@ -103,7 +103,7 @@
 //!
 //! assert!(machine.armed);
 //! assert_eq!(machine.step(&mut ()), None);
-//! assert_eq!(machine.step(&mut ()), Some(&Liftoff));
+//! assert_eq!(machine.step(&mut ()), Some(&Termination::Exited(Liftoff)));
 //! assert!(machine.is_terminated());
 //!
 //! // A terminated machine ignores events and keeps its storage.
