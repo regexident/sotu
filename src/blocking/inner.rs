@@ -1,6 +1,7 @@
 use core::mem;
 
-use crate::{Outcome, Target, Termination};
+use crate::decision::Decided;
+use crate::{Target, Termination};
 
 use super::ext::leave_silently;
 use super::{IntoStateMachine, State, StateExt};
@@ -51,11 +52,17 @@ impl<M: IntoStateMachine> Inner<M> {
             return None;
         }
 
-        let (outcome, handler_depth) = self.state.handle(&mut self.shared_storage, event, context);
+        let (decided, handler_depth) = self
+            .state
+            .handle(&mut self.shared_storage, event, context)
+            .into_parts();
 
-        match outcome {
-            Outcome::Handled | Outcome::Super => None,
-            Outcome::Transition(Target::State(mut target)) => {
+        match decided {
+            Decided::Handled => None,
+            Decided::Transition {
+                target: Target::State(mut target),
+                local: false,
+            } => {
                 let (exit_levels, enter_levels) =
                     StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
                 let target = target.into_leaf();
@@ -64,7 +71,10 @@ impl<M: IntoStateMachine> Inner<M> {
 
                 None
             }
-            Outcome::LocalTransition(Target::State(mut target)) => {
+            Decided::Transition {
+                target: Target::State(mut target),
+                local: true,
+            } => {
                 let (exit_levels, enter_levels) = StateExt::<M>::local_transition_path(
                     &mut self.state,
                     &mut target,
@@ -76,10 +86,14 @@ impl<M: IntoStateMachine> Inner<M> {
 
                 None
             }
-            Outcome::Transition(Target::ExitPoint(exit))
-            | Outcome::LocalTransition(Target::ExitPoint(exit)) => self.terminate(exit, context),
-            Outcome::Transition(Target::Terminate)
-            | Outcome::LocalTransition(Target::Terminate) => self.terminate_silently(),
+            Decided::Transition {
+                target: Target::ExitPoint(exit),
+                ..
+            } => self.terminate(exit, context),
+            Decided::Transition {
+                target: Target::Terminate,
+                ..
+            } => self.terminate_silently(),
         }
     }
 

@@ -5,10 +5,10 @@ use core::convert::Infallible;
 use common::tree::{
     Finished, InnerLeaf, Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate, state_for,
 };
-use sotu::StateOrSuperstate;
 use sotu::blocking::{IntoStateMachine, State, StateExt, Superstate};
 use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
+use sotu::{Decision, StateOrSuperstate};
 
 // MARK: Chain Machine
 
@@ -187,14 +187,23 @@ impl Superstate<Chain> for ChainSuperstate {
 
 // MARK: Helpers
 
-fn run_tree(leaf: Leaf, input: Input) -> ((Outcome<Tree>, usize), Vec<Record>) {
+/// The target, locality and handler depth that `decision` reports.
+fn parts<M: Machine>(decision: &Decision<M>) -> (Option<&Target<M>>, bool, usize) {
+    (
+        decision.target(),
+        decision.is_local(),
+        decision.handler_depth(),
+    )
+}
+
+fn run_tree(leaf: Leaf, input: Input) -> (Decision<Tree>, Vec<Record>) {
     let mut tree = Tree::default();
     let result = state_for(leaf).handle(&mut tree, input, &mut ());
 
     (result, tree.trace)
 }
 
-fn run_chain(input: ChainInput) -> ((Outcome<Chain>, usize), Vec<ChainRecord>) {
+fn run_chain(input: ChainInput) -> (Decision<Chain>, Vec<ChainRecord>) {
     let mut chain = Chain::default();
     let result = ChainState::Leaf.handle(&mut chain, input, &mut ());
 
@@ -223,7 +232,7 @@ fn chain_node_records(node: ChainNode) -> [ChainRecord; 3] {
 fn event_bubbles_to_top_with_hooks_around_each_node() {
     let (result, trace) = run_tree(Leaf::B1, Input::Ignore);
 
-    assert_eq!(result, (Outcome::Handled, 0));
+    assert_eq!(parts(&result), (None, false, 0));
     assert_eq!(
         trace,
         [
@@ -239,7 +248,9 @@ fn event_bubbles_to_top_with_hooks_around_each_node() {
 fn first_non_super_outcome_wins() {
     let (result, trace) = run_tree(Leaf::B1, Input::LocalFromA(InnerLeaf::A1));
 
-    assert_eq!(result, (Outcome::LocalTransition(TreeState::A1.into()), 1));
+    let expected = Target::State(StateTarget::new(TreeState::A1));
+
+    assert_eq!(parts(&result), (Some(&expected), true, 1));
     assert_eq!(
         trace,
         [
@@ -264,7 +275,7 @@ fn first_non_super_outcome_wins() {
         &mut (),
     );
 
-    assert_eq!(result, (Outcome::LocalTransition(TreeState::A1.into()), 1));
+    assert_eq!(parts(&result), (Some(&expected), true, 1));
     assert_eq!(
         tree.trace,
         [tree_node_records(Node::B), tree_node_records(Node::A)].concat(),
@@ -275,10 +286,9 @@ fn first_non_super_outcome_wins() {
 fn external_transition_reports_handler_depth() {
     let (result, trace) = run_tree(Leaf::B1, Input::ExternalFromB(Leaf::B2));
 
-    assert_eq!(
-        result,
-        (Outcome::Transition(TreeState::B2 { visits: 0 }.into()), 2),
-    );
+    let expected = Target::State(StateTarget::new(TreeState::B2 { visits: 0 }));
+
+    assert_eq!(parts(&result), (Some(&expected), false, 2));
     assert_eq!(
         trace,
         [tree_node_records(Node::B1), tree_node_records(Node::B)].concat(),
@@ -290,8 +300,8 @@ fn leaf_exit_reports_leaf_depth() {
     let (result, trace) = run_tree(Leaf::C, Input::Finish);
 
     assert_eq!(
-        result,
-        (Outcome::Transition(Target::ExitPoint(Finished::Done)), 1)
+        parts(&result),
+        (Some(&Target::ExitPoint(Finished::Done)), false, 1),
     );
     assert_eq!(trace, tree_node_records(Node::C));
 }
@@ -302,7 +312,7 @@ fn leaf_exit_reports_leaf_depth() {
 fn unaddressed_nodes_are_skipped_without_hooks() {
     let (result, trace) = run_chain(ChainInput::Unaddressed);
 
-    assert_eq!(result, (Outcome::Handled, 1));
+    assert_eq!(parts(&result), (None, false, 1));
     assert_eq!(
         trace,
         [
@@ -317,7 +327,7 @@ fn unaddressed_nodes_are_skipped_without_hooks() {
 fn defer_to_mount_skips_intermediate_nodes() {
     let (result, trace) = run_chain(ChainInput::Defer(2));
 
-    assert_eq!(result, (Outcome::Handled, 1));
+    assert_eq!(parts(&result), (None, false, 1));
     assert_eq!(
         trace,
         [
@@ -332,7 +342,9 @@ fn defer_to_mount_skips_intermediate_nodes() {
 fn handler_offset_moves_handling_depth() {
     let (result, trace) = run_chain(ChainInput::External(1));
 
-    assert_eq!(result, (Outcome::Transition(ChainState::Leaf.into()), 2));
+    let expected = Target::State(StateTarget::new(ChainState::Leaf));
+
+    assert_eq!(parts(&result), (Some(&expected), false, 2));
     assert_eq!(trace, chain_node_records(ChainNode::Leaf));
 }
 
@@ -340,6 +352,6 @@ fn handler_offset_moves_handling_depth() {
 fn oversized_defer_offset_drops_event() {
     let (result, trace) = run_chain(ChainInput::Defer(3));
 
-    assert_eq!(result, (Outcome::Handled, 0));
+    assert_eq!(parts(&result), (None, false, 0));
     assert_eq!(trace, chain_node_records(ChainNode::Leaf));
 }

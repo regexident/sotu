@@ -537,7 +537,7 @@ error[E0308]: mismatched types
 note: method defined here
    --> /src/blocking/ext.rs:<ROW>:<COL>
     |
-402 |     fn depth(&mut self) -> usize;
+409 |     fn depth(&mut self) -> usize;
     |        ^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 

@@ -15,6 +15,7 @@
 #[cfg(feature = "async")]
 pub mod awaitable;
 pub mod blocking;
+mod decision;
 pub mod event;
 mod hierarchy;
 mod machine;
@@ -26,6 +27,7 @@ pub mod private;
 mod serde_support;
 mod termination;
 
+pub use decision::Decision;
 pub use machine::Machine;
 pub use node::{StateOrSuperstate, SubmachineNode};
 pub use outcome::{Outcome, StateTarget, Target};
