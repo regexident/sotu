@@ -2,12 +2,12 @@
 //!
 //! This crate is a composition fixture for `sotu`: [`Washer`] mounts
 //! [`sotu_test_door::Door`] as a sub-machine while it loads, lists the door's
-//! events in its own [`Event`] enum and answers the door's exit with a
+//! events in its own [`enum@Event`] enum and answers the door's exit with a
 //! transition. The code that `#[state_machine]` generates here names the
 //! door's items only through their public paths in `sotu_test_door`.
 //!
 //! The door's [`Tick`](sotu_test_door::Tick) is a shared event type: both
-//! [`Event`] and the door's own event enum list it. The washer's hooks record
+//! [`enum@Event`] and the door's own event enum list it. The washer's hooks record
 //! every node in [`Washer::trace`], naming the door's states in the washer's
 //! types, for example `"before loading/opened"`.
 
