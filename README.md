@@ -164,6 +164,8 @@ fn main() {
 ```
 
 While the door is mounted, the washer's state embeds the door's state.
+`Superstate::loading()` returns a target that names the mount itself, and the
+machine enters the mount at the door's initial state.
 
 ## Feature flags
 
