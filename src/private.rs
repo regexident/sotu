@@ -99,14 +99,16 @@ pub enum NodeOutcome<S, X> {
 impl<S, X> From<Outcome<S, X>> for NodeOutcome<S, X> {
     /// Convert the outcome of a handler into the outcome of its node.
     ///
-    /// A local transition to an exit point is a logic error, because an exit
-    /// point lies outside every node. Release builds treat it as a transition
-    /// to that exit point.
+    /// A local transition to an exit point or to the terminate pseudostate is
+    /// a logic error, because both lie outside every node. Release builds
+    /// treat it as a transition to that exit point or pseudostate.
     ///
     /// # Panics
     ///
     /// Panics in debug builds if `outcome` is a `LocalTransition` to an exit
-    /// point.
+    /// point, with the message `local transition to an exit point`, or to the
+    /// terminate pseudostate, with the message
+    /// `local transition to the terminate pseudostate`.
     fn from(outcome: Outcome<S, X>) -> Self {
         match outcome {
             Outcome::Handled => Self::Handled,
@@ -116,6 +118,10 @@ impl<S, X> From<Outcome<S, X>> for NodeOutcome<S, X> {
                 debug_assert!(
                     !matches!(target, Target::ExitPoint(_)),
                     "local transition to an exit point"
+                );
+                debug_assert!(
+                    !matches!(target, Target::Terminate),
+                    "local transition to the terminate pseudostate"
                 );
 
                 Self::from_target(target, TransitionKind::Local)
