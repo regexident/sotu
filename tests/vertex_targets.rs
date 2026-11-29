@@ -607,7 +607,11 @@ mod awaitable {
                 }
             }
 
-            #[superstate(entry_action = enter_outer, exit_action = exit_outer)]
+            #[superstate(
+                initial = State::start(),
+                entry_action = enter_outer,
+                exit_action = exit_outer
+            )]
             fn outer(event: &Event) -> Outcome<State> {
                 match event {
                     Event::Local => LocalTransition(State::goal().into()),
@@ -832,6 +836,114 @@ mod awaitable {
         }
     }
 
+    mod ancestor {
+        use sotu::prelude::*;
+
+        use crate::common::trace;
+
+        pub struct Ancestor;
+
+        pub enum Event {
+            Restart,
+        }
+
+        #[state_machine(
+            initial = State::deep(),
+            state(derive(Debug, PartialEq)),
+            awaitable
+        )]
+        impl Ancestor {
+            #[state(superstate = inner, entry_action = enter_deep, exit_action = exit_deep)]
+            fn deep(event: &Event) -> Outcome<State> {
+                match event {
+                    Event::Restart => Transition(Superstate::outer().into()),
+                }
+            }
+
+            #[superstate(superstate = outer, entry_action = enter_inner, exit_action = exit_inner)]
+            fn inner(event: &Event) -> Outcome<State> {
+                match event {
+                    Event::Restart => Super,
+                }
+            }
+
+            #[superstate(
+                initial = State::default_leaf(),
+                entry_action = enter_outer,
+                exit_action = exit_outer
+            )]
+            fn outer(event: &Event) -> Outcome<State> {
+                match event {
+                    Event::Restart => Super,
+                }
+            }
+
+            #[state(
+                superstate = outer,
+                entry_action = enter_default_leaf,
+                exit_action = exit_default_leaf
+            )]
+            fn default_leaf(event: &Event) -> Outcome<State> {
+                match event {
+                    Event::Restart => Super,
+                }
+            }
+
+            #[action]
+            fn enter_deep() {
+                trace::record("enter deep");
+            }
+
+            #[action]
+            fn exit_deep() {
+                trace::record("exit deep");
+            }
+
+            #[action]
+            fn enter_inner() {
+                trace::record("enter inner");
+            }
+
+            #[action]
+            fn exit_inner() {
+                trace::record("exit inner");
+            }
+
+            #[action]
+            fn enter_outer() {
+                trace::record("enter outer");
+            }
+
+            #[action]
+            fn exit_outer() {
+                trace::record("exit outer");
+            }
+
+            #[action]
+            fn enter_default_leaf() {
+                trace::record("enter default_leaf");
+            }
+
+            #[action]
+            fn exit_default_leaf() {
+                trace::record("exit default_leaf");
+            }
+        }
+    }
+
+    /// Return an initialized `Ancestor` machine in `deep`, with an empty trace.
+    fn ancestor_machine() -> InitializedStateMachine<ancestor::Ancestor> {
+        let machine = block_on(
+            ancestor::Ancestor
+                .uninitialized_state_machine()
+                .init(&mut ()),
+        );
+
+        trace::take();
+
+        machine
+    }
+
     /// Return an initialized `Nested` machine in `start`, with an empty trace.
     fn nested_machine() -> InitializedStateMachine<nested::Nested> {
         let machine = block_on(nested::Nested.uninitialized_state_machine().init(&mut ()));
@@ -870,6 +982,18 @@ mod awaitable {
         assert_eq!(
             <nested::Nested as sotu::awaitable::IntoStateMachine>::initial(),
             StateTarget::from(nested::State::start())
+        );
+    }
+
+    #[test]
+    fn superstate_constructor_names_its_vertex() {
+        assert_ne!(
+            ancestor::Superstate::outer(),
+            StateTarget::from(ancestor::State::default_leaf())
+        );
+        assert_eq!(
+            ancestor::Superstate::outer().into_leaf(),
+            ancestor::State::default_leaf()
         );
     }
 
@@ -1027,5 +1151,23 @@ mod awaitable {
         );
         assert_eq!(trace::take(), ["exit running"]);
         assert!(machine.is_terminated());
+    }
+
+    #[test]
+    fn ancestor_target_is_exited_and_entered() {
+        let mut machine = ancestor_machine();
+
+        block_on(machine.handle(ancestor::Event::Restart, &mut ()));
+
+        assert_eq!(
+            trace::take(),
+            [
+                "exit deep",
+                "exit inner",
+                "exit outer",
+                "enter outer",
+                "enter default_leaf",
+            ]
+        );
     }
 }
