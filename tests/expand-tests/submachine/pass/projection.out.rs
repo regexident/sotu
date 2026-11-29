@@ -109,19 +109,19 @@ mod door {
         }
     }
     impl Door {
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => Transition(State::closed().into()),
                 Event::Open(_) => Super,
             }
         }
-        fn closed(event: &Event) -> Outcome<State> {
+        fn closed(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Open(_) => Transition(State::opened().into()),
                 Event::Close(_) => Super,
             }
         }
-        fn frame() -> Outcome<State> {
+        fn frame() -> Outcome<Self> {
             Super
         }
     }
@@ -143,8 +143,18 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::opened())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Door> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Door> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Door {
@@ -158,7 +168,7 @@ mod door {
             _shared_storage: &mut Door,
             event: &Event,
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Door> {
             match self {
                 State::Opened {} => Door::opened(event),
                 State::Closed {} => Door::closed(event),
@@ -177,7 +187,7 @@ mod door {
             _shared_storage: &mut Door,
             _event: &Event,
             _context: &mut (),
-        ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Door> {
             match self {
                 Superstate::Frame {} => Door::frame(),
             }
@@ -351,14 +361,14 @@ impl ::core::default::Default for House {
     }
 }
 impl House {
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter(_) => Transition(Superstate::loading().into()),
             _ => Handled,
         }
     }
     /// Events the door lists reach the door before the mount handler.
-    fn loading(event: &Event) -> Outcome<State> {
+    fn loading(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter(_) => Transition(State::idle().into()),
             _ => Handled,
@@ -387,8 +397,10 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn loading() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub fn loading() -> ::sotu::StateTarget<House> {
+        ::sotu::private::composite_target::<
+            House,
+        >(
             State::Loading(
                 ::sotu::StateTarget::into_leaf(
                     <door::Door as ::sotu::Machine>::initial(),
@@ -401,8 +413,18 @@ impl Superstate<'_> {
 impl ::sotu::Machine for House {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<House> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<House> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for House {
@@ -420,7 +442,7 @@ where
         _shared_storage: &mut House,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<House> {
         match self {
             State::Idle {} => House::idle(event),
             State::Loading(_) => ::sotu::Outcome::Super,
@@ -516,7 +538,7 @@ where
         shared_storage: &mut House,
         event: Event,
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, Event> {
+    ) -> ::sotu::private::Dispatched<House, Event> {
         match self {
             State::Loading(node) => {
                 let mount_offset = <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
@@ -569,11 +591,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Loading,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            door::Door,
+                                            House,
+                                        >(target, State::Loading, 1usize),
                                         kind,
                                         handler_offset,
                                     }
@@ -748,7 +769,7 @@ where
         _shared_storage: &mut House,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<House> {
         match self {
             Superstate::Loading(::sotu::SubmachineNode::Inner(_)) => {
                 ::sotu::Outcome::Super
@@ -890,7 +911,7 @@ where
         shared_storage: &mut House,
         event: Event,
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<State, ::core::convert::Infallible, Event> {
+    ) -> ::sotu::private::Dispatched<House, Event> {
         match self {
             Superstate::Loading(::sotu::SubmachineNode::Inner(node)) => {
                 let mount_offset = <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
@@ -945,11 +966,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Loading,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            door::Door,
+                                            House,
+                                        >(target, State::Loading, 1usize),
                                         kind,
                                         handler_offset,
                                     }

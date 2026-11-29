@@ -15,10 +15,10 @@ impl Tracer {
     fn after_transition(&mut self, _source: &State, _target: &State) {
         self.trace.push("after transition");
     }
-    fn a() -> Outcome<State> {
+    fn a() -> Outcome<Self> {
         Transition(State::b().into())
     }
-    fn b() -> Outcome<State> {
+    fn b() -> Outcome<Self> {
         Handled
     }
 }
@@ -37,8 +37,18 @@ impl State {
 impl ::sotu::Machine for Tracer {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::a())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Tracer> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Tracer> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Tracer {
@@ -108,7 +118,7 @@ impl ::sotu::blocking::State<Tracer> for State {
         _shared_storage: &mut Tracer,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Tracer> {
         match self {
             State::A {} => Tracer::a(),
             State::B {} => Tracer::b(),

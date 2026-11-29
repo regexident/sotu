@@ -21,10 +21,10 @@ mod lamp {
         ) {
             self.dispatches += 1;
         }
-        fn dim() -> Outcome<State> {
+        fn dim() -> Outcome<Self> {
             Super
         }
-        fn glowing() -> Outcome<State> {
+        fn glowing() -> Outcome<Self> {
             Handled
         }
     }
@@ -42,8 +42,18 @@ mod lamp {
     impl ::sotu::Machine for Lamp {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::dim())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Lamp> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Lamp> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
@@ -85,7 +95,7 @@ mod lamp {
             _shared_storage: &mut Lamp,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Lamp> {
             match self {
                 State::Dim {} => Lamp::dim(),
             }
@@ -102,7 +112,7 @@ mod lamp {
             _shared_storage: &mut Lamp,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Lamp> {
             match self {
                 Superstate::Glowing {} => Lamp::glowing(),
             }
@@ -139,7 +149,7 @@ impl ::core::default::Default for Desk {
     }
 }
 impl Desk {
-    fn lighting() -> Outcome<State> {
+    fn lighting() -> Outcome<Self> {
         Handled
     }
 }
@@ -159,8 +169,10 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn lighting() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub fn lighting() -> ::sotu::StateTarget<Desk> {
+        ::sotu::private::composite_target::<
+            Desk,
+        >(
             State::Lighting(
                 ::sotu::StateTarget::into_leaf(
                     <lamp::Lamp as ::sotu::Machine>::initial(),
@@ -173,8 +185,18 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Desk {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Superstate::lighting())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Desk> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Desk> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Desk {
@@ -192,7 +214,7 @@ where
         _shared_storage: &mut Desk,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Desk> {
         match self {
             State::Lighting(_) => ::sotu::Outcome::Super,
         }
@@ -281,7 +303,7 @@ where
         shared_storage: &mut Desk,
         event: (),
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
+    ) -> ::sotu::private::Dispatched<Desk, ()> {
         match self {
             State::Lighting(node) => {
                 let mount_offset = <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
@@ -334,11 +356,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Lighting,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            lamp::Lamp,
+                                            Desk,
+                                        >(target, State::Lighting, 1usize),
                                         kind,
                                         handler_offset,
                                     }
@@ -501,7 +522,7 @@ where
         _shared_storage: &mut Desk,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Desk> {
         match self {
             Superstate::Lighting(::sotu::SubmachineNode::Inner(_)) => {
                 ::sotu::Outcome::Super
@@ -643,7 +664,7 @@ where
         shared_storage: &mut Desk,
         event: (),
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<State, ::core::convert::Infallible, ()> {
+    ) -> ::sotu::private::Dispatched<Desk, ()> {
         match self {
             Superstate::Lighting(::sotu::SubmachineNode::Inner(node)) => {
                 let mount_offset = <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
@@ -698,11 +719,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Lighting,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            lamp::Lamp,
+                                            Desk,
+                                        >(target, State::Lighting, 1usize),
                                         kind,
                                         handler_offset,
                                     }

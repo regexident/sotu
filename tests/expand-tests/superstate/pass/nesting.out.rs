@@ -12,24 +12,24 @@ impl ::core::default::Default for Hierarchy {
 }
 impl Hierarchy {
     /// The state below every superstate.
-    fn leaf(event: &Event) -> Outcome<State> {
+    fn leaf(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Super,
         }
     }
-    fn top(event: &Event) -> Outcome<State> {
+    fn top(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Transition(State::leaf().into()),
         }
     }
     /// The nearest superstate of `leaf`.
-    fn inner(event: &Event) -> Outcome<State> {
+    fn inner(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Super,
         }
     }
     /// The outermost superstate, renamed.
-    fn outer(event: &Event) -> Outcome<State> {
+    fn outer(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Transition(State::top().into()),
         }
@@ -57,8 +57,18 @@ pub enum Superstate {
 impl ::sotu::Machine for Hierarchy {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::leaf())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Hierarchy> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Hierarchy> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Hierarchy {
@@ -72,7 +82,7 @@ impl ::sotu::blocking::State<Hierarchy> for State {
         _shared_storage: &mut Hierarchy,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Hierarchy> {
         match self {
             State::Leaf {} => Hierarchy::leaf(event),
             State::Top {} => Hierarchy::top(event),
@@ -91,7 +101,7 @@ impl ::sotu::blocking::Superstate<Hierarchy> for Superstate {
         _shared_storage: &mut Hierarchy,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Hierarchy> {
         match self {
             Superstate::Inner {} => Hierarchy::inner(event),
             Superstate::Outermost {} => Hierarchy::outer(event),

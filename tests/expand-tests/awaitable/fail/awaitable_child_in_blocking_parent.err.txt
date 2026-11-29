@@ -109,7 +109,7 @@ note: required for `State` to implement `sotu::blocking::State<Hall>`
 note: required by a bound in `BlockingSubmachine`
    --> /src/private.rs:<ROW>:<COL>
     |
-225 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
+273 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
     |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -537,7 +537,7 @@ error[E0308]: mismatched types
 note: method defined here
    --> /src/blocking/ext.rs:<ROW>:<COL>
     |
-405 |     fn depth(&mut self) -> usize;
+402 |     fn depth(&mut self) -> usize;
     |        ^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 

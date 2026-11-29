@@ -61,12 +61,12 @@ impl ::core::default::Default for Switch {
     }
 }
 impl Switch {
-    fn off(input: &Event) -> Outcome<State> {
+    fn off(input: &Event) -> Outcome<Self> {
         match input {
             Event::Flip(_) => Transition(State::on().into()),
         }
     }
-    fn on(input: &Event, event: &mut u32) -> Outcome<State> {
+    fn on(input: &Event, event: &mut u32) -> Outcome<Self> {
         *event += 1;
         match input {
             Event::Flip(_) => Transition(State::off().into()),
@@ -90,8 +90,18 @@ impl State {
 impl ::sotu::Machine for Switch {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::off())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Switch> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Switch> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Switch {
@@ -105,7 +115,7 @@ impl ::sotu::blocking::State<Switch> for State {
         _shared_storage: &mut Switch,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Switch> {
         match self {
             State::Off {} => Switch::off(event),
             State::On { event } => Switch::on(event, event),

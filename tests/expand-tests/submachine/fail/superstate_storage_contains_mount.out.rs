@@ -10,7 +10,7 @@ mod door {
         }
     }
     impl Door {
-        fn closed() -> Outcome<State> {
+        fn closed() -> Outcome<Self> {
             Handled
         }
     }
@@ -25,8 +25,18 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::closed())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Door> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Door> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Door {
@@ -40,7 +50,7 @@ mod door {
             _shared_storage: &mut Door,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Door> {
             match self {
                 State::Closed {} => Door::closed(),
             }

@@ -19,14 +19,14 @@ impl Door {
     ///
     /// Toggling it opens it.
     #[inline]
-    fn door_closed(&mut self, event: &Event) -> Outcome<State> {
+    fn door_closed(&mut self, event: &Event) -> Outcome<Self> {
         self.count_opening();
         match event {
             Event::Toggle => Transition(State::door_open().into()),
         }
     }
     /// The door is open.
-    fn door_open(event: &Event) -> Outcome<State> {
+    fn door_open(event: &Event) -> Outcome<Self> {
         match event {
             Event::Toggle => Transition(State::door_closed().into()),
         }
@@ -55,8 +55,18 @@ impl State {
 impl ::sotu::Machine for Door {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::door_closed())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Door> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Door> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Door {
@@ -70,7 +80,7 @@ impl ::sotu::blocking::State<Door> for State {
         shared_storage: &mut Door,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Door> {
         match self {
             State::DoorClosed {} => Door::door_closed(shared_storage, event),
             State::DoorOpen {} => Door::door_open(event),

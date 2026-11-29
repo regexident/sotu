@@ -4,10 +4,10 @@ pub enum Done {
     Finished,
 }
 impl Finisher {
-    fn running() -> Outcome<State, Done> {
+    fn running() -> Outcome<Self> {
         Super
     }
-    fn group() -> Outcome<State, Done> {
+    fn group() -> Outcome<Self> {
         Transition(Target::ExitPoint(Done::Finished))
     }
 }
@@ -25,8 +25,18 @@ pub enum Superstate {
 impl ::sotu::Machine for Finisher {
     type State = State;
     type ExitPoint = Done;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::running())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Finisher> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Finisher> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Finisher {
@@ -40,7 +50,7 @@ impl ::sotu::blocking::State<Finisher> for State {
         _shared_storage: &mut Finisher,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, Done> {
+    ) -> ::sotu::Outcome<Finisher> {
         match self {
             State::Running {} => Finisher::running(),
         }
@@ -57,7 +67,7 @@ impl ::sotu::blocking::Superstate<Finisher> for Superstate {
         _shared_storage: &mut Finisher,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, Done> {
+    ) -> ::sotu::Outcome<Finisher> {
         match self {
             Superstate::Group {} => Finisher::group(),
         }

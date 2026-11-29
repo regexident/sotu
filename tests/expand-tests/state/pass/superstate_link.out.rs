@@ -11,18 +11,18 @@ impl ::core::default::Default for Linked {
     }
 }
 impl Linked {
-    fn member(count: &mut u32, event: &Event) -> Outcome<State> {
+    fn member(count: &mut u32, event: &Event) -> Outcome<Self> {
         *count += 1;
         match event {
             Event::Next => Super,
         }
     }
-    fn alone(event: &Event) -> Outcome<State> {
+    fn alone(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Transition(State::member(0).into()),
         }
     }
-    fn group(count: &u32, event: &Event) -> Outcome<State> {
+    fn group(count: &u32, event: &Event) -> Outcome<Self> {
         match event {
             Event::Next if *count > 1 => Transition(State::alone().into()),
             Event::Next => Handled,
@@ -47,8 +47,18 @@ pub enum Superstate<'sub> {
 impl ::sotu::Machine for Linked {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::member(0))
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Linked> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Linked> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Linked {
@@ -62,7 +72,7 @@ impl ::sotu::blocking::State<Linked> for State {
         _shared_storage: &mut Linked,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Linked> {
         match self {
             State::Member { count } => Linked::member(count, event),
             State::Alone {} => Linked::alone(event),
@@ -83,7 +93,7 @@ impl<'sub> ::sotu::blocking::Superstate<Linked> for Superstate<'sub> {
         _shared_storage: &mut Linked,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Linked> {
         match self {
             Superstate::Group { count } => Linked::group(count, event),
         }

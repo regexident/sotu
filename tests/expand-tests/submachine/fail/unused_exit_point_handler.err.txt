@@ -1,6 +1,6 @@
 error: unused exit point handler
   --> /tests/expand-tests/submachine/fail/unused_exit_point_handler.rs:<ROW>:<COL>
    |
-47 |     fn spare_exited(exit_point: door::DoorExit) -> Outcome<State> {
+47 |     fn spare_exited(exit_point: door::DoorExit) -> Outcome<Self> {
    |        ^^^^^^^^^^^^
 error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

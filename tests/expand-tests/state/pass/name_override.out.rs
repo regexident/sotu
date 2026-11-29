@@ -9,11 +9,11 @@ impl ::core::default::Default for Gate {
 }
 impl Gate {
     /// The gate stands open.
-    fn waiting(ticks: &mut u32) -> Outcome<State> {
+    fn waiting(ticks: &mut u32) -> Outcome<Self> {
         *ticks += 1;
         Transition(State::closed().into())
     }
-    fn shut() -> Outcome<State> {
+    fn shut() -> Outcome<Self> {
         Handled
     }
 }
@@ -33,8 +33,18 @@ impl State {
 impl ::sotu::Machine for Gate {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::door_open(0))
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Gate> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Gate> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Gate {
@@ -48,7 +58,7 @@ impl ::sotu::blocking::State<Gate> for State {
         _shared_storage: &mut Gate,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Gate> {
         match self {
             State::DoorOpen { ticks } => Gate::waiting(ticks),
             State::Closed {} => Gate::shut(),

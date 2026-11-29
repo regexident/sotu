@@ -10,13 +10,13 @@ mod fan {
         }
     }
     impl Fan {
-        fn slow() -> Outcome<State> {
+        fn slow() -> Outcome<Self> {
             Super
         }
-        fn fast() -> Outcome<State> {
+        fn fast() -> Outcome<Self> {
             Super
         }
-        fn spinning() -> Outcome<State> {
+        fn spinning() -> Outcome<Self> {
             Handled
         }
     }
@@ -38,8 +38,18 @@ mod fan {
     impl ::sotu::Machine for Fan {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::slow())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Fan> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Fan> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Fan {
@@ -53,7 +63,7 @@ mod fan {
             _shared_storage: &mut Fan,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Fan> {
             match self {
                 State::Slow {} => Fan::slow(),
                 State::Fast {} => Fan::fast(),
@@ -72,7 +82,7 @@ mod fan {
             _shared_storage: &mut Fan,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Fan> {
             match self {
                 Superstate::Spinning {} => Fan::spinning(),
             }
@@ -109,14 +119,14 @@ impl ::core::default::Default for Room {
     }
 }
 impl Room {
-    fn lit() -> Outcome<State> {
+    fn lit() -> Outcome<Self> {
         Super
     }
     /// The fan keeps its storage between activations.
-    fn cool() -> Outcome<State> {
+    fn cool() -> Outcome<Self> {
         LocalTransition(State::cooling(fan::State::fast()).into())
     }
-    fn powered() -> Outcome<State> {
+    fn powered() -> Outcome<Self> {
         LocalTransition(State::lit().into())
     }
 }
@@ -143,8 +153,10 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn cooling() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub fn cooling() -> ::sotu::StateTarget<Room> {
+        ::sotu::private::composite_target::<
+            Room,
+        >(
             State::Cooling(
                 ::sotu::StateTarget::into_leaf(<fan::Fan as ::sotu::Machine>::initial()),
             ),
@@ -155,8 +167,18 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Room {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::cooling(fan::State::slow()))
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Room> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Room> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Room {
@@ -174,7 +196,7 @@ where
         _shared_storage: &mut Room,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Room> {
         match self {
             State::Lit {} => Room::lit(),
             State::Cooling(_) => ::sotu::Outcome::Super,
@@ -270,7 +292,7 @@ where
         shared_storage: &mut Room,
         event: (),
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
+    ) -> ::sotu::private::Dispatched<Room, ()> {
         match self {
             State::Cooling(node) => {
                 let mount_offset = <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
@@ -323,11 +345,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Cooling,
-                                            2usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            fan::Fan,
+                                            Room,
+                                        >(target, State::Cooling, 2usize),
                                         kind,
                                         handler_offset,
                                     }
@@ -502,7 +523,7 @@ where
         _shared_storage: &mut Room,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Room> {
         match self {
             Superstate::Powered {} => Room::powered(),
             Superstate::Cooling(::sotu::SubmachineNode::Inner(_)) => {
@@ -646,7 +667,7 @@ where
         shared_storage: &mut Room,
         event: (),
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<State, ::core::convert::Infallible, ()> {
+    ) -> ::sotu::private::Dispatched<Room, ()> {
         match self {
             Superstate::Cooling(::sotu::SubmachineNode::Inner(node)) => {
                 let mount_offset = <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
@@ -701,11 +722,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Cooling,
-                                            2usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            fan::Fan,
+                                            Room,
+                                        >(target, State::Cooling, 2usize),
                                         kind,
                                         handler_offset,
                                     }

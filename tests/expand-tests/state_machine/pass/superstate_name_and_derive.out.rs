@@ -1,10 +1,10 @@
 use sotu::prelude::*;
 pub struct Blinker;
 impl Blinker {
-    fn on(count: &mut u8) -> Outcome<State> {
+    fn on(count: &mut u8) -> Outcome<Self> {
         if *count > 9 { Transition(State::on(0).into()) } else { Super }
     }
-    fn blinking(count: &mut u8) -> Outcome<State> {
+    fn blinking(count: &mut u8) -> Outcome<Self> {
         *count += 1;
         Handled
     }
@@ -37,10 +37,12 @@ impl<'sub> ::core::fmt::Debug for Group<'sub> {
     }
 }
 impl Group<'_> {
-    pub fn blinking() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub fn blinking() -> ::sotu::StateTarget<Blinker> {
+        ::sotu::private::composite_target::<
+            Blinker,
+        >(
             ::sotu::StateTarget::into_leaf(
-                ::core::convert::Into::<::sotu::StateTarget<State>>::into(State::on(0)),
+                ::core::convert::Into::<::sotu::StateTarget<Blinker>>::into(State::on(0)),
             ),
             1usize,
         )
@@ -49,8 +51,18 @@ impl Group<'_> {
 impl ::sotu::Machine for Blinker {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::on(0))
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Blinker> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Blinker> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Blinker {
@@ -64,7 +76,7 @@ impl ::sotu::blocking::State<Blinker> for State {
         _shared_storage: &mut Blinker,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Blinker> {
         match self {
             State::On { count } => Blinker::on(count),
         }
@@ -83,7 +95,7 @@ impl<'sub> ::sotu::blocking::Superstate<Blinker> for Group<'sub> {
         _shared_storage: &mut Blinker,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Blinker> {
         match self {
             Group::Blinking { count } => Blinker::blinking(count),
         }

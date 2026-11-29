@@ -12,11 +12,11 @@ impl ::core::default::Default for Probe {
     }
 }
 impl Probe {
-    fn measuring(&mut self, first: &mut u32, second: &mut u32) -> Outcome<State> {
+    fn measuring(&mut self, first: &mut u32, second: &mut u32) -> Outcome<Self> {
         self.seen += *first + *second;
         Transition(State::idle().into())
     }
-    fn idle() -> Outcome<State> {
+    fn idle() -> Outcome<Self> {
         Handled
     }
     fn prepare(second: &mut u32, first: &u32) {
@@ -42,8 +42,18 @@ impl State {
 impl ::sotu::Machine for Probe {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::measuring(1, 2))
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Probe> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Probe> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Probe {
@@ -57,7 +67,7 @@ impl ::sotu::blocking::State<Probe> for State {
         shared_storage: &mut Probe,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Probe> {
         match self {
             State::Measuring { first, second } => {
                 Probe::measuring(shared_storage, first, second)
@@ -104,7 +114,7 @@ mod no_receiver {
         }
     }
     impl Silent {
-        fn only(count: &mut u32) -> Outcome<State> {
+        fn only(count: &mut u32) -> Outcome<Self> {
             *count += 1;
             Handled
         }
@@ -123,8 +133,18 @@ mod no_receiver {
     impl ::sotu::Machine for Silent {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::only(0))
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Silent> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Silent> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Silent {
@@ -138,7 +158,7 @@ mod no_receiver {
             _shared_storage: &mut Silent,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Silent> {
             match self {
                 State::Only { count } => Silent::only(count),
             }

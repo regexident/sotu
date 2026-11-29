@@ -19,7 +19,7 @@ impl ::core::default::Default for Button {
     }
 }
 impl Button {
-    fn idle(event: &Event) -> Outcome<State, Done> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Press => Transition(State::idle().into()),
             Event::Finish => Transition(Target::ExitPoint(Done::Finished)),
@@ -40,8 +40,18 @@ impl State {
 impl ::sotu::Machine for Button {
     type State = State;
     type ExitPoint = Done;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Button> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Button> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::awaitable::IntoStateMachine for Button {
@@ -55,7 +65,7 @@ impl ::sotu::awaitable::State<Button> for State {
         _shared_storage: &mut Button,
         event: &Event,
         _context: &mut (),
-    ) -> impl ::core::future::Future<Output = ::sotu::Outcome<Self, Done>> {
+    ) -> impl ::core::future::Future<Output = ::sotu::Outcome<Button>> {
         async move {
             match self {
                 State::Idle {} => Button::idle(event),
@@ -158,8 +168,7 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::Machine>::ExitPoint,
+            Self,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
@@ -174,8 +183,7 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::Machine>::ExitPoint,
+            Self,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >

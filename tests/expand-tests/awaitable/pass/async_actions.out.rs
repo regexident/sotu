@@ -15,16 +15,16 @@ impl ::core::default::Default for Lamp {
     }
 }
 impl Lamp {
-    fn powered() -> Outcome<State> {
+    fn powered() -> Outcome<Self> {
         Super
     }
-    fn on(lit: &mut bool, event: &Event) -> Outcome<State> {
+    fn on(lit: &mut bool, event: &Event) -> Outcome<Self> {
         match event {
             Event::Flip if *lit => Transition(State::off().into()),
             Event::Flip => Handled,
         }
     }
-    fn off(event: &Event) -> Outcome<State> {
+    fn off(event: &Event) -> Outcome<Self> {
         match event {
             Event::Flip => Transition(State::on(false).into()),
         }
@@ -61,8 +61,18 @@ pub enum Superstate {
 impl ::sotu::Machine for Lamp {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::off())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Lamp> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Lamp> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::awaitable::IntoStateMachine for Lamp {
@@ -76,9 +86,7 @@ impl ::sotu::awaitable::State<Lamp> for State {
         _shared_storage: &mut Lamp,
         event: &Event,
         _context: &mut (),
-    ) -> impl ::core::future::Future<
-        Output = ::sotu::Outcome<Self, ::core::convert::Infallible>,
-    > {
+    ) -> impl ::core::future::Future<Output = ::sotu::Outcome<Lamp>> {
         async move {
             match self {
                 State::On { lit } => Lamp::on(lit, event),
@@ -123,9 +131,7 @@ impl ::sotu::awaitable::Superstate<Lamp> for Superstate {
         _shared_storage: &mut Lamp,
         _event: &Event,
         _context: &mut (),
-    ) -> impl ::core::future::Future<
-        Output = ::sotu::Outcome<State, ::core::convert::Infallible>,
-    > {
+    ) -> impl ::core::future::Future<Output = ::sotu::Outcome<Lamp>> {
         async move {
             match self {
                 Superstate::Powered {} => Lamp::powered(),
@@ -250,8 +256,7 @@ impl ::sotu::private::AwaitableSubmachine for Lamp {
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::Machine>::ExitPoint,
+            Self,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
@@ -266,8 +271,7 @@ impl ::sotu::private::AwaitableSubmachine for Lamp {
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::Machine>::ExitPoint,
+            Self,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >

@@ -1,7 +1,7 @@
 use sotu::prelude::*;
 pub struct Counter;
 impl Counter {
-    fn counting(count: &mut u8) -> Outcome<Phase> {
+    fn counting(count: &mut u8) -> Outcome<Self> {
         *count += 1;
         Handled
     }
@@ -60,8 +60,18 @@ impl Phase {
 impl ::sotu::Machine for Counter {
     type State = Phase;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<Phase> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Phase::counting(0))
+    }
+}
+impl ::core::convert::From<Phase> for ::sotu::StateTarget<Counter> {
+    fn from(leaf: Phase) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<Phase> for ::sotu::Target<Counter> {
+    fn from(leaf: Phase) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Counter {
@@ -75,7 +85,7 @@ impl ::sotu::blocking::State<Counter> for Phase {
         _shared_storage: &mut Counter,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Counter> {
         match self {
             Phase::Counting { count } => Counter::counting(count),
         }

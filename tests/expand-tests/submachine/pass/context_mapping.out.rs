@@ -30,14 +30,14 @@ mod printer {
         ) {
             context.lines.push("transition");
         }
-        fn idle() -> Outcome<State> {
+        fn idle() -> Outcome<Self> {
             Transition(State::printing().into())
         }
-        fn printing(context: &mut Sink<'_, '_>) -> Outcome<State> {
+        fn printing(context: &mut Sink<'_, '_>) -> Outcome<Self> {
             context.lines.push("page");
             Super
         }
-        fn powered() -> Outcome<State> {
+        fn powered() -> Outcome<Self> {
             Handled
         }
         fn warm(context: &mut Sink<'_, '_>) {
@@ -62,8 +62,18 @@ mod printer {
     impl ::sotu::Machine for Printer {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::idle())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Printer> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Printer> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Printer {
@@ -105,7 +115,7 @@ mod printer {
             _shared_storage: &mut Printer,
             _event: &(),
             context: &mut Sink<'ctx, 'data>,
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Printer> {
             match self {
                 State::Idle {} => Printer::idle(),
                 State::Printing {} => Printer::printing(context),
@@ -136,7 +146,7 @@ mod printer {
             _shared_storage: &mut Printer,
             _event: &(),
             _context: &mut Sink<'ctx, 'data>,
-        ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Printer> {
             match self {
                 Superstate::Powered {} => Printer::powered(),
             }
@@ -184,7 +194,7 @@ impl ::core::default::Default for Office {
     }
 }
 impl Office {
-    fn printing() -> Outcome<State> {
+    fn printing() -> Outcome<Self> {
         Handled
     }
 }
@@ -204,8 +214,10 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn printing() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub fn printing() -> ::sotu::StateTarget<Office> {
+        ::sotu::private::composite_target::<
+            Office,
+        >(
             State::Printing(
                 ::sotu::StateTarget::into_leaf(
                     <printer::Printer as ::sotu::Machine>::initial(),
@@ -218,8 +230,18 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Office {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Superstate::printing())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Office> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Office> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Office {
@@ -237,7 +259,7 @@ where
         _shared_storage: &mut Office,
         _event: &(),
         _context: &mut Writer<'ctx, 'data>,
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Office> {
         match self {
             State::Printing(_) => ::sotu::Outcome::Super,
         }
@@ -332,7 +354,7 @@ where
         shared_storage: &mut Office,
         event: (),
         context: &mut Writer<'ctx, 'data>,
-    ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
+    ) -> ::sotu::private::Dispatched<Office, ()> {
         match self {
             State::Printing(node) => {
                 let mount_offset = <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
@@ -394,11 +416,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Printing,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            printer::Printer,
+                                            Office,
+                                        >(target, State::Printing, 1usize),
                                         kind,
                                         handler_offset,
                                     }
@@ -573,7 +594,7 @@ where
         _shared_storage: &mut Office,
         _event: &(),
         _context: &mut Writer<'ctx, 'data>,
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Office> {
         match self {
             Superstate::Printing(::sotu::SubmachineNode::Inner(_)) => {
                 ::sotu::Outcome::Super
@@ -723,7 +744,7 @@ where
         shared_storage: &mut Office,
         event: (),
         context: &mut Writer<'ctx, 'data>,
-    ) -> ::sotu::private::Dispatched<State, ::core::convert::Infallible, ()> {
+    ) -> ::sotu::private::Dispatched<Office, ()> {
         match self {
             Superstate::Printing(::sotu::SubmachineNode::Inner(node)) => {
                 let mount_offset = <<printer::Printer as ::sotu::blocking::IntoStateMachine>::Superstate<
@@ -787,11 +808,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Printing,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            printer::Printer,
+                                            Office,
+                                        >(target, State::Printing, 1usize),
                                         kind,
                                         handler_offset,
                                     }
