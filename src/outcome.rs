@@ -14,6 +14,10 @@ use crate::Machine;
 /// names an exit point, a value of [`Machine::ExitPoint`], leaves the machine
 /// through that exit point.
 ///
+/// `Outcome<M>` implements [`Debug`](fmt::Debug), [`Clone`], [`Copy`],
+/// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`] and
+/// [`Machine::ExitPoint`] implement the trait, whether or not `M` does.
+///
 /// # Transition kinds
 ///
 /// The handling node is the node whose handler returns the outcome. It is the
@@ -90,15 +94,24 @@ pub enum Outcome<M: Machine> {
 /// The destination of a transition of the machine `M`: one of its states, one of
 /// its exit points or the terminate pseudostate.
 ///
-/// A [`StateTarget`] converts into a `Target` through [`From`]. A mounted
-/// machine that returns an exit point hands it to the exit point handler of its
-/// parent, and an exit point that reaches the root machine terminates it.
+/// A [`StateTarget`] converts into a `Target` through [`From`]. Every machine
+/// that `#[state_machine]` generates also provides `From<State>` for its leaf
+/// states, so a handler can write `leaf.into()` wherever a target is expected.
+/// A hand-written machine can implement the same conversion for its leaf type.
+///
+/// A mounted machine that returns an exit point hands it to the exit point
+/// handler of its parent, and an exit point that reaches the root machine
+/// terminates it.
 ///
 /// [`Terminate`](Target::Terminate) ends the root machine from any depth. It
 /// passes every mount boundary unchanged and skips the exit point handlers on
 /// the way. It runs no exit action, no exit point handler and no transition
 /// hook, and the machine records
 /// [`Termination::Terminated`](crate::Termination::Terminated).
+///
+/// `Target<M>` implements [`Debug`](fmt::Debug), [`Clone`], [`Copy`],
+/// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`] and
+/// [`Machine::ExitPoint`] implement the trait, whether or not `M` does.
 ///
 /// # Examples
 ///
@@ -145,6 +158,13 @@ pub enum Target<M: Machine> {
 /// constructors that the macros generate for superstates and mounts return
 /// targets that name the composite node, so a `Transition` to one from inside
 /// that node exits and enters the node.
+///
+/// Every machine that `#[state_machine]` generates provides `From<State>` for
+/// its leaf states, which builds the same target as [`StateTarget::new`].
+///
+/// `StateTarget<M>` implements [`Debug`](fmt::Debug), [`Clone`], [`Copy`],
+/// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`] implements
+/// the trait, whether or not `M` does.
 ///
 /// # Examples
 ///
