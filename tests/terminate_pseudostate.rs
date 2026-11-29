@@ -16,6 +16,7 @@ mod blocking {
         pub enum Event {
             Halt,
             Advance,
+            LocalHalt,
         }
 
         #[state_machine(
@@ -40,6 +41,7 @@ mod blocking {
                 match event {
                     Event::Halt => Transition(Target::Terminate),
                     Event::Advance => Transition(State::resting().into()),
+                    Event::LocalHalt => Super,
                 }
             }
 
@@ -48,6 +50,7 @@ mod blocking {
                 trace::record("outer handles");
 
                 match event {
+                    Event::LocalHalt => LocalTransition(Target::Terminate),
                     Event::Halt | Event::Advance => Super,
                 }
             }
@@ -140,6 +143,28 @@ mod blocking {
         assert!(!machine.is_terminated());
         assert_eq!(machine.state(), &halting::State::Running {});
     }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition to the terminate pseudostate")]
+    fn local_transition_to_terminate_panics() {
+        let mut machine = halting_machine();
+
+        machine.handle(halting::Event::LocalHalt, &mut ());
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_to_terminate_terminates() {
+        let mut machine = halting_machine();
+
+        assert_eq!(
+            machine.handle(halting::Event::LocalHalt, &mut ()),
+            Some(&Termination::Terminated)
+        );
+        assert_eq!(trace::take(), ["running handles", "outer handles"]);
+        assert_eq!(machine.state(), &halting::State::Running {});
+    }
 }
 
 #[cfg(feature = "async")]
@@ -160,6 +185,7 @@ mod awaitable {
         pub enum Event {
             Halt,
             Advance,
+            LocalHalt,
         }
 
         #[state_machine(
@@ -185,6 +211,7 @@ mod awaitable {
                 match event {
                     Event::Halt => Transition(Target::Terminate),
                     Event::Advance => Transition(State::resting().into()),
+                    Event::LocalHalt => Super,
                 }
             }
 
@@ -193,6 +220,7 @@ mod awaitable {
                 trace::record("outer handles");
 
                 match event {
+                    Event::LocalHalt => LocalTransition(Target::Terminate),
                     Event::Halt | Event::Advance => Super,
                 }
             }
@@ -286,6 +314,28 @@ mod awaitable {
         assert_eq!(trace::take(), ["enter outer", "enter running"]);
         assert_eq!(machine.termination(), None);
         assert!(!machine.is_terminated());
+        assert_eq!(machine.state(), &halting::State::Running {});
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "local transition to the terminate pseudostate")]
+    fn local_transition_to_terminate_panics() {
+        let mut machine = halting_machine();
+
+        block_on(machine.handle(halting::Event::LocalHalt, &mut ()));
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn local_transition_to_terminate_terminates() {
+        let mut machine = halting_machine();
+
+        assert_eq!(
+            block_on(machine.handle(halting::Event::LocalHalt, &mut ())),
+            Some(&Termination::Terminated)
+        );
+        assert_eq!(trace::take(), ["running handles", "outer handles"]);
         assert_eq!(machine.state(), &halting::State::Running {});
     }
 }

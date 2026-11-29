@@ -33,9 +33,9 @@
 /// entered.
 ///
 /// A local transition is ill-formed when it is returned by a leaf state, names
-/// a target outside the handling node, names the handling node itself, or names
-/// an exit point. Release builds treat an ill-formed local transition exactly
-/// as a `Transition` to the same target.
+/// a target outside the handling node, names the handling node itself, names
+/// an exit point, or names the terminate pseudostate. Release builds treat an
+/// ill-formed local transition exactly as a `Transition` to the same target.
 ///
 /// # Examples
 ///
@@ -54,8 +54,9 @@
 /// `LocalTransition`, with one of the messages
 /// `local transition from a leaf state`,
 /// `local transition to a target outside its source`,
-/// `local transition to its own source` or
-/// `local transition to an exit point`.
+/// `local transition to its own source`,
+/// `local transition to an exit point` or
+/// `local transition to the terminate pseudostate`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Outcome<S, X = core::convert::Infallible> {
     /// Consume the event.
