@@ -8,7 +8,7 @@ use common::async_tree::AsyncTree;
 use common::tree::{Input, Node, Record};
 use futures::executor::block_on;
 use sotu::awaitable::{IntoStateMachine, IntoStateMachineExt, State, StateMachine};
-use sotu::prelude::{Machine, Outcome, StateTarget};
+use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Ticker Machine
 
@@ -27,8 +27,20 @@ impl Machine for Ticker {
     type State = TickerState;
     type ExitPoint = Infallible;
 
-    fn initial() -> StateTarget<TickerState> {
+    fn initial() -> StateTarget<Self> {
         TickerState::Running.into()
+    }
+}
+
+impl From<TickerState> for StateTarget<Ticker> {
+    fn from(leaf: TickerState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<TickerState> for Target<Ticker> {
+    fn from(leaf: TickerState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -44,7 +56,7 @@ impl State<Ticker> for TickerState {
         shared_storage: &mut Ticker,
         _event: &(),
         _context: &mut (),
-    ) -> Outcome<TickerState, Infallible> {
+    ) -> Outcome<Ticker> {
         shared_storage.ticks += 1;
 
         Outcome::Handled
@@ -67,8 +79,20 @@ impl Machine for Probe {
     type State = ProbeState;
     type ExitPoint = Infallible;
 
-    fn initial() -> StateTarget<ProbeState> {
+    fn initial() -> StateTarget<Self> {
         ProbeState::Only.into()
+    }
+}
+
+impl From<ProbeState> for StateTarget<Probe> {
+    fn from(leaf: ProbeState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<ProbeState> for Target<Probe> {
+    fn from(leaf: ProbeState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -84,7 +108,7 @@ impl State<Probe> for ProbeState {
         _shared_storage: &mut Probe,
         _event: &(),
         _context: &mut (),
-    ) -> Outcome<ProbeState, Infallible> {
+    ) -> Outcome<Probe> {
         Outcome::Handled
     }
 }

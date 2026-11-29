@@ -5,12 +5,12 @@ struct Counter;
 #[state_machine(initial = State::on())]
 impl Counter {
     #[state(superstate = group)]
-    fn on() -> Outcome<State> {
+    fn on() -> Outcome<Self> {
         Super
     }
 
     #[superstate]
-    fn group(counter: &u32) -> Outcome<State> {
+    fn group(counter: &u32) -> Outcome<Self> {
         Handled
     }
 }

@@ -19,12 +19,12 @@ mod lamp {
         }
 
         #[state(superstate = glowing)]
-        fn dim() -> Outcome<State> {
+        fn dim() -> Outcome<Self> {
             Super
         }
 
         #[superstate]
-        fn glowing() -> Outcome<State> {
+        fn glowing() -> Outcome<Self> {
             Handled
         }
     }
@@ -38,7 +38,7 @@ pub struct Desk {
 #[state_machine(initial = Superstate::lighting())]
 impl Desk {
     #[submachine(machine = lamp::Lamp, field = lamp)]
-    fn lighting() -> Outcome<State> {
+    fn lighting() -> Outcome<Self> {
         Handled
     }
 }

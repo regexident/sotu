@@ -21,7 +21,7 @@ where
     U: Default,
 {
     #[state]
-    fn empty(&mut self, event: &Event<T>) -> Outcome<State<T, N>> {
+    fn empty(&mut self, event: &Event<T>) -> Outcome<Self> {
         match event {
             Event::Put(Put(item)) => {
                 self.label = U::default();
@@ -32,14 +32,14 @@ where
     }
 
     #[state(superstate = stocked, local_storage(items: [T; N]))]
-    fn filled(event: &Event<T>) -> Outcome<State<T, N>> {
+    fn filled(event: &Event<T>) -> Outcome<Self> {
         match event {
             Event::Put(_) => Super,
         }
     }
 
     #[superstate]
-    fn stocked(items: &mut [T; N], event: &Event<T>) -> Outcome<State<T, N>> {
+    fn stocked(items: &mut [T; N], event: &Event<T>) -> Outcome<Self> {
         match event {
             Event::Put(Put(item)) => {
                 if let Some(first) = items.first_mut() {

@@ -10,14 +10,14 @@ pub struct Counter;
 #[state_machine(initial = State::idle(), state(derive(Serialize, Deserialize)))]
 impl Counter {
     #[state]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Transition(State::counting(0).into()),
         }
     }
 
     #[state]
-    fn counting(total: &mut u32, event: &Event) -> Outcome<State> {
+    fn counting(total: &mut u32, event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => {
                 *total += 1;

@@ -9,7 +9,7 @@ mod inner {
     #[state_machine(initial = State::leaf())]
     impl Inner {
         #[state]
-        fn leaf() -> Outcome<State> {
+        fn leaf() -> Outcome<Self> {
             Handled
         }
     }
@@ -28,7 +28,7 @@ mod outer {
     #[state_machine(initial = Superstate::nested())]
     impl Outer {
         #[submachine(machine = inner::Inner, field = inner)]
-        fn nested() -> Outcome<State> {
+        fn nested() -> Outcome<Self> {
             Handled
         }
     }
@@ -42,7 +42,7 @@ pub struct Nest {
 #[state_machine(initial = Superstate::holding())]
 impl Nest {
     #[submachine(machine = outer::Outer, field = outer)]
-    fn holding() -> Outcome<State> {
+    fn holding() -> Outcome<Self> {
         Handled
     }
 }

@@ -24,7 +24,7 @@ mod logger {
     #[state_machine(initial = Phase::idle(), state(name = Phase), exit_point = Done)]
     impl Logger {
         #[state(superstate = active, entry_action = enter_idle)]
-        fn idle(&mut self, event: &Event) -> Outcome<Phase, Done> {
+        fn idle(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Advance(_) => {
                     self.log.push("advance");
@@ -36,7 +36,7 @@ mod logger {
         }
 
         #[state(superstate = active)]
-        fn counting(&mut self, count: &mut u8, event: &Event) -> Outcome<Phase, Done> {
+        fn counting(&mut self, count: &mut u8, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Advance(_) => {
                     self.log.push("count");
@@ -49,7 +49,7 @@ mod logger {
         }
 
         #[superstate(exit_action = leave_active)]
-        fn active(&mut self, event: &Event) -> Outcome<Phase, Done> {
+        fn active(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Advance(_) => Handled,
                 Event::Finish(_) => {

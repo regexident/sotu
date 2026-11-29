@@ -19,7 +19,7 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state(superstate = frame)]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => Transition(State::closed().into()),
                 Event::Open(_) => Super,
@@ -27,7 +27,7 @@ mod door {
         }
 
         #[state(superstate = frame)]
-        fn closed(event: &Event) -> Outcome<State> {
+        fn closed(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Open(_) => Transition(State::opened().into()),
                 Event::Close(_) => Super,
@@ -35,7 +35,7 @@ mod door {
         }
 
         #[superstate]
-        fn frame() -> Outcome<State> {
+        fn frame() -> Outcome<Self> {
             Super
         }
     }
@@ -58,7 +58,7 @@ pub struct House {
 #[state_machine(initial = State::idle())]
 impl House {
     #[state]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter(_) => Transition(Superstate::loading().into()),
             _ => Handled,
@@ -67,7 +67,7 @@ impl House {
 
     /// Events the door lists reach the door before the mount handler.
     #[submachine(machine = door::Door, field = door)]
-    fn loading(event: &Event) -> Outcome<State> {
+    fn loading(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter(_) => Transition(State::idle().into()),
             _ => Handled,

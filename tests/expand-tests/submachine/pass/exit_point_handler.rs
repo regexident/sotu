@@ -22,7 +22,7 @@ mod door {
     #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state(superstate = frame)]
-        fn opened(event: &Event) -> Outcome<State, DoorExit> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => Super,
             }
@@ -30,7 +30,7 @@ mod door {
 
         /// The door exits from its superstate as well as from its leaves.
         #[superstate]
-        fn frame(event: &Event) -> Outcome<State, DoorExit> {
+        fn frame(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
             }
@@ -54,7 +54,7 @@ pub struct House {
 #[state_machine(initial = State::idle())]
 impl House {
     #[state]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Start(_) => Transition(Superstate::loading().into()),
             Event::Close(_) => Handled,
@@ -63,7 +63,7 @@ impl House {
 
     /// The door's exits go to `door_exited`.
     #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
-    fn loading(event: &Event) -> Outcome<State> {
+    fn loading(event: &Event) -> Outcome<Self> {
         match event {
             Event::Start(_) => Handled,
             Event::Close(_) => Super,
@@ -71,7 +71,7 @@ impl House {
     }
 
     #[exit_point_handler]
-    fn door_exited(submachine: &mut door::Door, exit_point: door::DoorExit) -> Outcome<State> {
+    fn door_exited(submachine: &mut door::Door, exit_point: door::DoorExit) -> Outcome<Self> {
         match exit_point {
             door::DoorExit::Closed if submachine.openings > 0 => Transition(State::idle().into()),
             door::DoorExit::Closed => Super,

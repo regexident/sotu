@@ -8,7 +8,7 @@ pub struct Counter;
 )]
 impl Counter {
     #[state]
-    fn counting(count: &mut u8) -> Outcome<Phase> {
+    fn counting(count: &mut u8) -> Outcome<Self> {
         *count += 1;
 
         Handled

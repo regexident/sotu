@@ -27,12 +27,12 @@ mod blinky {
     #[state_machine(initial = State::led_on())]
     impl Blinky {
         #[superstate(entry_action = enter_blinking)]
-        fn blinking() -> Outcome<State> {
+        fn blinking() -> Outcome<Self> {
             Super
         }
 
         #[state(superstate = blinking, entry_action = enter_led_on, exit_action = exit_led_on)]
-        async fn led_on(event: &Event) -> Outcome<State> {
+        async fn led_on(event: &Event) -> Outcome<Self> {
             pending_once().await;
 
             match event {
@@ -41,7 +41,7 @@ mod blinky {
         }
 
         #[state(superstate = blinking, entry_action = enter_led_off)]
-        async fn led_off(event: &Event) -> Outcome<State> {
+        async fn led_off(event: &Event) -> Outcome<Self> {
             pending_once().await;
 
             match event {
@@ -148,7 +148,7 @@ mod deferrer {
         }
 
         #[state(superstate = group)]
-        fn leaf(&mut self, event: &Event) -> Outcome<State> {
+        fn leaf(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     self.trace.push("leaf");
@@ -159,7 +159,7 @@ mod deferrer {
         }
 
         #[superstate]
-        fn group(&mut self, event: &Event) -> Outcome<State> {
+        fn group(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     self.trace.push("group");
@@ -210,7 +210,7 @@ mod flagged {
     #[state_machine(initial = State::idle(), awaitable)]
     impl Flagged {
         #[state(exit_action = leave_idle)]
-        fn idle(&mut self, event: &Event) -> Outcome<State> {
+        fn idle(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Press(_) => {
                     self.trace.push("idle");
@@ -221,7 +221,7 @@ mod flagged {
         }
 
         #[state(entry_action = enter_busy)]
-        fn busy(event: &Event) -> Outcome<State> {
+        fn busy(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Press(_) => Handled,
             }
@@ -272,7 +272,7 @@ mod counter {
     #[state_machine(initial = State::on(0))]
     impl Counter {
         #[superstate]
-        fn outer(&mut self, counter: &u32, event: &Event) -> Outcome<State> {
+        fn outer(&mut self, counter: &u32, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Bump(_) => {
                     self.seen.push(*counter);
@@ -283,7 +283,7 @@ mod counter {
         }
 
         #[superstate(superstate = outer)]
-        async fn counting(counter: &mut u32, event: &Event) -> Outcome<State> {
+        async fn counting(counter: &mut u32, event: &Event) -> Outcome<Self> {
             pending_once().await;
 
             match event {
@@ -296,7 +296,7 @@ mod counter {
         }
 
         #[state(superstate = counting, local_storage(counter: u32))]
-        fn on(event: &Event) -> Outcome<State> {
+        fn on(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Bump(_) => Super,
             }
@@ -347,7 +347,7 @@ mod finisher {
     #[state_machine(initial = State::running(), exit_point = Done)]
     impl Finisher {
         #[state(entry_action = enter_running)]
-        fn running(event: &Event) -> Outcome<State, Done> {
+        fn running(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Next(_) => Transition(State::finishing().into()),
                 Event::Finish(_) => Handled,
@@ -355,7 +355,7 @@ mod finisher {
         }
 
         #[state]
-        async fn finishing(event: &Event) -> Outcome<State, Done> {
+        async fn finishing(event: &Event) -> Outcome<Self> {
             pending_once().await;
 
             match event {
@@ -461,17 +461,17 @@ mod nested {
         }
 
         #[superstate(exit_action = exit_outer)]
-        fn outer() -> Outcome<State> {
+        fn outer() -> Outcome<Self> {
             Super
         }
 
         #[superstate(superstate = outer, exit_action = exit_inner)]
-        fn inner() -> Outcome<State> {
+        fn inner() -> Outcome<Self> {
             Super
         }
 
         #[state(superstate = inner, exit_action = exit_inner_leaf)]
-        fn inner_leaf(event: &Event) -> Outcome<State> {
+        fn inner_leaf(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Go(_) => Transition(State::top_leaf().into()),
                 Event::Ignore(_) => Handled,
@@ -479,7 +479,7 @@ mod nested {
         }
 
         #[state(entry_action = enter_top_leaf)]
-        fn top_leaf(event: &Event) -> Outcome<State> {
+        fn top_leaf(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Go(_) | Event::Ignore(_) => Handled,
             }

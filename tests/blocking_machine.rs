@@ -4,7 +4,7 @@ use core::convert::Infallible;
 
 use common::tree::{Finished, Input, Leaf, Node, Record, Tree, TreeState};
 use sotu::blocking::{InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State};
-use sotu::prelude::{Machine, Outcome, StateTarget, Termination};
+use sotu::prelude::{Machine, Outcome, StateTarget, Target, Termination};
 
 // MARK: Nested Machine
 
@@ -34,8 +34,20 @@ impl Machine for Nested {
     type State = NestedState;
     type ExitPoint = Infallible;
 
-    fn initial() -> StateTarget<NestedState> {
+    fn initial() -> StateTarget<Self> {
         NestedState::Only.into()
+    }
+}
+
+impl From<NestedState> for StateTarget<Nested> {
+    fn from(leaf: NestedState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<NestedState> for Target<Nested> {
+    fn from(leaf: NestedState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -69,7 +81,7 @@ impl State<Nested> for NestedState {
         _shared_storage: &mut Nested,
         _event: &(),
         _context: &mut (),
-    ) -> Outcome<NestedState, Infallible> {
+    ) -> Outcome<Nested> {
         Outcome::Transition(NestedState::Only.into())
     }
 

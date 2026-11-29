@@ -2,6 +2,7 @@ mod common;
 
 use core::convert::Infallible;
 
+use common::bytes::Bytes;
 use common::tree::{InnerLeaf, Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate};
 use sotu::blocking::{IntoStateMachine, State, Superstate};
 use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
@@ -21,8 +22,20 @@ impl Machine for Probe {
     type State = ProbeState;
     type ExitPoint = Infallible;
 
-    fn initial() -> StateTarget<ProbeState> {
+    fn initial() -> StateTarget<Self> {
         ProbeState::Only.into()
+    }
+}
+
+impl From<ProbeState> for StateTarget<Probe> {
+    fn from(leaf: ProbeState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<ProbeState> for Target<Probe> {
+    fn from(leaf: ProbeState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -38,7 +51,7 @@ impl State<Probe> for ProbeState {
         _shared_storage: &mut Probe,
         _event: &(),
         _context: &mut (),
-    ) -> Outcome<ProbeState, Infallible> {
+    ) -> Outcome<Probe> {
         Outcome::Handled
     }
 }
@@ -66,7 +79,7 @@ fn superstate_default_dispatch_calls_handler() {
         dispatched,
         Dispatched {
             outcome: NodeOutcome::Transition {
-                target: StateTarget::from(TreeState::A1),
+                target: StateTarget::new(TreeState::A1),
                 kind: TransitionKind::Local,
                 handler_offset: 0,
             },
@@ -94,7 +107,7 @@ fn default_dispatch_calls_handler_and_returns_event() {
         dispatched,
         Dispatched {
             outcome: NodeOutcome::Transition {
-                target: StateTarget::from(TreeState::C),
+                target: StateTarget::new(TreeState::C),
                 kind: TransitionKind::External,
                 handler_offset: 0,
             },
@@ -114,7 +127,7 @@ fn default_dispatch_maps_external_transition_with_zero_offset() {
         dispatched,
         Dispatched {
             outcome: NodeOutcome::Transition {
-                target: StateTarget::from(TreeState::B2 { visits: 0 }),
+                target: StateTarget::new(TreeState::B2 { visits: 0 }),
                 kind: TransitionKind::External,
                 handler_offset: 0,
             },
@@ -152,38 +165,40 @@ fn default_internal_transition_hooks_do_nothing() {
 #[test]
 fn node_outcome_from_outcome_maps_every_variant() {
     assert_eq!(
-        NodeOutcome::from(Outcome::<u8, u8>::Handled),
+        NodeOutcome::from(Outcome::<Bytes>::Handled),
         NodeOutcome::Handled
     );
     assert_eq!(
-        NodeOutcome::from(Outcome::<u8, u8>::Super),
+        NodeOutcome::from(Outcome::<Bytes>::Super),
         NodeOutcome::Super
     );
     assert_eq!(
-        NodeOutcome::from(Outcome::<u8, u8>::Transition(1.into())),
+        NodeOutcome::from(Outcome::<Bytes>::Transition(StateTarget::new(1).into())),
         NodeOutcome::Transition {
-            target: StateTarget::from(1),
+            target: StateTarget::new(1),
             kind: TransitionKind::External,
             handler_offset: 0,
         }
     );
     assert_eq!(
-        NodeOutcome::from(Outcome::<u8, u8>::LocalTransition(2.into())),
+        NodeOutcome::from(Outcome::<Bytes>::LocalTransition(
+            StateTarget::new(2).into()
+        )),
         NodeOutcome::Transition {
-            target: StateTarget::from(2),
+            target: StateTarget::new(2),
             kind: TransitionKind::Local,
             handler_offset: 0,
         }
     );
     assert_eq!(
-        NodeOutcome::from(Outcome::<u8, u8>::Transition(Target::ExitPoint(3))),
+        NodeOutcome::from(Outcome::<Bytes>::Transition(Target::ExitPoint(3))),
         NodeOutcome::ExitPoint(3)
     );
 
     // A local transition to an exit point panics in debug builds.
     #[cfg(not(debug_assertions))]
     assert_eq!(
-        NodeOutcome::from(Outcome::<u8, u8>::LocalTransition(Target::ExitPoint(4))),
+        NodeOutcome::from(Outcome::<Bytes>::LocalTransition(Target::ExitPoint(4))),
         NodeOutcome::ExitPoint(4)
     );
 }
@@ -191,24 +206,24 @@ fn node_outcome_from_outcome_maps_every_variant() {
 #[test]
 fn with_handler_offset_sets_only_transition_offsets() {
     assert_eq!(
-        NodeOutcome::<u8, u8>::Transition {
-            target: StateTarget::from(1),
+        NodeOutcome::<Bytes>::Transition {
+            target: StateTarget::new(1),
             kind: TransitionKind::Local,
             handler_offset: 5,
         }
         .with_handler_offset(2),
         NodeOutcome::Transition {
-            target: StateTarget::from(1),
+            target: StateTarget::new(1),
             kind: TransitionKind::Local,
             handler_offset: 2,
         }
     );
     assert_eq!(
-        NodeOutcome::<u8, u8>::ExitPoint(7).with_handler_offset(2),
+        NodeOutcome::<Bytes>::ExitPoint(7).with_handler_offset(2),
         NodeOutcome::ExitPoint(7)
     );
     assert_eq!(
-        NodeOutcome::<u8, u8>::Handled.with_handler_offset(2),
+        NodeOutcome::<Bytes>::Handled.with_handler_offset(2),
         NodeOutcome::Handled
     );
 }

@@ -45,7 +45,7 @@ mod blocking_door {
     #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state(entry_action = count_opening)]
-        fn opened(event: &DoorEvent) -> Outcome<State, DoorExit> {
+        fn opened(event: &DoorEvent) -> Outcome<Self> {
             match event {
                 DoorEvent::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
                 DoorEvent::Open(_) => Handled,
@@ -88,7 +88,7 @@ macro_rules! washer {
             #[state_machine(initial = State::idle(), awaitable)]
             impl Washer {
                 #[state]
-                fn idle(event: &Event) -> Outcome<State> {
+                fn idle(event: &Event) -> Outcome<Self> {
                     match event {
                         Event::Start(_) => Transition(Superstate::loading().into()),
                         _ => Super,
@@ -96,7 +96,7 @@ macro_rules! washer {
                 }
 
                 #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
-                fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
+                fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<Self> {
                     match event {
                         Event::Tick(_) if submachine.openings > 3 => {
                             Transition(State::idle().into())
@@ -106,14 +106,14 @@ macro_rules! washer {
                 }
 
                 #[exit_point_handler]
-                fn door_exited(exit_point: DoorExit) -> Outcome<State> {
+                fn door_exited(exit_point: DoorExit) -> Outcome<Self> {
                     match exit_point {
                         DoorExit::Closed => Transition(State::washing().into()),
                     }
                 }
 
                 #[state]
-                fn washing(&mut self, event: &Event) -> Outcome<State> {
+                fn washing(&mut self, event: &Event) -> Outcome<Self> {
                     match event {
                         Event::Tick(_) => {
                             self.cycles += 1;
@@ -179,7 +179,7 @@ mod awaitable_door {
     #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state(entry_action = count_opening)]
-        fn opened(event: &DoorEvent) -> Outcome<State, DoorExit> {
+        fn opened(event: &DoorEvent) -> Outcome<Self> {
             match event {
                 DoorEvent::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
                 DoorEvent::Open(_) => Handled,
@@ -282,7 +282,7 @@ mod leaf {
         }
 
         #[state(entry_action = enter_idle, exit_action = exit_idle)]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Ping(_) => {
                     trace::record("leaf-leaf handled");
@@ -294,7 +294,7 @@ mod leaf {
         }
 
         #[state(entry_action = enter_active)]
-        fn active() -> Outcome<State> {
+        fn active() -> Outcome<Self> {
             Handled
         }
 
@@ -387,7 +387,7 @@ mod middle {
         }
 
         #[state]
-        fn busy(event: &Event) -> Outcome<State> {
+        fn busy(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter(_) => Transition(Superstate::nesting().into()),
                 Event::Ping(_) | Event::Flip(_) => Super,
@@ -395,7 +395,7 @@ mod middle {
         }
 
         #[submachine(machine = leaf::Leaf, field = leaf)]
-        fn nesting(event: &Event) -> Outcome<State> {
+        fn nesting(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter(_) | Event::Ping(_) | Event::Flip(_) => Handled,
             }
@@ -456,7 +456,7 @@ mod root {
         }
 
         #[submachine(machine = middle::Middle, field = middle)]
-        fn mount(event: &Event) -> Outcome<State> {
+        fn mount(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter(_) | Event::Ping(_) | Event::Flip(_) => Handled,
             }
@@ -556,7 +556,7 @@ mod tracked_door {
     #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state(entry_action = enter_opened, exit_action = exit_opened)]
-        fn opened(event: &Event) -> Outcome<State, DoorExit> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
             }
@@ -599,7 +599,7 @@ mod laundry {
     #[state_machine(initial = State::idle())]
     impl Laundry {
         #[state]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(Superstate::loading().into()),
                 _ => Handled,
@@ -611,7 +611,7 @@ mod laundry {
             field = door,
             exit_point_handler = door_exited
         )]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Leave(_) => Transition(State::idle().into()),
                 _ => Handled,
@@ -619,7 +619,7 @@ mod laundry {
         }
 
         #[exit_point_handler]
-        async fn door_exited(&self, exit_point: tracked_door::DoorExit) -> Outcome<State> {
+        async fn door_exited(&self, exit_point: tracked_door::DoorExit) -> Outcome<Self> {
             pending_once().await;
 
             match exit_point {
@@ -628,7 +628,7 @@ mod laundry {
         }
 
         #[state(entry_action = enter_washing)]
-        fn washing() -> Outcome<State> {
+        fn washing() -> Outcome<Self> {
             Super
         }
 
@@ -726,14 +726,14 @@ mod child {
         }
 
         #[state(superstate = group)]
-        fn leaf(event: &Event) -> Outcome<State> {
+        fn leaf(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Climb(_) => Super,
             }
         }
 
         #[superstate]
-        fn group() -> Outcome<State> {
+        fn group() -> Outcome<Self> {
             Handled
         }
     }
@@ -774,7 +774,7 @@ mod parent {
     #[state_machine(initial = Superstate::reading(), context = Outer, awaitable)]
     impl Parent {
         #[submachine(machine = child::Child, field = child, context = map_context)]
-        fn reading(event: &Event) -> Outcome<State> {
+        fn reading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Climb(_) => Handled,
             }

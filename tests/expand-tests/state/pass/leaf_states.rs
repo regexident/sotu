@@ -18,7 +18,7 @@ enum Event {
 #[state_machine(initial = State::off())]
 impl Switch {
     #[state]
-    fn off(&mut self, event: &Event) -> Outcome<State> {
+    fn off(&mut self, event: &Event) -> Outcome<Self> {
         match event {
             Event::Flip(_) => {
                 self.flips += 1;
@@ -30,7 +30,7 @@ impl Switch {
     }
 
     #[state]
-    fn on(event: &Event) -> Outcome<State> {
+    fn on(event: &Event) -> Outcome<Self> {
         match event {
             Event::Flip(_) => Transition(State::off().into()),
             Event::Noop(_) => Super,

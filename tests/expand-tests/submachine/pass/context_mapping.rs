@@ -32,19 +32,19 @@ mod printer {
         }
 
         #[state(superstate = powered, entry_action = warm)]
-        fn idle() -> Outcome<State> {
+        fn idle() -> Outcome<Self> {
             Transition(State::printing().into())
         }
 
         #[state(superstate = powered)]
-        fn printing(context: &mut Sink<'_, '_>) -> Outcome<State> {
+        fn printing(context: &mut Sink<'_, '_>) -> Outcome<Self> {
             context.lines.push("page");
 
             Super
         }
 
         #[superstate]
-        fn powered() -> Outcome<State> {
+        fn powered() -> Outcome<Self> {
             Handled
         }
 
@@ -74,7 +74,7 @@ pub struct Office {
 #[state_machine(initial = Superstate::printing(), context = Writer<'ctx, 'data>)]
 impl Office {
     #[submachine(machine = printer::Printer, field = printer, context = map_context)]
-    fn printing() -> Outcome<State> {
+    fn printing() -> Outcome<Self> {
         Handled
     }
 }

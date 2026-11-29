@@ -11,7 +11,7 @@ mod lamp {
     #[state_machine(initial = State::off())]
     impl Lamp {
         #[state(entry_action = reset)]
-        fn off(&mut self) -> Outcome<State> {
+        fn off(&mut self) -> Outcome<Self> {
             self.toggles += 1;
 
             Handled
@@ -32,7 +32,7 @@ pub struct Room {
 #[state_machine(initial = Superstate::lit(), context = u32)]
 impl Room {
     #[submachine(machine = lamp::Lamp, field = lamp, context = sotu::event::unit_context)]
-    fn lit(context: &mut u32) -> Outcome<State> {
+    fn lit(context: &mut u32) -> Outcome<Self> {
         *context += 1;
 
         Handled

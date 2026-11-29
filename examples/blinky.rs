@@ -46,7 +46,7 @@ struct Blinky;
 #[state_machine(initial = Superstate::blinking())]
 impl Blinky {
     #[state(superstate = blinking, entry_action = enter_led_on, exit_action = exit_led_on)]
-    fn led_on(event: &Event) -> Outcome<State> {
+    fn led_on(event: &Event) -> Outcome<Self> {
         match event {
             Event::TimerElapsed(_) => Transition(State::led_off().into()),
             Event::ButtonPressed(_) => Super,
@@ -54,7 +54,7 @@ impl Blinky {
     }
 
     #[state(superstate = blinking, entry_action = enter_led_off, exit_action = exit_led_off)]
-    fn led_off(event: &Event) -> Outcome<State> {
+    fn led_off(event: &Event) -> Outcome<Self> {
         match event {
             Event::TimerElapsed(_) => Transition(State::led_on().into()),
             Event::ButtonPressed(_) => Super,
@@ -66,7 +66,7 @@ impl Blinky {
         entry_action = enter_blinking,
         exit_action = exit_blinking
     )]
-    fn blinking(event: &Event) -> Outcome<State> {
+    fn blinking(event: &Event) -> Outcome<Self> {
         match event {
             Event::ButtonPressed(_) => Transition(State::not_blinking().into()),
             Event::TimerElapsed(_) => Super,
@@ -74,7 +74,7 @@ impl Blinky {
     }
 
     #[state(entry_action = enter_not_blinking, exit_action = exit_not_blinking)]
-    fn not_blinking(event: &Event) -> Outcome<State> {
+    fn not_blinking(event: &Event) -> Outcome<Self> {
         match event {
             Event::ButtonPressed(_) => Transition(State::led_on().into()),
             Event::TimerElapsed(_) => Handled,

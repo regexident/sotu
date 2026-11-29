@@ -9,7 +9,7 @@ use futures::executor::block_on;
 use sotu::StateOrSuperstate;
 use sotu::awaitable::TransitionHook;
 use sotu::awaitable::{DispatchHook, IntoStateMachine, State};
-use sotu::prelude::{Machine, Outcome, StateTarget};
+use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Probe Machine
 
@@ -25,8 +25,20 @@ impl Machine for Counter {
     type State = CounterState;
     type ExitPoint = Infallible;
 
-    fn initial() -> StateTarget<CounterState> {
+    fn initial() -> StateTarget<Self> {
         CounterState::Only.into()
+    }
+}
+
+impl From<CounterState> for StateTarget<Counter> {
+    fn from(leaf: CounterState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<CounterState> for Target<Counter> {
+    fn from(leaf: CounterState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -42,7 +54,7 @@ impl State<Counter> for CounterState {
         _shared_storage: &mut Counter,
         _event: &(),
         _context: &mut u32,
-    ) -> Outcome<CounterState, Infallible> {
+    ) -> Outcome<Counter> {
         Outcome::Handled
     }
 }

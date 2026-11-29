@@ -5,17 +5,17 @@ pub(crate) struct Switch;
 #[state_machine(initial = State::off(), visibility = pub(crate))]
 impl Switch {
     #[state(superstate = wired)]
-    fn off() -> Outcome<State> {
+    fn off() -> Outcome<Self> {
         Transition(State::on().into())
     }
 
     #[state(superstate = wired)]
-    fn on() -> Outcome<State> {
+    fn on() -> Outcome<Self> {
         Super
     }
 
     #[superstate(initial = State::off())]
-    fn wired() -> Outcome<State> {
+    fn wired() -> Outcome<Self> {
         Handled
     }
 }

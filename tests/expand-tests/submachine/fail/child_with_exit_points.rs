@@ -13,7 +13,7 @@ mod door {
     #[state_machine(initial = State::closed(), exit_point = Lock)]
     impl Door {
         #[state]
-        fn closed() -> Outcome<State, Lock> {
+        fn closed() -> Outcome<Self> {
             Transition(Target::ExitPoint(Lock::Engaged))
         }
     }
@@ -27,12 +27,12 @@ pub struct House {
 #[state_machine(initial = State::idle())]
 impl House {
     #[state]
-    fn idle() -> Outcome<State> {
+    fn idle() -> Outcome<Self> {
         Transition(Superstate::loading().into())
     }
 
     #[submachine(machine = door::Door, field = door)]
-    fn loading() -> Outcome<State> {
+    fn loading() -> Outcome<Self> {
         Handled
     }
 }

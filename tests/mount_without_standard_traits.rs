@@ -27,7 +27,7 @@ mod child {
     #[state_machine(initial = State::filling(), exit_point = ChildExit, context = Vec<u8>)]
     impl Child {
         #[state(superstate = cycle, entry_action = enter_filling, exit_action = exit_filling)]
-        fn filling(event: &Event) -> Outcome<State, ChildExit> {
+        fn filling(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Spin(_) => Transition(State::spinning().into()),
                 Event::Drain(_) => Super,
@@ -35,7 +35,7 @@ mod child {
         }
 
         #[state(superstate = cycle, exit_action = exit_spinning)]
-        fn spinning(&mut self, event: &Event, context: &mut Vec<u8>) -> Outcome<State, ChildExit> {
+        fn spinning(&mut self, event: &Event, context: &mut Vec<u8>) -> Outcome<Self> {
             match event {
                 Event::Spin(_) => {
                     self.spins += 1;
@@ -48,7 +48,7 @@ mod child {
         }
 
         #[superstate(entry_action = enter_cycle, exit_action = exit_cycle)]
-        fn cycle(&mut self, event: &Event) -> Outcome<State, ChildExit> {
+        fn cycle(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Spin(_) => Handled,
                 Event::Drain(_) => {
@@ -116,7 +116,7 @@ mod parent {
     #[state_machine(initial = State::idle(), exit_point = ParentExit, context = Vec<u8>)]
     impl Parent {
         #[state(entry_action = enter_idle)]
-        fn idle(event: &Event) -> Outcome<State, ParentExit> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(Superstate::running().into()),
                 _ => Handled,
@@ -130,7 +130,7 @@ mod parent {
             exit_action = exit_running,
             exit_point_handler = child_exited
         )]
-        fn running(event: &Event, context: &mut Vec<u8>) -> Outcome<State, ParentExit> {
+        fn running(event: &Event, context: &mut Vec<u8>) -> Outcome<Self> {
             match event {
                 Event::Stop(_) => {
                     context.push(7);
@@ -142,10 +142,7 @@ mod parent {
         }
 
         #[exit_point_handler]
-        fn child_exited(
-            exit_point: child::ChildExit,
-            context: &mut Vec<u8>,
-        ) -> Outcome<State, ParentExit> {
+        fn child_exited(exit_point: child::ChildExit, context: &mut Vec<u8>) -> Outcome<Self> {
             match exit_point {
                 child::ChildExit::Drained { spins } => {
                     context.push(8);

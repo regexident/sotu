@@ -33,17 +33,17 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
         #[state(superstate = frame, entry_action = enter_closed, exit_action = exit_closed)]
-        fn closed(event: &Event) -> Outcome<State> {
+        fn closed(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
         #[superstate(entry_action = enter_frame, exit_action = exit_frame)]
-        fn frame(event: &Event) -> Outcome<State> {
+        fn frame(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
@@ -93,12 +93,12 @@ mod hall {
     #[state_machine(initial = State::idle())]
     impl Hall {
         #[state]
-        fn idle() -> Outcome<State> {
+        fn idle() -> Outcome<Self> {
             Handled
         }
 
         #[submachine(machine = door::Door, field = door)]
-        fn loading() -> Outcome<State> {
+        fn loading() -> Outcome<Self> {
             Handled
         }
     }
@@ -161,7 +161,7 @@ mod lamp {
     #[state_machine(initial = State::shining())]
     impl Lamp {
         #[state(entry_action = turn_on, exit_action = turn_off)]
-        fn shining(event: &Event) -> Outcome<State> {
+        fn shining(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
@@ -218,7 +218,7 @@ mod house {
     #[state_machine(initial = State::idle())]
     impl House {
         #[state(entry_action = enter_idle, exit_action = exit_idle)]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter(_) => Transition(Superstate::loading().into()),
                 Event::Light(_) => Transition(Superstate::lighting().into()),
@@ -227,12 +227,12 @@ mod house {
         }
 
         #[state(superstate = loading, entry_action = enter_annex, exit_action = exit_annex)]
-        fn annex() -> Outcome<State> {
+        fn annex() -> Outcome<Self> {
             Super
         }
 
         #[submachine(machine = door::Door, field = door)]
-        fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
+        fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Leave(_) => Transition(State::idle().into()),
                 Event::Shut(_) => LocalTransition(State::loading(door::State::closed()).into()),
@@ -252,7 +252,7 @@ mod house {
         }
 
         #[submachine(machine = lamp::Lamp, field = lamp)]
-        fn lighting(event: &Event) -> Outcome<State> {
+        fn lighting(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Toggle(_) => {
                     trace::record("parent saw toggle");
@@ -304,7 +304,7 @@ mod inner {
     #[state_machine(initial = State::leaf())]
     impl Inner {
         #[state(entry_action = enter_leaf)]
-        fn leaf() -> Outcome<State> {
+        fn leaf() -> Outcome<Self> {
             Handled
         }
 
@@ -335,7 +335,7 @@ mod outer {
     #[state_machine(initial = Superstate::nested())]
     impl Outer {
         #[submachine(machine = inner::Inner, field = inner)]
-        fn nested() -> Outcome<State> {
+        fn nested() -> Outcome<Self> {
             Handled
         }
     }
@@ -354,7 +354,7 @@ mod nest {
     #[state_machine(initial = Superstate::holding())]
     impl Nest {
         #[submachine(machine = outer::Outer, field = outer)]
-        fn holding() -> Outcome<State> {
+        fn holding() -> Outcome<Self> {
             Handled
         }
     }

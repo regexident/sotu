@@ -26,7 +26,7 @@ pub trait StateExt<M: IntoStateMachine>: State<M> {
     /// `self`, names no handling node and takes `self` as the handling node.
     fn transition_path(
         &mut self,
-        target: &mut StateTarget<Self>,
+        target: &mut StateTarget<M>,
         handler_depth: usize,
     ) -> (usize, usize);
 
@@ -56,7 +56,7 @@ pub trait StateExt<M: IntoStateMachine>: State<M> {
     /// arguments.
     fn local_transition_path(
         &mut self,
-        target: &mut StateTarget<Self>,
+        target: &mut StateTarget<M>,
         handler_depth: usize,
     ) -> (usize, usize);
 
@@ -125,7 +125,7 @@ pub trait StateExt<M: IntoStateMachine>: State<M> {
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> impl Future<Output = (Outcome<M::State, M::ExitPoint>, usize)>;
+    ) -> impl Future<Output = (Outcome<M>, usize)>;
 }
 
 impl<M, S> StateExt<M> for S
@@ -139,7 +139,7 @@ where
 
     fn transition_path(
         &mut self,
-        target: &mut StateTarget<Self>,
+        target: &mut StateTarget<M>,
         handler_depth: usize,
     ) -> (usize, usize) {
         target_transition_path::<M>(self, target, handler_depth, TransitionKind::External)
@@ -147,7 +147,7 @@ where
 
     fn local_transition_path(
         &mut self,
-        target: &mut StateTarget<Self>,
+        target: &mut StateTarget<M>,
         handler_depth: usize,
     ) -> (usize, usize) {
         target_transition_path::<M>(self, target, handler_depth, TransitionKind::Local)
@@ -206,7 +206,7 @@ where
         shared_storage: &mut M,
         event: M::Event,
         context: &mut M::Context<'ctx, 'data>,
-    ) -> (Outcome<M::State, M::ExitPoint>, usize) {
+    ) -> (Outcome<M>, usize) {
         let mut depth = state_depth::<M>(self);
         let (is_addressed, event) = self.__is_addressed(event);
 
@@ -275,17 +275,14 @@ where
 }
 
 /// The deciding outcome of a dispatch and the depth of the node that decided it.
-type Decision<M> = (
-    Outcome<<M as crate::Machine>::State, <M as crate::Machine>::ExitPoint>,
-    usize,
-);
+type Decision<M> = (Outcome<M>, usize);
 
 /// Decide how dispatch proceeds after the node at `depth` returned `outcome`.
 ///
 /// Breaks with the result of the dispatch, or continues with the depth at which
 /// dispatch resumes above this node, where `None` names the parent.
 fn resolve_node_outcome<M: IntoStateMachine>(
-    outcome: NodeOutcome<M::State, M::ExitPoint>,
+    outcome: NodeOutcome<M>,
     depth: usize,
 ) -> ControlFlow<Decision<M>, Option<usize>> {
     match outcome {

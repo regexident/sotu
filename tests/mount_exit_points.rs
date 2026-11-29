@@ -43,7 +43,7 @@ mod door {
     #[state_machine(initial = State::opened(), exit_point = DoorExit)]
     impl Door {
         #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
-        fn opened(event: &Event) -> Outcome<State, DoorExit> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Push(_) => Transition(State::closing().into()),
                 Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
@@ -51,7 +51,7 @@ mod door {
         }
 
         #[state(superstate = frame, entry_action = enter_closing, exit_action = exit_closing)]
-        fn closing(event: &Event) -> Outcome<State, DoorExit> {
+        fn closing(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Push(_) => Super,
                 Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
@@ -59,7 +59,7 @@ mod door {
         }
 
         #[superstate]
-        fn frame(event: &Event) -> Outcome<State, DoorExit> {
+        fn frame(event: &Event) -> Outcome<Self> {
             trace::record(match event {
                 Event::Push(_) => "frame handled push",
                 Event::Close(_) => "frame handled close",
@@ -127,7 +127,7 @@ mod laundry {
     #[state_machine(initial = State::idle())]
     impl Laundry {
         #[state]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(Superstate::loading().into()),
                 _ => Super,
@@ -135,7 +135,7 @@ mod laundry {
         }
 
         #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             trace::record(match event {
                 Event::Start(_) => "loading handled start",
                 Event::Push(_) => "loading handled push",
@@ -146,7 +146,7 @@ mod laundry {
         }
 
         #[exit_point_handler]
-        fn door_exited(&self, exit_point: door::DoorExit) -> Outcome<State> {
+        fn door_exited(&self, exit_point: door::DoorExit) -> Outcome<Self> {
             match exit_point {
                 door::DoorExit::Closed => match self.answer {
                     Answer::Handle => Handled,
@@ -158,7 +158,7 @@ mod laundry {
         }
 
         #[state(entry_action = enter_washing)]
-        fn washing() -> Outcome<State> {
+        fn washing() -> Outcome<Self> {
             Super
         }
 
@@ -196,7 +196,7 @@ mod latch {
     #[state_machine(initial = State::held(), exit_point = Finished)]
     impl Latch {
         #[state(exit_action = exit_held)]
-        fn held(event: &Event) -> Outcome<State, Finished> {
+        fn held(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Release(_) => Transition(Target::ExitPoint(Finished)),
             }
@@ -242,14 +242,14 @@ mod panel {
             exit_action = exit_locking,
             exit_point_handler = latch_exited
         )]
-        fn locking(event: &Event) -> Outcome<State, Done> {
+        fn locking(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Release(_) => Super,
             }
         }
 
         #[exit_point_handler]
-        fn latch_exited(&mut self, exit_point: latch::Finished) -> Outcome<State, Done> {
+        fn latch_exited(&mut self, exit_point: latch::Finished) -> Outcome<Self> {
             let latch::Finished = exit_point;
 
             self.released = true;
@@ -287,7 +287,7 @@ mod station {
     #[state_machine(initial = State::idle())]
     impl Station {
         #[state(entry_action = enter_idle)]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(Superstate::operating().into()),
                 Event::Release(_) => Handled,
@@ -300,12 +300,12 @@ mod station {
             exit_action = exit_operating,
             exit_point_handler = panel_exited
         )]
-        fn operating() -> Outcome<State> {
+        fn operating() -> Outcome<Self> {
             Super
         }
 
         #[exit_point_handler]
-        fn panel_exited(submachine: &mut panel::Panel, exit_point: panel::Done) -> Outcome<State> {
+        fn panel_exited(submachine: &mut panel::Panel, exit_point: panel::Done) -> Outcome<Self> {
             let panel::Done = exit_point;
 
             if submachine.released {
@@ -353,7 +353,7 @@ mod example {
         #[state_machine(initial = State::opened(), exit_point = DoorExit)]
         impl Door {
             #[state(entry_action = count_opening)]
-            fn opened(event: &Event) -> Outcome<State, DoorExit> {
+            fn opened(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
                     Event::Open(_) => Handled,
@@ -393,7 +393,7 @@ mod example {
         #[state_machine(initial = State::idle())]
         impl Washer {
             #[state]
-            fn idle(event: &Event) -> Outcome<State> {
+            fn idle(event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Start(_) => Transition(Superstate::loading().into()),
                     _ => Super,
@@ -402,7 +402,7 @@ mod example {
 
             // Parent-level behavior while the door sub-machine is active.
             #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
-            fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
+            fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Tick(_) if submachine.openings > 3 => Transition(State::idle().into()),
                     _ => Super,
@@ -410,14 +410,14 @@ mod example {
             }
 
             #[exit_point_handler]
-            fn door_exited(exit_point: door::DoorExit) -> Outcome<State> {
+            fn door_exited(exit_point: door::DoorExit) -> Outcome<Self> {
                 match exit_point {
                     door::DoorExit::Closed => Transition(State::washing().into()),
                 }
             }
 
             #[state]
-            fn washing(&mut self, event: &Event) -> Outcome<State> {
+            fn washing(&mut self, event: &Event) -> Outcome<Self> {
                 match event {
                     Event::Tick(_) => {
                         self.cycles += 1;

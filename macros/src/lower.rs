@@ -167,8 +167,6 @@ pub(crate) struct DispatchIr {
     pub(crate) event_type: Type,
     /// The context type of the machine.
     pub(crate) context_type: Type,
-    /// The type of the exit points of the machine.
-    pub(crate) exit_point_type: Type,
     /// The type of the state enum.
     pub(crate) state: NodeTypeIr,
     /// The name of the shared storage parameter, underscored when unused.
@@ -220,12 +218,10 @@ pub(crate) struct SuperstateIr {
     pub(crate) event_type: Type,
     /// The context type of the machine.
     pub(crate) context_type: Type,
-    /// The type of the exit points of the machine.
-    pub(crate) exit_point_type: Type,
     /// The type of the state enum.
     pub(crate) state: NodeTypeIr,
-    /// The parameters of the state enum that the superstate enum does not
-    /// declare, which the `initial` constructors declare themselves.
+    /// The parameters and bounds of the impl block that the superstate enum does
+    /// not declare, which the `initial` constructors declare themselves.
     pub(crate) constructor_generics: Generics,
     /// The name of the shared storage parameter, underscored when unused.
     pub(crate) shared_storage_parameter: Ident,
@@ -406,7 +402,6 @@ pub(crate) fn lower(model: &Model) -> Ir {
             generics: model.generics.clone(),
             event_type: model.event_type.clone(),
             context_type: model.context_type.clone(),
-            exit_point_type: model.exit_point_type.clone(),
             state: state.clone(),
             shared_storage_parameter: handler_parameter(
                 model,
@@ -737,23 +732,25 @@ fn retain_bounds(
     parameter
 }
 
-/// Return the parameters of the state enum that the superstate enum does not
-/// declare, with the where-predicates that mention them.
+/// Return the parameters of the impl block that the superstate enum does not
+/// declare, with the where-predicates that mention them and the bounds that the
+/// superstate enum drops from its own parameters.
 ///
-/// The `initial` constructors of the superstate enum return the state enum, but
-/// their impl can only declare parameters of the superstate enum, so each
-/// constructor declares the remaining ones itself.
-fn constructor_generics(state: &Generics, superstate: &Generics) -> Generics {
+/// The `initial` constructors of the superstate enum return a target of the
+/// machine, which is well-formed only under every parameter and bound of the
+/// impl block. Their impl block can only declare the parameters of the
+/// superstate enum, so each constructor declares the rest itself.
+fn constructor_generics(machine: &Generics, superstate: &Generics) -> Generics {
     let outer = Mentions::declared_by(superstate);
 
-    let params: Punctuated<GenericParam, Token![,]> = state
+    let params: Punctuated<GenericParam, Token![,]> = machine
         .params
         .iter()
         .filter(|parameter| !outer.contains(parameter))
         .cloned()
         .collect();
 
-    let predicates = state
+    let mut predicates: Punctuated<WherePredicate, Token![,]> = machine
         .where_clause
         .iter()
         .flat_map(|where_clause| &where_clause.predicates)
@@ -767,11 +764,52 @@ fn constructor_generics(state: &Generics, superstate: &Generics) -> Generics {
         .cloned()
         .collect();
 
+    predicates.extend(
+        machine
+            .params
+            .iter()
+            .filter_map(|parameter| dropped_bounds(parameter, superstate)),
+    );
+
     Generics {
         params,
         where_clause: where_predicates(predicates),
         ..Generics::default()
     }
+}
+
+/// Return the bounds of `parameter` that its declaration in `generics` lacks, as
+/// a where-predicate, or `None` if `generics` lacks no bound or does not declare
+/// the parameter.
+fn dropped_bounds(parameter: &GenericParam, generics: &Generics) -> Option<WherePredicate> {
+    generics
+        .params
+        .iter()
+        .find_map(|declared| match (parameter, declared) {
+            (GenericParam::Type(all), GenericParam::Type(kept)) if all.ident == kept.ident => {
+                let name = &all.ident;
+                let dropped: Vec<_> = all
+                    .bounds
+                    .iter()
+                    .filter(|bound| !kept.bounds.iter().any(|other| other == *bound))
+                    .collect();
+
+                (!dropped.is_empty()).then(|| parse_quote!(#name: #(#dropped)+*))
+            }
+            (GenericParam::Lifetime(all), GenericParam::Lifetime(kept))
+                if all.lifetime == kept.lifetime =>
+            {
+                let name = &all.lifetime;
+                let dropped: Vec<_> = all
+                    .bounds
+                    .iter()
+                    .filter(|bound| !kept.bounds.iter().any(|other| other == *bound))
+                    .collect();
+
+                (!dropped.is_empty()).then(|| parse_quote!(#name: #(#dropped)+*))
+            }
+            _ => None,
+        })
 }
 
 /// Return a where-clause of `predicates`, or `None` without predicates.
@@ -824,8 +862,7 @@ fn lower_superstate(model: &Model, ty: NodeTypeIr, state: NodeTypeIr) -> Superst
         generics: model.generics.clone(),
         event_type: model.event_type.clone(),
         context_type: model.context_type.clone(),
-        exit_point_type: model.exit_point_type.clone(),
-        constructor_generics: constructor_generics(&state.generics, &ty.generics),
+        constructor_generics: constructor_generics(&model.generics, &ty.generics),
         state,
         shared_storage_parameter: parameter(SHARED_STORAGE, takes(&InputKind::Receiver)),
         event_parameter: parameter(EVENT, takes(&InputKind::Event)),

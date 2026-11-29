@@ -19,12 +19,12 @@ mod door {
     #[state_machine(initial = State::opened(), context = u32)]
     impl Door {
         #[state(superstate = frame, entry_action = count)]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
         #[superstate]
-        fn frame(event: &Event) -> Outcome<State> {
+        fn frame(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
@@ -57,7 +57,7 @@ mod logger {
     #[state_machine(initial = State::writing(), context = u32)]
     impl Logger {
         #[state(entry_action = count)]
-        fn writing(event: &Event) -> Outcome<State> {
+        fn writing(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
@@ -100,7 +100,7 @@ mod house {
     #[state_machine(initial = State::idle(), context = u32)]
     impl House {
         #[state]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter => Transition(Superstate::loading().into()),
                 Event::Log => Transition(Superstate::logging().into()),
@@ -109,7 +109,7 @@ mod house {
         }
 
         #[submachine(machine = door::Door, field = door, factory = Self::make_door)]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Leave => Transition(State::idle().into()),
                 Event::Enter | Event::Log => Handled,
@@ -117,7 +117,7 @@ mod house {
         }
 
         #[submachine(machine = logger::Logger, field = log)]
-        fn logging(event: &Event) -> Outcome<State> {
+        fn logging(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Leave => Transition(State::idle().into()),
                 Event::Enter | Event::Log => Handled,
@@ -149,7 +149,7 @@ mod porch {
     #[state_machine(initial = Superstate::loading(), context = u32)]
     impl Porch {
         #[submachine(machine = door::Door, field = door, factory = Self::make_door)]
-        fn loading() -> Outcome<State> {
+        fn loading() -> Outcome<Self> {
             Handled
         }
 

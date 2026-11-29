@@ -71,7 +71,7 @@ mod child {
         }
 
         #[state(superstate = group)]
-        fn leaf(&mut self, event: &Event, context: &mut Inner<'_>) -> Outcome<State> {
+        fn leaf(&mut self, event: &Event, context: &mut Inner<'_>) -> Outcome<Self> {
             match event {
                 Event::Read(_) => {
                     self.labels.push(context.label.to_owned());
@@ -83,7 +83,7 @@ mod child {
         }
 
         #[superstate]
-        fn group() -> Outcome<State> {
+        fn group() -> Outcome<Self> {
             trace::record("child group handled");
 
             Handled
@@ -175,7 +175,7 @@ mod parent {
         }
 
         #[submachine(machine = child::Child, field = child, context = map_context)]
-        fn reading(event: &Event) -> Outcome<State> {
+        fn reading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Read(_) | Event::Climb(_) => Handled,
             }
@@ -202,7 +202,7 @@ mod lamp {
     #[state_machine(initial = State::off())]
     impl Lamp {
         #[state]
-        fn off(&mut self, event: &Event) -> Outcome<State> {
+        fn off(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Toggle(_) => {
                     self.toggles += 1;
@@ -236,7 +236,7 @@ mod room {
     #[state_machine(initial = Superstate::lit(), context = u32)]
     impl Room {
         #[submachine(machine = lamp::Lamp, field = lamp, context = sotu::event::unit_context)]
-        fn lit(event: &Event, context: &mut u32) -> Outcome<State> {
+        fn lit(event: &Event, context: &mut u32) -> Outcome<Self> {
             match event {
                 Event::Toggle(_) => Handled,
                 Event::Knock(_) => {

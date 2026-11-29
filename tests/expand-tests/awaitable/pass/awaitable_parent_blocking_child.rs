@@ -25,7 +25,7 @@ mod door {
     #[state_machine(initial = State::opened(), exit_point = Lock)]
     impl Door {
         #[state(superstate = frame)]
-        fn opened(&mut self, event: &Event) -> Outcome<State, Lock> {
+        fn opened(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Push(_) => {
                     self.pushes += 1;
@@ -37,7 +37,7 @@ mod door {
         }
 
         #[superstate]
-        fn frame() -> Outcome<State, Lock> {
+        fn frame() -> Outcome<Self> {
             Handled
         }
     }
@@ -61,7 +61,7 @@ pub struct Hall {
 #[state_machine(initial = State::idle(), context = u32, awaitable)]
 impl Hall {
     #[state]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Start(_) => Transition(Superstate::loading().into()),
             _ => Super,
@@ -76,7 +76,7 @@ impl Hall {
         exit_point_handler = door_exited,
         context = sotu::event::unit_context
     )]
-    fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
+    fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<Self> {
         match event {
             Event::Push(_) if submachine.pushes > 3 => Transition(State::idle().into()),
             _ => Handled,
@@ -84,7 +84,7 @@ impl Hall {
     }
 
     #[exit_point_handler]
-    async fn door_exited(&mut self, exit_point: door::Lock) -> Outcome<State> {
+    async fn door_exited(&mut self, exit_point: door::Lock) -> Outcome<Self> {
         let door::Lock::Engaged = exit_point;
 
         self.entries += 1;

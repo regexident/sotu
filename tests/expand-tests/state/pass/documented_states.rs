@@ -16,7 +16,7 @@ impl Door {
     /// Toggling it opens it.
     #[state]
     #[inline]
-    fn door_closed(&mut self, event: &Event) -> Outcome<State> {
+    fn door_closed(&mut self, event: &Event) -> Outcome<Self> {
         self.count_opening();
 
         match event {
@@ -26,7 +26,7 @@ impl Door {
 
     /// The door is open.
     #[state()]
-    fn door_open(event: &Event) -> Outcome<State> {
+    fn door_open(event: &Event) -> Outcome<Self> {
         match event {
             Event::Toggle => Transition(State::door_closed().into()),
         }

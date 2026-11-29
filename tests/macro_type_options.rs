@@ -19,19 +19,19 @@ mod renamed {
     )]
     impl Runner {
         #[state(superstate = active)]
-        fn idle(event: &Event) -> Outcome<Phase> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Super,
             }
         }
 
         #[state(superstate = active)]
-        fn running() -> Outcome<Phase> {
+        fn running() -> Outcome<Self> {
             Super
         }
 
         #[superstate]
-        fn active(event: &Event) -> Outcome<Phase> {
+        fn active(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => LocalTransition(Phase::running().into()),
             }
@@ -58,21 +58,21 @@ mod derived {
     )]
     impl Switch {
         #[state(superstate = powered)]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Toggle(_) => Transition(State::busy(1).into()),
             }
         }
 
         #[state(superstate = powered)]
-        fn busy(load: &mut u8) -> Outcome<State> {
+        fn busy(load: &mut u8) -> Outcome<Self> {
             *load += 1;
 
             Super
         }
 
         #[superstate]
-        fn powered() -> Outcome<State> {
+        fn powered() -> Outcome<Self> {
             Handled
         }
     }
@@ -98,14 +98,14 @@ mod custom {
     #[state_machine(initial = Light::Off {}, state(custom, name = Light))]
     impl Lamp {
         #[state]
-        fn off(event: &Event) -> Outcome<Light> {
+        fn off(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Brighten(_) => Transition(Light::On { level: 3 }.into()),
             }
         }
 
         #[state]
-        fn on(level: &mut u8, event: &Event) -> Outcome<Light> {
+        fn on(level: &mut u8, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Brighten(_) => {
                     *level += 1;
@@ -132,21 +132,21 @@ mod inner {
     #[state_machine(initial = State::off(), visibility = pub(crate))]
     impl Switch {
         #[state(superstate = wired)]
-        fn off(event: &Event) -> Outcome<State> {
+        fn off(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip(_) => Transition(State::on().into()),
             }
         }
 
         #[state(superstate = wired)]
-        fn on(event: &Event) -> Outcome<State> {
+        fn on(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip(_) => Transition(State::off().into()),
             }
         }
 
         #[superstate(initial = State::on())]
-        fn wired() -> Outcome<State> {
+        fn wired() -> Outcome<Self> {
             Handled
         }
     }

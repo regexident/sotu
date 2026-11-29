@@ -158,8 +158,20 @@ impl Machine for Tree {
     type State = TreeState;
     type ExitPoint = Finished;
 
-    fn initial() -> StateTarget<TreeState> {
+    fn initial() -> StateTarget<Self> {
         TreeState::A1.into()
+    }
+}
+
+impl From<TreeState> for StateTarget<Tree> {
+    fn from(leaf: TreeState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<TreeState> for Target<Tree> {
+    fn from(leaf: TreeState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -215,7 +227,7 @@ impl State<Tree> for TreeState {
         shared_storage: &mut Tree,
         event: &Input,
         _context: &mut (),
-    ) -> Outcome<TreeState, Finished> {
+    ) -> Outcome<Tree> {
         shared_storage
             .trace
             .push(Record::Handler(leaf_node(leaf_of(self))));
@@ -277,7 +289,7 @@ impl Superstate<Tree> for TreeSuperstate<'_> {
         shared_storage: &mut Tree,
         event: &Input,
         _context: &mut (),
-    ) -> Outcome<TreeState, Finished> {
+    ) -> Outcome<Tree> {
         match self {
             TreeSuperstate::A => {
                 shared_storage.trace.push(Record::Handler(Node::A));

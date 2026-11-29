@@ -15,7 +15,7 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match *event {}
         }
     }
@@ -35,7 +35,7 @@ pub struct House {
 #[state_machine(initial = State::idle())]
 impl House {
     #[state]
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Transition(Superstate::loading().into()),
             Event::Leave => Handled,
@@ -44,7 +44,7 @@ impl House {
 
     /// The mount's actions run around the door's creation and release.
     #[submachine(machine = door::Door, field = door, entry_action = greet, exit_action = part)]
-    fn loading(event: &Event) -> Outcome<State> {
+    fn loading(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Handled,
             Event::Leave => Transition(State::idle().into()),

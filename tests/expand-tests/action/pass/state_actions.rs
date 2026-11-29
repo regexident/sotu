@@ -17,7 +17,7 @@ mod entry_only {
     #[state_machine(initial = State::on(0, false))]
     impl Lamp {
         #[state(entry_action = light, local_storage(started: bool))]
-        fn on(&mut self, counter: &mut u32, #[default] lit: &mut bool, event: &Event) -> Outcome<State> {
+        fn on(&mut self, counter: &mut u32, #[default] lit: &mut bool, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip if *lit => {
                     *counter += 1;
@@ -30,7 +30,7 @@ mod entry_only {
         }
 
         #[state]
-        fn off(event: &Event) -> Outcome<State> {
+        fn off(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip => Transition(State::on(0, false).into()),
             }
@@ -57,14 +57,14 @@ mod exit_only {
     #[state_machine(initial = State::first(1))]
     impl Latch {
         #[state(exit_action = record)]
-        fn first(amount: &mut u32, event: &Event) -> Outcome<State> {
+        fn first(amount: &mut u32, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Flip => Transition(State::second(*amount + 1).into()),
             }
         }
 
         #[state(exit_action = record)]
-        fn second(amount: &mut u32, #[default] extra: &mut u8, event: &Event) -> Outcome<State> {
+        fn second(amount: &mut u32, #[default] extra: &mut u8, event: &Event) -> Outcome<Self> {
             *extra += 1;
 
             match event {

@@ -8,7 +8,7 @@ pub struct Blinker;
 )]
 impl Blinker {
     #[state(superstate = blinking)]
-    fn on(count: &mut u8) -> Outcome<State> {
+    fn on(count: &mut u8) -> Outcome<Self> {
         if *count > 9 {
             Transition(State::on(0).into())
         } else {
@@ -17,7 +17,7 @@ impl Blinker {
     }
 
     #[superstate(initial = State::on(0))]
-    fn blinking(count: &mut u8) -> Outcome<State> {
+    fn blinking(count: &mut u8) -> Outcome<Self> {
         *count += 1;
 
         Handled

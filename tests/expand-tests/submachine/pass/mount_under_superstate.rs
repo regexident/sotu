@@ -9,17 +9,17 @@ mod fan {
     #[state_machine(initial = State::slow())]
     impl Fan {
         #[state(superstate = spinning)]
-        fn slow() -> Outcome<State> {
+        fn slow() -> Outcome<Self> {
             Super
         }
 
         #[state(superstate = spinning)]
-        fn fast() -> Outcome<State> {
+        fn fast() -> Outcome<Self> {
             Super
         }
 
         #[superstate]
-        fn spinning() -> Outcome<State> {
+        fn spinning() -> Outcome<Self> {
             Handled
         }
     }
@@ -33,18 +33,18 @@ pub struct Room {
 #[state_machine(initial = State::cooling(fan::State::slow()))]
 impl Room {
     #[state(superstate = powered)]
-    fn lit() -> Outcome<State> {
+    fn lit() -> Outcome<Self> {
         Super
     }
 
     /// The fan keeps its storage between activations.
     #[submachine(machine = fan::Fan, field = fan, name = Cooling, superstate = powered)]
-    fn cool() -> Outcome<State> {
+    fn cool() -> Outcome<Self> {
         LocalTransition(State::cooling(fan::State::fast()).into())
     }
 
     #[superstate]
-    fn powered() -> Outcome<State> {
+    fn powered() -> Outcome<Self> {
         LocalTransition(State::lit().into())
     }
 }

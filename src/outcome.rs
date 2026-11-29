@@ -1,13 +1,18 @@
-/// The result of a state, superstate or mount handler.
+use core::fmt;
+use core::hash::{Hash, Hasher};
+use core::mem;
+
+use crate::Machine;
+
+/// The result of a state, superstate or mount handler of the machine `M`.
 ///
 /// `Handled` consumes the event. `Super` defers the event to the parent
 /// node; a `Super` returned past the top-level nodes of the root machine
 /// counts as handled. `Transition` and `LocalTransition` move to the given
 /// [`Target`] and differ in which nodes they exit and enter, following the
 /// external and local transition kinds of UML state machines. A target that
-/// names the exit point `X` leaves the machine through that exit point. `X`
-/// defaults to [`Infallible`](core::convert::Infallible) for machines without
-/// exit points.
+/// names an exit point, a value of [`Machine::ExitPoint`], leaves the machine
+/// through that exit point.
 ///
 /// # Transition kinds
 ///
@@ -40,12 +45,23 @@
 /// # Examples
 ///
 /// ```
-/// use sotu::Outcome;
+/// use sotu::{Machine, Outcome, StateTarget};
 ///
-/// let outcome: Outcome<u8> = Outcome::Transition(3.into());
+/// struct Lamp;
 ///
-/// assert_eq!(outcome, Outcome::Transition(3.into()));
-/// assert_ne!(outcome, Outcome::LocalTransition(3.into()));
+/// impl Machine for Lamp {
+///     type State = u8;
+///     type ExitPoint = u8;
+///
+///     fn initial() -> StateTarget<Self> {
+///         StateTarget::new(0)
+///     }
+/// }
+///
+/// let outcome: Outcome<Lamp> = Outcome::Transition(StateTarget::new(3).into());
+///
+/// assert_eq!(outcome, Outcome::Transition(StateTarget::new(3).into()));
+/// assert_ne!(outcome, Outcome::LocalTransition(StateTarget::new(3).into()));
 /// ```
 ///
 /// # Panics
@@ -57,30 +73,26 @@
 /// `local transition to its own source`,
 /// `local transition to an exit point` or
 /// `local transition to the terminate pseudostate`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Outcome<S, X = core::convert::Infallible> {
+pub enum Outcome<M: Machine> {
     /// Consume the event.
     Handled,
     /// Defer the event to the parent node.
     Super,
     /// Transition to the target as an external transition.
-    Transition(Target<S, X>),
+    Transition(Target<M>),
     /// Transition to a target strictly inside the handling node as a local
     /// transition.
-    LocalTransition(Target<S, X>),
+    LocalTransition(Target<M>),
 }
 
 // MARK: Targets
 
-/// The destination of a transition: a state of the machine, one of its exit
-/// points or the terminate pseudostate.
+/// The destination of a transition of the machine `M`: one of its states, one of
+/// its exit points or the terminate pseudostate.
 ///
-/// A leaf state or a [`StateTarget`] converts into a `Target` through [`From`],
-/// so a handler can write `leaf.into()` wherever a target is expected. A mounted
+/// A [`StateTarget`] converts into a `Target` through [`From`]. A mounted
 /// machine that returns an exit point hands it to the exit point handler of its
-/// parent, and an exit point that reaches the root machine terminates it. The
-/// exit point type `X` defaults to [`Infallible`](core::convert::Infallible) for
-/// machines without exit points.
+/// parent, and an exit point that reaches the root machine terminates it.
 ///
 /// [`Terminate`](Target::Terminate) ends the root machine from any depth. It
 /// passes every mount boundary unchanged and skips the exit point handlers on
@@ -91,26 +103,36 @@ pub enum Outcome<S, X = core::convert::Infallible> {
 /// # Examples
 ///
 /// ```
-/// use sotu::{StateTarget, Target};
+/// use sotu::{Machine, StateTarget, Target};
 ///
-/// let target: Target<u8> = 3u8.into();
+/// struct Lamp;
 ///
-/// assert_eq!(target, Target::State(StateTarget::from(3u8)));
-/// assert_ne!(Target::<u8, u8>::ExitPoint(3), Target::State(StateTarget::from(3u8)));
+/// impl Machine for Lamp {
+///     type State = u8;
+///     type ExitPoint = u8;
+///
+///     fn initial() -> StateTarget<Self> {
+///         StateTarget::new(0)
+///     }
+/// }
+///
+/// let target: Target<Lamp> = StateTarget::new(3).into();
+///
+/// assert_eq!(target, Target::State(StateTarget::new(3)));
+/// assert_ne!(Target::<Lamp>::ExitPoint(3), target);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Target<S, X = core::convert::Infallible> {
+pub enum Target<M: Machine> {
     /// Transition to a state of the machine.
-    State(StateTarget<S>),
+    State(StateTarget<M>),
     /// Leave the machine through the given exit point.
-    ExitPoint(X),
+    ExitPoint(M::ExitPoint),
     /// Reach the terminate pseudostate, which every machine has.
     ///
     /// Terminates the root machine without running any exit action.
     Terminate,
 }
 
-/// A transition target that names a state of the machine.
+/// A transition target that names a state of the machine `M`.
 ///
 /// The target holds the leaf state the machine is in once the transition has
 /// completed, together with the vertex the transition names. The vertex is
@@ -119,7 +141,7 @@ pub enum Target<S, X = core::convert::Infallible> {
 /// their vertices are equal, so targets that reach the same leaf through
 /// different vertices are distinct.
 ///
-/// A target built from a leaf with [`From`] names the leaf itself. The
+/// A target built with [`StateTarget::new`] names the leaf itself. The
 /// constructors that the macros generate for superstates and mounts return
 /// targets that name the composite node, so a `Transition` to one from inside
 /// that node exits and enters the node.
@@ -127,16 +149,26 @@ pub enum Target<S, X = core::convert::Infallible> {
 /// # Examples
 ///
 /// ```
-/// use sotu::StateTarget;
+/// use sotu::{Machine, StateTarget};
 ///
-/// let target = StateTarget::from(7u8);
+/// struct Lamp;
+///
+/// impl Machine for Lamp {
+///     type State = u8;
+///     type ExitPoint = u8;
+///
+///     fn initial() -> StateTarget<Self> {
+///         StateTarget::new(0)
+///     }
+/// }
+///
+/// let target = StateTarget::<Lamp>::new(7);
 ///
 /// assert_eq!(target.leaf(), &7u8);
 /// assert_eq!(target.into_leaf(), 7u8);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct StateTarget<S> {
-    leaf: S,
+pub struct StateTarget<M: Machine> {
+    leaf: M::State,
     vertex: Vertex,
 }
 
@@ -154,19 +186,24 @@ pub(crate) enum Vertex {
     Composite { depth: usize },
 }
 
-impl<S> StateTarget<S> {
+impl<M: Machine> StateTarget<M> {
+    /// Return a target that names the leaf state `leaf`.
+    pub fn new(leaf: M::State) -> Self {
+        Self::with_vertex(leaf, Vertex::Leaf)
+    }
+
     /// Return a target that names `vertex` and is entered at `leaf`.
-    pub(crate) fn new(leaf: S, vertex: Vertex) -> Self {
+    pub(crate) fn with_vertex(leaf: M::State, vertex: Vertex) -> Self {
         Self { leaf, vertex }
     }
 
     /// Split the target into its leaf and the vertex it names.
-    pub(crate) fn into_parts(self) -> (S, Vertex) {
+    pub(crate) fn into_parts(self) -> (M::State, Vertex) {
         (self.leaf, self.vertex)
     }
 
     /// Return a mutable reference to the leaf state the transition ends in.
-    pub(crate) fn leaf_mut(&mut self) -> &mut S {
+    pub(crate) fn leaf_mut(&mut self) -> &mut M::State {
         &mut self.leaf
     }
 
@@ -183,30 +220,216 @@ impl<S> StateTarget<S> {
     }
 
     /// Return a reference to the leaf state the transition ends in.
-    pub fn leaf(&self) -> &S {
+    pub fn leaf(&self) -> &M::State {
         &self.leaf
     }
 
     /// Return the leaf state the transition ends in, consuming the target.
-    pub fn into_leaf(self) -> S {
+    pub fn into_leaf(self) -> M::State {
         self.leaf
     }
 }
 
-impl<S> From<S> for StateTarget<S> {
-    fn from(leaf: S) -> Self {
-        Self::new(leaf, Vertex::Leaf)
-    }
-}
-
-impl<S, X> From<S> for Target<S, X> {
-    fn from(leaf: S) -> Self {
-        Self::State(StateTarget::from(leaf))
-    }
-}
-
-impl<S, X> From<StateTarget<S>> for Target<S, X> {
-    fn from(target: StateTarget<S>) -> Self {
+impl<M: Machine> From<StateTarget<M>> for Target<M> {
+    fn from(target: StateTarget<M>) -> Self {
         Self::State(target)
+    }
+}
+
+// MARK: Standard Traits
+
+// The impls are written by hand because a derive would bound `M` itself, while
+// only the types `M` names are stored.
+
+impl<M: Machine> fmt::Debug for Outcome<M>
+where
+    M::State: fmt::Debug,
+    M::ExitPoint: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Handled => f.write_str("Handled"),
+            Self::Super => f.write_str("Super"),
+            Self::Transition(target) => f.debug_tuple("Transition").field(target).finish(),
+            Self::LocalTransition(target) => {
+                f.debug_tuple("LocalTransition").field(target).finish()
+            }
+        }
+    }
+}
+
+impl<M: Machine> Clone for Outcome<M>
+where
+    M::State: Clone,
+    M::ExitPoint: Clone,
+{
+    fn clone(&self) -> Self {
+        match self {
+            Self::Handled => Self::Handled,
+            Self::Super => Self::Super,
+            Self::Transition(target) => Self::Transition(target.clone()),
+            Self::LocalTransition(target) => Self::LocalTransition(target.clone()),
+        }
+    }
+}
+
+impl<M: Machine> Copy for Outcome<M>
+where
+    M::State: Copy,
+    M::ExitPoint: Copy,
+{
+}
+
+impl<M: Machine> PartialEq for Outcome<M>
+where
+    M::State: PartialEq,
+    M::ExitPoint: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Handled, Self::Handled) | (Self::Super, Self::Super) => true,
+            (Self::Transition(first), Self::Transition(second))
+            | (Self::LocalTransition(first), Self::LocalTransition(second)) => first == second,
+            _ => false,
+        }
+    }
+}
+
+impl<M: Machine> Eq for Outcome<M>
+where
+    M::State: Eq,
+    M::ExitPoint: Eq,
+{
+}
+
+impl<M: Machine> Hash for Outcome<M>
+where
+    M::State: Hash,
+    M::ExitPoint: Hash,
+{
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        mem::discriminant(self).hash(state);
+
+        match self {
+            Self::Handled | Self::Super => {}
+            Self::Transition(target) | Self::LocalTransition(target) => target.hash(state),
+        }
+    }
+}
+
+impl<M: Machine> fmt::Debug for Target<M>
+where
+    M::State: fmt::Debug,
+    M::ExitPoint: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::State(target) => f.debug_tuple("State").field(target).finish(),
+            Self::ExitPoint(exit_point) => f.debug_tuple("ExitPoint").field(exit_point).finish(),
+            Self::Terminate => f.write_str("Terminate"),
+        }
+    }
+}
+
+impl<M: Machine> Clone for Target<M>
+where
+    M::State: Clone,
+    M::ExitPoint: Clone,
+{
+    fn clone(&self) -> Self {
+        match self {
+            Self::State(target) => Self::State(target.clone()),
+            Self::ExitPoint(exit_point) => Self::ExitPoint(exit_point.clone()),
+            Self::Terminate => Self::Terminate,
+        }
+    }
+}
+
+impl<M: Machine> Copy for Target<M>
+where
+    M::State: Copy,
+    M::ExitPoint: Copy,
+{
+}
+
+impl<M: Machine> PartialEq for Target<M>
+where
+    M::State: PartialEq,
+    M::ExitPoint: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::State(first), Self::State(second)) => first == second,
+            (Self::ExitPoint(first), Self::ExitPoint(second)) => first == second,
+            (Self::Terminate, Self::Terminate) => true,
+            _ => false,
+        }
+    }
+}
+
+impl<M: Machine> Eq for Target<M>
+where
+    M::State: Eq,
+    M::ExitPoint: Eq,
+{
+}
+
+impl<M: Machine> Hash for Target<M>
+where
+    M::State: Hash,
+    M::ExitPoint: Hash,
+{
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        mem::discriminant(self).hash(state);
+
+        match self {
+            Self::State(target) => target.hash(state),
+            Self::ExitPoint(exit_point) => exit_point.hash(state),
+            Self::Terminate => {}
+        }
+    }
+}
+
+impl<M: Machine> fmt::Debug for StateTarget<M>
+where
+    M::State: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StateTarget")
+            .field("leaf", &self.leaf)
+            .field("vertex", &self.vertex)
+            .finish()
+    }
+}
+
+impl<M: Machine> Clone for StateTarget<M>
+where
+    M::State: Clone,
+{
+    fn clone(&self) -> Self {
+        Self::with_vertex(self.leaf.clone(), self.vertex)
+    }
+}
+
+impl<M: Machine> Copy for StateTarget<M> where M::State: Copy {}
+
+impl<M: Machine> PartialEq for StateTarget<M>
+where
+    M::State: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        self.leaf == other.leaf && self.vertex == other.vertex
+    }
+}
+
+impl<M: Machine> Eq for StateTarget<M> where M::State: Eq {}
+
+impl<M: Machine> Hash for StateTarget<M>
+where
+    M::State: Hash,
+{
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.leaf.hash(state);
+        self.vertex.hash(state);
     }
 }

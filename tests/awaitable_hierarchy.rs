@@ -5,7 +5,6 @@ mod common;
 use common::async_tree::AsyncTree;
 use common::async_tree::AsyncTreeState;
 use common::async_tree::async_state_for;
-use common::tree::Finished;
 use common::tree::InnerLeaf;
 use common::tree::Input;
 use common::tree::Leaf;
@@ -21,7 +20,7 @@ use proptest::{prop_assert_eq, prop_assume};
 use sotu::awaitable::StateExt as _;
 use sotu::blocking::StateExt as _;
 use sotu::private::composite_target;
-use sotu::{Outcome, StateTarget};
+use sotu::{Machine, Outcome, StateTarget};
 use std::iter::successors;
 use test_strategy::proptest;
 
@@ -56,9 +55,13 @@ fn is_strictly_inside(vertex: Node, handler: Node) -> bool {
 
 // A target that names the ancestor `target_level` levels above `leaf`, or `leaf`
 // itself for level 0.
-fn target_at_level<S>(leaf: S, leaf_depth: usize, target_level: usize) -> StateTarget<S> {
+fn target_at_level<M: Machine>(
+    leaf: M::State,
+    leaf_depth: usize,
+    target_level: usize,
+) -> StateTarget<M> {
     if target_level == 0 {
-        StateTarget::from(leaf)
+        StateTarget::new(leaf)
     } else {
         composite_target(leaf, leaf_depth - target_level)
     }
@@ -164,10 +167,7 @@ fn exit_awaits_exit_actions_innermost_first() {
 
 // MARK: Dispatch
 
-fn run_async_tree(
-    leaf: Leaf,
-    input: Input,
-) -> ((Outcome<AsyncTreeState, Finished>, usize), Vec<Record>) {
+fn run_async_tree(leaf: Leaf, input: Input) -> ((Outcome<AsyncTree>, usize), Vec<Record>) {
     let mut tree = AsyncTree::default();
     let result = block_on(async_state_for(leaf).handle(&mut tree, input, &mut ()));
 

@@ -13,7 +13,7 @@ pub struct Writer;
 )]
 impl Writer {
     #[state(entry_action = enter)]
-    fn writing(sink: &mut Sink<'_, '_>) -> Outcome<State> {
+    fn writing(sink: &mut Sink<'_, '_>) -> Outcome<Self> {
         sink.output.push("writing");
 
         Handled

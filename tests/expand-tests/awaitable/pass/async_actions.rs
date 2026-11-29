@@ -12,12 +12,12 @@ pub struct Lamp {
 #[state_machine(initial = State::off())]
 impl Lamp {
     #[superstate(entry_action = power_up, exit_action = power_down)]
-    fn powered() -> Outcome<State> {
+    fn powered() -> Outcome<Self> {
         Super
     }
 
     #[state(superstate = powered, entry_action = light, exit_action = dim)]
-    fn on(lit: &mut bool, event: &Event) -> Outcome<State> {
+    fn on(lit: &mut bool, event: &Event) -> Outcome<Self> {
         match event {
             Event::Flip if *lit => Transition(State::off().into()),
             Event::Flip => Handled,
@@ -25,7 +25,7 @@ impl Lamp {
     }
 
     #[state]
-    fn off(event: &Event) -> Outcome<State> {
+    fn off(event: &Event) -> Outcome<Self> {
         match event {
             Event::Flip => Transition(State::on(false).into()),
         }

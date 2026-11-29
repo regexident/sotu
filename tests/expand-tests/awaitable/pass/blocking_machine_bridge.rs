@@ -12,12 +12,12 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state(superstate = frame)]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
         #[superstate]
-        fn frame(event: &Event) -> Outcome<State> {
+        fn frame(event: &Event) -> Outcome<Self> {
             match *event {}
         }
     }
@@ -32,24 +32,24 @@ pub struct Hall {
 #[state_machine(initial = State::idle(0))]
 impl Hall {
     #[state(superstate = lobby)]
-    fn idle(visits: &mut u32) -> Outcome<State> {
+    fn idle(visits: &mut u32) -> Outcome<Self> {
         *visits += 1;
 
         Super
     }
 
     #[submachine(machine = door::Door, field = door, superstate = region)]
-    fn loading() -> Outcome<State> {
+    fn loading() -> Outcome<Self> {
         Handled
     }
 
     #[superstate(superstate = region)]
-    fn lobby(visits: &u32) -> Outcome<State> {
+    fn lobby(visits: &u32) -> Outcome<Self> {
         if *visits > 1 { Handled } else { Super }
     }
 
     #[superstate]
-    fn region() -> Outcome<State> {
+    fn region() -> Outcome<Self> {
         Handled
     }
 }

@@ -15,7 +15,7 @@ mod collector {
     #[state_machine(initial = State::idle())]
     impl<T: Default> Collector<T> {
         #[state]
-        fn idle(&mut self, event: &Event) -> Outcome<State> {
+        fn idle(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Push(_) => {
                     self.items.push(T::default());
@@ -26,7 +26,7 @@ mod collector {
         }
 
         #[state]
-        fn full(event: &Event) -> Outcome<State> {
+        fn full(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Push(_) => Handled,
             }
@@ -53,14 +53,14 @@ mod keeper {
     #[state_machine(initial = State::empty(), state(derive(PartialEq, Debug)))]
     impl<T: Copy> Keeper<T> {
         #[state(superstate = storing)]
-        fn empty(event: &Event<T>) -> Outcome<State<T>> {
+        fn empty(event: &Event<T>) -> Outcome<Self> {
             match event {
                 Event::Store(Store(value)) => Transition(State::holding(*value).into()),
             }
         }
 
         #[state(superstate = storing)]
-        fn holding(value: &mut T, event: &Event<T>) -> Outcome<State<T>> {
+        fn holding(value: &mut T, event: &Event<T>) -> Outcome<Self> {
             match event {
                 Event::Store(Store(next)) => {
                     *value = *next;
@@ -71,7 +71,7 @@ mod keeper {
         }
 
         #[superstate(initial = State::empty())]
-        fn storing() -> Outcome<State<T>> {
+        fn storing() -> Outcome<Self> {
             Handled
         }
     }
@@ -94,7 +94,7 @@ mod reader {
     #[state_machine(initial = State::reading())]
     impl<'a> Reader<'a> {
         #[state]
-        fn reading(&mut self, event: &Input<'a>) -> Outcome<State> {
+        fn reading(&mut self, event: &Input<'a>) -> Outcome<Self> {
             match event {
                 Input::Line(Line(text)) => {
                     self.lines.push(text);
@@ -125,7 +125,7 @@ mod buffer {
             slots: &mut [u8; N],
             #[default] next: &mut usize,
             event: &Event,
-        ) -> Outcome<State<N>> {
+        ) -> Outcome<Self> {
             match event {
                 Event::Fill(Fill(value)) => {
                     if let Some(slot) = slots.get_mut(*next) {
@@ -143,7 +143,7 @@ mod buffer {
         }
 
         #[state(local_storage(slots: [u8; N]))]
-        fn full(event: &Event) -> Outcome<State<N>> {
+        fn full(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Fill(_) => Handled,
             }

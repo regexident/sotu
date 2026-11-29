@@ -27,12 +27,12 @@ impl Tracer {
     }
 
     #[state(superstate = group)]
-    fn a() -> Outcome<State> {
+    fn a() -> Outcome<Self> {
         Super
     }
 
     #[superstate]
-    fn group() -> Outcome<State> {
+    fn group() -> Outcome<Self> {
         LocalTransition(State::a().into())
     }
 }

@@ -99,8 +99,20 @@ impl Machine for AsyncTree {
     type State = AsyncTreeState;
     type ExitPoint = Finished;
 
-    fn initial() -> StateTarget<AsyncTreeState> {
+    fn initial() -> StateTarget<Self> {
         AsyncTreeState::A1.into()
+    }
+}
+
+impl From<AsyncTreeState> for StateTarget<AsyncTree> {
+    fn from(leaf: AsyncTreeState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<AsyncTreeState> for Target<AsyncTree> {
+    fn from(leaf: AsyncTreeState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -172,7 +184,7 @@ impl State<AsyncTree> for AsyncTreeState {
         shared_storage: &mut AsyncTree,
         event: &Input,
         _context: &mut (),
-    ) -> Outcome<AsyncTreeState, Finished> {
+    ) -> Outcome<AsyncTree> {
         count_start();
         pending_once().await;
 
@@ -243,7 +255,7 @@ impl Superstate<AsyncTree> for AsyncTreeSuperstate<'_> {
         shared_storage: &mut AsyncTree,
         event: &Input,
         _context: &mut (),
-    ) -> Outcome<AsyncTreeState, Finished> {
+    ) -> Outcome<AsyncTree> {
         count_start();
         pending_once().await;
 

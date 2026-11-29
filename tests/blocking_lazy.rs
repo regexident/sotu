@@ -4,7 +4,7 @@ use core::convert::Infallible;
 
 use common::tree::{Input, Node, Record, Tree};
 use sotu::blocking::{IntoStateMachine, IntoStateMachineExt, State, StateMachine};
-use sotu::prelude::{Machine, Outcome, StateTarget};
+use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Ticker Machine
 
@@ -23,8 +23,20 @@ impl Machine for Ticker {
     type State = TickerState;
     type ExitPoint = Infallible;
 
-    fn initial() -> StateTarget<TickerState> {
+    fn initial() -> StateTarget<Self> {
         TickerState::Running.into()
+    }
+}
+
+impl From<TickerState> for StateTarget<Ticker> {
+    fn from(leaf: TickerState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<TickerState> for Target<Ticker> {
+    fn from(leaf: TickerState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -40,7 +52,7 @@ impl State<Ticker> for TickerState {
         shared_storage: &mut Ticker,
         _event: &(),
         _context: &mut (),
-    ) -> Outcome<TickerState, Infallible> {
+    ) -> Outcome<Ticker> {
         shared_storage.ticks += 1;
 
         Outcome::Handled

@@ -38,17 +38,17 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
-        fn opened() -> Outcome<State> {
+        fn opened() -> Outcome<Self> {
             Super
         }
 
         #[state(superstate = frame, entry_action = enter_closed, exit_action = exit_closed)]
-        fn closed() -> Outcome<State> {
+        fn closed() -> Outcome<Self> {
             Super
         }
 
         #[superstate(entry_action = enter_frame, exit_action = exit_frame)]
-        fn frame(event: &Event) -> Outcome<State> {
+        fn frame(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Slam(_) => Transition(State::closed().into()),
             }
@@ -114,7 +114,7 @@ mod house {
     #[state_machine(initial = State::loading(door::State::opened()))]
     impl House {
         #[submachine(machine = door::Door, field = door, superstate = group)]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Local(_) => LocalTransition(State::loading(door::State::closed()).into()),
                 Event::External(_) => Transition(State::loading(door::State::closed()).into()),
@@ -123,7 +123,7 @@ mod house {
         }
 
         #[superstate(entry_action = enter_group, exit_action = exit_group)]
-        fn group(event: &Event) -> Outcome<State> {
+        fn group(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Regroup(_) => Transition(State::loading(door::State::opened()).into()),
                 Event::Local(_) | Event::External(_) | Event::Slam(_) => Handled,
@@ -176,7 +176,7 @@ mod inner {
     #[state_machine(initial = State::running(), exit_point = Finished)]
     impl Inner {
         #[state(exit_action = exit_running)]
-        fn running(event: &Event) -> Outcome<State, Finished> {
+        fn running(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Finish(_) => Transition(Target::ExitPoint(Finished)),
             }
@@ -229,14 +229,14 @@ mod outer {
             exit_action = exit_working,
             exit_point_handler = inner_exited
         )]
-        fn working(event: &Event) -> Outcome<State, Finished> {
+        fn working(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Finish(_) => Super,
             }
         }
 
         #[exit_point_handler]
-        fn inner_exited(exit_point: inner::Finished) -> Outcome<State, Finished> {
+        fn inner_exited(exit_point: inner::Finished) -> Outcome<Self> {
             let inner::Finished = exit_point;
 
             Transition(Target::ExitPoint(Finished))
@@ -291,14 +291,14 @@ mod plant {
             exit_action = exit_operating,
             exit_point_handler = outer_exited
         )]
-        fn operating(event: &Event) -> Outcome<State, RootExit> {
+        fn operating(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Finish(_) => Super,
             }
         }
 
         #[exit_point_handler]
-        fn outer_exited(exit_point: outer::Finished) -> Outcome<State, RootExit> {
+        fn outer_exited(exit_point: outer::Finished) -> Outcome<Self> {
             let outer::Finished = exit_point;
 
             Transition(Target::ExitPoint(RootExit::Done))

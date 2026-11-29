@@ -79,7 +79,7 @@
 //! #[state_machine(initial = State::sampling())]
 //! impl Sensor {
 //!     #[state]
-//!     async fn sampling(&mut self) -> Outcome<State> {
+//!     async fn sampling(&mut self) -> Outcome<Self> {
 //!         let sample = read().await;
 //!
 //!         self.samples.push(sample);

@@ -5,17 +5,17 @@ struct Lamp;
 #[state_machine(initial = State::on())]
 impl Lamp {
     #[state(superstate = first)]
-    fn on() -> Outcome<State> {
+    fn on() -> Outcome<Self> {
         Super
     }
 
     #[superstate(superstate = second)]
-    fn first() -> Outcome<State> {
+    fn first() -> Outcome<Self> {
         Super
     }
 
     #[superstate(superstate = first)]
-    fn second() -> Outcome<State> {
+    fn second() -> Outcome<Self> {
         Super
     }
 }

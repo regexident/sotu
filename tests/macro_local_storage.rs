@@ -29,7 +29,7 @@ mod lamp {
             exit_action = leave_on,
             local_storage(started: bool)
         )]
-        fn on(counter: &mut u32, #[default] lit: &mut bool, event: &Event) -> Outcome<State> {
+        fn on(counter: &mut u32, #[default] lit: &mut bool, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) => {
                     *counter += u32::from(*lit);
@@ -42,7 +42,7 @@ mod lamp {
         }
 
         #[state(entry_action = enter_off)]
-        fn off(event: &Event) -> Outcome<State> {
+        fn off(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Tick(_) | Event::Reset(_) => Handled,
                 Event::Toggle(_) => Transition(State::on(0, false).into()),
@@ -80,7 +80,7 @@ mod door {
     #[state_machine(initial = State::idle())]
     impl Door {
         #[state(name = Idle)]
-        fn waiting(&mut self) -> Outcome<State> {
+        fn waiting(&mut self) -> Outcome<Self> {
             self.ticks += 1;
 
             Handled

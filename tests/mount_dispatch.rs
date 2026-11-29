@@ -37,7 +37,7 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state(superstate = frame)]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => {
                     trace::record("opened handled close");
@@ -53,7 +53,7 @@ mod door {
         }
 
         #[state(superstate = frame)]
-        fn closed(event: &Event) -> Outcome<State> {
+        fn closed(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Open(_) => {
                     trace::record("closed handled open");
@@ -69,7 +69,7 @@ mod door {
         }
 
         #[superstate]
-        fn frame(event: &Event) -> Outcome<State> {
+        fn frame(event: &Event) -> Outcome<Self> {
             trace::record(match event {
                 Event::Open(_) => "frame deferred open",
                 Event::Close(_) => "frame deferred close",
@@ -102,7 +102,7 @@ mod washer {
     #[state_machine(initial = State::idle())]
     impl Washer {
         #[state]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(Superstate::loading().into()),
                 _ => Handled,
@@ -110,7 +110,7 @@ mod washer {
         }
 
         #[submachine(machine = door::Door, field = door)]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             trace::record(match event {
                 Event::Start(_) => "loading saw start",
                 Event::Open(_) => "loading saw open",
@@ -211,7 +211,7 @@ mod dryer {
         }
 
         #[state]
-        fn idle(event: &Event) -> Outcome<State> {
+        fn idle(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Start(_) => Transition(Superstate::loading().into()),
                 _ => Handled,
@@ -219,7 +219,7 @@ mod dryer {
         }
 
         #[submachine(machine = door::Door, field = door)]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             trace::record(match event {
                 Event::Start(_) => "loading saw start",
                 Event::Tick(_) => "loading saw tick",
@@ -300,7 +300,7 @@ mod counter {
     #[state_machine(initial = State::counting())]
     impl Counter {
         #[state]
-        fn counting(&mut self) -> Outcome<State> {
+        fn counting(&mut self) -> Outcome<Self> {
             self.count += 1;
 
             Handled
@@ -321,7 +321,7 @@ mod ticker {
     #[state_machine(initial = Superstate::running())]
     impl Ticker {
         #[submachine(machine = counter::Counter, field = counter)]
-        fn running() -> Outcome<State> {
+        fn running() -> Outcome<Self> {
             Handled
         }
     }
@@ -446,7 +446,7 @@ mod shutter {
     #[state_machine(initial = State::closed())]
     impl Shutter {
         #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Reset(_) => trace::record("opened deferred reset"),
             }
@@ -455,7 +455,7 @@ mod shutter {
         }
 
         #[state(superstate = frame, entry_action = enter_closed, exit_action = exit_closed)]
-        fn closed(event: &Event) -> Outcome<State> {
+        fn closed(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Reset(_) => trace::record("closed deferred reset"),
             }
@@ -464,7 +464,7 @@ mod shutter {
         }
 
         #[superstate(entry_action = enter_frame, exit_action = exit_frame)]
-        fn frame(event: &Event) -> Outcome<State> {
+        fn frame(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Reset(_) => trace::record("frame handled reset"),
             }
@@ -522,7 +522,7 @@ mod booth {
     #[state_machine(initial = Superstate::framing())]
     impl Booth {
         #[submachine(machine = shutter::Shutter, field = shutter)]
-        fn framing(event: &Event) -> Outcome<State> {
+        fn framing(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Reset(_) => trace::record("framing saw reset"),
             }
@@ -618,7 +618,7 @@ mod sensor {
     #[state_machine(initial = State::waiting())]
     impl Sensor {
         #[state(superstate = monitoring)]
-        fn waiting(event: &Faulty) -> Outcome<State> {
+        fn waiting(event: &Faulty) -> Outcome<Self> {
             let Faulty(_) = event;
 
             trace::record("sensor waiting handled event");
@@ -627,7 +627,7 @@ mod sensor {
         }
 
         #[superstate]
-        fn monitoring(event: &Faulty) -> Outcome<State> {
+        fn monitoring(event: &Faulty) -> Outcome<Self> {
             let Faulty(_) = event;
 
             trace::record("sensor monitoring handled event");
@@ -686,7 +686,7 @@ mod rig {
         }
 
         #[submachine(machine = sensor::Sensor, field = sensor)]
-        fn probing(event: &dryer::Event) -> Outcome<State> {
+        fn probing(event: &dryer::Event) -> Outcome<Self> {
             trace::record(match event {
                 dryer::Event::Tick(_) => "probing saw tick",
                 _ => "probing saw other",
@@ -758,7 +758,7 @@ mod relay {
     #[state_machine(initial = State::listening())]
     impl Relay {
         #[state(superstate = wiring)]
-        fn listening(event: &Signal) -> Outcome<State> {
+        fn listening(event: &Signal) -> Outcome<Self> {
             let Signal(_) = event;
 
             trace::record("relay listening handled signal");
@@ -767,7 +767,7 @@ mod relay {
         }
 
         #[superstate]
-        fn wiring(event: &Signal) -> Outcome<State> {
+        fn wiring(event: &Signal) -> Outcome<Self> {
             let Signal(_) = event;
 
             trace::record("relay wiring handled signal");
@@ -826,7 +826,7 @@ mod console {
         }
 
         #[submachine(machine = relay::Relay, field = relay)]
-        fn relaying(event: &dryer::Event) -> Outcome<State> {
+        fn relaying(event: &dryer::Event) -> Outcome<Self> {
             trace::record(match event {
                 dryer::Event::Tick(_) => "relaying saw tick",
                 _ => "relaying saw other",
@@ -895,7 +895,7 @@ mod monitor {
         }
 
         #[submachine(machine = door::Door, field = door)]
-        fn loading(event: &Event) -> Outcome<State> {
+        fn loading(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Open(_) | Event::Close(_) => Handled,
             }
@@ -942,7 +942,7 @@ mod bolt {
     #[state_machine(initial = State::shut())]
     impl Bolt {
         #[state]
-        fn shut(event: &Event) -> Outcome<State> {
+        fn shut(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Knock(_) => trace::record("bolt saw knock"),
             }
@@ -971,7 +971,7 @@ mod lock {
     #[state_machine(initial = Superstate::locked())]
     impl Lock {
         #[submachine(machine = bolt::Bolt, field = bolt)]
-        fn locked(event: &Event) -> Outcome<State> {
+        fn locked(event: &Event) -> Outcome<Self> {
             trace::record(match event {
                 Event::Knock(_) => "lock mount saw knock",
                 Event::Close(_) => "lock mount saw close",
@@ -1001,7 +1001,7 @@ mod porch {
     #[state_machine(initial = Superstate::guarding())]
     impl Porch {
         #[submachine(machine = lock::Lock, field = lock)]
-        fn guarding(event: &Event) -> Outcome<State> {
+        fn guarding(event: &Event) -> Outcome<Self> {
             trace::record(match event {
                 Event::Knock(_) => "porch saw knock",
                 Event::Close(_) => "porch saw close",

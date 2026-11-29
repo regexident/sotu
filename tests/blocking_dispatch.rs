@@ -63,8 +63,20 @@ impl Machine for Chain {
     type State = ChainState;
     type ExitPoint = Infallible;
 
-    fn initial() -> StateTarget<ChainState> {
+    fn initial() -> StateTarget<Self> {
         ChainState::Leaf.into()
+    }
+}
+
+impl From<ChainState> for StateTarget<Chain> {
+    fn from(leaf: ChainState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<ChainState> for Target<Chain> {
+    fn from(leaf: ChainState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -100,7 +112,7 @@ impl State<Chain> for ChainState {
         _shared_storage: &mut Chain,
         _event: &ChainInput,
         _context: &mut (),
-    ) -> Outcome<ChainState, Infallible> {
+    ) -> Outcome<Chain> {
         Outcome::Super
     }
 
@@ -117,7 +129,7 @@ impl State<Chain> for ChainState {
         shared_storage: &mut Chain,
         event: ChainInput,
         _context: &mut (),
-    ) -> Dispatched<ChainState, Infallible, ChainInput> {
+    ) -> Dispatched<Chain, ChainInput> {
         shared_storage
             .trace
             .push(ChainRecord::Handler(ChainNode::Leaf));
@@ -142,7 +154,7 @@ impl Superstate<Chain> for ChainSuperstate {
         shared_storage: &mut Chain,
         _event: &ChainInput,
         _context: &mut (),
-    ) -> Outcome<ChainState, Infallible> {
+    ) -> Outcome<Chain> {
         match self {
             ChainSuperstate::Middle => {
                 shared_storage
@@ -175,14 +187,14 @@ impl Superstate<Chain> for ChainSuperstate {
 
 // MARK: Helpers
 
-fn run_tree(leaf: Leaf, input: Input) -> ((Outcome<TreeState, Finished>, usize), Vec<Record>) {
+fn run_tree(leaf: Leaf, input: Input) -> ((Outcome<Tree>, usize), Vec<Record>) {
     let mut tree = Tree::default();
     let result = state_for(leaf).handle(&mut tree, input, &mut ());
 
     (result, tree.trace)
 }
 
-fn run_chain(input: ChainInput) -> ((Outcome<ChainState, Infallible>, usize), Vec<ChainRecord>) {
+fn run_chain(input: ChainInput) -> ((Outcome<Chain>, usize), Vec<ChainRecord>) {
     let mut chain = Chain::default();
     let result = ChainState::Leaf.handle(&mut chain, input, &mut ());
 

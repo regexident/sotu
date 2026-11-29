@@ -17,21 +17,21 @@ mod door {
     #[state_machine(initial = State::closed(), awaitable)]
     impl Door {
         #[state(superstate = frame, entry_action = count)]
-        async fn closed(event: &Event) -> Outcome<State> {
+        async fn closed(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Open(_) => Transition(State::ajar().into()),
             }
         }
 
         #[state(superstate = frame)]
-        fn ajar(event: &Event) -> Outcome<State> {
+        fn ajar(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Open(_) => Super,
             }
         }
 
         #[superstate]
-        async fn frame() -> Outcome<State> {
+        async fn frame() -> Outcome<Self> {
             Handled
         }
 
@@ -79,14 +79,14 @@ impl Hall {
     }
 
     #[submachine(machine = door::Door, field = door, factory = Self::make_door, superstate = region)]
-    fn loading(event: &Event) -> Outcome<State> {
+    fn loading(event: &Event) -> Outcome<Self> {
         match event {
             Event::Open(_) => Handled,
         }
     }
 
     #[superstate]
-    fn region() -> Outcome<State> {
+    fn region() -> Outcome<Self> {
         Handled
     }
 }

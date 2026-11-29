@@ -17,7 +17,7 @@ use crate::StateTarget;
 /// use core::convert::Infallible;
 ///
 /// use sotu::blocking::{IntoStateMachine, State};
-/// use sotu::{Machine, Outcome, StateTarget};
+/// use sotu::{Machine, Outcome, StateTarget, Target};
 ///
 /// struct Lamp;
 ///
@@ -30,8 +30,20 @@ use crate::StateTarget;
 ///     type State = LampState;
 ///     type ExitPoint = Infallible;
 ///
-///     fn initial() -> StateTarget<LampState> {
+///     fn initial() -> StateTarget<Self> {
 ///         LampState::Off.into()
+///     }
+/// }
+///
+/// impl From<LampState> for StateTarget<Lamp> {
+///     fn from(leaf: LampState) -> Self {
+///         StateTarget::new(leaf)
+///     }
+/// }
+///
+/// impl From<LampState> for Target<Lamp> {
+///     fn from(leaf: LampState) -> Self {
+///         Target::State(StateTarget::new(leaf))
 ///     }
 /// }
 ///
@@ -47,7 +59,7 @@ use crate::StateTarget;
 ///         _shared_storage: &mut Lamp,
 ///         _event: &(),
 ///         _context: &mut (),
-///     ) -> Outcome<LampState, Infallible> {
+///     ) -> Outcome<Lamp> {
 ///         Outcome::Handled
 ///     }
 /// }
@@ -61,11 +73,12 @@ pub trait Machine: Sized {
     /// The exit points through which the machine can be left.
     type ExitPoint;
 
-    /// Return the vertex the machine starts in.
+    /// Return the vertex the machine starts in, as a [`StateTarget`] of this
+    /// machine.
     ///
     /// The target holds the leaf state the machine is in once it has started.
     /// The machine enters only that leaf and the superstates above it, so a
     /// target that names a composite node starts the machine in the node's
     /// leaf.
-    fn initial() -> StateTarget<Self::State>;
+    fn initial() -> StateTarget<Self>;
 }

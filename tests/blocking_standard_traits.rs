@@ -8,7 +8,7 @@ use sotu::blocking::{
     InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State, StateMachine,
     UninitializedStateMachine,
 };
-use sotu::prelude::{Machine, Outcome, StateTarget, Termination};
+use sotu::prelude::{Machine, Outcome, StateTarget, Target, Termination};
 
 // MARK: Probe Machine
 
@@ -26,8 +26,20 @@ impl Machine for Probe {
     type State = ProbeState;
     type ExitPoint = Infallible;
 
-    fn initial() -> StateTarget<ProbeState> {
+    fn initial() -> StateTarget<Self> {
         ProbeState::Only.into()
+    }
+}
+
+impl From<ProbeState> for StateTarget<Probe> {
+    fn from(leaf: ProbeState) -> Self {
+        StateTarget::new(leaf)
+    }
+}
+
+impl From<ProbeState> for Target<Probe> {
+    fn from(leaf: ProbeState) -> Self {
+        Target::State(StateTarget::new(leaf))
     }
 }
 
@@ -43,7 +55,7 @@ impl State<Probe> for ProbeState {
         _shared_storage: &mut Probe,
         _event: &(),
         _context: &mut (),
-    ) -> Outcome<ProbeState, Infallible> {
+    ) -> Outcome<Probe> {
         Outcome::Handled
     }
 }

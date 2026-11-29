@@ -61,7 +61,7 @@ mod nested {
             entry_action = enter_on,
             exit_action = exit_on
         )]
-        fn on(counter: &mut u32, event: &Event) -> Outcome<State> {
+        fn on(counter: &mut u32, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Bump(_) => {
                     *counter += 1;
@@ -72,7 +72,7 @@ mod nested {
         }
 
         #[state]
-        fn off(event: &Event) -> Outcome<State> {
+        fn off(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Bump(_) => Handled,
             }
@@ -83,7 +83,7 @@ mod nested {
             entry_action = enter_inner,
             exit_action = exit_inner
         )]
-        fn inner(counter: &mut u32, event: &Event) -> Outcome<State> {
+        fn inner(counter: &mut u32, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Bump(_) => {
                     *counter += 10;
@@ -94,7 +94,7 @@ mod nested {
         }
 
         #[superstate]
-        fn outer(counter: &u32, event: &Event) -> Outcome<State> {
+        fn outer(counter: &u32, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Bump(_) => {
                     if *counter == 0 {
@@ -445,7 +445,7 @@ mod awaiting {
             entry_action = enter_on,
             exit_action = exit_on
         )]
-        async fn on(counter: &mut u32, event: &Event) -> Outcome<State> {
+        async fn on(counter: &mut u32, event: &Event) -> Outcome<Self> {
             pending_once().await;
 
             match event {
@@ -458,14 +458,14 @@ mod awaiting {
         }
 
         #[state]
-        fn off(event: &Event) -> Outcome<State> {
+        fn off(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Bump(_) => Handled,
             }
         }
 
         #[superstate(superstate = outer)]
-        async fn inner(counter: &mut u32, event: &Event) -> Outcome<State> {
+        async fn inner(counter: &mut u32, event: &Event) -> Outcome<Self> {
             pending_once().await;
 
             match event {
@@ -478,7 +478,7 @@ mod awaiting {
         }
 
         #[superstate]
-        fn outer(counter: &u32, event: &Event) -> Outcome<State> {
+        fn outer(counter: &u32, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Bump(_) => {
                     if *counter == 0 {
@@ -656,17 +656,17 @@ mod door {
     #[state_machine(initial = State::opened())]
     impl Door {
         #[state(superstate = panel)]
-        fn opened(event: &Event) -> Outcome<State> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
         #[superstate(superstate = frame)]
-        fn panel(event: &Event) -> Outcome<State> {
+        fn panel(event: &Event) -> Outcome<Self> {
             match *event {}
         }
 
         #[superstate]
-        fn frame(event: &Event) -> Outcome<State> {
+        fn frame(event: &Event) -> Outcome<Self> {
             match *event {}
         }
     }
@@ -686,22 +686,22 @@ mod hall {
     #[state_machine(initial = State::idle())]
     impl Hall {
         #[state]
-        fn idle() -> Outcome<State> {
+        fn idle() -> Outcome<Self> {
             Handled
         }
 
         #[submachine(machine = door::Door, field = loading_door, superstate = region)]
-        fn loading() -> Outcome<State> {
+        fn loading() -> Outcome<Self> {
             Handled
         }
 
         #[submachine(machine = door::Door, field = lobby_door)]
-        fn lobby() -> Outcome<State> {
+        fn lobby() -> Outcome<Self> {
             Handled
         }
 
         #[superstate]
-        fn region() -> Outcome<State> {
+        fn region() -> Outcome<Self> {
             Handled
         }
     }
