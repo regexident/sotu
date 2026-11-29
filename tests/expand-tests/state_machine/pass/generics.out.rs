@@ -62,7 +62,7 @@ where
     T: Copy,
     U: Default,
 {
-    fn empty(&mut self, event: &Event<T>) -> Outcome<State<T, N>> {
+    fn empty(&mut self, event: &Event<T>) -> Outcome<Self> {
         match event {
             Event::Put(Put(item)) => {
                 self.label = U::default();
@@ -70,12 +70,12 @@ where
             }
         }
     }
-    fn filled(event: &Event<T>) -> Outcome<State<T, N>> {
+    fn filled(event: &Event<T>) -> Outcome<Self> {
         match event {
             Event::Put(_) => Super,
         }
     }
-    fn stocked(items: &mut [T; N], event: &Event<T>) -> Outcome<State<T, N>> {
+    fn stocked(items: &mut [T; N], event: &Event<T>) -> Outcome<Self> {
         match event {
             Event::Put(Put(item)) => {
                 if let Some(first) = items.first_mut() {
@@ -117,8 +117,28 @@ where
 {
     type State = State<T, N>;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State<T, N>> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::empty())
+    }
+}
+impl<T, U, const N: usize> ::core::convert::From<State<T, N>>
+for ::sotu::StateTarget<Shelf<T, U, N>>
+where
+    T: Copy,
+    U: Default,
+{
+    fn from(leaf: State<T, N>) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl<T, U, const N: usize> ::core::convert::From<State<T, N>>
+for ::sotu::Target<Shelf<T, U, N>>
+where
+    T: Copy,
+    U: Default,
+{
+    fn from(leaf: State<T, N>) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl<T, U, const N: usize> ::sotu::blocking::IntoStateMachine for Shelf<T, U, N>
@@ -140,7 +160,7 @@ where
         shared_storage: &mut Shelf<T, U, N>,
         event: &Event<T>,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Shelf<T, U, N>> {
         match self {
             State::Empty {} => Shelf::<T, U, N>::empty(shared_storage, event),
             State::Filled { .. } => Shelf::<T, U, N>::filled(event),
@@ -166,7 +186,7 @@ where
         _shared_storage: &mut Shelf<T, U, N>,
         event: &Event<T>,
         _context: &mut (),
-    ) -> ::sotu::Outcome<State<T, N>, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Shelf<T, U, N>> {
         match self {
             Superstate::Stocked { items } => Shelf::<T, U, N>::stocked(items, event),
         }

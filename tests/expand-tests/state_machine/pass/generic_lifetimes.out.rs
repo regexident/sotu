@@ -59,17 +59,17 @@ pub struct Reader<'a, 'b> {
     pub lines: Vec<&'a str>,
 }
 impl<'a, 'b: 'a> Reader<'a, 'b> {
-    fn waiting(event: &Input<'a>) -> Outcome<State<'a>> {
+    fn waiting(event: &Input<'a>) -> Outcome<Self> {
         match event {
             Input::Line(Line(text)) => Transition(State::remembering(*text).into()),
         }
     }
-    fn remembering(event: &Input<'a>) -> Outcome<State<'a>> {
+    fn remembering(event: &Input<'a>) -> Outcome<Self> {
         match event {
             Input::Line(_) => Super,
         }
     }
-    fn reading(&mut self, last: &mut &'a str, event: &Input<'a>) -> Outcome<State<'a>> {
+    fn reading(&mut self, last: &mut &'a str, event: &Input<'a>) -> Outcome<Self> {
         match event {
             Input::Line(Line(text)) => {
                 if text.starts_with(self.prefix) {
@@ -99,8 +99,19 @@ pub enum Superstate<'sub, 'a> {
 impl<'a, 'b: 'a> ::sotu::Machine for Reader<'a, 'b> {
     type State = State<'a>;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State<'a>> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::waiting())
+    }
+}
+impl<'a, 'b: 'a> ::core::convert::From<State<'a>>
+for ::sotu::StateTarget<Reader<'a, 'b>> {
+    fn from(leaf: State<'a>) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl<'a, 'b: 'a> ::core::convert::From<State<'a>> for ::sotu::Target<Reader<'a, 'b>> {
+    fn from(leaf: State<'a>) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl<'a, 'b: 'a> ::sotu::blocking::IntoStateMachine for Reader<'a, 'b> {
@@ -114,7 +125,7 @@ impl<'a, 'b: 'a> ::sotu::blocking::State<Reader<'a, 'b>> for State<'a> {
         _shared_storage: &mut Reader<'a, 'b>,
         event: &Input<'a>,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Reader<'a, 'b>> {
         match self {
             State::Waiting {} => Reader::<'a, 'b>::waiting(event),
             State::Remembering { .. } => Reader::<'a, 'b>::remembering(event),
@@ -136,7 +147,7 @@ for Superstate<'sub, 'a> {
         shared_storage: &mut Reader<'a, 'b>,
         event: &Input<'a>,
         _context: &mut (),
-    ) -> ::sotu::Outcome<State<'a>, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Reader<'a, 'b>> {
         match self {
             Superstate::Reading { last } => {
                 Reader::<'a, 'b>::reading(shared_storage, last, event)

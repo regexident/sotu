@@ -72,7 +72,7 @@ mod door {
         Closed,
     }
     impl Door {
-        fn opened(event: &Event) -> Outcome<State, DoorExit> {
+        fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
             }
@@ -96,8 +96,18 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = DoorExit;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::opened())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Door> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Door> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Door {
@@ -111,7 +121,7 @@ mod door {
             _shared_storage: &mut Door,
             event: &Event,
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, DoorExit> {
+        ) -> ::sotu::Outcome<Door> {
             match self {
                 State::Opened {} => Door::opened(event),
             }
@@ -261,13 +271,13 @@ impl Washer {
         sink.output.push("before transition");
     }
     fn after_transition(&mut self, _source: &Mode, _target: &Mode) {}
-    fn idle(input: &Event) -> Outcome<Mode, Done> {
+    fn idle(input: &Event) -> Outcome<Self> {
         match input {
             Event::Start(_) => Transition(Group::loading().into()),
             Event::Close(_) => Handled,
         }
     }
-    fn loading(child: &mut door::Door, input: &Event) -> Outcome<Mode, Done> {
+    fn loading(child: &mut door::Door, input: &Event) -> Outcome<Self> {
         match input {
             Event::Start(_) if child.openings > 0 => Handled,
             _ => Super,
@@ -277,7 +287,7 @@ impl Washer {
         child: &mut door::Door,
         reason: door::DoorExit,
         sink: &mut Sink<'_, '_>,
-    ) -> Outcome<Mode, Done> {
+    ) -> Outcome<Self> {
         sink.output.push("door exited");
         match reason {
             door::DoorExit::Closed if child.openings > 0 => {
@@ -338,8 +348,10 @@ impl<'sub> ::core::fmt::Debug for Group<'sub> {
     }
 }
 impl Group<'_> {
-    pub(crate) fn loading() -> ::sotu::StateTarget<Mode> {
-        ::sotu::private::composite_target(
+    pub(crate) fn loading() -> ::sotu::StateTarget<Washer> {
+        ::sotu::private::composite_target::<
+            Washer,
+        >(
             Mode::Loading(
                 ::sotu::StateTarget::into_leaf(
                     <door::Door as ::sotu::Machine>::initial(),
@@ -352,8 +364,18 @@ impl Group<'_> {
 impl ::sotu::Machine for Washer {
     type State = Mode;
     type ExitPoint = Done;
-    fn initial() -> ::sotu::StateTarget<Mode> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Mode::idle())
+    }
+}
+impl ::core::convert::From<Mode> for ::sotu::StateTarget<Washer> {
+    fn from(leaf: Mode) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<Mode> for ::sotu::Target<Washer> {
+    fn from(leaf: Mode) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Washer {
@@ -426,7 +448,7 @@ where
         _shared_storage: &mut Washer,
         event: &Event,
         _context: &mut Sink<'ctx, 'data>,
-    ) -> ::sotu::Outcome<Self, Done> {
+    ) -> ::sotu::Outcome<Washer> {
         match self {
             Mode::Idle {} => Washer::idle(event),
             Mode::Loading(_) => ::sotu::Outcome::Super,
@@ -528,7 +550,7 @@ where
         shared_storage: &mut Washer,
         event: Event,
         context: &mut Sink<'ctx, 'data>,
-    ) -> ::sotu::private::Dispatched<Self, Done, Event> {
+    ) -> ::sotu::private::Dispatched<Washer, Event> {
         match self {
             Mode::Loading(node) => {
                 let mount_offset = <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
@@ -590,11 +612,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            Mode::Loading,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            door::Door,
+                                            Washer,
+                                        >(target, Mode::Loading, 1usize),
                                         kind,
                                         handler_offset,
                                     }
@@ -801,7 +822,7 @@ where
         shared_storage: &mut Washer,
         event: &Event,
         _context: &mut Sink<'ctx, 'data>,
-    ) -> ::sotu::Outcome<Mode, Done> {
+    ) -> ::sotu::Outcome<Washer> {
         match self {
             Group::Loading(::sotu::SubmachineNode::Inner(_)) => ::sotu::Outcome::Super,
             Group::Loading(::sotu::SubmachineNode::Mount) => {
@@ -954,7 +975,7 @@ where
         shared_storage: &mut Washer,
         event: Event,
         context: &mut Sink<'ctx, 'data>,
-    ) -> ::sotu::private::Dispatched<Mode, Done, Event> {
+    ) -> ::sotu::private::Dispatched<Washer, Event> {
         match self {
             Group::Loading(::sotu::SubmachineNode::Inner(node)) => {
                 let mount_offset = <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
@@ -1018,11 +1039,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            Mode::Loading,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            door::Door,
+                                            Washer,
+                                        >(target, Mode::Loading, 1usize),
                                         kind,
                                         handler_offset,
                                     }

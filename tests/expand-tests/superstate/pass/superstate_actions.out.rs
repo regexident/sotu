@@ -14,13 +14,13 @@ mod borrowing {
         }
     }
     impl Heater {
-        fn heating() -> Outcome<State> {
+        fn heating() -> Outcome<Self> {
             Super
         }
-        fn cold() -> Outcome<State> {
+        fn cold() -> Outcome<Self> {
             Handled
         }
-        fn powered(level: &mut u32) -> Outcome<State> {
+        fn powered(level: &mut u32) -> Outcome<Self> {
             *level += 1;
             Transition(State::cold().into())
         }
@@ -50,8 +50,18 @@ mod borrowing {
     impl ::sotu::Machine for Heater {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::heating(0, 0))
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Heater> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Heater> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Heater {
@@ -65,7 +75,7 @@ mod borrowing {
             _shared_storage: &mut Heater,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Heater> {
             match self {
                 State::Heating { .. } => Heater::heating(),
                 State::Cold {} => Heater::cold(),
@@ -86,7 +96,7 @@ mod borrowing {
             _shared_storage: &mut Heater,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Heater> {
             match self {
                 Superstate::Powered { level } => Heater::powered(level),
             }
@@ -143,13 +153,13 @@ mod field_less {
         }
     }
     impl Fan {
-        fn spinning() -> Outcome<State> {
+        fn spinning() -> Outcome<Self> {
             Super
         }
-        fn running() -> Outcome<State> {
+        fn running() -> Outcome<Self> {
             Super
         }
-        fn powered() -> Outcome<State> {
+        fn powered() -> Outcome<Self> {
             Handled
         }
         fn start(&mut self) {
@@ -172,8 +182,18 @@ mod field_less {
     impl ::sotu::Machine for Fan {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::spinning())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Fan> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Fan> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Fan {
@@ -187,7 +207,7 @@ mod field_less {
             _shared_storage: &mut Fan,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Fan> {
             match self {
                 State::Spinning {} => Fan::spinning(),
             }
@@ -206,7 +226,7 @@ mod field_less {
             _shared_storage: &mut Fan,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Fan> {
             match self {
                 Superstate::Running {} => Fan::running(),
                 Superstate::Powered {} => Fan::powered(),

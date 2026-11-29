@@ -4,7 +4,7 @@ pub struct Sink<'ctx, 'data> {
 }
 pub struct Writer;
 impl Writer {
-    fn writing(sink: &mut Sink<'_, '_>) -> Outcome<State> {
+    fn writing(sink: &mut Sink<'_, '_>) -> Outcome<Self> {
         sink.output.push("writing");
         Handled
     }
@@ -23,8 +23,18 @@ impl State {
 impl ::sotu::Machine for Writer {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::writing())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Writer> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Writer> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Writer {
@@ -38,7 +48,7 @@ impl ::sotu::blocking::State<Writer> for State {
         _shared_storage: &mut Writer,
         _event: &(),
         context: &mut Sink<'ctx, 'data>,
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Writer> {
         match self {
             State::Writing {} => Writer::writing(context),
         }

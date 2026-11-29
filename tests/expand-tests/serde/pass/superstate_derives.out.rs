@@ -5,12 +5,12 @@ pub enum Event {
 }
 pub struct Lamp;
 impl Lamp {
-    fn dim(event: &Event) -> Outcome<State> {
+    fn dim(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Super,
         }
     }
-    fn powered(event: &Event) -> Outcome<State> {
+    fn powered(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Handled,
         }
@@ -657,8 +657,18 @@ const _: () = {
 impl ::sotu::Machine for Lamp {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::dim())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Lamp> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Lamp> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Lamp {
@@ -672,7 +682,7 @@ impl ::sotu::blocking::State<Lamp> for State {
         _shared_storage: &mut Lamp,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Lamp> {
         match self {
             State::Dim {} => Lamp::dim(event),
         }
@@ -689,7 +699,7 @@ impl ::sotu::blocking::Superstate<Lamp> for Superstate {
         _shared_storage: &mut Lamp,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Lamp> {
         match self {
             Superstate::Powered {} => Lamp::powered(event),
         }

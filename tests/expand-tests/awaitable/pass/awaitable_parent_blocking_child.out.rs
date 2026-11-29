@@ -116,7 +116,7 @@ mod door {
         }
     }
     impl Door {
-        fn opened(&mut self, event: &Event) -> Outcome<State, Lock> {
+        fn opened(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Push(_) => {
                     self.pushes += 1;
@@ -125,7 +125,7 @@ mod door {
                 Event::Close(_) => Transition(Target::ExitPoint(Lock::Engaged)),
             }
         }
-        fn frame() -> Outcome<State, Lock> {
+        fn frame() -> Outcome<Self> {
             Handled
         }
     }
@@ -143,8 +143,18 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = Lock;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::opened())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Door> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Door> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Door {
@@ -158,7 +168,7 @@ mod door {
             shared_storage: &mut Door,
             event: &Event,
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, Lock> {
+        ) -> ::sotu::Outcome<Door> {
             match self {
                 State::Opened {} => Door::opened(shared_storage, event),
             }
@@ -175,7 +185,7 @@ mod door {
             _shared_storage: &mut Door,
             _event: &Event,
             _context: &mut (),
-        ) -> ::sotu::Outcome<State, Lock> {
+        ) -> ::sotu::Outcome<Door> {
             match self {
                 Superstate::Frame {} => Door::frame(),
             }
@@ -280,8 +290,7 @@ mod door {
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<
             Output = ::sotu::private::Dispatched<
-                <Self as ::sotu::Machine>::State,
-                <Self as ::sotu::Machine>::ExitPoint,
+                Self,
                 <Self as ::sotu::private::Submachine>::Event,
             >,
         > {
@@ -298,8 +307,7 @@ mod door {
             context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
         ) -> impl ::core::future::Future<
             Output = ::sotu::private::Dispatched<
-                <Self as ::sotu::Machine>::State,
-                <Self as ::sotu::Machine>::ExitPoint,
+                Self,
                 <Self as ::sotu::private::Submachine>::Event,
             >,
         >
@@ -667,19 +675,19 @@ impl ::core::default::Default for Hall {
     }
 }
 impl Hall {
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Start(_) => Transition(Superstate::loading().into()),
             _ => Super,
         }
     }
-    fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<State> {
+    fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<Self> {
         match event {
             Event::Push(_) if submachine.pushes > 3 => Transition(State::idle().into()),
             _ => Handled,
         }
     }
-    async fn door_exited(&mut self, exit_point: door::Lock) -> Outcome<State> {
+    async fn door_exited(&mut self, exit_point: door::Lock) -> Outcome<Self> {
         let door::Lock::Engaged = exit_point;
         self.entries += 1;
         Transition(State::idle().into())
@@ -711,8 +719,10 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn loading() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub fn loading() -> ::sotu::StateTarget<Hall> {
+        ::sotu::private::composite_target::<
+            Hall,
+        >(
             State::Loading(
                 ::sotu::StateTarget::into_leaf(
                     <door::Door as ::sotu::Machine>::initial(),
@@ -725,8 +735,18 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Hall {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Hall> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Hall> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::awaitable::IntoStateMachine for Hall {
@@ -743,9 +763,7 @@ where
         _shared_storage: &mut Hall,
         event: &Event,
         _context: &mut u32,
-    ) -> impl ::core::future::Future<
-        Output = ::sotu::Outcome<Self, ::core::convert::Infallible>,
-    > {
+    ) -> impl ::core::future::Future<Output = ::sotu::Outcome<Hall>> {
         async move {
             match self {
                 State::Idle {} => Hall::idle(event),
@@ -861,9 +879,7 @@ where
         shared_storage: &mut Hall,
         event: Event,
         context: &mut u32,
-    ) -> impl ::core::future::Future<
-        Output = ::sotu::private::Dispatched<Self, ::core::convert::Infallible, Event>,
-    > {
+    ) -> impl ::core::future::Future<Output = ::sotu::private::Dispatched<Hall, Event>> {
         async move {
             match self {
                 State::Loading(node) => {
@@ -939,11 +955,10 @@ where
                                         handler_offset,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
-                                            target: ::sotu::private::lift_target(
-                                                target,
-                                                State::Loading,
-                                                1usize,
-                                            ),
+                                            target: ::sotu::private::lift_target::<
+                                                door::Door,
+                                                Hall,
+                                            >(target, State::Loading, 1usize),
                                             kind,
                                             handler_offset,
                                         }
@@ -1155,9 +1170,7 @@ where
         shared_storage: &mut Hall,
         event: &Event,
         _context: &mut u32,
-    ) -> impl ::core::future::Future<
-        Output = ::sotu::Outcome<State, ::core::convert::Infallible>,
-    > {
+    ) -> impl ::core::future::Future<Output = ::sotu::Outcome<Hall>> {
         async move {
             match self {
                 Superstate::Loading(::sotu::SubmachineNode::Inner(_)) => {
@@ -1328,9 +1341,7 @@ where
         shared_storage: &mut Hall,
         event: Event,
         context: &mut u32,
-    ) -> impl ::core::future::Future<
-        Output = ::sotu::private::Dispatched<State, ::core::convert::Infallible, Event>,
-    > {
+    ) -> impl ::core::future::Future<Output = ::sotu::private::Dispatched<Hall, Event>> {
         async move {
             match self {
                 Superstate::Loading(::sotu::SubmachineNode::Inner(node)) => {
@@ -1406,11 +1417,10 @@ where
                                         handler_offset,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
-                                            target: ::sotu::private::lift_target(
-                                                target,
-                                                State::Loading,
-                                                1usize,
-                                            ),
+                                            target: ::sotu::private::lift_target::<
+                                                door::Door,
+                                                Hall,
+                                            >(target, State::Loading, 1usize),
                                             kind,
                                             handler_offset,
                                         }
@@ -1554,8 +1564,7 @@ where
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::Machine>::ExitPoint,
+            Self,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
@@ -1570,8 +1579,7 @@ where
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::Machine>::ExitPoint,
+            Self,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >

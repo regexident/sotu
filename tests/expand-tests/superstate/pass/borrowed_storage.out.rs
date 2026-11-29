@@ -16,27 +16,27 @@ impl ::core::default::Default for Gauge {
 }
 impl Gauge {
     /// The leaf holds more fields than its superstates borrow.
-    fn measuring(reading: &mut u32, scale: &u32) -> Outcome<State> {
+    fn measuring(reading: &mut u32, scale: &u32) -> Outcome<Self> {
         *reading += *scale;
         Super
     }
-    fn stopped(event: &Event) -> Outcome<State> {
+    fn stopped(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Handled,
         }
     }
     /// A mutable borrow of `reading` and a shared borrow of `scale`.
-    fn writing(reading: &mut u32, scale: &u32) -> Outcome<State> {
+    fn writing(reading: &mut u32, scale: &u32) -> Outcome<Self> {
         *reading *= *scale;
         Super
     }
     /// Reborrows `reading` for reading only and does not borrow the other fields.
-    fn reading_only(&mut self, reading: &u32) -> Outcome<State> {
+    fn reading_only(&mut self, reading: &u32) -> Outcome<Self> {
         self.total = *reading;
         Super
     }
     /// A superstate at the top that borrows nothing.
-    fn stopping(event: &Event) -> Outcome<State> {
+    fn stopping(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Transition(State::stopped().into()),
         }
@@ -70,8 +70,18 @@ pub enum Superstate<'sub> {
 impl ::sotu::Machine for Gauge {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::measuring(0, 1, 'a'))
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Gauge> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Gauge> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Gauge {
@@ -85,7 +95,7 @@ impl ::sotu::blocking::State<Gauge> for State {
         _shared_storage: &mut Gauge,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Gauge> {
         match self {
             State::Measuring { reading, scale, .. } => Gauge::measuring(reading, scale),
             State::Stopped {} => Gauge::stopped(event),
@@ -110,7 +120,7 @@ impl<'sub> ::sotu::blocking::Superstate<Gauge> for Superstate<'sub> {
         shared_storage: &mut Gauge,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Gauge> {
         match self {
             Superstate::Writing { reading, scale, .. } => Gauge::writing(reading, scale),
             Superstate::ReadingOnly { reading } => {

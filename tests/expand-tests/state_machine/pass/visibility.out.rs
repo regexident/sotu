@@ -1,13 +1,13 @@
 use sotu::prelude::*;
 pub(crate) struct Switch;
 impl Switch {
-    fn off() -> Outcome<State> {
+    fn off() -> Outcome<Self> {
         Transition(State::on().into())
     }
-    fn on() -> Outcome<State> {
+    fn on() -> Outcome<Self> {
         Super
     }
-    fn wired() -> Outcome<State> {
+    fn wired() -> Outcome<Self> {
         Handled
     }
 }
@@ -27,10 +27,12 @@ pub(crate) enum Superstate {
     Wired {},
 }
 impl Superstate {
-    pub(crate) fn wired() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub(crate) fn wired() -> ::sotu::StateTarget<Switch> {
+        ::sotu::private::composite_target::<
+            Switch,
+        >(
             ::sotu::StateTarget::into_leaf(
-                ::core::convert::Into::<::sotu::StateTarget<State>>::into(State::off()),
+                ::core::convert::Into::<::sotu::StateTarget<Switch>>::into(State::off()),
             ),
             1usize,
         )
@@ -39,8 +41,18 @@ impl Superstate {
 impl ::sotu::Machine for Switch {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::off())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Switch> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Switch> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Switch {
@@ -54,7 +66,7 @@ impl ::sotu::blocking::State<Switch> for State {
         _shared_storage: &mut Switch,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Switch> {
         match self {
             State::Off {} => Switch::off(),
             State::On {} => Switch::on(),
@@ -73,7 +85,7 @@ impl ::sotu::blocking::Superstate<Switch> for Superstate {
         _shared_storage: &mut Switch,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Switch> {
         match self {
             Superstate::Wired {} => Switch::wired(),
         }

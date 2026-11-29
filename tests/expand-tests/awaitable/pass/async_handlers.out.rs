@@ -16,7 +16,7 @@ impl ::core::default::Default for Blinker {
     }
 }
 impl Blinker {
-    async fn outer(&mut self, counter: &u32, event: &Event) -> Outcome<State> {
+    async fn outer(&mut self, counter: &u32, event: &Event) -> Outcome<Self> {
         match event {
             Event::Tick => {
                 self.ticks = *counter;
@@ -25,7 +25,7 @@ impl Blinker {
             Event::Reset => Transition(State::off().into()),
         }
     }
-    async fn blinking(counter: &mut u32, event: &Event) -> Outcome<State> {
+    async fn blinking(counter: &mut u32, event: &Event) -> Outcome<Self> {
         match event {
             Event::Tick => {
                 *counter += 1;
@@ -34,13 +34,13 @@ impl Blinker {
             Event::Reset => Super,
         }
     }
-    async fn on(counter: &mut u32, event: &Event) -> Outcome<State> {
+    async fn on(counter: &mut u32, event: &Event) -> Outcome<Self> {
         match event {
             Event::Tick if *counter > 3 => Transition(State::off().into()),
             Event::Tick | Event::Reset => Super,
         }
     }
-    fn off(event: &Event) -> Outcome<State> {
+    fn off(event: &Event) -> Outcome<Self> {
         match event {
             Event::Tick => Handled,
             Event::Reset => Transition(State::on(0).into()),
@@ -66,8 +66,18 @@ pub enum Superstate<'sub> {
 impl ::sotu::Machine for Blinker {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::on(0))
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Blinker> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Blinker> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::awaitable::IntoStateMachine for Blinker {
@@ -81,9 +91,7 @@ impl ::sotu::awaitable::State<Blinker> for State {
         _shared_storage: &mut Blinker,
         event: &Event,
         _context: &mut (),
-    ) -> impl ::core::future::Future<
-        Output = ::sotu::Outcome<Self, ::core::convert::Infallible>,
-    > {
+    ) -> impl ::core::future::Future<Output = ::sotu::Outcome<Blinker>> {
         async move {
             match self {
                 State::On { counter } => Blinker::on(counter, event).await,
@@ -106,9 +114,7 @@ impl<'sub> ::sotu::awaitable::Superstate<Blinker> for Superstate<'sub> {
         shared_storage: &mut Blinker,
         event: &Event,
         _context: &mut (),
-    ) -> impl ::core::future::Future<
-        Output = ::sotu::Outcome<State, ::core::convert::Infallible>,
-    > {
+    ) -> impl ::core::future::Future<Output = ::sotu::Outcome<Blinker>> {
         async move {
             match self {
                 Superstate::Outer { counter } => {
@@ -221,8 +227,7 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::Machine>::ExitPoint,
+            Self,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     > {
@@ -237,8 +242,7 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
         context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
-            <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::Machine>::ExitPoint,
+            Self,
             <Self as ::sotu::private::Submachine>::Event,
         >,
     >

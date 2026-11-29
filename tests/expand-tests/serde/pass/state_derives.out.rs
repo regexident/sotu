@@ -5,12 +5,12 @@ pub enum Event {
 }
 pub struct Counter;
 impl Counter {
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => Transition(State::counting(0).into()),
         }
     }
-    fn counting(total: &mut u32, event: &Event) -> Outcome<State> {
+    fn counting(total: &mut u32, event: &Event) -> Outcome<Self> {
         match event {
             Event::Next => {
                 *total += 1;
@@ -532,8 +532,18 @@ impl State {
 impl ::sotu::Machine for Counter {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Counter> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Counter> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Counter {
@@ -547,7 +557,7 @@ impl ::sotu::blocking::State<Counter> for State {
         _shared_storage: &mut Counter,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Counter> {
         match self {
             State::Idle {} => Counter::idle(event),
             State::Counting { total } => Counter::counting(total, event),

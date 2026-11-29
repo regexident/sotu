@@ -8,11 +8,11 @@ impl ::core::default::Default for Dial {
     }
 }
 impl Dial {
-    fn all_defaults(lit: &mut bool, level: &u8) -> Outcome<State> {
+    fn all_defaults(lit: &mut bool, level: &u8) -> Outcome<Self> {
         *lit = *level > 0;
         Transition(State::mixed(2, 0, 'a').into())
     }
-    fn mixed(first: &u8, middle: &mut u16, last: &mut u32) -> Outcome<State> {
+    fn mixed(first: &u8, middle: &mut u16, last: &mut u32) -> Outcome<Self> {
         *middle += u16::from(*first);
         *last += u32::from(*middle);
         Handled
@@ -41,8 +41,18 @@ impl State {
 impl ::sotu::Machine for Dial {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::all_defaults())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Dial> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Dial> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Dial {
@@ -56,7 +66,7 @@ impl ::sotu::blocking::State<Dial> for State {
         _shared_storage: &mut Dial,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Dial> {
         match self {
             State::AllDefaults { lit, level } => Dial::all_defaults(lit, level),
             State::Mixed { first, middle, last, .. } => Dial::mixed(first, middle, last),

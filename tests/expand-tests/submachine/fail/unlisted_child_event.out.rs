@@ -65,7 +65,7 @@ mod bell {
         }
     }
     impl Bell {
-        fn silent(event: &Event) -> Outcome<State> {
+        fn silent(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Ring(_) => Handled,
             }
@@ -82,8 +82,18 @@ mod bell {
     impl ::sotu::Machine for Bell {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::silent())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Bell> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Bell> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Bell {
@@ -97,7 +107,7 @@ mod bell {
             _shared_storage: &mut Bell,
             event: &Event,
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Bell> {
             match self {
                 State::Silent {} => Bell::silent(event),
             }
@@ -177,12 +187,12 @@ impl ::core::default::Default for House {
     }
 }
 impl House {
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter(_) => Transition(Superstate::ringing().into()),
         }
     }
-    fn ringing() -> Outcome<State> {
+    fn ringing() -> Outcome<Self> {
         Handled
     }
 }
@@ -206,8 +216,10 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn ringing() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub fn ringing() -> ::sotu::StateTarget<House> {
+        ::sotu::private::composite_target::<
+            House,
+        >(
             State::Ringing(
                 ::sotu::StateTarget::into_leaf(
                     <bell::Bell as ::sotu::Machine>::initial(),
@@ -220,8 +232,18 @@ impl Superstate<'_> {
 impl ::sotu::Machine for House {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<House> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<House> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for House {
@@ -239,7 +261,7 @@ where
         _shared_storage: &mut House,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<House> {
         match self {
             State::Idle {} => House::idle(event),
             State::Ringing(_) => ::sotu::Outcome::Super,
@@ -335,7 +357,7 @@ where
         shared_storage: &mut House,
         event: Event,
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, Event> {
+    ) -> ::sotu::private::Dispatched<House, Event> {
         match self {
             State::Ringing(node) => {
                 let mount_offset = <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
@@ -388,11 +410,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Ringing,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            bell::Bell,
+                                            House,
+                                        >(target, State::Ringing, 1usize),
                                         kind,
                                         handler_offset,
                                     }
@@ -567,7 +588,7 @@ where
         _shared_storage: &mut House,
         _event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<House> {
         match self {
             Superstate::Ringing(::sotu::SubmachineNode::Inner(_)) => {
                 ::sotu::Outcome::Super
@@ -709,7 +730,7 @@ where
         shared_storage: &mut House,
         event: Event,
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<State, ::core::convert::Infallible, Event> {
+    ) -> ::sotu::private::Dispatched<House, Event> {
         match self {
             Superstate::Ringing(::sotu::SubmachineNode::Inner(node)) => {
                 let mount_offset = <<bell::Bell as ::sotu::blocking::IntoStateMachine>::Superstate<
@@ -764,11 +785,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Ringing,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            bell::Bell,
+                                            House,
+                                        >(target, State::Ringing, 1usize),
                                         kind,
                                         handler_offset,
                                     }

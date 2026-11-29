@@ -10,7 +10,7 @@ mod inner {
         }
     }
     impl Inner {
-        fn leaf() -> Outcome<State> {
+        fn leaf() -> Outcome<Self> {
             Handled
         }
     }
@@ -25,8 +25,18 @@ mod inner {
     impl ::sotu::Machine for Inner {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::leaf())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Inner> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Inner> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Inner {
@@ -40,7 +50,7 @@ mod inner {
             _shared_storage: &mut Inner,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Inner> {
             match self {
                 State::Leaf {} => Inner::leaf(),
             }
@@ -70,7 +80,7 @@ mod outer {
         }
     }
     impl Outer {
-        fn nested() -> Outcome<State> {
+        fn nested() -> Outcome<Self> {
             Handled
         }
     }
@@ -90,8 +100,10 @@ mod outer {
         ),
     }
     impl Superstate<'_> {
-        pub fn nested() -> ::sotu::StateTarget<State> {
-            ::sotu::private::composite_target(
+        pub fn nested() -> ::sotu::StateTarget<Outer> {
+            ::sotu::private::composite_target::<
+                Outer,
+            >(
                 State::Nested(
                     ::sotu::StateTarget::into_leaf(
                         <inner::Inner as ::sotu::Machine>::initial(),
@@ -104,8 +116,18 @@ mod outer {
     impl ::sotu::Machine for Outer {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(Superstate::nested())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Outer> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Outer> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Outer {
@@ -123,7 +145,7 @@ mod outer {
             _shared_storage: &mut Outer,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Outer> {
             match self {
                 State::Nested(_) => ::sotu::Outcome::Super,
             }
@@ -214,7 +236,7 @@ mod outer {
             shared_storage: &mut Outer,
             event: (),
             context: &mut (),
-        ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
+        ) -> ::sotu::private::Dispatched<Outer, ()> {
             match self {
                 State::Nested(node) => {
                     let mount_offset = <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
@@ -267,11 +289,10 @@ mod outer {
                                         handler_offset,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
-                                            target: ::sotu::private::lift_target(
-                                                target,
-                                                State::Nested,
-                                                1usize,
-                                            ),
+                                            target: ::sotu::private::lift_target::<
+                                                inner::Inner,
+                                                Outer,
+                                            >(target, State::Nested, 1usize),
                                             kind,
                                             handler_offset,
                                         }
@@ -438,7 +459,7 @@ mod outer {
             _shared_storage: &mut Outer,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Outer> {
             match self {
                 Superstate::Nested(::sotu::SubmachineNode::Inner(_)) => {
                     ::sotu::Outcome::Super
@@ -584,7 +605,7 @@ mod outer {
             shared_storage: &mut Outer,
             event: (),
             context: &mut (),
-        ) -> ::sotu::private::Dispatched<State, ::core::convert::Infallible, ()> {
+        ) -> ::sotu::private::Dispatched<Outer, ()> {
             match self {
                 Superstate::Nested(::sotu::SubmachineNode::Inner(node)) => {
                     let mount_offset = <<inner::Inner as ::sotu::blocking::IntoStateMachine>::Superstate<
@@ -639,11 +660,10 @@ mod outer {
                                         handler_offset,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
-                                            target: ::sotu::private::lift_target(
-                                                target,
-                                                State::Nested,
-                                                1usize,
-                                            ),
+                                            target: ::sotu::private::lift_target::<
+                                                inner::Inner,
+                                                Outer,
+                                            >(target, State::Nested, 1usize),
                                             kind,
                                             handler_offset,
                                         }
@@ -738,7 +758,7 @@ impl ::core::default::Default for Nest {
     }
 }
 impl Nest {
-    fn holding() -> Outcome<State> {
+    fn holding() -> Outcome<Self> {
         Handled
     }
 }
@@ -758,8 +778,10 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn holding() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub fn holding() -> ::sotu::StateTarget<Nest> {
+        ::sotu::private::composite_target::<
+            Nest,
+        >(
             State::Holding(
                 ::sotu::StateTarget::into_leaf(
                     <outer::Outer as ::sotu::Machine>::initial(),
@@ -772,8 +794,18 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Nest {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Superstate::holding())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Nest> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Nest> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Nest {
@@ -791,7 +823,7 @@ where
         _shared_storage: &mut Nest,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Nest> {
         match self {
             State::Holding(_) => ::sotu::Outcome::Super,
         }
@@ -880,7 +912,7 @@ where
         shared_storage: &mut Nest,
         event: (),
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, ()> {
+    ) -> ::sotu::private::Dispatched<Nest, ()> {
         match self {
             State::Holding(node) => {
                 let mount_offset = <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
@@ -933,11 +965,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Holding,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            outer::Outer,
+                                            Nest,
+                                        >(target, State::Holding, 1usize),
                                         kind,
                                         handler_offset,
                                     }
@@ -1100,7 +1131,7 @@ where
         _shared_storage: &mut Nest,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Nest> {
         match self {
             Superstate::Holding(::sotu::SubmachineNode::Inner(_)) => {
                 ::sotu::Outcome::Super
@@ -1244,7 +1275,7 @@ where
         shared_storage: &mut Nest,
         event: (),
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<State, ::core::convert::Infallible, ()> {
+    ) -> ::sotu::private::Dispatched<Nest, ()> {
         match self {
             Superstate::Holding(::sotu::SubmachineNode::Inner(node)) => {
                 let mount_offset = <<outer::Outer as ::sotu::blocking::IntoStateMachine>::Superstate<
@@ -1299,11 +1330,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Holding,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            outer::Outer,
+                                            Nest,
+                                        >(target, State::Holding, 1usize),
                                         kind,
                                         handler_offset,
                                     }

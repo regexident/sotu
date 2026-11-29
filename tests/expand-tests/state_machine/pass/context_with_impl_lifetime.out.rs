@@ -7,7 +7,7 @@ pub struct Tagger<'a> {
     pub tag: &'a str,
 }
 impl<'a> Tagger<'a> {
-    fn tagging(&mut self, context: &mut Tagged<'_, '_, 'a>) -> Outcome<State> {
+    fn tagging(&mut self, context: &mut Tagged<'_, '_, 'a>) -> Outcome<Self> {
         if context.tag == self.tag {
             context.output.push("match");
         }
@@ -25,8 +25,18 @@ impl State {
 impl<'a> ::sotu::Machine for Tagger<'a> {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::tagging())
+    }
+}
+impl<'a> ::core::convert::From<State> for ::sotu::StateTarget<Tagger<'a>> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl<'a> ::core::convert::From<State> for ::sotu::Target<Tagger<'a>> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl<'a> ::sotu::blocking::IntoStateMachine for Tagger<'a> {
@@ -40,7 +50,7 @@ impl<'a> ::sotu::blocking::State<Tagger<'a>> for State {
         shared_storage: &mut Tagger<'a>,
         _event: &(),
         context: &mut Tagged<'ctx, 'data, 'a>,
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Tagger<'a>> {
         match self {
             State::Tagging {} => Tagger::<'a>::tagging(shared_storage, context),
         }

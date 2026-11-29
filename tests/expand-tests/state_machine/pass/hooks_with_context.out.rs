@@ -20,10 +20,10 @@ impl Tracer {
     ) {
         sink.output.push("after transition");
     }
-    fn a() -> Outcome<State> {
+    fn a() -> Outcome<Self> {
         Super
     }
-    fn group() -> Outcome<State> {
+    fn group() -> Outcome<Self> {
         LocalTransition(State::a().into())
     }
 }
@@ -41,8 +41,18 @@ pub enum Superstate {
 impl ::sotu::Machine for Tracer {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::a())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Tracer> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Tracer> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Tracer {
@@ -84,7 +94,7 @@ impl ::sotu::blocking::State<Tracer> for State {
         _shared_storage: &mut Tracer,
         _event: &(),
         _context: &mut Sink<'ctx, 'data>,
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Tracer> {
         match self {
             State::A {} => Tracer::a(),
         }
@@ -101,7 +111,7 @@ impl ::sotu::blocking::Superstate<Tracer> for Superstate {
         _shared_storage: &mut Tracer,
         _event: &(),
         _context: &mut Sink<'ctx, 'data>,
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Tracer> {
         match self {
             Superstate::Group {} => Tracer::group(),
         }

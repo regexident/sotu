@@ -10,14 +10,14 @@ mod borrowing {
         }
     }
     impl Blinker {
-        fn on() -> Outcome<State> {
+        fn on() -> Outcome<Self> {
             Super
         }
-        fn blinking(counter: &mut u32) -> Outcome<State> {
+        fn blinking(counter: &mut u32) -> Outcome<Self> {
             *counter += 1;
             Handled
         }
-        fn without_initial(counter: &mut u32) -> Outcome<State> {
+        fn without_initial(counter: &mut u32) -> Outcome<Self> {
             if *counter > 0 { Handled } else { Super }
         }
     }
@@ -34,11 +34,13 @@ mod borrowing {
         WithoutInitial { counter: &'sub mut u32 },
     }
     impl Superstate<'_> {
-        pub fn blinking() -> ::sotu::StateTarget<State> {
-            ::sotu::private::composite_target(
+        pub fn blinking() -> ::sotu::StateTarget<Blinker> {
+            ::sotu::private::composite_target::<
+                Blinker,
+            >(
                 ::sotu::StateTarget::into_leaf(
                     ::core::convert::Into::<
-                        ::sotu::StateTarget<State>,
+                        ::sotu::StateTarget<Blinker>,
                     >::into(State::on(0)),
                 ),
                 1usize,
@@ -48,8 +50,18 @@ mod borrowing {
     impl ::sotu::Machine for Blinker {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(Superstate::blinking())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Blinker> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Blinker> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Blinker {
@@ -63,7 +75,7 @@ mod borrowing {
             _shared_storage: &mut Blinker,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Blinker> {
             match self {
                 State::On { .. } => Blinker::on(),
             }
@@ -82,7 +94,7 @@ mod borrowing {
             _shared_storage: &mut Blinker,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Blinker> {
             match self {
                 Superstate::Blinking { counter } => Blinker::blinking(counter),
                 Superstate::WithoutInitial { counter } => {
@@ -130,10 +142,10 @@ mod field_less {
         }
     }
     impl Lamp {
-        fn member() -> Outcome<State> {
+        fn member() -> Outcome<Self> {
             Super
         }
-        fn group() -> Outcome<State> {
+        fn group() -> Outcome<Self> {
             Handled
         }
     }
@@ -149,11 +161,13 @@ mod field_less {
         Group {},
     }
     impl Superstate {
-        pub fn group() -> ::sotu::StateTarget<State> {
-            ::sotu::private::composite_target(
+        pub fn group() -> ::sotu::StateTarget<Lamp> {
+            ::sotu::private::composite_target::<
+                Lamp,
+            >(
                 ::sotu::StateTarget::into_leaf(
                     ::core::convert::Into::<
-                        ::sotu::StateTarget<State>,
+                        ::sotu::StateTarget<Lamp>,
                     >::into(State::member()),
                 ),
                 1usize,
@@ -163,8 +177,18 @@ mod field_less {
     impl ::sotu::Machine for Lamp {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(Superstate::group())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Lamp> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Lamp> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
@@ -178,7 +202,7 @@ mod field_less {
             _shared_storage: &mut Lamp,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Lamp> {
             match self {
                 State::Member {} => Lamp::member(),
             }
@@ -195,7 +219,7 @@ mod field_less {
             _shared_storage: &mut Lamp,
             _event: &(),
             _context: &mut (),
-        ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Lamp> {
             match self {
                 Superstate::Group {} => Lamp::group(),
             }

@@ -18,19 +18,19 @@ mod mixed {
         }
     }
     impl Mixed {
-        fn exclusive(&mut self, event: &Event) -> Outcome<State> {
+        fn exclusive(&mut self, event: &Event) -> Outcome<Self> {
             self.visits += 1;
             match event {
                 Event::Next => Transition(State::shared().into()),
             }
         }
-        fn shared(&self, event: &Event) -> Outcome<State> {
+        fn shared(&self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Next if self.visits > 1 => Handled,
                 Event::Next => Transition(State::detached().into()),
             }
         }
-        fn detached(event: &Event) -> Outcome<State> {
+        fn detached(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Next => Transition(State::exclusive().into()),
             }
@@ -55,8 +55,18 @@ mod mixed {
     impl ::sotu::Machine for Mixed {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::exclusive())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Mixed> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Mixed> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Mixed {
@@ -70,7 +80,7 @@ mod mixed {
             shared_storage: &mut Mixed,
             event: &Event,
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Mixed> {
             match self {
                 State::Exclusive {} => Mixed::exclusive(shared_storage, event),
                 State::Shared {} => Mixed::shared(shared_storage, event),
@@ -98,7 +108,7 @@ mod stateless {
         }
     }
     impl Stateless {
-        fn only(event: &Event) -> Outcome<State> {
+        fn only(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Next => Handled,
             }
@@ -115,8 +125,18 @@ mod stateless {
     impl ::sotu::Machine for Stateless {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::only())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Stateless> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Stateless> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Stateless {
@@ -130,7 +150,7 @@ mod stateless {
             _shared_storage: &mut Stateless,
             event: &Event,
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Stateless> {
             match self {
                 State::Only {} => Stateless::only(event),
             }

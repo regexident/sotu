@@ -21,7 +21,7 @@ mod log {
         }
     }
     impl Log {
-        fn writing(event: &Event) -> Outcome<State> {
+        fn writing(event: &Event) -> Outcome<Self> {
             match *event {}
         }
         fn count(&mut self) {
@@ -39,8 +39,18 @@ mod log {
     impl ::sotu::Machine for Log {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
-        fn initial() -> ::sotu::StateTarget<State> {
+        fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::writing())
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::StateTarget<Log> {
+        fn from(leaf: State) -> Self {
+            ::sotu::StateTarget::new(leaf)
+        }
+    }
+    impl ::core::convert::From<State> for ::sotu::Target<Log> {
+        fn from(leaf: State) -> Self {
+            ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Log {
@@ -54,7 +64,7 @@ mod log {
             _shared_storage: &mut Log,
             event: &Event,
             _context: &mut (),
-        ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+        ) -> ::sotu::Outcome<Log> {
             match self {
                 State::Writing {} => Log::writing(event),
             }
@@ -85,13 +95,13 @@ pub struct House {
     log: log::Log,
 }
 impl House {
-    fn idle(event: &Event) -> Outcome<State> {
+    fn idle(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Transition(Superstate::logging().into()),
             Event::Leave => Handled,
         }
     }
-    fn logging(event: &Event) -> Outcome<State> {
+    fn logging(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Handled,
             Event::Leave => Transition(State::idle().into()),
@@ -118,8 +128,10 @@ pub enum Superstate<'sub> {
     ),
 }
 impl Superstate<'_> {
-    pub fn logging() -> ::sotu::StateTarget<State> {
-        ::sotu::private::composite_target(
+    pub fn logging() -> ::sotu::StateTarget<House> {
+        ::sotu::private::composite_target::<
+            House,
+        >(
             State::Logging(
                 ::sotu::StateTarget::into_leaf(<log::Log as ::sotu::Machine>::initial()),
             ),
@@ -130,8 +142,18 @@ impl Superstate<'_> {
 impl ::sotu::Machine for House {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<House> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<House> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for House {
@@ -149,7 +171,7 @@ where
         _shared_storage: &mut House,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<House> {
         match self {
             State::Idle {} => House::idle(event),
             State::Logging(_) => ::sotu::Outcome::Super,
@@ -245,7 +267,7 @@ where
         shared_storage: &mut House,
         event: Event,
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<Self, ::core::convert::Infallible, Event> {
+    ) -> ::sotu::private::Dispatched<House, Event> {
         match self {
             State::Logging(node) => {
                 let mount_offset = <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
@@ -298,11 +320,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Logging,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            log::Log,
+                                            House,
+                                        >(target, State::Logging, 1usize),
                                         kind,
                                         handler_offset,
                                     }
@@ -477,7 +498,7 @@ where
         _shared_storage: &mut House,
         event: &Event,
         _context: &mut (),
-    ) -> ::sotu::Outcome<State, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<House> {
         match self {
             Superstate::Logging(::sotu::SubmachineNode::Inner(_)) => {
                 ::sotu::Outcome::Super
@@ -615,7 +636,7 @@ where
         shared_storage: &mut House,
         event: Event,
         context: &mut (),
-    ) -> ::sotu::private::Dispatched<State, ::core::convert::Infallible, Event> {
+    ) -> ::sotu::private::Dispatched<House, Event> {
         match self {
             Superstate::Logging(::sotu::SubmachineNode::Inner(node)) => {
                 let mount_offset = <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
@@ -670,11 +691,10 @@ where
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target(
-                                            target,
-                                            State::Logging,
-                                            1usize,
-                                        ),
+                                        target: ::sotu::private::lift_target::<
+                                            log::Log,
+                                            House,
+                                        >(target, State::Logging, 1usize),
                                         kind,
                                         handler_offset,
                                     }

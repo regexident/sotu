@@ -5,10 +5,10 @@ pub enum Light {
 }
 pub struct Lamp;
 impl Lamp {
-    fn off() -> Outcome<Light> {
+    fn off() -> Outcome<Self> {
         Transition(Light::On { level: 3 }.into())
     }
-    fn on(level: &mut u8) -> Outcome<Light> {
+    fn on(level: &mut u8) -> Outcome<Self> {
         *level += 1;
         Handled
     }
@@ -16,8 +16,18 @@ impl Lamp {
 impl ::sotu::Machine for Lamp {
     type State = Light;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<Light> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Light::Off {})
+    }
+}
+impl ::core::convert::From<Light> for ::sotu::StateTarget<Lamp> {
+    fn from(leaf: Light) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<Light> for ::sotu::Target<Lamp> {
+    fn from(leaf: Light) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Lamp {
@@ -31,7 +41,7 @@ impl ::sotu::blocking::State<Lamp> for Light {
         _shared_storage: &mut Lamp,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Lamp> {
         match self {
             Light::Off {} => Lamp::off(),
             Light::On { level } => Lamp::on(level),

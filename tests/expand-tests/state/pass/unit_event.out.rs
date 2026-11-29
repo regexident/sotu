@@ -12,7 +12,7 @@ impl ::core::default::Default for Ticker {
     }
 }
 impl Ticker {
-    fn ticking(&mut self) -> Outcome<State> {
+    fn ticking(&mut self) -> Outcome<Self> {
         self.ticks += 1;
         Handled
     }
@@ -28,8 +28,18 @@ impl State {
 impl ::sotu::Machine for Ticker {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
-    fn initial() -> ::sotu::StateTarget<State> {
+    fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::ticking())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Ticker> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Ticker> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Ticker {
@@ -43,7 +53,7 @@ impl ::sotu::blocking::State<Ticker> for State {
         shared_storage: &mut Ticker,
         _event: &(),
         _context: &mut (),
-    ) -> ::sotu::Outcome<Self, ::core::convert::Infallible> {
+    ) -> ::sotu::Outcome<Ticker> {
         match self {
             State::Ticking {} => Ticker::ticking(shared_storage),
         }
