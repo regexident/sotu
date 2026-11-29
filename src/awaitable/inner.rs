@@ -2,6 +2,7 @@ use core::mem;
 
 use crate::{Outcome, Target, Termination};
 
+use super::ext::leave_silently;
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the awaitable machine wrappers.
@@ -175,6 +176,8 @@ impl<M: IntoStateMachine> Inner<M> {
             | Outcome::LocalTransition(Target::Terminate) => {
                 // The pseudostate runs no action, so nothing is awaited and no
                 // pending record is needed to resume it.
+                leave_silently::<M>(&mut self.state, &mut self.shared_storage);
+
                 self.termination = Some(Termination::Terminated);
 
                 self.termination.as_ref()
