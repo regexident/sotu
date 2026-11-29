@@ -680,6 +680,26 @@ where
             _ => false,
         }
     }
+    fn __leave_silently(&mut self, shared_storage: &mut Office) {
+        match self {
+            Superstate::Printing(::sotu::SubmachineNode::Mount) => {
+                ::sotu::private::MountField::<
+                    printer::Printer,
+                >::release(&mut shared_storage.printer)
+            }
+            Superstate::Printing(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    printer::Printer,
+                >::get_mut(&mut shared_storage.printer) {
+                    <<printer::Printer as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        printer::Printer,
+                    >>::__leave_silently(state, submachine);
+                }
+            }
+        }
+    }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
         match self {
             Superstate::Printing(::sotu::SubmachineNode::Inner(node)) => {

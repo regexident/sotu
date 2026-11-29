@@ -335,6 +335,19 @@ mod door {
                 Door,
             >>::call_exit_action(superstate, shared_storage, context)
         }
+        fn leave_superstate_silently<'sub>(
+            superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            shared_storage: &mut Self,
+        )
+        where
+            Self: 'sub,
+        {
+            <<Door as ::sotu::awaitable::IntoStateMachine>::Superstate<
+                '_,
+            > as ::sotu::awaitable::Superstate<
+                Door,
+            >>::__leave_silently(superstate, shared_storage)
+        }
         fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
             shared_storage: &mut Self,
             node: ::sotu::StateOrSuperstate<
@@ -1080,6 +1093,26 @@ where
             _ => false,
         }
     }
+    fn __leave_silently(&mut self, shared_storage: &mut Hall) {
+        match self {
+            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
+                ::sotu::private::MountField::<
+                    door::Door,
+                >::release(&mut shared_storage.door)
+            }
+            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    door::Door,
+                >::get_mut(&mut shared_storage.door) {
+                    <door::Door as ::sotu::private::AwaitableSubmachine>::leave_superstate_silently(
+                        state,
+                        submachine,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
         match self {
             Superstate::Loading(::sotu::SubmachineNode::Inner(node)) => {
@@ -1387,6 +1420,19 @@ where
         > as ::sotu::awaitable::Superstate<
             Hall,
         >>::call_exit_action(superstate, shared_storage, context)
+    }
+    fn leave_superstate_silently<'sub>(
+        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        shared_storage: &mut Self,
+    )
+    where
+        Self: 'sub,
+    {
+        <<Hall as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<
+            Hall,
+        >>::__leave_silently(superstate, shared_storage)
     }
     fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut Self,

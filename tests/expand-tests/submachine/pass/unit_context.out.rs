@@ -575,6 +575,26 @@ where
             _ => false,
         }
     }
+    fn __leave_silently(&mut self, shared_storage: &mut Room) {
+        match self {
+            Superstate::Lit(::sotu::SubmachineNode::Mount) => {
+                ::sotu::private::MountField::<
+                    lamp::Lamp,
+                >::release(&mut shared_storage.lamp)
+            }
+            Superstate::Lit(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    lamp::Lamp,
+                >::get_mut(&mut shared_storage.lamp) {
+                    <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        lamp::Lamp,
+                    >>::__leave_silently(state, submachine);
+                }
+            }
+        }
+    }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
         match self {
             Superstate::Lit(::sotu::SubmachineNode::Inner(node)) => {

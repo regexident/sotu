@@ -237,6 +237,19 @@ impl ::sotu::private::AwaitableSubmachine for Button {
             Button,
         >>::call_exit_action(superstate, shared_storage, context)
     }
+    fn leave_superstate_silently<'sub>(
+        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        shared_storage: &mut Self,
+    )
+    where
+        Self: 'sub,
+    {
+        <<Button as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<
+            Button,
+        >>::__leave_silently(superstate, shared_storage)
+    }
     fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut Self,
         node: ::sotu::StateOrSuperstate<

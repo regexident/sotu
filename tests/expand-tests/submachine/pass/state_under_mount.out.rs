@@ -558,6 +558,26 @@ where
             _ => false,
         }
     }
+    fn __leave_silently(&mut self, shared_storage: &mut House) {
+        match self {
+            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
+                ::sotu::private::MountField::<
+                    door::Door,
+                >::release(&mut shared_storage.door)
+            }
+            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    door::Door,
+                >::get_mut(&mut shared_storage.door) {
+                    <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        door::Door,
+                    >>::__leave_silently(state, submachine);
+                }
+            }
+        }
+    }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
         match self {
             Superstate::Loading(::sotu::SubmachineNode::Inner(node)) => {

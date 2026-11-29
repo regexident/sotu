@@ -541,6 +541,26 @@ mod outer {
                 _ => false,
             }
         }
+        fn __leave_silently(&mut self, shared_storage: &mut Outer) {
+            match self {
+                Superstate::Nested(::sotu::SubmachineNode::Mount) => {
+                    ::sotu::private::MountField::<
+                        inner::Inner,
+                    >::release(&mut shared_storage.inner)
+                }
+                Superstate::Nested(::sotu::SubmachineNode::Inner(state)) => {
+                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                        inner::Inner,
+                    >::get_mut(&mut shared_storage.inner) {
+                        <<inner::Inner as ::sotu::blocking::IntoStateMachine>::Superstate<
+                            '_,
+                        > as ::sotu::blocking::Superstate<
+                            inner::Inner,
+                        >>::__leave_silently(state, submachine);
+                    }
+                }
+            }
+        }
         fn __is_addressed(&self, event: ()) -> (bool, ()) {
             match self {
                 Superstate::Nested(::sotu::SubmachineNode::Inner(node)) => {
@@ -1182,6 +1202,26 @@ where
                 >>::same_state(first, second)
             }
             _ => false,
+        }
+    }
+    fn __leave_silently(&mut self, shared_storage: &mut Nest) {
+        match self {
+            Superstate::Holding(::sotu::SubmachineNode::Mount) => {
+                ::sotu::private::MountField::<
+                    outer::Outer,
+                >::release(&mut shared_storage.outer)
+            }
+            Superstate::Holding(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    outer::Outer,
+                >::get_mut(&mut shared_storage.outer) {
+                    <<outer::Outer as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        outer::Outer,
+                    >>::__leave_silently(state, submachine);
+                }
+            }
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
