@@ -15,7 +15,8 @@ pub(crate) struct Inner<M: IntoStateMachine> {
 }
 
 impl<M: IntoStateMachine> Inner<M> {
-    /// Return a machine in [`IntoStateMachine::initial`] that has run no action.
+    /// Return a machine in [`Machine::initial`](crate::Machine::initial) that has
+    /// run no action.
     pub(crate) fn new(shared_storage: M) -> Self {
         Self {
             shared_storage,

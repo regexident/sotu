@@ -17,6 +17,7 @@ pub mod awaitable;
 pub mod blocking;
 pub mod event;
 mod hierarchy;
+mod machine;
 mod node;
 mod outcome;
 #[doc(hidden)]
@@ -25,6 +26,7 @@ pub mod private;
 mod serde_support;
 mod termination;
 
+pub use machine::Machine;
 pub use node::{StateOrSuperstate, SubmachineNode};
 pub use outcome::{Outcome, StateTarget, Target};
 #[cfg(feature = "macros")]
@@ -47,6 +49,7 @@ pub mod prelude {
         UninitializedStateMachine,
     };
     pub use crate::blocking::{IntoStateMachineExt as _, StateExt as _, SuperstateExt as _};
+    pub use crate::machine::Machine;
     pub use crate::node::{StateOrSuperstate, SubmachineNode};
     pub use crate::outcome::Outcome::{self, *};
     pub use crate::outcome::{StateTarget, Target};

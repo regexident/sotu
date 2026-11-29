@@ -12,7 +12,7 @@ use common::tree::{Input, Leaf, Node, Record};
 use futures::executor::block_on;
 use sotu::awaitable::{IntoStateMachine, State, Superstate};
 use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
-use sotu::{Outcome, StateTarget};
+use sotu::{Machine, Outcome, StateTarget};
 
 // MARK: Probe Machine
 
@@ -24,16 +24,19 @@ enum ProbeState {
     Only,
 }
 
-impl IntoStateMachine for Probe {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl Machine for Probe {
     type State = ProbeState;
-    type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
     fn initial() -> StateTarget<ProbeState> {
         ProbeState::Only.into()
     }
+}
+
+impl IntoStateMachine for Probe {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = ();
 }
 
 impl State<Probe> for ProbeState {

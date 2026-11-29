@@ -4,7 +4,7 @@ use core::convert::Infallible;
 
 use common::tree::{Finished, Input, Leaf, Node, Record, Tree, TreeState};
 use sotu::blocking::{InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State};
-use sotu::prelude::{Outcome, StateTarget, Termination};
+use sotu::prelude::{Machine, Outcome, StateTarget, Termination};
 
 // MARK: Nested Machine
 
@@ -30,16 +30,19 @@ enum NestedState {
     Only,
 }
 
-impl IntoStateMachine for Nested {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl Machine for Nested {
     type State = NestedState;
-    type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
     fn initial() -> StateTarget<NestedState> {
         NestedState::Only.into()
     }
+}
+
+impl IntoStateMachine for Nested {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = ();
 
     fn before_transition<'ctx, 'data: 'ctx>(
         &mut self,

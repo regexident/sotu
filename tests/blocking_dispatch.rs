@@ -7,7 +7,7 @@ use common::tree::{
 };
 use sotu::StateOrSuperstate;
 use sotu::blocking::{IntoStateMachine, State, StateExt, Superstate};
-use sotu::prelude::{Outcome, StateTarget, Target};
+use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
 
 // MARK: Chain Machine
@@ -59,16 +59,19 @@ fn chain_node_of(node: StateOrSuperstate<'_, ChainState, ChainSuperstate>) -> Ch
     }
 }
 
-impl IntoStateMachine for Chain {
-    type Event = ChainInput;
-    type Context<'ctx, 'data: 'ctx> = ();
+impl Machine for Chain {
     type State = ChainState;
-    type Superstate<'sub> = ChainSuperstate;
     type ExitPoint = Infallible;
 
     fn initial() -> StateTarget<ChainState> {
         ChainState::Leaf.into()
     }
+}
+
+impl IntoStateMachine for Chain {
+    type Event = ChainInput;
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = ChainSuperstate;
 
     fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,

@@ -132,7 +132,7 @@ pub(crate) struct FieldIr {
     pub(crate) default: Option<Expr>,
 }
 
-/// The items shared by `IntoStateMachine` and `Submachine`.
+/// The items of the `Machine`, `IntoStateMachine` and `Submachine` impls.
 pub(crate) struct MachineIr {
     /// The type implementing the traits.
     pub(crate) shared_storage: Type,
@@ -506,7 +506,7 @@ fn lower_exit_point_handler(model: &Model, name: Option<&Ident>) -> Option<Mount
 fn mount_state_type(mount: &MountModel) -> Type {
     let machine = &mount.machine;
 
-    parse_quote!(<#machine as ::sotu::private::Submachine>::State)
+    parse_quote!(<#machine as ::sotu::Machine>::State)
 }
 
 /// Return the type the mount's superstate variant holds: the mount node itself

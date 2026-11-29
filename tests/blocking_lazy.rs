@@ -4,7 +4,7 @@ use core::convert::Infallible;
 
 use common::tree::{Input, Node, Record, Tree};
 use sotu::blocking::{IntoStateMachine, IntoStateMachineExt, State, StateMachine};
-use sotu::prelude::{Outcome, StateTarget};
+use sotu::prelude::{Machine, Outcome, StateTarget};
 
 // MARK: Ticker Machine
 
@@ -19,16 +19,19 @@ enum TickerState {
     Running,
 }
 
-impl IntoStateMachine for Ticker {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl Machine for Ticker {
     type State = TickerState;
-    type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
     fn initial() -> StateTarget<TickerState> {
         TickerState::Running.into()
     }
+}
+
+impl IntoStateMachine for Ticker {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = ();
 }
 
 impl State<Ticker> for TickerState {

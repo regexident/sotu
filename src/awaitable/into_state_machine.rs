@@ -1,4 +1,4 @@
-use crate::{StateOrSuperstate, StateTarget};
+use crate::{Machine, StateOrSuperstate};
 
 use super::{State, Superstate};
 
@@ -6,7 +6,9 @@ use super::{State, Superstate};
 ///
 /// The implementing type holds the storage that every state and superstate can
 /// access mutably while handling an event. The associated types name the
-/// machine's event, context, leaf states, superstates and exit points.
+/// machine's event, context and superstates. The supertrait [`Machine`] names
+/// its leaf states, its exit points and its initial target, and its leaf
+/// states implement [`State`].
 ///
 /// Superstates are built on demand from the active leaf state through
 /// [`State::superstate`], so [`Self::Superstate`] may borrow the leaf's local
@@ -21,15 +23,12 @@ use super::{State, Superstate};
 /// future that completes immediately.
 ///
 /// [`Self::Superstate`]: IntoStateMachine::Superstate
-pub trait IntoStateMachine: Sized {
+pub trait IntoStateMachine: Machine<State: State<Self>> {
     /// The event type handled by the machine.
     type Event;
 
     /// The context handed to every handler, entry action and exit action.
     type Context<'ctx, 'data: 'ctx>;
-
-    /// The leaf states of the machine.
-    type State: State<Self>;
 
     /// The superstates of the machine, borrowing local storage from the
     /// active leaf state for `'sub`.
@@ -39,17 +38,6 @@ pub trait IntoStateMachine: Sized {
     type Superstate<'sub>: Superstate<Self>
     where
         Self: 'sub;
-
-    /// The exit points through which the machine can be left.
-    type ExitPoint;
-
-    /// Return the vertex the machine starts in.
-    ///
-    /// The target holds the leaf state the machine is in once it has started.
-    /// The machine enters only that leaf and the superstates above it, so a
-    /// target that names a composite node starts the machine in the node's
-    /// leaf.
-    fn initial() -> StateTarget<Self::State>;
 
     /// Observe `event` just before `node` handles it.
     fn before_dispatch<'ctx, 'data: 'ctx>(

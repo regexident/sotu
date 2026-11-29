@@ -39,6 +39,7 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
         .as_ref()
         .map(|superstate| superstate_enum(superstate, mounts));
 
+    let machine = machine_impl(&ir.machine);
     let into_state_machine = into_state_machine_impl(&ir.machine, mode);
     let dispatch = dispatch_impl(&ir.dispatch, mounts, mode);
 
@@ -57,6 +58,8 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
         #state_enum
 
         #superstate_enum
+
+        #machine
 
         #into_state_machine
 
@@ -301,7 +304,7 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
 
         let leaf = quote! {
             #state_name::#variant(
-                ::sotu::StateTarget::into_leaf(<#machine as ::sotu::private::Submachine>::initial())
+                ::sotu::StateTarget::into_leaf(<#machine as ::sotu::Machine>::initial())
             )
         };
 
@@ -349,6 +352,32 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
 }
 
 // MARK: Machine Traits
+
+/// Generate the `Machine` impl, which machines of both modes share.
+fn machine_impl(machine: &MachineIr) -> TokenStream {
+    let MachineIr {
+        shared_storage,
+        generics,
+        exit_point_type,
+        state,
+        initial,
+        ..
+    } = machine;
+
+    let (impl_generics, _, where_clause) = generics.split_for_impl();
+    let state = state_type(state);
+
+    quote! {
+        impl #impl_generics ::sotu::Machine for #shared_storage #where_clause {
+            type State = #state;
+            type ExitPoint = #exit_point_type;
+
+            fn initial() -> ::sotu::StateTarget<#state> {
+                ::core::convert::Into::into(#initial)
+            }
+        }
+    }
+}
 
 fn into_state_machine_impl(machine: &MachineIr, mode: Mode) -> TokenStream {
     let shared_storage = &machine.shared_storage;
@@ -508,22 +537,20 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
     }
 }
 
-/// Generate the associated types and `initial` that both machine traits declare.
+/// Generate the associated types that `IntoStateMachine` and `Submachine` declare.
 fn machine_items(machine: &MachineIr) -> TokenStream {
     let MachineIr {
         shared_storage: _,
         generics: _,
         event_type,
         context_type,
-        exit_point_type,
+        exit_point_type: _,
         declares_exit_point: _,
-        state,
+        state: _,
         superstate,
-        initial,
+        initial: _,
         hooks: _,
     } = machine;
-
-    let state = state_type(state);
 
     let superstate = match superstate {
         Some(ty) => superstate_type(ty, &quote!('sub)),
@@ -533,13 +560,7 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
     quote! {
         type Event = #event_type;
         type Context<'ctx, 'data: 'ctx> = #context_type;
-        type State = #state;
         type Superstate<'sub> = #superstate where Self: 'sub;
-        type ExitPoint = #exit_point_type;
-
-        fn initial() -> ::sotu::StateTarget<#state> {
-            ::core::convert::Into::into(#initial)
-        }
     }
 }
 
@@ -669,7 +690,7 @@ fn state_trait(machine: &Type, mode: Mode) -> TokenStream {
     let module = mode_module(mode);
 
     quote! {
-        <<#machine as #module::IntoStateMachine>::State as #module::State<#machine>>
+        <<#machine as ::sotu::Machine>::State as #module::State<#machine>>
     }
 }
 
@@ -699,11 +720,11 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
     let superstate_trait = superstate_trait(machine, mode);
 
     let state_extension = quote! {
-        <<#machine as #module::IntoStateMachine>::State as #module::StateExt<#machine>>
+        <<#machine as ::sotu::Machine>::State as #module::StateExt<#machine>>
     };
 
     let submachine = quote!(::sotu::private::Submachine);
-    let state = quote!(<Self as #submachine>::State);
+    let state = quote!(<Self as ::sotu::Machine>::State);
     let superstate_sub = quote!(<Self as #submachine>::Superstate<'sub>);
     let event = quote!(<Self as #submachine>::Event);
 
@@ -716,7 +737,7 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
         Mode::Awaitable => call,
     };
 
-    let exit = quote!(<Self as #submachine>::ExitPoint);
+    let exit = quote!(<Self as ::sotu::Machine>::ExitPoint);
     let context = quote!(<Self as #submachine>::Context<'ctx, 'data>);
     let dispatched = quote!(::sotu::private::Dispatched<#state, #exit, #event>);
     let future = |output: TokenStream| quote!(impl ::core::future::Future<Output = #output>);
@@ -1310,7 +1331,7 @@ fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
     let machine_trait = quote!(<#machine as ::sotu::blocking::IntoStateMachine>);
 
     let state_extension = quote! {
-        <<#machine as ::sotu::blocking::IntoStateMachine>::State
+        <<#machine as ::sotu::Machine>::State
             as ::sotu::blocking::StateExt<#machine>>
     };
 

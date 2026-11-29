@@ -14,13 +14,13 @@ use super::inner::Inner;
 pub trait IntoStateMachineExt: IntoStateMachine {
     /// Wrap this shared storage in a machine that has not run any action yet.
     ///
-    /// The machine starts in [`IntoStateMachine::initial`].
+    /// The machine starts in [`Machine::initial`](crate::Machine::initial).
     fn uninitialized_state_machine(self) -> UninitializedStateMachine<Self>;
 
     /// Wrap this shared storage in a machine that initializes itself on first
     /// use.
     ///
-    /// The machine starts in [`IntoStateMachine::initial`] and has not run any
+    /// The machine starts in [`Machine::initial`](crate::Machine::initial) and has not run any
     /// action yet.
     fn state_machine(self) -> StateMachine<Self>;
 }
@@ -231,16 +231,19 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///     On,
     /// }
     ///
-    /// impl IntoStateMachine for Light {
-    ///     type Event = ();
-    ///     type Context<'ctx, 'data: 'ctx> = ();
+    /// impl Machine for Light {
     ///     type State = LightState;
-    ///     type Superstate<'sub> = ();
     ///     type ExitPoint = Infallible;
     ///
     ///     fn initial() -> StateTarget<LightState> {
     ///         LightState::Off.into()
     ///     }
+    /// }
+    ///
+    /// impl IntoStateMachine for Light {
+    ///     type Event = ();
+    ///     type Context<'ctx, 'data: 'ctx> = ();
+    ///     type Superstate<'sub> = ();
     /// }
     ///
     /// impl State<Light> for LightState {
@@ -285,7 +288,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
         self.handle((), context)
     }
 
-    /// Reset a terminated machine to [`IntoStateMachine::initial`], clear its
+    /// Reset a terminated machine to [`Machine::initial`](crate::Machine::initial), clear its
     /// termination record and run the initial entry actions again.
     ///
     /// Does nothing on a running machine. The shared storage is kept.
@@ -422,16 +425,19 @@ where
 ///     Counting,
 /// }
 ///
-/// impl IntoStateMachine for Counter {
-///     type Event = ();
-///     type Context<'ctx, 'data: 'ctx> = ();
+/// impl Machine for Counter {
 ///     type State = CounterState;
-///     type Superstate<'sub> = ();
 ///     type ExitPoint = Infallible;
 ///
 ///     fn initial() -> StateTarget<CounterState> {
 ///         CounterState::Counting.into()
 ///     }
+/// }
+///
+/// impl IntoStateMachine for Counter {
+///     type Event = ();
+///     type Context<'ctx, 'data: 'ctx> = ();
+///     type Superstate<'sub> = ();
 /// }
 ///
 /// impl State<Counter> for CounterState {
@@ -551,7 +557,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
         self.handle((), context)
     }
 
-    /// Reset a terminated machine to [`IntoStateMachine::initial`], clear its
+    /// Reset a terminated machine to [`Machine::initial`](crate::Machine::initial), clear its
     /// termination record and run the initial entry actions again.
     ///
     /// Does nothing on a running machine or on an uninitialized machine. The

@@ -410,7 +410,7 @@ mod blocking {
     #[test]
     fn generated_initial_names_initial_leaf() {
         assert_eq!(
-            <nested::Nested as sotu::blocking::IntoStateMachine>::initial(),
+            <nested::Nested as sotu::Machine>::initial(),
             StateTarget::from(nested::State::start())
         );
     }
@@ -1037,7 +1037,7 @@ mod awaitable {
     #[test]
     fn generated_initial_names_initial_leaf() {
         assert_eq!(
-            <nested::Nested as sotu::awaitable::IntoStateMachine>::initial(),
+            <nested::Nested as sotu::Machine>::initial(),
             StateTarget::from(nested::State::start())
         );
     }

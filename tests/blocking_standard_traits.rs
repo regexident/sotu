@@ -8,7 +8,7 @@ use sotu::blocking::{
     InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State, StateMachine,
     UninitializedStateMachine,
 };
-use sotu::prelude::{Outcome, StateTarget, Termination};
+use sotu::prelude::{Machine, Outcome, StateTarget, Termination};
 
 // MARK: Probe Machine
 
@@ -22,16 +22,19 @@ enum ProbeState {
     Only,
 }
 
-impl IntoStateMachine for Probe {
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
+impl Machine for Probe {
     type State = ProbeState;
-    type Superstate<'sub> = ();
     type ExitPoint = Infallible;
 
     fn initial() -> StateTarget<ProbeState> {
         ProbeState::Only.into()
     }
+}
+
+impl IntoStateMachine for Probe {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = ();
 }
 
 impl State<Probe> for ProbeState {
