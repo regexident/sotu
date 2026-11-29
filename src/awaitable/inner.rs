@@ -171,6 +171,14 @@ impl<M: IntoStateMachine> Inner<M> {
 
                 self.termination.as_ref()
             }
+            Outcome::Transition(Target::Terminate)
+            | Outcome::LocalTransition(Target::Terminate) => {
+                // The pseudostate runs no action, so nothing is awaited and no
+                // pending record is needed to resume it.
+                self.termination = Some(Termination::Terminated);
+
+                self.termination.as_ref()
+            }
         }
     }
 

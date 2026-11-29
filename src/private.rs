@@ -86,6 +86,8 @@ pub enum NodeOutcome<S, X> {
     },
     /// Leave the machine through the given exit point.
     ExitPoint(X),
+    /// Terminate the root machine through the terminate pseudostate.
+    Terminate,
     /// Skip nodes and continue dispatch `mount_offset` levels above the
     /// visited node.
     DeferToMount {
@@ -125,8 +127,9 @@ impl<S, X> From<Outcome<S, X>> for NodeOutcome<S, X> {
 impl<S, X> NodeOutcome<S, X> {
     /// Return the outcome of a transition of the given `kind` to `target`.
     ///
-    /// A target that names an exit point leaves the machine regardless of the
-    /// kind. The handler offset of a state transition is `0`.
+    /// A target that names an exit point or the terminate pseudostate leaves
+    /// the machine regardless of the kind. The handler offset of a state
+    /// transition is `0`.
     fn from_target(target: Target<S, X>, kind: TransitionKind) -> Self {
         match target {
             Target::State(target) => Self::Transition {
@@ -135,6 +138,7 @@ impl<S, X> NodeOutcome<S, X> {
                 handler_offset: 0,
             },
             Target::ExitPoint(exit_point) => Self::ExitPoint(exit_point),
+            Target::Terminate => Self::Terminate,
         }
     }
 
@@ -175,6 +179,7 @@ impl<S, X> NodeOutcome<S, X> {
                 }
             }
             Self::ExitPoint(exit_point) => NodeOutcome::ExitPoint(exit_point),
+            Self::Terminate => NodeOutcome::Terminate,
             Self::DeferToMount { mount_offset } => NodeOutcome::DeferToMount { mount_offset },
         }
     }

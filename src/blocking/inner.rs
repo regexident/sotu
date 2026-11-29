@@ -76,6 +76,8 @@ impl<M: IntoStateMachine> Inner<M> {
             }
             Outcome::Transition(Target::ExitPoint(exit))
             | Outcome::LocalTransition(Target::ExitPoint(exit)) => self.terminate(exit, context),
+            Outcome::Transition(Target::Terminate)
+            | Outcome::LocalTransition(Target::Terminate) => self.terminate_silently(),
         }
     }
 
@@ -159,6 +161,16 @@ impl<M: IntoStateMachine> Inner<M> {
 
         self.state.exit(&mut self.shared_storage, context, levels);
         self.termination = Some(Termination::Exited(exit));
+
+        self.termination.as_ref()
+    }
+
+    /// Record the termination through the terminate pseudostate.
+    ///
+    /// The state stays in place for inspection, and no exit action or
+    /// transition hook runs.
+    fn terminate_silently(&mut self) -> Option<&Termination<M::ExitPoint>> {
+        self.termination = Some(Termination::Terminated);
 
         self.termination.as_ref()
     }

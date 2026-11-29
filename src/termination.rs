@@ -4,7 +4,9 @@
 ///
 /// A machine wrapper that has terminated holds one of these. [`Exited`]
 /// records the exit point through which the root machine was left.
-/// [`Terminated`] records a termination that carries no exit point value.
+/// [`Terminated`] records a termination through the terminate pseudostate,
+/// which [`Target::Terminate`](crate::Target::Terminate) reaches and which
+/// carries no exit point value.
 ///
 /// With the `serde` feature enabled this type serializes in serde's
 /// externally tagged form: `Exited(x)` as `{"Exited": x}` and `Terminated`
