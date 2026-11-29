@@ -199,7 +199,7 @@ fn awaitable_round_trip_initializes_deserialized_state() -> Result<(), serde_jso
 
     assert_eq!(trace::take(), ["enter powered", "enter bright"]);
     assert_eq!(initialized.state(), &State::Bright {});
-    assert_eq!(initialized.exit(), None);
+    assert_eq!(initialized.termination(), None);
 
     block_on(lazy.init(&mut ()));
 

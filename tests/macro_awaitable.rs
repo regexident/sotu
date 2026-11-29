@@ -382,14 +382,14 @@ fn awaitable_machine_terminates_and_restarts() {
     assert!(matches!(machine.state(), finisher::State::Finishing {}));
     assert_eq!(
         block_on(machine.handle(finisher::Finish, &mut ())),
-        Some(&finisher::Done::Finished)
+        Some(&Termination::Exited(finisher::Done::Finished))
     );
     assert!(machine.is_terminated());
 
     block_on(machine.restart(&mut ()));
 
     assert!(!machine.is_terminated());
-    assert_eq!(machine.exit(), None);
+    assert_eq!(machine.termination(), None);
     assert!(matches!(machine.state(), finisher::State::Running {}));
     assert_eq!(machine.trace, ["enter running", "enter running"]);
 }
