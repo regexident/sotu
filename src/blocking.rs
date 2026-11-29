@@ -20,14 +20,16 @@
 //!
 //! # The traits
 //!
-//! `#[state_machine]` implements [`IntoStateMachine`] for the annotated type,
-//! and [`State`] and [`Superstate`] for the enums it generates. Builds without
-//! the `macros` feature implement them by hand.
+//! `#[state_machine]` implements [`Machine`](crate::Machine) and
+//! [`IntoStateMachine`] for the annotated type, and [`State`] and
+//! [`Superstate`] for the enums it generates. Builds without the `macros`
+//! feature implement them by hand.
 //!
-//! - [`IntoStateMachine`] names the event, context, state, superstate and exit
-//!   types of a machine and provides its initial state. It also carries the
-//!   four hooks, which observe dispatch and transitions and default to doing
-//!   nothing.
+//! - [`Machine`](crate::Machine) names the state and exit point types of a
+//!   machine and its initial target. Both modes share it.
+//! - [`IntoStateMachine`] builds on `Machine` and names the event, context and
+//!   superstate types. It also carries the four hooks, which observe dispatch
+//!   and transitions and default to doing nothing.
 //! - [`State`] and [`Superstate`] hold the handler, the entry and exit actions
 //!   and the link to the enclosing node. A leaf state creates its superstate on
 //!   demand and lends its local storage to it.

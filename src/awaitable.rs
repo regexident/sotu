@@ -8,6 +8,10 @@
 //! awaits can suspend, and dropping the future that drives the machine cancels
 //! the step at its current await point.
 //!
+//! [`IntoStateMachine`] builds on [`Machine`](crate::Machine), which both modes
+//! share and which names the state and exit point types of a machine and its
+//! initial target.
+//!
 //! This mode is available with the `async` feature. It needs neither an
 //! allocator nor a particular executor, and the returned futures carry no
 //! `Send` bound.
