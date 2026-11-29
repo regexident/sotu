@@ -2,26 +2,33 @@
 //! awaitable state machine wrappers.
 //!
 //! Every wrapper serializes as a struct named `StateMachine` with the fields
-//! `shared_storage`, `state` and `exit`, in that order. Storage of mounted
-//! machines is part of `shared_storage`, because it lives in fields of the
-//! parent's storage. Handlers, hooks and the lazy initialization flag are not
-//! serialized. Neither is the progress that an awaitable machine records for an
-//! interrupted initialization, transition or termination: a deserialized
-//! awaitable machine starts without any, and its state is the one the machine
-//! held when it was serialized.
+//! `shared_storage`, `state` and `termination`, in that order. The
+//! `termination` field holds an `Option` of [`Termination`] in serde's
+//! externally tagged form: `null` for a running machine, `{"Exited": x}` for a
+//! machine that left through the exit point `x` and `"Terminated"` for a
+//! machine that was terminated outright. Storage of mounted machines is part of
+//! `shared_storage`, because it lives in fields of the parent's storage.
+//! Handlers, hooks and the lazy initialization flag are not serialized. Neither
+//! is the progress that an awaitable machine records for an interrupted
+//! initialization, transition or termination: a deserialized awaitable machine
+//! starts without any, and its state is the one the machine held when it was
+//! serialized.
 //!
 //! [`UninitializedStateMachine`] and [`StateMachine`] implement `Deserialize`,
 //! and both come back uninitialized, because the entry actions that built the
 //! serialized state are not part of the data. Initializing such a machine runs
 //! the entry actions of every level of the deserialized state, outermost first,
 //! and creates a mounted instance only when its field is `None`. When the
-//! deserialized `exit` is `Some`, initialization runs no action and leaves a
-//! terminated machine. [`InitializedStateMachine`] implements only `Serialize`,
-//! since deserializing into it would skip the entry actions.
+//! deserialized `termination` is `Some`, whichever kind it records,
+//! initialization runs no action and leaves a terminated machine.
+//! [`InitializedStateMachine`] implements only `Serialize`, since deserializing
+//! into it would skip the entry actions.
 //!
 //! The deserializer requires all three fields, and so rejects data in which
-//! `exit` is missing instead of reading it as a running machine. It ignores
-//! unknown fields.
+//! `termination` is missing instead of reading it as a running machine. It
+//! ignores unknown fields, which includes any `exit` key.
+//!
+//! [`Termination`]: crate::Termination
 
 use core::fmt;
 use core::marker::PhantomData;
@@ -38,9 +45,9 @@ use crate::blocking::{
 
 const NAME: &str = "StateMachine";
 
-const FIELDS: &[&str] = &["shared_storage", "state", "exit"];
+const FIELDS: &[&str] = &["shared_storage", "state", "termination"];
 
-/// The shared storage, the leaf state and the exit value of a machine.
+/// The shared storage, the leaf state and the termination record of a machine.
 ///
 /// The blocking and the awaitable machines name the same associated types
 /// through different traits, so the helpers take them as plain parameters.
@@ -50,7 +57,7 @@ type Parts<M, S, X> = (M, S, Option<X>);
 
 fn serialize_parts<M, S, X, Z>(
     serializer: Z,
-    (shared_storage, state, exit): (&M, &S, Option<&X>),
+    (shared_storage, state, termination): (&M, &S, Option<&X>),
 ) -> Result<Z::Ok, Z::Error>
 where
     M: Serialize,
@@ -62,7 +69,7 @@ where
 
     record.serialize_field(FIELDS[0], shared_storage)?;
     record.serialize_field(FIELDS[1], state)?;
-    record.serialize_field(FIELDS[2], &exit)?;
+    record.serialize_field(FIELDS[2], &termination)?;
 
     record.end()
 }
@@ -142,7 +149,7 @@ where
 enum Field {
     SharedStorage,
     State,
-    Exit,
+    Termination,
     Unknown,
 }
 
@@ -152,14 +159,14 @@ impl Visitor<'_> for FieldVisitor {
     type Value = Field;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("`shared_storage`, `state` or `exit`")
+        formatter.write_str("`shared_storage`, `state` or `termination`")
     }
 
     fn visit_u64<E: de::Error>(self, index: u64) -> Result<Field, E> {
         Ok(match index {
             0 => Field::SharedStorage,
             1 => Field::State,
-            2 => Field::Exit,
+            2 => Field::Termination,
             _ => Field::Unknown,
         })
     }
@@ -168,7 +175,7 @@ impl Visitor<'_> for FieldVisitor {
         Ok(match name {
             "shared_storage" => Field::SharedStorage,
             "state" => Field::State,
-            "exit" => Field::Exit,
+            "termination" => Field::Termination,
             _ => Field::Unknown,
         })
     }
@@ -177,7 +184,7 @@ impl Visitor<'_> for FieldVisitor {
         Ok(match name {
             b"shared_storage" => Field::SharedStorage,
             b"state" => Field::State,
-            b"exit" => Field::Exit,
+            b"termination" => Field::Termination,
             _ => Field::Unknown,
         })
     }
@@ -204,7 +211,9 @@ where
     type Value = Parts<M, S, X>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a state machine with the fields `shared_storage`, `state` and `exit`")
+        formatter.write_str(
+            "a state machine with the fields `shared_storage`, `state` and `termination`",
+        )
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Parts<M, S, X>, A::Error> {
@@ -214,17 +223,17 @@ where
         let state = sequence
             .next_element()?
             .ok_or_else(|| de::Error::invalid_length(1, &self))?;
-        let exit = sequence
+        let termination = sequence
             .next_element()?
             .ok_or_else(|| de::Error::invalid_length(2, &self))?;
 
-        Ok((shared_storage, state, exit))
+        Ok((shared_storage, state, termination))
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Parts<M, S, X>, A::Error> {
         let mut shared_storage = None;
         let mut state = None;
-        let mut exit: Option<Option<X>> = None;
+        let mut termination: Option<Option<X>> = None;
 
         while let Some(field) = map.next_key()? {
             match field {
@@ -242,12 +251,12 @@ where
 
                     state = Some(map.next_value()?);
                 }
-                Field::Exit => {
-                    if exit.is_some() {
+                Field::Termination => {
+                    if termination.is_some() {
                         return Err(de::Error::duplicate_field(FIELDS[2]));
                     }
 
-                    exit = Some(map.next_value()?);
+                    termination = Some(map.next_value()?);
                 }
                 Field::Unknown => {
                     map.next_value::<IgnoredAny>()?;
@@ -257,9 +266,9 @@ where
 
         let shared_storage = shared_storage.ok_or_else(|| de::Error::missing_field(FIELDS[0]))?;
         let state = state.ok_or_else(|| de::Error::missing_field(FIELDS[1]))?;
-        let exit = exit.ok_or_else(|| de::Error::missing_field(FIELDS[2]))?;
+        let termination = termination.ok_or_else(|| de::Error::missing_field(FIELDS[2]))?;
 
-        Ok((shared_storage, state, exit))
+        Ok((shared_storage, state, termination))
     }
 }
 
@@ -280,9 +289,9 @@ where
     M::ExitPoint: Deserialize<'de>,
 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let (shared_storage, state, exit) = deserialize_parts(deserializer)?;
+        let (shared_storage, state, termination) = deserialize_parts(deserializer)?;
 
-        Ok(Self::from_parts(shared_storage, state, exit))
+        Ok(Self::from_parts(shared_storage, state, termination))
     }
 }
 
@@ -293,9 +302,9 @@ where
     M::ExitPoint: Deserialize<'de>,
 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let (shared_storage, state, exit) = deserialize_parts(deserializer)?;
+        let (shared_storage, state, termination) = deserialize_parts(deserializer)?;
 
-        Ok(Self::from_parts(shared_storage, state, exit))
+        Ok(Self::from_parts(shared_storage, state, termination))
     }
 }
 
@@ -307,9 +316,9 @@ where
     M::ExitPoint: Deserialize<'de>,
 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let (shared_storage, state, exit) = deserialize_parts(deserializer)?;
+        let (shared_storage, state, termination) = deserialize_parts(deserializer)?;
 
-        Ok(Self::from_parts(shared_storage, state, exit))
+        Ok(Self::from_parts(shared_storage, state, termination))
     }
 }
 
@@ -321,8 +330,8 @@ where
     M::ExitPoint: Deserialize<'de>,
 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let (shared_storage, state, exit) = deserialize_parts(deserializer)?;
+        let (shared_storage, state, termination) = deserialize_parts(deserializer)?;
 
-        Ok(Self::from_parts(shared_storage, state, exit))
+        Ok(Self::from_parts(shared_storage, state, termination))
     }
 }

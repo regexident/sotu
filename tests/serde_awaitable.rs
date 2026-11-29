@@ -5,8 +5,9 @@ mod common;
 use common::interrupt::poll_then_drop;
 use common::trace;
 use futures::executor::block_on;
-use lamp::{Brighten, Lamp, State};
+use lamp::{Brighten, Ended, Lamp, State};
 use serde_json::json;
+use sotu::Termination;
 use sotu::awaitable::{
     InitializedStateMachine, IntoStateMachineExt, StateMachine, UninitializedStateMachine,
 };
@@ -123,7 +124,7 @@ fn pending_progress_is_not_serialized() -> Result<(), serde_json::Error> {
 
     keys.sort_unstable();
 
-    assert_eq!(keys, ["exit", "shared_storage", "state"]);
+    assert_eq!(keys, ["shared_storage", "state", "termination"]);
 
     // The first poll stops inside the exit action of `dim`, so the machine still
     // holds `dim`. The second poll completes that exit action, swaps the state
@@ -153,7 +154,7 @@ fn pending_progress_is_not_serialized() -> Result<(), serde_json::Error> {
             json!({
                 "shared_storage": { "watts": 0 },
                 "state": serialized,
-                "exit": null,
+                "termination": null,
             })
         );
 
@@ -185,7 +186,7 @@ fn awaitable_round_trip_initializes_deserialized_state() -> Result<(), serde_jso
 
     assert_eq!(
         serialized,
-        r#"{"shared_storage":{"watts":40},"state":{"Bright":{}},"exit":null}"#
+        r#"{"shared_storage":{"watts":40},"state":{"Bright":{}},"termination":null}"#
     );
 
     let uninitialized: UninitializedStateMachine<Lamp> = serde_json::from_str(&serialized)?;
@@ -206,6 +207,33 @@ fn awaitable_round_trip_initializes_deserialized_state() -> Result<(), serde_jso
     assert_eq!(trace::take(), ["enter powered", "enter bright"]);
     assert_eq!(lazy.state(), &State::Bright {});
     assert_eq!(lazy.watts, 40);
+
+    Ok(())
+}
+
+#[test]
+fn terminated_awaitable_machine_round_trips_for_each_kind() -> Result<(), serde_json::Error> {
+    for (record, expected) in [
+        (
+            json!({ "Exited": "Done" }),
+            Termination::Exited(Ended::Done),
+        ),
+        (json!("Terminated"), Termination::Terminated),
+    ] {
+        let value = json!({
+            "shared_storage": { "watts": 0 },
+            "state": { "Dim": {} },
+            "termination": record,
+        });
+
+        let restored: UninitializedStateMachine<Lamp> = serde_json::from_value(value.clone())?;
+        let initialized = block_on(restored.init(&mut ()));
+
+        assert!(initialized.is_terminated());
+        assert_eq!(initialized.termination(), Some(&expected));
+        assert!(trace::take().is_empty());
+        assert_eq!(serde_json::to_value(&initialized)?, value);
+    }
 
     Ok(())
 }

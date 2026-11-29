@@ -200,13 +200,13 @@ fn serialized_machine_has_three_fields() -> Result<(), serde_json::Error> {
 
     keys.sort_unstable();
 
-    assert_eq!(keys, ["exit", "shared_storage", "state"]);
+    assert_eq!(keys, ["shared_storage", "state", "termination"]);
 
     let idle = serde_json::to_string(&Washer::default().state_machine())?;
 
     assert_eq!(
         idle,
-        r#"{"shared_storage":{"factory_calls":0,"door":null},"state":{"Idle":{}},"exit":null}"#
+        r#"{"shared_storage":{"factory_calls":0,"door":null},"state":{"Idle":{}},"termination":null}"#
     );
 
     Ok(())
@@ -259,14 +259,14 @@ fn initializing_deserialized_machine_skips_factory_for_filled_field()
 }
 
 #[test]
-fn deserialized_exit_yields_terminated_machine() -> Result<(), serde_json::Error> {
+fn exited_machine_round_trips_as_terminated() -> Result<(), serde_json::Error> {
     let value = json!({
         "shared_storage": { "factory_calls": 0, "door": null },
         "state": { "Washing": {} },
-        "exit": { "Exited": "Done" },
+        "termination": { "Exited": "Done" },
     });
 
-    let mut restored: StateMachine<Washer> = serde_json::from_value(value)?;
+    let mut restored: StateMachine<Washer> = serde_json::from_value(value.clone())?;
 
     restored.init(&mut ());
 
@@ -275,6 +275,33 @@ fn deserialized_exit_yields_terminated_machine() -> Result<(), serde_json::Error
         restored.termination(),
         Some(&Termination::Exited(Ending::Done))
     );
+    assert!(trace::take().is_empty());
+    assert_eq!(serde_json::to_value(&restored)?, value);
+
+    Ok(())
+}
+
+#[test]
+fn terminated_machine_round_trips_as_terminated() -> Result<(), serde_json::Error> {
+    let value = json!({
+        "shared_storage": { "factory_calls": 0, "door": null },
+        "state": { "Washing": {} },
+        "termination": "Terminated",
+    });
+
+    let mut restored: StateMachine<Washer> = serde_json::from_value(value.clone())?;
+
+    restored.init(&mut ());
+
+    assert!(restored.is_terminated());
+    assert_eq!(restored.termination(), Some(&Termination::Terminated));
+    assert!(trace::take().is_empty());
+    assert_eq!(serde_json::to_value(&restored)?, value);
+
+    restored.restart(&mut ());
+
+    assert_eq!(restored.termination(), None);
+    assert_eq!(restored.state(), &State::Idle {});
     assert!(trace::take().is_empty());
 
     Ok(())
