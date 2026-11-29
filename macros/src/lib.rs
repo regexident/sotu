@@ -74,7 +74,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// | Key | Value | Default | Effect |
 /// |-----|-------|---------|--------|
-/// | `initial` | expression | none, required | Builds the state the machine starts in, such as `State::idle()`. |
+/// | `initial` | expression | none, required | Builds the vertex the machine starts in, such as `State::idle()` or `Superstate::powered()`. Any value that implements `Into<StateTarget<State>>` is accepted, and only its leaf and the superstates above it are entered. |
 /// | `context` | type | `()` | The context handed to every handler, action and hook, which becomes `type Context<'ctx, 'data: 'ctx> = Type`. The type may use `'ctx`, `'data` and any lifetime of the impl block. |
 /// | `exit_point` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type ExitPoint = Type`. Handlers then return `Outcome<State, Type>`. |
 /// | `event_identifier` | identifier | `event` | The name of the event input of handlers. |
@@ -145,6 +145,13 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// attributes other than the ones of `sotu` stay on the function, and its doc
 /// comments are copied to its variant.
 ///
+/// A handler returns a `sotu::Outcome`. `Transition(target)` and
+/// `LocalTransition(target)` take a `sotu::Target`, which a leaf state or the
+/// `StateTarget` of a generated `Superstate::name()` constructor converts into
+/// with `.into()`. `Transition` is the external kind and `LocalTransition` the
+/// local kind of UML state machines, as described in the documentation of
+/// `sotu::Outcome`.
+///
 /// # Item attributes
 ///
 /// [`#[state]`](macro@state) declares a leaf state. Its inputs are an optional
@@ -191,13 +198,13 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `entry_action = action` | none | The `#[action]` that runs when the node is entered. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `exit_action = action` | none | The `#[action]` that runs when the node is left. |
 /// | `#[state]`, `#[superstate]` | `local_storage(field: Type, ...)` | none | Extra fields of the variant that no handler input declares. A `#[superstate]` uses the listed type as written, so it must be the reference that the superstate borrows from the leaf, such as `unit: &'sub mut char` or `unit: &'sub char`. The leaf declares the plain `unit: char` field. |
-/// | `#[superstate]` | `initial = expression` | none | The state that the generated constructor `Superstate::name()` enters the superstate at. |
+/// | `#[superstate]` | `initial = expression` | none | The state that the generated constructor `Superstate::name()` enters the superstate at. Any value that implements `Into<StateTarget<State>>` is accepted, and its leaf is the state entered. |
 /// | `#[superstate]`, `#[submachine]` | `name = Name` | PascalCase of the function name | The name of the variant. |
 /// | `#[submachine]` | `machine = Type` | none, required | The type of the mounted machine. |
 /// | `#[submachine]` | `field = ident` | none, required | The field of the storage that holds the mounted machine. |
 /// | `#[submachine]` | `factory = path` | `Default::default()` | A function `fn(&mut self, &mut Context) -> Machine` that creates the machine. Only valid for an `Option<Machine>` field. |
 /// | `#[submachine]` | `context = path` | the parent's context unchanged | A function from the parent's context to the child's, called for each call into the child. `sotu::event::unit_context` maps any context to `()`. |
-/// | `#[submachine]` | `exit_point_handler = handler` | none | The `#[exit_point_handler]` that receives the child's exit values. Required when the child declares an exit type. |
+/// | `#[submachine]` | `exit_point_handler = handler` | none | The `#[exit_point_handler]` that receives the child's exit values. Required when the child declares an exit point type. |
 /// | `#[action]`, `#[exit_point_handler]` | none | | These attributes take no arguments. |
 ///
 /// A mount's entry action runs after the child is created and its exit action
@@ -230,9 +237,10 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// - The trait implementations named above, and the implementations that let
 ///   the machine be mounted in another machine.
 ///
-/// Machines without exit points have the exit type `Infallible`, and a
-/// handler returns `Outcome<State>`. Handlers that return an exit point at the
-/// root of a machine terminate it.
+/// Machines without exit points have `Infallible` as their exit point type, and
+/// a handler returns `Outcome<State>`. A handler that returns
+/// `Transition(Target::ExitPoint(value))` at the root of a machine terminates
+/// it.
 ///
 /// # Examples
 ///

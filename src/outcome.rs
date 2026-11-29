@@ -2,12 +2,40 @@
 ///
 /// `Handled` consumes the event. `Super` defers the event to the parent
 /// node; a `Super` returned past the top-level nodes of the root machine
-/// counts as handled. `Transition` performs an external transition to the
-/// given [`Target`], while `LocalTransition` performs a local transition to it.
-/// A target that names the exit point `X` leaves the machine through that exit
-/// point with either variant. `X` defaults to
-/// [`Infallible`](core::convert::Infallible) for machines without exit
-/// points.
+/// counts as handled. `Transition` and `LocalTransition` move to the given
+/// [`Target`] and differ in which nodes they exit and enter, following the
+/// external and local transition kinds of UML state machines. A target that
+/// names the exit point `X` leaves the machine through that exit point. `X`
+/// defaults to [`Infallible`](core::convert::Infallible) for machines without
+/// exit points.
+///
+/// # Transition kinds
+///
+/// The handling node is the node whose handler returns the outcome. It is the
+/// active leaf state, or a superstate or mount when the leaf defers the event
+/// with `Super`. The target names a vertex, which is a leaf state or a
+/// composite node, and the machine ends in the leaf that the target holds.
+///
+/// `Transition` is the external kind. It exits the active leaf and every node
+/// above it up to, but excluding, the deepest node that is an ancestor of both
+/// the handling node and the target vertex, and it enters the nodes below that
+/// node down to the target's leaf. When the deepest shared node is the handling
+/// node or the target vertex itself, that node is exited and entered as well.
+/// This is the case when the target is the handling node, an ancestor of it, or
+/// a node inside it. A leaf that handles an event itself and moves to a sibling
+/// leaf leaves their superstate active, and a transition to the active leaf
+/// exits and enters that leaf.
+///
+/// `LocalTransition` is the local kind. It is meant for a superstate or mount
+/// that handles an event with a target strictly inside it. Every active node
+/// below the handling node is exited, the handling node stays active and runs
+/// no action, and the nodes below it on the path to the target's leaf are
+/// entered.
+///
+/// A local transition is ill-formed when it is returned by a leaf state, names
+/// a target outside the handling node, names the handling node itself, or names
+/// an exit point. Release builds treat an ill-formed local transition exactly
+/// as a `Transition` to the same target.
 ///
 /// # Examples
 ///
@@ -19,15 +47,25 @@
 /// assert_eq!(outcome, Outcome::Transition(3.into()));
 /// assert_ne!(outcome, Outcome::LocalTransition(3.into()));
 /// ```
+///
+/// # Panics
+///
+/// A machine panics in debug builds when it handles an ill-formed
+/// `LocalTransition`, with one of the messages
+/// `local transition from a leaf state`,
+/// `local transition to a target outside its source`,
+/// `local transition to its own source` or
+/// `local transition to an exit point`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Outcome<S, X = core::convert::Infallible> {
     /// Consume the event.
     Handled,
     /// Defer the event to the parent node.
     Super,
-    /// Transition externally to the target.
+    /// Transition to the target as an external transition.
     Transition(Target<S, X>),
-    /// Transition locally to the target.
+    /// Transition to a target strictly inside the handling node as a local
+    /// transition.
     LocalTransition(Target<S, X>),
 }
 
@@ -36,10 +74,12 @@ pub enum Outcome<S, X = core::convert::Infallible> {
 /// The destination of a transition: a state of the machine or one of its exit
 /// points.
 ///
-/// A leaf state converts into a `Target` through [`From`], so a handler can
-/// write `leaf.into()` wherever a target is expected. The exit point type `X`
-/// defaults to [`Infallible`](core::convert::Infallible) for machines without
-/// exit points.
+/// A leaf state or a [`StateTarget`] converts into a `Target` through [`From`],
+/// so a handler can write `leaf.into()` wherever a target is expected. A mounted
+/// machine that returns an exit point hands it to the exit point handler of its
+/// parent, and an exit point that reaches the root machine terminates it. The
+/// exit point type `X` defaults to [`Infallible`](core::convert::Infallible) for
+/// machines without exit points.
 ///
 /// # Examples
 ///
@@ -68,7 +108,10 @@ pub enum Target<S, X = core::convert::Infallible> {
 /// their vertices are equal, so targets that reach the same leaf through
 /// different vertices are distinct.
 ///
-/// A target built from a leaf with [`From`] names the leaf itself.
+/// A target built from a leaf with [`From`] names the leaf itself. The
+/// constructors that the macros generate for superstates and mounts return
+/// targets that name the composite node, so a `Transition` to one from inside
+/// that node exits and enters the node.
 ///
 /// # Examples
 ///
