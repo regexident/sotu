@@ -604,6 +604,25 @@ where
             _ => false,
         }
     }
+    fn __leave_silently(&mut self, shared_storage: &mut Room) {
+        match self {
+            Superstate::Cooling(::sotu::SubmachineNode::Mount) => {
+                ::sotu::private::MountField::<fan::Fan>::release(&mut shared_storage.fan)
+            }
+            Superstate::Cooling(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    fan::Fan,
+                >::get_mut(&mut shared_storage.fan) {
+                    <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        fan::Fan,
+                    >>::__leave_silently(state, submachine);
+                }
+            }
+            _ => {}
+        }
+    }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
         match self {
             Superstate::Cooling(::sotu::SubmachineNode::Inner(node)) => {

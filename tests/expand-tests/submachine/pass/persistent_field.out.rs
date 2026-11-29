@@ -574,6 +574,24 @@ where
             _ => false,
         }
     }
+    fn __leave_silently(&mut self, shared_storage: &mut House) {
+        match self {
+            Superstate::Logging(::sotu::SubmachineNode::Mount) => {
+                ::sotu::private::MountField::<log::Log>::release(&mut shared_storage.log)
+            }
+            Superstate::Logging(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    log::Log,
+                >::get_mut(&mut shared_storage.log) {
+                    <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        log::Log,
+                    >>::__leave_silently(state, submachine);
+                }
+            }
+        }
+    }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
         match self {
             Superstate::Logging(::sotu::SubmachineNode::Inner(node)) => {

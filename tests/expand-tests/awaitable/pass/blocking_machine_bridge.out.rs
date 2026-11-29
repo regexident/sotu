@@ -276,6 +276,19 @@ mod door {
                 >>::call_exit_action(superstate, shared_storage, context),
             )
         }
+        fn leave_superstate_silently<'sub>(
+            superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            shared_storage: &mut Self,
+        )
+        where
+            Self: 'sub,
+        {
+            <<Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                '_,
+            > as ::sotu::blocking::Superstate<
+                Door,
+            >>::__leave_silently(superstate, shared_storage)
+        }
         fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
             shared_storage: &mut Self,
             node: ::sotu::StateOrSuperstate<
@@ -930,6 +943,27 @@ where
             _ => false,
         }
     }
+    fn __leave_silently(&mut self, shared_storage: &mut Hall) {
+        match self {
+            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
+                ::sotu::private::MountField::<
+                    door::Door,
+                >::release(&mut shared_storage.door)
+            }
+            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    door::Door,
+                >::get_mut(&mut shared_storage.door) {
+                    <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        door::Door,
+                    >>::__leave_silently(state, submachine);
+                }
+            }
+            _ => {}
+        }
+    }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
         match self {
             Superstate::Loading(::sotu::SubmachineNode::Inner(node)) => {
@@ -1262,6 +1296,19 @@ where
                 Hall,
             >>::call_exit_action(superstate, shared_storage, context),
         )
+    }
+    fn leave_superstate_silently<'sub>(
+        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        shared_storage: &mut Self,
+    )
+    where
+        Self: 'sub,
+    {
+        <<Hall as ::sotu::blocking::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::blocking::Superstate<
+            Hall,
+        >>::__leave_silently(superstate, shared_storage)
     }
     fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut Self,
