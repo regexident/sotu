@@ -13,6 +13,84 @@ use crate::{Machine, Target};
 ///
 /// `Decision<M>` implements [`Debug`](fmt::Debug) exactly when [`Target<M>`]
 /// does.
+///
+/// # Examples
+///
+/// ```
+/// use core::convert::Infallible;
+///
+/// use sotu::blocking::{IntoStateMachine, State, StateExt, Superstate};
+/// use sotu::{Decision, Machine, Outcome, StateTarget, Target};
+///
+/// struct Lamp;
+///
+/// #[derive(PartialEq, Debug)]
+/// enum Light {
+///     Off,
+///     On,
+/// }
+///
+/// // The lamp has no superstates, so this type has no values.
+/// enum NoSuperstate {}
+///
+/// impl Machine for Lamp {
+///     type State = Light;
+///     type ExitPoint = Infallible;
+///
+///     fn initial() -> StateTarget<Self> {
+///         StateTarget::new(Light::Off)
+///     }
+/// }
+///
+/// impl IntoStateMachine for Lamp {
+///     type Event = ();
+///     type Context<'ctx, 'data: 'ctx> = ();
+///     type Superstate<'sub> = NoSuperstate;
+/// }
+///
+/// impl State<Lamp> for Light {
+///     fn call_handler<'ctx, 'data: 'ctx>(
+///         &mut self,
+///         _shared_storage: &mut Lamp,
+///         _event: &(),
+///         _context: &mut (),
+///     ) -> Outcome<Lamp> {
+///         Outcome::Transition(StateTarget::new(Light::On).into())
+///     }
+///
+///     fn superstate(&mut self) -> Option<NoSuperstate> {
+///         None
+///     }
+/// }
+///
+/// impl Superstate<Lamp> for NoSuperstate {
+///     fn call_handler<'ctx, 'data: 'ctx>(
+///         &mut self,
+///         _shared_storage: &mut Lamp,
+///         _event: &(),
+///         _context: &mut (),
+///     ) -> Outcome<Lamp> {
+///         match *self {}
+///     }
+///
+///     fn superstate(&mut self) -> Option<NoSuperstate> {
+///         match *self {}
+///     }
+///
+///     fn same_state(&self, _other: &NoSuperstate) -> bool {
+///         match *self {}
+///     }
+/// }
+///
+/// let decision: Decision<Lamp> = Light::Off.handle(&mut Lamp, (), &mut ());
+///
+/// assert_eq!(decision.handler_depth(), 1);
+/// assert_eq!(
+///     decision.target(),
+///     Some(&Target::State(StateTarget::new(Light::On))),
+/// );
+/// assert!(!decision.is_local());
+/// ```
 pub struct Decision<M: Machine> {
     decided: Decided<M>,
     handler_depth: usize,
