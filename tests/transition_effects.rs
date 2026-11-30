@@ -1,5 +1,8 @@
 mod common;
 
+#[cfg(debug_assertions)]
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use common::trace;
 use sotu::blocking::{
     InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State, Superstate,
@@ -28,6 +31,7 @@ enum Note {
     Move,
     Out,
     Leave,
+    Stop,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -39,6 +43,8 @@ enum Input {
     Move,
     Out,
     Leave,
+    Stop,
+    LocalStop,
     #[expect(dead_code, reason = "no blocking test sends this event")]
     Stay,
 }
@@ -82,6 +88,7 @@ impl IntoStateMachine for Probe {
             Note::Move => "effect move",
             Note::Out => "effect out",
             Note::Leave => "effect leave",
+            Note::Stop => "effect stop",
         });
     }
 }
@@ -105,6 +112,8 @@ impl State<Probe> for ProbeState {
                 Outcome::Transition(StateTarget::new(ProbeState::Outside).into(), Note::Out)
             }
             Input::Leave => Outcome::Transition(Target::ExitPoint(Done::Finished), Note::Leave),
+            Input::Stop => Outcome::Transition(Target::Terminate, Note::Stop),
+            Input::LocalStop => Outcome::LocalTransition(Target::Terminate, Note::Stop),
             Input::Stay => Outcome::Handled,
         }
     }
@@ -230,4 +239,67 @@ fn root_exit_point_runs_effect_after_every_exit_action() {
         Some(&Termination::Exited(Done::Finished))
     );
     assert_eq!(trace::take(), ["exit left", "exit group", "effect leave"]);
+}
+
+// MARK: Terminate Pseudostate
+
+#[test]
+fn terminate_runs_its_effect_without_exit_actions_or_hooks() {
+    let mut machine = initialized_probe();
+
+    assert_eq!(
+        machine.handle(Input::Stop, &mut ()),
+        Some(&Termination::Terminated)
+    );
+    assert_eq!(trace::take(), ["effect stop"]);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn local_terminate_panics_before_any_effect() {
+    let mut machine = initialized_probe();
+
+    let payload = catch_unwind(AssertUnwindSafe(|| {
+        machine.handle(Input::LocalStop, &mut ());
+    }))
+    .expect_err("the local transition did not panic");
+    let message = payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str));
+
+    assert_eq!(
+        message,
+        Some("local transition to the terminate pseudostate")
+    );
+    assert_eq!(trace::take(), Vec::<&str>::new());
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn local_terminate_runs_as_terminate_in_release_builds() {
+    let mut machine = initialized_probe();
+
+    assert_eq!(
+        machine.handle(Input::LocalStop, &mut ()),
+        Some(&Termination::Terminated)
+    );
+    assert_eq!(trace::take(), ["effect stop"]);
+}
+
+// MARK: Outcome Comparison
+
+#[test]
+fn outcomes_that_differ_only_in_their_effect_are_unequal() {
+    let to_right = |effect| -> Outcome<Probe> {
+        Outcome::Transition(StateTarget::new(ProbeState::Right).into(), effect)
+    };
+    let local_to_right = |effect| -> Outcome<Probe> {
+        Outcome::LocalTransition(StateTarget::new(ProbeState::Right).into(), effect)
+    };
+
+    assert!(to_right(Note::Move) == to_right(Note::Move));
+    assert!(to_right(Note::Move) != to_right(Note::Out));
+    assert!(local_to_right(Note::Move) == local_to_right(Note::Move));
+    assert!(local_to_right(Note::Move) != local_to_right(Note::Out));
 }
