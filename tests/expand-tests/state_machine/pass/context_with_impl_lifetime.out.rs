@@ -25,6 +25,8 @@ impl State {
 impl<'a> ::sotu::Machine for Tagger<'a> {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::tagging())
     }

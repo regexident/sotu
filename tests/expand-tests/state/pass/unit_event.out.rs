@@ -28,6 +28,8 @@ impl State {
 impl ::sotu::Machine for Ticker {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::ticking())
     }

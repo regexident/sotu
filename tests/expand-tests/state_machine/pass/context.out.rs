@@ -13,7 +13,7 @@ impl Writer {
     }
     fn group(&mut self, context: &mut Sink<'_, '_>) -> Outcome<Self> {
         context.output.push("group");
-        Transition(State::idle().into())
+        Transition(State::idle().into(), ())
     }
     fn enter(context: &mut Sink<'_, '_>) {
         context.output.push("enter");
@@ -38,6 +38,8 @@ pub enum Superstate {
 impl ::sotu::Machine for Writer {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::writing())
     }

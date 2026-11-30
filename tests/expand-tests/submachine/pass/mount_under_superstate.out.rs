@@ -38,6 +38,8 @@ mod fan {
     impl ::sotu::Machine for Fan {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::slow())
         }
@@ -124,10 +126,10 @@ impl Room {
     }
     /// The fan keeps its storage between activations.
     fn cool() -> Outcome<Self> {
-        LocalTransition(State::cooling(fan::State::fast()).into())
+        LocalTransition(State::cooling(fan::State::fast()).into(), ())
     }
     fn powered() -> Outcome<Self> {
-        LocalTransition(State::lit().into())
+        LocalTransition(State::lit().into(), ())
     }
 }
 pub enum State {
@@ -167,6 +169,8 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Room {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::cooling(fan::State::slow()))
     }
@@ -343,6 +347,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -351,13 +356,20 @@ where
                                         >(target, State::Cooling, 2usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Room as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Room,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Room as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Room,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
@@ -720,6 +732,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -728,13 +741,20 @@ where
                                         >(target, State::Cooling, 2usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Room as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Room,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Room as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Room,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,

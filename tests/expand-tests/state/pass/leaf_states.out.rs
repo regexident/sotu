@@ -109,14 +109,14 @@ impl Switch {
         match event {
             Event::Flip(_) => {
                 self.flips += 1;
-                Transition(State::on().into())
+                Transition(State::on().into(), ())
             }
             Event::Noop(_) => Super,
         }
     }
     fn on(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Flip(_) => Transition(State::off().into()),
+            Event::Flip(_) => Transition(State::off().into(), ()),
             Event::Noop(_) => Super,
         }
     }
@@ -136,6 +136,8 @@ impl State {
 impl ::sotu::Machine for Switch {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::off())
     }

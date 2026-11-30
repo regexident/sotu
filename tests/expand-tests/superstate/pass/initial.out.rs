@@ -50,6 +50,8 @@ mod borrowing {
     impl ::sotu::Machine for Blinker {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(Superstate::blinking())
         }
@@ -177,6 +179,8 @@ mod field_less {
     impl ::sotu::Machine for Lamp {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(Superstate::group())
         }

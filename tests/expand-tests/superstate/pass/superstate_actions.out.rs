@@ -22,7 +22,7 @@ mod borrowing {
         }
         fn powered(level: &mut u32) -> Outcome<Self> {
             *level += 1;
-            Transition(State::cold().into())
+            Transition(State::cold().into(), ())
         }
         fn power_on(&mut self, level: &mut u32) {
             *level += 1;
@@ -50,6 +50,8 @@ mod borrowing {
     impl ::sotu::Machine for Heater {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::heating(0, 0))
         }
@@ -182,6 +184,8 @@ mod field_less {
     impl ::sotu::Machine for Fan {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::spinning())
         }

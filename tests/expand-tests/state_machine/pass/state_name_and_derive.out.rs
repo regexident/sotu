@@ -60,6 +60,8 @@ impl Phase {
 impl ::sotu::Machine for Counter {
     type State = Phase;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Phase::counting(0))
     }

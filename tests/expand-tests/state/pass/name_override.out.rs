@@ -11,7 +11,7 @@ impl Gate {
     /// The gate stands open.
     fn waiting(ticks: &mut u32) -> Outcome<Self> {
         *ticks += 1;
-        Transition(State::closed().into())
+        Transition(State::closed().into(), ())
     }
     fn shut() -> Outcome<Self> {
         Handled
@@ -33,6 +33,8 @@ impl State {
 impl ::sotu::Machine for Gate {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::door_open(0))
     }

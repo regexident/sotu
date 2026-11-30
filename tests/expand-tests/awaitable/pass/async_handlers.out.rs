@@ -22,7 +22,7 @@ impl Blinker {
                 self.ticks = *counter;
                 Handled
             }
-            Event::Reset => Transition(State::off().into()),
+            Event::Reset => Transition(State::off().into(), ()),
         }
     }
     async fn blinking(counter: &mut u32, event: &Event) -> Outcome<Self> {
@@ -36,14 +36,14 @@ impl Blinker {
     }
     async fn on(counter: &mut u32, event: &Event) -> Outcome<Self> {
         match event {
-            Event::Tick if *counter > 3 => Transition(State::off().into()),
+            Event::Tick if *counter > 3 => Transition(State::off().into(), ()),
             Event::Tick | Event::Reset => Super,
         }
     }
     fn off(event: &Event) -> Outcome<Self> {
         match event {
             Event::Tick => Handled,
-            Event::Reset => Transition(State::on(0).into()),
+            Event::Reset => Transition(State::on(0).into(), ()),
         }
     }
 }
@@ -66,6 +66,8 @@ pub enum Superstate<'sub> {
 impl ::sotu::Machine for Blinker {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::on(0))
     }

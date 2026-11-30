@@ -20,13 +20,13 @@ impl Lamp {
     }
     fn on(lit: &mut bool, event: &Event) -> Outcome<Self> {
         match event {
-            Event::Flip if *lit => Transition(State::off().into()),
+            Event::Flip if *lit => Transition(State::off().into(), ()),
             Event::Flip => Handled,
         }
     }
     fn off(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Flip => Transition(State::on(false).into()),
+            Event::Flip => Transition(State::on(false).into(), ()),
         }
     }
     async fn power_up(&mut self) {
@@ -61,6 +61,8 @@ pub enum Superstate {
 impl ::sotu::Machine for Lamp {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::off())
     }

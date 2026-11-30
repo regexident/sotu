@@ -21,8 +21,8 @@ impl ::core::default::Default for Button {
 impl Button {
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Press => Transition(State::idle().into()),
-            Event::Finish => Transition(Target::ExitPoint(Done::Finished)),
+            Event::Press => Transition(State::idle().into(), ()),
+            Event::Finish => Transition(Target::ExitPoint(Done::Finished), ()),
         }
     }
     fn count(&mut self) {
@@ -40,6 +40,8 @@ impl State {
 impl ::sotu::Machine for Button {
     type State = State;
     type ExitPoint = Done;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
     }

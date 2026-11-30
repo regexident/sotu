@@ -21,18 +21,18 @@ mod mixed {
         fn exclusive(&mut self, event: &Event) -> Outcome<Self> {
             self.visits += 1;
             match event {
-                Event::Next => Transition(State::shared().into()),
+                Event::Next => Transition(State::shared().into(), ()),
             }
         }
         fn shared(&self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Next if self.visits > 1 => Handled,
-                Event::Next => Transition(State::detached().into()),
+                Event::Next => Transition(State::detached().into(), ()),
             }
         }
         fn detached(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Next => Transition(State::exclusive().into()),
+                Event::Next => Transition(State::exclusive().into(), ()),
             }
         }
     }
@@ -55,6 +55,8 @@ mod mixed {
     impl ::sotu::Machine for Mixed {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::exclusive())
         }
@@ -125,6 +127,8 @@ mod stateless {
     impl ::sotu::Machine for Stateless {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::only())
         }

@@ -8,7 +8,7 @@ impl Finisher {
         Super
     }
     fn group() -> Outcome<Self> {
-        Transition(Target::ExitPoint(Done::Finished))
+        Transition(Target::ExitPoint(Done::Finished), ())
     }
 }
 pub enum State {
@@ -25,6 +25,8 @@ pub enum Superstate {
 impl ::sotu::Machine for Finisher {
     type State = State;
     type ExitPoint = Done;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::running())
     }

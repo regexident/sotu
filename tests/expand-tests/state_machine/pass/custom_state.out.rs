@@ -6,7 +6,7 @@ pub enum Light {
 pub struct Lamp;
 impl Lamp {
     fn off() -> Outcome<Self> {
-        Transition(Light::On { level: 3 }.into())
+        Transition(Light::On { level: 3 }.into(), ())
     }
     fn on(level: &mut u8) -> Outcome<Self> {
         *level += 1;
@@ -16,6 +16,8 @@ impl Lamp {
 impl ::sotu::Machine for Lamp {
     type State = Light;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Light::Off {})
     }

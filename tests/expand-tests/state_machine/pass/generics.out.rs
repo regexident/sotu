@@ -66,7 +66,7 @@ where
         match event {
             Event::Put(Put(item)) => {
                 self.label = U::default();
-                Transition(State::filled([*item; N]).into())
+                Transition(State::filled([*item; N]).into(), ())
             }
         }
     }
@@ -117,6 +117,8 @@ where
 {
     type State = State<T, N>;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::empty())
     }

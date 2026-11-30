@@ -38,7 +38,7 @@ impl Gauge {
     /// A superstate at the top that borrows nothing.
     fn stopping(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::stopped().into()),
+            Event::Next => Transition(State::stopped().into(), ()),
         }
     }
 }
@@ -70,6 +70,8 @@ pub enum Superstate<'sub> {
 impl ::sotu::Machine for Gauge {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::measuring(0, 1, 'a'))
     }
