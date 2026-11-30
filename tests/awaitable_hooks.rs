@@ -24,6 +24,8 @@ enum CounterState {
 impl Machine for Counter {
     type State = CounterState;
     type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         CounterState::Only.into()

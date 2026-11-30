@@ -20,7 +20,7 @@ impl Door {
         self.count_opening();
 
         match event {
-            Event::Toggle => Transition(State::door_open().into()),
+            Event::Toggle => Transition(State::door_open().into(), ()),
         }
     }
 
@@ -28,7 +28,7 @@ impl Door {
     #[state()]
     fn door_open(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Toggle => Transition(State::door_closed().into()),
+            Event::Toggle => Transition(State::door_closed().into(), ()),
         }
     }
 

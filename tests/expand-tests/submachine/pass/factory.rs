@@ -36,7 +36,7 @@ impl House {
     #[state]
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Enter => Transition(Superstate::loading().into()),
+            Event::Enter => Transition(Superstate::loading().into(), ()),
             Event::Leave => Handled,
         }
     }
@@ -45,7 +45,7 @@ impl House {
     fn loading(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Handled,
-            Event::Leave => Transition(State::idle().into()),
+            Event::Leave => Transition(State::idle().into(), ()),
         }
     }
 

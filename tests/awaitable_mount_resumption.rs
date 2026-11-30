@@ -116,7 +116,7 @@ mod door {
         #[state(entry_action = enter_opened, exit_action = exit_opened)]
         fn opened(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Close(_) => Transition(Target::ExitPoint(Finished)),
+                Event::Close(_) => Transition(Target::ExitPoint(Finished), ()),
             }
         }
 
@@ -174,7 +174,7 @@ mod line {
         fn door_exited(exit_point: Finished) -> Outcome<Self> {
             let Finished = exit_point;
 
-            Transition(Target::ExitPoint(Finished))
+            Transition(Target::ExitPoint(Finished), ())
         }
 
         #[action]
@@ -237,8 +237,8 @@ mod plant {
         #[state(entry_action = enter_idle, exit_action = exit_idle)]
         fn idle(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Enter(_) => Transition(Superstate::gate().into()),
-                Event::Start(_) => Transition(Superstate::lining().into()),
+                Event::Enter(_) => Transition(Superstate::gate().into(), ()),
+                Event::Start(_) => Transition(Superstate::lining().into(), ()),
                 _ => Handled,
             }
         }
@@ -253,7 +253,7 @@ mod plant {
         )]
         fn gate(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Leave(_) => Transition(State::idle().into()),
+                Event::Leave(_) => Transition(State::idle().into(), ()),
                 _ => Handled,
             }
         }
@@ -268,7 +268,7 @@ mod plant {
         )]
         fn lining(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Restart(_) => Transition(Superstate::lining().into()),
+                Event::Restart(_) => Transition(Superstate::lining().into(), ()),
                 _ => Handled,
             }
         }
@@ -277,14 +277,14 @@ mod plant {
         fn door_exited(exit_point: Finished) -> Outcome<Self> {
             let Finished = exit_point;
 
-            Transition(State::idle().into())
+            Transition(State::idle().into(), ())
         }
 
         #[exit_point_handler]
         fn line_exited(exit_point: Finished) -> Outcome<Self> {
             let Finished = exit_point;
 
-            Transition(Target::ExitPoint(Finished))
+            Transition(Target::ExitPoint(Finished), ())
         }
 
         #[action]

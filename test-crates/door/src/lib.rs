@@ -114,7 +114,7 @@ impl Door {
     #[state(entry_action = count_opening)]
     fn opened(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+            Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
             Event::Open(_) => Handled,
             Event::Tick(_) => Super,
         }
@@ -124,7 +124,7 @@ impl Door {
     #[state]
     fn ajar(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Open(_) => Transition(State::opened().into()),
+            Event::Open(_) => Transition(State::opened().into(), ()),
             Event::Close(_) | Event::Tick(_) => Super,
         }
     }

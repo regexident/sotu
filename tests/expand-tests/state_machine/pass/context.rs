@@ -24,7 +24,7 @@ impl Writer {
     fn group(&mut self, context: &mut Sink<'_, '_>) -> Outcome<Self> {
         context.output.push("group");
 
-        Transition(State::idle().into())
+        Transition(State::idle().into(), ())
     }
 
     #[action]

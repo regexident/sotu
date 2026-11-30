@@ -9,6 +9,8 @@ pub struct Bytes;
 impl Machine for Bytes {
     type State = u8;
     type ExitPoint = u8;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         StateTarget::new(0)
@@ -21,6 +23,8 @@ pub struct Words;
 impl Machine for Words {
     type State = u16;
     type ExitPoint = u8;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         StateTarget::new(0)

@@ -168,24 +168,24 @@ where
 ///
 /// The machine terminates when an [`Outcome`](crate::Outcome) that targets a
 /// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it, which awaits the
-/// exit actions of every active level. It also terminates when a handler or an
-/// exit point handler at any depth returns
-/// [`Target::Terminate`](crate::Target::Terminate), which runs no exit action,
-/// exit point handler or transition hook and so awaits nothing. The machine
-/// records how it ended as a [`Termination`](crate::Termination), keeps its
+/// exit actions of every active level and then the effect. It also terminates
+/// when a handler or an exit point handler at any depth returns
+/// [`Target::Terminate`](crate::Target::Terminate), which awaits only the
+/// effect and runs no exit action, exit point handler or transition hook. The
+/// machine records how it ended as a [`Termination`](crate::Termination), keeps its
 /// last state for inspection and ignores events until
 /// [`restart`](InitializedStateMachine::restart) is awaited.
 ///
 /// # Cancellation
 ///
-/// The machine records its progress after every completed action and hook of
-/// an initialization, a transition or a termination. If the future of
+/// The machine records its progress after every completed action, effect and
+/// hook of an initialization, a transition or a termination. If the future of
 /// [`handle`](InitializedStateMachine::handle),
 /// [`step`](InitializedStateMachine::step) or
 /// [`restart`](InitializedStateMachine::restart) is dropped while it awaits one
 /// of them, the next of these calls first completes the interrupted work. The
-/// interrupted action or hook runs again from its start, and every completed
-/// one is never repeated.
+/// interrupted action, effect or hook runs again from its start, an effect with
+/// the same value, and every completed one is never repeated.
 ///
 /// Dropping the future while the event is being dispatched, that is while a
 /// handler or a dispatch hook is awaited, loses the event: nothing is resumed
@@ -222,13 +222,13 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// interrupted termination.
     ///
     /// A transition awaits the root's `before_transition` hook, the exit
-    /// actions innermost first on the old state, the replacement of the state,
-    /// the entry actions outermost first on the new state, and the root's
-    /// `after_transition` hook. A root exit point awaits the exit actions of
-    /// every level of the active leaf, innermost first, and fires no transition
-    /// hook. Reaching [`Target::Terminate`](crate::Target::Terminate) runs no
-    /// exit action, exit point handler or transition hook and so awaits
-    /// nothing.
+    /// actions innermost first on the old state and the effect, replaces the
+    /// state, and then awaits the entry actions outermost first on the new
+    /// state and the root's `after_transition` hook. A root exit point awaits
+    /// the exit actions of every level of the active leaf, innermost first, then
+    /// the effect, and fires no transition hook. Reaching
+    /// [`Target::Terminate`](crate::Target::Terminate) awaits the effect and
+    /// runs no exit action, exit point handler or transition hook.
     ///
     /// # Examples
     ///
@@ -253,6 +253,8 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// impl Machine for Light {
     ///     type State = LightState;
     ///     type ExitPoint = Infallible;
+    ///     type Effect = ();
+    ///     type Mounts = ();
     ///
     ///     fn initial() -> StateTarget<Self> {
     ///         LightState::Off.into()
@@ -287,8 +289,8 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///         shared_storage.toggles += 1;
     ///
     ///         match self {
-    ///             LightState::Off => Outcome::Transition(LightState::On.into()),
-    ///             LightState::On => Outcome::Transition(LightState::Off.into()),
+    ///             LightState::Off => Outcome::Transition(LightState::On.into(), ()),
+    ///             LightState::On => Outcome::Transition(LightState::Off.into(), ()),
     ///         }
     ///     }
     /// }
@@ -441,24 +443,24 @@ where
 ///
 /// The machine terminates when an [`Outcome`](crate::Outcome) that targets a
 /// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it, which awaits the
-/// exit actions of every active level. It also terminates when a handler or an
-/// exit point handler at any depth returns
-/// [`Target::Terminate`](crate::Target::Terminate), which runs no exit action,
-/// exit point handler or transition hook and so awaits nothing. The machine
-/// records how it ended as a [`Termination`](crate::Termination), keeps its
+/// exit actions of every active level and then the effect. It also terminates
+/// when a handler or an exit point handler at any depth returns
+/// [`Target::Terminate`](crate::Target::Terminate), which awaits only the
+/// effect and runs no exit action, exit point handler or transition hook. The
+/// machine records how it ended as a [`Termination`](crate::Termination), keeps its
 /// last state for inspection and ignores events until
 /// [`restart`](StateMachine::restart) is awaited.
 ///
 /// # Cancellation
 ///
-/// The machine records its progress after every completed action and hook of
-/// an initialization, a transition or a termination. If the future of
+/// The machine records its progress after every completed action, effect and
+/// hook of an initialization, a transition or a termination. If the future of
 /// [`init`](StateMachine::init), [`handle`](StateMachine::handle),
 /// [`step`](StateMachine::step) or [`restart`](StateMachine::restart) is
 /// dropped while it awaits one of them, the next of these calls first
-/// completes the interrupted work. The interrupted action or hook runs again
-/// from its start, and every completed one is never repeated. An interrupted
-/// initialization counts as begun, so it is completed and never started over.
+/// completes the interrupted work. The interrupted action, effect or hook runs
+/// again from its start, an effect with the same value, and every completed one
+/// is never repeated. An interrupted initialization counts as begun, so it is completed and never started over.
 /// On an initialized machine, `init` completes the interrupted work and does
 /// nothing else, so a completed termination leaves the machine terminated.
 ///
@@ -488,6 +490,8 @@ where
 /// impl Machine for Counter {
 ///     type State = CounterState;
 ///     type ExitPoint = Infallible;
+///     type Effect = ();
+///     type Mounts = ();
 ///
 ///     fn initial() -> StateTarget<Self> {
 ///         CounterState::Counting.into()

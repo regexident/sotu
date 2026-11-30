@@ -29,7 +29,7 @@ impl Lamp {
             Event::Toggle(_) => {
                 self.toggles += 1;
 
-                Transition(State::on().into())
+                Transition(State::on().into(), ())
             }
         }
     }
@@ -40,7 +40,7 @@ impl Lamp {
             Event::Toggle(_) => {
                 self.toggles += 1;
 
-                Transition(State::off().into())
+                Transition(State::off().into(), ())
             }
         }
     }
@@ -54,6 +54,8 @@ machine.handle(Toggle, &mut ());
 assert_eq!(machine.state(), &State::Off {});
 assert_eq!(machine.toggles, 2);
 ```
+
+The second field of `Transition` is its effect, a value that runs between the exit and the entry actions of the transition. The effect of a machine declared with `#[state_machine]` is `()`.
 
 ## Hierarchical State Machine
 
@@ -82,7 +84,7 @@ mod door {
         #[state]
         fn opened(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
             }
         }
     }
@@ -113,7 +115,7 @@ mod washer {
         #[state]
         fn idle(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Start(_) => Transition(Superstate::loading().into()),
+                Event::Start(_) => Transition(Superstate::loading().into(), ()),
                 Event::Close(_) | Event::Tick(_) => Super,
             }
         }
@@ -128,14 +130,14 @@ mod washer {
         #[exit_point_handler]
         fn door_exited(exit_point: door::DoorExit) -> Outcome<Self> {
             match exit_point {
-                door::DoorExit::Closed => Transition(State::washing().into()),
+                door::DoorExit::Closed => Transition(State::washing().into(), ()),
             }
         }
 
         #[state]
         fn washing(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Tick(_) => Transition(State::idle().into()),
+                Event::Tick(_) => Transition(State::idle().into(), ()),
                 Event::Start(_) | Event::Close(_) => Super,
             }
         }
@@ -169,7 +171,7 @@ machine enters the mount at the door's initial state.
 
 ## Termination
 
-A machine terminates either through an exit point at its root or through `Target::Terminate`. A root exit point runs the exit action of every active level. `Target::Terminate` can be returned by any handler or exit point handler at any depth. It terminates the whole root machine, runs no exit action, exit point handler or transition hook, and drops mounted `Option` instances innermost first. The `handle` method returns the `Termination` record, either `Exited(x)` or `Terminated`, from the call that terminated the machine. A terminated machine ignores events until `restart` returns it to its initial state.
+A machine terminates either through an exit point at its root or through `Target::Terminate`. A root exit point runs the exit action of every active level. `Target::Terminate` can be returned by any handler or exit point handler at any depth. It runs the effect of the transition, terminates the whole root machine, runs no exit action, exit point handler or transition hook, and drops mounted `Option` instances innermost first. The `handle` method returns the `Termination` record, either `Exited(x)` or `Terminated`, from the call that terminated the machine. A terminated machine ignores events until `restart` returns it to its initial state.
 
 ## Feature flags
 

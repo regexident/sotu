@@ -1,3 +1,4 @@
+use crate::private::{self, Mounts};
 use crate::{Machine, StateOrSuperstate};
 
 use super::{State, Superstate};
@@ -7,8 +8,8 @@ use super::{State, Superstate};
 /// The implementing type holds the storage that every state and superstate can
 /// access mutably while handling an event. The associated types name the
 /// machine's event, context and superstates. The supertrait [`Machine`] names
-/// its leaf states, its exit points and its initial target, and its leaf
-/// states implement [`State`].
+/// its leaf states, its exit points, its effects and its initial target, and
+/// its leaf states implement [`State`].
 ///
 /// Superstates are built on demand from the active leaf state through
 /// [`State::superstate`], so [`Self::Superstate`] may borrow the leaf's local
@@ -74,5 +75,36 @@ pub trait IntoStateMachine: Machine<State: State<Self>> {
         _target: &Self::State,
         _context: &mut Self::Context<'ctx, 'data>,
     ) {
+    }
+
+    /// Run `effect`, the effect of a transition.
+    ///
+    /// The effect is the value that a handler returns in
+    /// [`Outcome::Transition`](crate::Outcome::Transition) or
+    /// [`Outcome::LocalTransition`](crate::Outcome::LocalTransition). It runs
+    /// after the exit actions of the transition and before its entry actions.
+    /// The default does nothing.
+    fn call_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        _effect: &Self::Effect,
+        _context: &mut Self::Context<'ctx, 'data>,
+    ) {
+    }
+
+    /// Run the innermost effect of `exits` that is due at `progress` and remove
+    /// it from the record.
+    #[doc(hidden)]
+    fn __run_next_due_exit<'ctx, 'data: 'ctx>(
+        &mut self,
+        exits: &mut <Self::Mounts as private::Mounts<Self>>::Exits,
+        progress: private::ExitProgress,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) {
+        if progress.own_effect_is_due()
+            && let Some(effect) = <Self::Mounts as Mounts<Self>>::own_effect(exits)
+        {
+            self.call_effect(effect, context);
+            <Self::Mounts as Mounts<Self>>::clear_own_effect(exits);
+        }
     }
 }

@@ -11,7 +11,7 @@ impl Probe {
     fn measuring(&mut self, first: &mut u32, second: &mut u32) -> Outcome<Self> {
         self.seen += *first + *second;
 
-        Transition(State::idle().into())
+        Transition(State::idle().into(), ())
     }
 
     #[state(entry_action = prepare_nothing)]

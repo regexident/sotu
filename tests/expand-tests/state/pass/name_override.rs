@@ -10,7 +10,7 @@ impl Gate {
     fn waiting(ticks: &mut u32) -> Outcome<Self> {
         *ticks += 1;
 
-        Transition(State::closed().into())
+        Transition(State::closed().into(), ())
     }
 
     #[state(name = Closed)]

@@ -20,12 +20,12 @@ mod pump {
 
         #[state]
         fn off() -> Outcome<Self> {
-            Transition(State::on().into())
+            Transition(State::on().into(), ())
         }
 
         #[state]
         fn on() -> Outcome<Self> {
-            Transition(State::off().into())
+            Transition(State::off().into(), ())
         }
     }
 }

@@ -21,7 +21,7 @@ mod door {
         #[state(superstate = frame)]
         fn opened(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Close(_) => Transition(State::closed().into()),
+                Event::Close(_) => Transition(State::closed().into(), ()),
                 Event::Open(_) => Super,
             }
         }
@@ -29,7 +29,7 @@ mod door {
         #[state(superstate = frame)]
         fn closed(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Open(_) => Transition(State::opened().into()),
+                Event::Open(_) => Transition(State::opened().into(), ()),
                 Event::Close(_) => Super,
             }
         }
@@ -60,7 +60,7 @@ impl House {
     #[state]
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Enter(_) => Transition(Superstate::loading().into()),
+            Event::Enter(_) => Transition(Superstate::loading().into(), ()),
             _ => Handled,
         }
     }
@@ -69,7 +69,7 @@ impl House {
     #[submachine(machine = door::Door, field = door)]
     fn loading(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Enter(_) => Transition(State::idle().into()),
+            Event::Enter(_) => Transition(State::idle().into(), ()),
             _ => Handled,
         }
     }

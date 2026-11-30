@@ -50,7 +50,7 @@ mod door {
         #[superstate(entry_action = enter_frame, exit_action = exit_frame)]
         fn frame(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Slam(_) => Transition(State::closed().into()),
+                Event::Slam(_) => Transition(State::closed().into(), ()),
             }
         }
 
@@ -116,8 +116,10 @@ mod house {
         #[submachine(machine = door::Door, field = door, superstate = group)]
         fn loading(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Local(_) => LocalTransition(State::loading(door::State::closed()).into()),
-                Event::External(_) => Transition(State::loading(door::State::closed()).into()),
+                Event::Local(_) => {
+                    LocalTransition(State::loading(door::State::closed()).into(), ())
+                }
+                Event::External(_) => Transition(State::loading(door::State::closed()).into(), ()),
                 Event::Regroup(_) | Event::Slam(_) => Super,
             }
         }
@@ -125,7 +127,7 @@ mod house {
         #[superstate(entry_action = enter_group, exit_action = exit_group)]
         fn group(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Regroup(_) => Transition(State::loading(door::State::opened()).into()),
+                Event::Regroup(_) => Transition(State::loading(door::State::opened()).into(), ()),
                 Event::Local(_) | Event::External(_) | Event::Slam(_) => Handled,
             }
         }
@@ -178,7 +180,7 @@ mod inner {
         #[state(exit_action = exit_running)]
         fn running(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Finish(_) => Transition(Target::ExitPoint(Finished)),
+                Event::Finish(_) => Transition(Target::ExitPoint(Finished), ()),
             }
         }
 
@@ -239,7 +241,7 @@ mod outer {
         fn inner_exited(exit_point: inner::Finished) -> Outcome<Self> {
             let inner::Finished = exit_point;
 
-            Transition(Target::ExitPoint(Finished))
+            Transition(Target::ExitPoint(Finished), ())
         }
 
         #[action]
@@ -301,7 +303,7 @@ mod plant {
         fn outer_exited(exit_point: outer::Finished) -> Outcome<Self> {
             let outer::Finished = exit_point;
 
-            Transition(Target::ExitPoint(RootExit::Done))
+            Transition(Target::ExitPoint(RootExit::Done), ())
         }
 
         #[action]

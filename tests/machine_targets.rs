@@ -17,12 +17,12 @@ mod lamp {
     impl Lamp {
         #[state(superstate = powered)]
         fn on() -> Outcome<Self> {
-            Transition(State::off().into())
+            Transition(State::off().into(), ())
         }
 
         #[state(superstate = powered)]
         fn off() -> Outcome<Self> {
-            Transition(State::on().into())
+            Transition(State::on().into(), ())
         }
 
         #[superstate(initial = State::on())]
@@ -94,6 +94,8 @@ struct Plain;
 impl Machine for Plain {
     type State = u8;
     type ExitPoint = u8;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         StateTarget::new(0)
@@ -105,10 +107,10 @@ fn outcome_of_a_machine_without_standard_traits_is_copy_and_hashable() {
     let outcomes: HashSet<_> = [
         Outcome::<Plain>::Handled,
         Outcome::Super,
-        Outcome::Transition(StateTarget::new(1).into()),
-        Outcome::Transition(StateTarget::new(1).into()),
-        Outcome::LocalTransition(StateTarget::new(1).into()),
-        Outcome::Transition(Target::ExitPoint(1)),
+        Outcome::Transition(StateTarget::new(1).into(), ()),
+        Outcome::Transition(StateTarget::new(1).into(), ()),
+        Outcome::LocalTransition(StateTarget::new(1).into(), ()),
+        Outcome::Transition(Target::ExitPoint(1), ()),
     ]
     .into_iter()
     .collect();
@@ -118,13 +120,13 @@ fn outcome_of_a_machine_without_standard_traits_is_copy_and_hashable() {
         HashSet::from([
             Outcome::Handled,
             Outcome::Super,
-            Outcome::Transition(StateTarget::new(1).into()),
-            Outcome::LocalTransition(StateTarget::new(1).into()),
-            Outcome::Transition(Target::ExitPoint(1)),
+            Outcome::Transition(StateTarget::new(1).into(), ()),
+            Outcome::LocalTransition(StateTarget::new(1).into(), ()),
+            Outcome::Transition(Target::ExitPoint(1), ()),
         ])
     );
 
-    let outcome = Outcome::<Plain>::Transition(Target::Terminate);
+    let outcome = Outcome::<Plain>::Transition(Target::Terminate, ());
     let copy = outcome;
 
     assert_eq!(outcome, copy);
@@ -135,18 +137,18 @@ fn debug_output_names_variants_and_fields() {
     let outcomes: [Outcome<Plain>; 6] = [
         Handled,
         Super,
-        Transition(StateTarget::new(1).into()),
-        LocalTransition(composite_target::<Plain>(2, 3).into()),
-        Transition(Target::ExitPoint(4)),
-        Transition(Target::Terminate),
+        Transition(StateTarget::new(1).into(), ()),
+        LocalTransition(composite_target::<Plain>(2, 3).into(), ()),
+        Transition(Target::ExitPoint(4), ()),
+        Transition(Target::Terminate, ()),
     ];
 
     assert_eq!(
         format!("{outcomes:?}"),
         "[Handled, Super, \
-         Transition(State(StateTarget { leaf: 1, vertex: Leaf })), \
-         LocalTransition(State(StateTarget { leaf: 2, vertex: Composite { depth: 3 } })), \
-         Transition(ExitPoint(4)), \
-         Transition(Terminate)]"
+         Transition(State(StateTarget { leaf: 1, vertex: Leaf }), ()), \
+         LocalTransition(State(StateTarget { leaf: 2, vertex: Composite { depth: 3 } }), ()), \
+         Transition(ExitPoint(4), ()), \
+         Transition(Terminate, ())]"
     );
 }

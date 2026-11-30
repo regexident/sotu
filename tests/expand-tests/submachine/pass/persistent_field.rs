@@ -40,7 +40,7 @@ impl House {
     #[state]
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Enter => Transition(Superstate::logging().into()),
+            Event::Enter => Transition(Superstate::logging().into(), ()),
             Event::Leave => Handled,
         }
     }
@@ -49,7 +49,7 @@ impl House {
     fn logging(event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Handled,
-            Event::Leave => Transition(State::idle().into()),
+            Event::Leave => Transition(State::idle().into(), ()),
         }
     }
 }

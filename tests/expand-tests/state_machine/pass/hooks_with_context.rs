@@ -33,7 +33,7 @@ impl Tracer {
 
     #[superstate]
     fn group() -> Outcome<Self> {
-        LocalTransition(State::a().into())
+        LocalTransition(State::a().into(), ())
     }
 }
 

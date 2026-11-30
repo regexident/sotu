@@ -10,13 +10,23 @@ use crate::Machine;
 /// node; a `Super` returned past the top-level nodes of the root machine
 /// counts as handled. `Transition` and `LocalTransition` move to the given
 /// [`Target`] and differ in which nodes they exit and enter, following the
-/// external and local transition kinds of UML state machines. A target that
-/// names an exit point, a value of [`Machine::ExitPoint`], leaves the machine
-/// through that exit point.
+/// external and local transition kinds of UML state machines. Both carry an
+/// effect, a value of [`Machine::Effect`]. A target that names an exit point, a
+/// value of [`Machine::ExitPoint`], leaves the machine through that exit point.
 ///
 /// `Outcome<M>` implements [`Debug`](fmt::Debug), [`Clone`], [`Copy`],
-/// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`] and
-/// [`Machine::ExitPoint`] implement the trait, whether or not `M` does.
+/// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`],
+/// [`Machine::ExitPoint`] and [`Machine::Effect`] implement the trait, whether
+/// or not `M` does.
+///
+/// # Effects
+///
+/// The effect of a transition runs after its exit actions and before its entry
+/// actions, through the machine's `call_effect`, which receives a reference to
+/// the value. A transition to an exit point runs the effect after the exit
+/// actions, and one to the terminate pseudostate runs the effect without any
+/// exit action. Code that a handler runs before it returns the outcome runs
+/// before any exit action. The effect of a machine without effects is `()`.
 ///
 /// # Transition kinds
 ///
@@ -56,16 +66,18 @@ use crate::Machine;
 /// impl Machine for Lamp {
 ///     type State = u8;
 ///     type ExitPoint = u8;
+///     type Effect = ();
+///     type Mounts = ();
 ///
 ///     fn initial() -> StateTarget<Self> {
 ///         StateTarget::new(0)
 ///     }
 /// }
 ///
-/// let outcome: Outcome<Lamp> = Outcome::Transition(StateTarget::new(3).into());
+/// let outcome: Outcome<Lamp> = Outcome::Transition(StateTarget::new(3).into(), ());
 ///
-/// assert_eq!(outcome, Outcome::Transition(StateTarget::new(3).into()));
-/// assert_ne!(outcome, Outcome::LocalTransition(StateTarget::new(3).into()));
+/// assert_eq!(outcome, Outcome::Transition(StateTarget::new(3).into(), ()));
+/// assert_ne!(outcome, Outcome::LocalTransition(StateTarget::new(3).into(), ()));
 /// ```
 ///
 /// # Panics
@@ -82,11 +94,11 @@ pub enum Outcome<M: Machine> {
     Handled,
     /// Defer the event to the parent node.
     Super,
-    /// Transition to the target as an external transition.
-    Transition(Target<M>),
+    /// Transition to the target as an external transition, running the effect.
+    Transition(Target<M>, M::Effect),
     /// Transition to a target strictly inside the handling node as a local
-    /// transition.
-    LocalTransition(Target<M>),
+    /// transition, running the effect.
+    LocalTransition(Target<M>, M::Effect),
 }
 
 // MARK: Targets
@@ -105,8 +117,8 @@ pub enum Outcome<M: Machine> {
 ///
 /// [`Terminate`](Target::Terminate) ends the root machine from any depth. It
 /// passes every mount boundary unchanged and skips the exit point handlers on
-/// the way. It runs no exit action, no exit point handler and no transition
-/// hook, and the machine records
+/// the way. It runs the effect of the transition, but no exit action, no exit
+/// point handler and no transition hook, and the machine records
 /// [`Termination::Terminated`](crate::Termination::Terminated).
 ///
 /// `Target<M>` implements [`Debug`](fmt::Debug), [`Clone`], [`Copy`],
@@ -123,6 +135,8 @@ pub enum Outcome<M: Machine> {
 /// impl Machine for Lamp {
 ///     type State = u8;
 ///     type ExitPoint = u8;
+///     type Effect = ();
+///     type Mounts = ();
 ///
 ///     fn initial() -> StateTarget<Self> {
 ///         StateTarget::new(0)
@@ -176,6 +190,8 @@ pub enum Target<M: Machine> {
 /// impl Machine for Lamp {
 ///     type State = u8;
 ///     type ExitPoint = u8;
+///     type Effect = ();
+///     type Mounts = ();
 ///
 ///     fn initial() -> StateTarget<Self> {
 ///         StateTarget::new(0)
@@ -265,15 +281,22 @@ impl<M: Machine> fmt::Debug for Outcome<M>
 where
     M::State: fmt::Debug,
     M::ExitPoint: fmt::Debug,
+    M::Effect: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Handled => f.write_str("Handled"),
             Self::Super => f.write_str("Super"),
-            Self::Transition(target) => f.debug_tuple("Transition").field(target).finish(),
-            Self::LocalTransition(target) => {
-                f.debug_tuple("LocalTransition").field(target).finish()
-            }
+            Self::Transition(target, effect) => f
+                .debug_tuple("Transition")
+                .field(target)
+                .field(effect)
+                .finish(),
+            Self::LocalTransition(target, effect) => f
+                .debug_tuple("LocalTransition")
+                .field(target)
+                .field(effect)
+                .finish(),
         }
     }
 }
@@ -282,13 +305,16 @@ impl<M: Machine> Clone for Outcome<M>
 where
     M::State: Clone,
     M::ExitPoint: Clone,
+    M::Effect: Clone,
 {
     fn clone(&self) -> Self {
         match self {
             Self::Handled => Self::Handled,
             Self::Super => Self::Super,
-            Self::Transition(target) => Self::Transition(target.clone()),
-            Self::LocalTransition(target) => Self::LocalTransition(target.clone()),
+            Self::Transition(target, effect) => Self::Transition(target.clone(), effect.clone()),
+            Self::LocalTransition(target, effect) => {
+                Self::LocalTransition(target.clone(), effect.clone())
+            }
         }
     }
 }
@@ -297,6 +323,7 @@ impl<M: Machine> Copy for Outcome<M>
 where
     M::State: Copy,
     M::ExitPoint: Copy,
+    M::Effect: Copy,
 {
 }
 
@@ -304,12 +331,16 @@ impl<M: Machine> PartialEq for Outcome<M>
 where
     M::State: PartialEq,
     M::ExitPoint: PartialEq,
+    M::Effect: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Handled, Self::Handled) | (Self::Super, Self::Super) => true,
-            (Self::Transition(first), Self::Transition(second))
-            | (Self::LocalTransition(first), Self::LocalTransition(second)) => first == second,
+            (Self::Transition(first, first_effect), Self::Transition(second, second_effect))
+            | (
+                Self::LocalTransition(first, first_effect),
+                Self::LocalTransition(second, second_effect),
+            ) => first == second && first_effect == second_effect,
             _ => false,
         }
     }
@@ -319,6 +350,7 @@ impl<M: Machine> Eq for Outcome<M>
 where
     M::State: Eq,
     M::ExitPoint: Eq,
+    M::Effect: Eq,
 {
 }
 
@@ -326,13 +358,17 @@ impl<M: Machine> Hash for Outcome<M>
 where
     M::State: Hash,
     M::ExitPoint: Hash,
+    M::Effect: Hash,
 {
     fn hash<H: Hasher>(&self, state: &mut H) {
         mem::discriminant(self).hash(state);
 
         match self {
             Self::Handled | Self::Super => {}
-            Self::Transition(target) | Self::LocalTransition(target) => target.hash(state),
+            Self::Transition(target, effect) | Self::LocalTransition(target, effect) => {
+                target.hash(state);
+                effect.hash(state);
+            }
         }
     }
 }

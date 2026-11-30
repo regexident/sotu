@@ -1,6 +1,7 @@
 use core::mem;
 
 use crate::decision::Decided;
+use crate::private::{ExitProgress, Mounts};
 use crate::{Target, Termination};
 
 use super::ext::leave_silently;
@@ -10,31 +11,36 @@ use super::{IntoStateMachine, State, StateExt};
 ///
 /// `termination` is `Some` exactly when the machine has terminated. `pending`
 /// records how far an initialization, transition or termination has progressed,
-/// so a future that is dropped while it awaits an action or hook leaves a
-/// record from which the next call resumes the work.
+/// so a future that is dropped while it awaits an action, effect or hook leaves
+/// a record from which the next call resumes the work.
 pub(crate) struct Inner<M: IntoStateMachine> {
     pub(crate) shared_storage: M,
     pub(crate) state: M::State,
     pub(crate) termination: Option<Termination<M::ExitPoint>>,
     /// The state replaced by a transition, kept until its after-hooks ran.
     source: Option<M::State>,
-    pending: Option<Pending<M::State, M::ExitPoint>>,
+    pending: Option<Pending<M>>,
 }
 
-/// The progress of an initialization, transition or termination whose actions
-/// and hooks have not all completed.
+/// The progress of an initialization, transition or termination whose actions,
+/// effects and hooks have not all completed.
 ///
 /// Every counter counts completed calls. A call that was interrupted counts as
 /// not completed and runs again from its start.
-pub(crate) enum Pending<S, X> {
+pub(crate) enum Pending<M: IntoStateMachine> {
     /// Entering the levels of the active leaf, outermost first.
     Init { entered: usize, levels: usize },
     /// Moving from the active leaf to `target`.
     ///
-    /// `target` is `Some` until all `exit_levels` levels are exited. The state
-    /// then holds the target and the source moves to [`Inner`]'s `source`.
+    /// `target` is `Some` until all `exit_levels` levels are exited and the
+    /// effects due by then have run. The state then holds the target and the
+    /// source moves to [`Inner`]'s `source`.
+    /// `leaf_depth` is the depth of the source leaf, and `exits` holds each
+    /// effect until its handler completed.
     Transition {
-        target: Option<S>,
+        target: Option<M::State>,
+        exits: <M::Mounts as Mounts<M>>::Exits,
+        leaf_depth: usize,
         exit_levels: usize,
         exited: usize,
         enter_levels: usize,
@@ -42,11 +48,18 @@ pub(crate) enum Pending<S, X> {
         nesting: usize,
         phase: Phase,
     },
-    /// Leaving every level of the active leaf before recording `termination`.
+    /// Exiting the active leaf at `leaf_depth` down to `boundary_depth` and
+    /// running the effects of `exits` before recording `termination`.
+    ///
+    /// A `silent` termination releases the mounted instances that are still
+    /// active without running their exit actions.
     Terminate {
-        termination: Termination<X>,
+        termination: Termination<M::ExitPoint>,
+        exits: <M::Mounts as Mounts<M>>::Exits,
         exited: usize,
-        levels: usize,
+        leaf_depth: usize,
+        boundary_depth: usize,
+        silent: bool,
     },
 }
 
@@ -56,7 +69,8 @@ pub(crate) enum Phase {
     /// internal hooks for the nesting levels `1..=nesting` as calls
     /// `1..=nesting`.
     BeforeHook { completed: usize },
-    /// Exiting the levels of the source, innermost first.
+    /// Exiting the levels of the source, innermost first, and running the
+    /// effects that fall due on the way.
     Exiting,
     /// Entering the levels of the target, outermost first.
     Entering,
@@ -143,12 +157,13 @@ impl<M: IntoStateMachine> Inner<M> {
             Decided::Transition {
                 target: Target::State(mut target),
                 local: false,
+                exits,
             } => {
                 let (exit_levels, enter_levels) =
                     StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
                 let target = target.into_leaf();
 
-                self.begin_transition(target, exit_levels, enter_levels);
+                self.begin_transition(target, exits, exit_levels, enter_levels);
                 self.drive_pending(context).await;
 
                 None
@@ -156,6 +171,7 @@ impl<M: IntoStateMachine> Inner<M> {
             Decided::Transition {
                 target: Target::State(mut target),
                 local: true,
+                exits,
             } => {
                 let (exit_levels, enter_levels) = StateExt::<M>::local_transition_path(
                     &mut self.state,
@@ -164,21 +180,25 @@ impl<M: IntoStateMachine> Inner<M> {
                 );
                 let target = target.into_leaf();
 
-                self.begin_transition(target, exit_levels, enter_levels);
+                self.begin_transition(target, exits, exit_levels, enter_levels);
                 self.drive_pending(context).await;
 
                 None
             }
             Decided::Transition {
                 target: Target::ExitPoint(exit),
+                exits,
                 ..
             } => {
-                let levels = StateExt::<M>::depth(&mut self.state);
+                let leaf_depth = StateExt::<M>::depth(&mut self.state);
 
                 self.pending = Some(Pending::Terminate {
                     termination: Termination::Exited(exit),
+                    exits,
                     exited: 0,
-                    levels,
+                    leaf_depth,
+                    boundary_depth: 0,
+                    silent: false,
                 });
                 self.drive_pending(context).await;
 
@@ -186,13 +206,22 @@ impl<M: IntoStateMachine> Inner<M> {
             }
             Decided::Transition {
                 target: Target::Terminate,
+                exits,
                 ..
             } => {
-                // The pseudostate runs no action, so nothing is awaited and no
-                // pending record is needed to resume it.
-                leave_silently::<M>(&mut self.state, &mut self.shared_storage);
+                let leaf_depth = StateExt::<M>::depth(&mut self.state);
 
-                self.termination = Some(Termination::Terminated);
+                // The pseudostate keeps every level active, so no exit action
+                // runs, and only the effect is awaited.
+                self.pending = Some(Pending::Terminate {
+                    termination: Termination::Terminated,
+                    exits,
+                    exited: 0,
+                    leaf_depth,
+                    boundary_depth: leaf_depth,
+                    silent: true,
+                });
+                self.drive_pending(context).await;
 
                 self.termination.as_ref()
             }
@@ -224,14 +253,24 @@ impl<M: IntoStateMachine> Inner<M> {
         self.pending = Some(Pending::Init { entered: 0, levels });
     }
 
-    /// Record a transition from the active leaf to `target`.
-    fn begin_transition(&mut self, mut target: M::State, exit_levels: usize, enter_levels: usize) {
+    /// Record a transition from the active leaf to `target` that runs the
+    /// effects of `exits`.
+    fn begin_transition(
+        &mut self,
+        mut target: M::State,
+        exits: <M::Mounts as Mounts<M>>::Exits,
+        exit_levels: usize,
+        enter_levels: usize,
+    ) {
+        let leaf_depth = StateExt::<M>::depth(&mut self.state);
         let nesting = self
             .state
             .__internal_transition_nesting(&mut target, exit_levels);
 
         self.pending = Some(Pending::Transition {
             target: Some(target),
+            exits,
+            leaf_depth,
             exit_levels,
             exited: 0,
             enter_levels,
@@ -241,29 +280,40 @@ impl<M: IntoStateMachine> Inner<M> {
         });
     }
 
-    /// Carry the pending work out to completion, one action or hook at a time.
+    /// Carry the pending work out to completion, one action, effect or hook at
+    /// a time.
     ///
-    /// Each iteration either awaits exactly one action or hook and then counts
-    /// it as completed, or advances the record without awaiting. The record
-    /// therefore never claims a call that has not completed, and a call that is
-    /// interrupted runs again from its start on the next drive.
+    /// Each iteration either awaits exactly one action, effect or hook and then
+    /// records it as completed, or advances the record without awaiting. The
+    /// record therefore never claims a call that has not completed, and a call
+    /// that is interrupted runs again from its start on the next drive.
     pub(crate) async fn drive_pending(&mut self, context: &mut M::Context<'_, '_>) {
-        while let Some(pending) = &mut self.pending {
+        // The record, the state and the storage are borrowed apart, because an
+        // effect is awaited while the record that holds it is borrowed.
+        let Self {
+            shared_storage,
+            state,
+            termination,
+            source,
+            pending: slot,
+        } = self;
+
+        while let Some(pending) = slot {
             match pending {
                 Pending::Init { entered, levels } => {
                     if *entered < *levels {
                         let level = *levels - 1 - *entered;
 
-                        self.state
-                            .enter_level(&mut self.shared_storage, context, level)
-                            .await;
+                        state.enter_level(shared_storage, context, level).await;
                         *entered += 1;
                     } else {
-                        self.pending = None;
+                        *slot = None;
                     }
                 }
                 Pending::Transition {
                     target,
+                    exits,
+                    leaf_depth,
                     exit_levels,
                     exited,
                     enter_levels,
@@ -275,8 +325,8 @@ impl<M: IntoStateMachine> Inner<M> {
                         // The target stays in the record until every exit
                         // action completed, which follows the before-hooks.
                         if let Some(target) = target {
-                            self.shared_storage
-                                .before_transition(&self.state, target, context)
+                            shared_storage
+                                .before_transition(state, target, context)
                                 .await;
                         }
 
@@ -284,12 +334,12 @@ impl<M: IntoStateMachine> Inner<M> {
                     }
                     Phase::BeforeHook { completed } if *completed <= *nesting => {
                         if let Some(target) = target {
-                            self.state
+                            state
                                 .__before_internal_transition(
                                     target,
                                     *exit_levels,
                                     *completed,
-                                    &mut self.shared_storage,
+                                    shared_storage,
                                     context,
                                 )
                                 .await;
@@ -298,40 +348,43 @@ impl<M: IntoStateMachine> Inner<M> {
                         *completed += 1;
                     }
                     Phase::BeforeHook { .. } => *phase = Phase::Exiting,
-                    Phase::Exiting if *exited < *exit_levels => {
-                        self.state
-                            .exit_level(&mut self.shared_storage, context, *exited)
-                            .await;
-                        *exited += 1;
-                    }
                     Phase::Exiting => {
-                        // Exit actions saw the source, and entry actions see
-                        // the target, so the swap sits between the two.
-                        if let Some(target) = target.take() {
-                            self.source = Some(mem::replace(&mut self.state, target));
-                        }
+                        let progress = progress(*leaf_depth, *exited, *leaf_depth - *exit_levels);
 
-                        *phase = Phase::Entering;
+                        if <M::Mounts as Mounts<M>>::has_due_exit(exits, progress) {
+                            shared_storage
+                                .__run_next_due_exit(exits, progress, context)
+                                .await;
+                        } else if *exited < *exit_levels {
+                            state.exit_level(shared_storage, context, *exited).await;
+                            *exited += 1;
+                        } else {
+                            // Exit actions saw the source, and entry actions
+                            // see the target, so the swap sits between the two.
+                            if let Some(target) = target.take() {
+                                *source = Some(mem::replace(state, target));
+                            }
+
+                            *phase = Phase::Entering;
+                        }
                     }
                     Phase::Entering if *entered < *enter_levels => {
                         let level = *enter_levels - 1 - *entered;
 
-                        self.state
-                            .enter_level(&mut self.shared_storage, context, level)
-                            .await;
+                        state.enter_level(shared_storage, context, level).await;
                         *entered += 1;
                     }
                     Phase::Entering => *phase = Phase::AfterHook { completed: 0 },
                     Phase::AfterHook { completed } if *completed < *nesting => {
                         // The source left the state in the swap, which
                         // precedes the after-hooks.
-                        if let Some(source) = &mut self.source {
+                        if let Some(source) = source {
                             source
                                 .__after_internal_transition(
-                                    &mut self.state,
+                                    state,
                                     *exit_levels,
                                     *nesting - *completed,
-                                    &mut self.shared_storage,
+                                    shared_storage,
                                     context,
                                 )
                                 .await;
@@ -340,31 +393,63 @@ impl<M: IntoStateMachine> Inner<M> {
                         *completed += 1;
                     }
                     Phase::AfterHook { completed } if *completed == *nesting => {
-                        if let Some(source) = &self.source {
-                            self.shared_storage
-                                .after_transition(source, &self.state, context)
+                        if let Some(source) = source {
+                            shared_storage
+                                .after_transition(source, state, context)
                                 .await;
                         }
 
                         *completed += 1;
                     }
                     Phase::AfterHook { .. } => {
-                        self.source = None;
-                        self.pending = None;
+                        *source = None;
+                        *slot = None;
                     }
                 },
-                Pending::Terminate { exited, levels, .. } => {
-                    if *exited < *levels {
-                        self.state
-                            .exit_level(&mut self.shared_storage, context, *exited)
+                Pending::Terminate {
+                    exits,
+                    exited,
+                    leaf_depth,
+                    boundary_depth,
+                    silent,
+                    ..
+                } => {
+                    let progress = progress(*leaf_depth, *exited, *boundary_depth);
+
+                    if <M::Mounts as Mounts<M>>::has_due_exit(exits, progress) {
+                        shared_storage
+                            .__run_next_due_exit(exits, progress, context)
                             .await;
+                    } else if *exited < *leaf_depth - *boundary_depth {
+                        state.exit_level(shared_storage, context, *exited).await;
                         *exited += 1;
-                    } else if let Some(Pending::Terminate { termination, .. }) = self.pending.take()
-                    {
-                        self.termination = Some(termination);
+                    } else {
+                        if *silent {
+                            leave_silently::<M>(state, shared_storage);
+                        }
+
+                        if let Some(Pending::Terminate {
+                            termination: reached,
+                            ..
+                        }) = slot.take()
+                        {
+                            *termination = Some(reached);
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/// Return the progress of a transition of the root that has exited `exited`
+/// levels of a leaf at `leaf_depth` and keeps the levels down to
+/// `boundary_depth` active.
+fn progress(leaf_depth: usize, exited: usize, boundary_depth: usize) -> ExitProgress {
+    ExitProgress {
+        active_depth: leaf_depth - exited,
+        boundary_depth,
+        // The root has no enclosing machine whose effect could lie further out.
+        outermost: true,
     }
 }

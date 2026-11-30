@@ -377,6 +377,8 @@ fn machine_impl(machine: &MachineIr) -> TokenStream {
         impl #impl_generics ::sotu::Machine for #shared_storage #where_clause {
             type State = #state;
             type ExitPoint = #exit_point_type;
+            type Effect = ();
+            type Mounts = ();
 
             fn initial() -> ::sotu::StateTarget<Self> {
                 ::core::convert::Into::into(#initial)
@@ -2382,8 +2384,11 @@ fn projection_impl(machine: &MachineIr, mounts: &[MountIr], mode: Mode) -> Optio
 /// count levels above the visited node, which is the same node in both
 /// machines. An exit point of the child goes to the mount's exit point
 /// handler, and without one the child is exit pointless, so its exit point type
-/// is uninhabited. The terminate pseudostate passes the mount boundary
-/// unchanged without calling the exit point handler.
+/// is uninhabited. The terminate pseudostate passes the mount boundary without
+/// calling the exit point handler.
+///
+/// The effects of a generated child are `()`, so its record is discarded and a
+/// lifted outcome carries an empty record of the parent.
 fn lifted_outcome(
     state_name: &Ident,
     shared_storage: &Type,
@@ -2393,6 +2398,9 @@ fn lifted_outcome(
     let variant = &mount.variant;
     let machine = &mount.machine;
     let mount_depth = mount.depth;
+    let empty_exits = quote! {
+        <<#shared_storage as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<#shared_storage>>::empty_exits()
+    };
 
     let exit_point_arm = match &mount.exit_point_handler {
         Some(exit_point_handler) => {
@@ -2400,11 +2408,11 @@ fn lifted_outcome(
             let answer = exit_point_handler_answer(shared_storage, mount, exit_point_handler);
 
             quote! {
-                ::sotu::private::NodeOutcome::ExitPoint(#exit_point) => #answer,
+                ::sotu::private::NodeOutcome::ExitPoint(#exit_point, _) => #answer,
             }
         }
         None => quote! {
-            ::sotu::private::NodeOutcome::ExitPoint(exit_point) => match exit_point {},
+            ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => match exit_point {},
         },
     };
 
@@ -2416,6 +2424,7 @@ fn lifted_outcome(
                 target,
                 kind,
                 handler_offset,
+                exits: _,
             } => ::sotu::private::NodeOutcome::Transition {
                 target: ::sotu::private::lift_target::<#machine, #shared_storage>(
                     target,
@@ -2424,9 +2433,12 @@ fn lifted_outcome(
                 ),
                 kind,
                 handler_offset,
+                exits: #empty_exits,
             },
             #exit_point_arm
-            ::sotu::private::NodeOutcome::Terminate => ::sotu::private::NodeOutcome::Terminate,
+            ::sotu::private::NodeOutcome::Terminate(_) => {
+                ::sotu::private::NodeOutcome::Terminate(#empty_exits)
+            }
             ::sotu::private::NodeOutcome::DeferToMount { mount_offset } => {
                 ::sotu::private::NodeOutcome::DeferToMount { mount_offset }
             }

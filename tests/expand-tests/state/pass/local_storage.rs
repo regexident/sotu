@@ -19,7 +19,7 @@ impl Meter {
                 *counter += *step;
                 self.readings = *counter;
 
-                Transition(State::holding(*counter, 0).into())
+                Transition(State::holding(*counter, 0).into(), ())
             }
         }
     }
@@ -28,7 +28,7 @@ impl Meter {
     #[state(local_storage(held: u32, label: u8))]
     fn holding(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::shadowing(0).into()),
+            Event::Next => Transition(State::shadowing(0).into(), ()),
         }
     }
 

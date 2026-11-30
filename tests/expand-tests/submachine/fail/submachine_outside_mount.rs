@@ -28,7 +28,7 @@ impl House {
     fn idle(submachine: &mut door::Door) -> Outcome<Self> {
         submachine.openings += 1;
 
-        Transition(Superstate::loading().into())
+        Transition(Superstate::loading().into(), ())
     }
 
     #[submachine(machine = door::Door, field = door)]

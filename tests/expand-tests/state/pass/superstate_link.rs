@@ -21,14 +21,14 @@ impl Linked {
     #[state]
     fn alone(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::member(0).into()),
+            Event::Next => Transition(State::member(0).into(), ()),
         }
     }
 
     #[superstate]
     fn group(count: &u32, event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next if *count > 1 => Transition(State::alone().into()),
+            Event::Next if *count > 1 => Transition(State::alone().into(), ()),
             Event::Next => Handled,
         }
     }

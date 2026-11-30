@@ -17,29 +17,29 @@ fn state_or_superstate_from_superstate_reference() {
 #[proptest]
 fn outcome_equality_follows_payload(first: u8, second: u8) {
     proptest::prop_assert_eq!(
-        Outcome::<Bytes>::Transition(StateTarget::new(first).into())
-            == Outcome::Transition(StateTarget::new(second).into()),
+        Outcome::<Bytes>::Transition(StateTarget::new(first).into(), ())
+            == Outcome::Transition(StateTarget::new(second).into(), ()),
         first == second
     );
     proptest::prop_assert_eq!(
-        Outcome::<Bytes>::LocalTransition(StateTarget::new(first).into())
-            == Outcome::LocalTransition(StateTarget::new(second).into()),
+        Outcome::<Bytes>::LocalTransition(StateTarget::new(first).into(), ())
+            == Outcome::LocalTransition(StateTarget::new(second).into(), ()),
         first == second
     );
     proptest::prop_assert_eq!(
-        Outcome::<Bytes>::Transition(Target::ExitPoint(first))
-            == Outcome::Transition(Target::ExitPoint(second)),
+        Outcome::<Bytes>::Transition(Target::ExitPoint(first), ())
+            == Outcome::Transition(Target::ExitPoint(second), ()),
         first == second
     );
     proptest::prop_assert_ne!(
-        Outcome::<Bytes>::Transition(StateTarget::new(first).into()),
-        Outcome::LocalTransition(StateTarget::new(first).into())
+        Outcome::<Bytes>::Transition(StateTarget::new(first).into(), ()),
+        Outcome::LocalTransition(StateTarget::new(first).into(), ())
     );
 }
 
 #[test]
 fn outcome_is_copy_and_hashable() {
-    let outcome: Outcome<Bytes> = Outcome::Transition(StateTarget::new(3).into());
+    let outcome: Outcome<Bytes> = Outcome::Transition(StateTarget::new(3).into(), ());
     let copied = outcome;
 
     assert_eq!(outcome, copied);
@@ -47,8 +47,8 @@ fn outcome_is_copy_and_hashable() {
     let set: std::collections::HashSet<_> = [
         Outcome::<Bytes>::Handled,
         Outcome::Super,
-        Outcome::Transition(StateTarget::new(1).into()),
-        Outcome::Transition(StateTarget::new(1).into()),
+        Outcome::Transition(StateTarget::new(1).into(), ()),
+        Outcome::Transition(StateTarget::new(1).into(), ()),
     ]
     .into_iter()
     .collect();
@@ -70,14 +70,17 @@ fn prelude_exposes_outcome_variants() {
     let outcomes: [Outcome<Bytes>; 4] = [
         Handled,
         Super,
-        Transition(StateTarget::new(1).into()),
-        LocalTransition(StateTarget::new(2).into()),
+        Transition(StateTarget::new(1).into(), ()),
+        LocalTransition(StateTarget::new(2).into(), ()),
     ];
 
-    assert_eq!(outcomes[2], Outcome::Transition(StateTarget::new(1).into()));
+    assert_eq!(
+        outcomes[2],
+        Outcome::Transition(StateTarget::new(1).into(), ())
+    );
     assert_eq!(
         outcomes[3],
-        Outcome::LocalTransition(StateTarget::new(2).into())
+        Outcome::LocalTransition(StateTarget::new(2).into(), ())
     );
 }
 

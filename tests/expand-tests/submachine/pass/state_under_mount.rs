@@ -30,7 +30,7 @@ impl House {
 
     #[submachine(machine = door::Door, field = door)]
     fn loading() -> Outcome<Self> {
-        LocalTransition(Superstate::loading().into())
+        LocalTransition(Superstate::loading().into(), ())
     }
 }
 

@@ -45,8 +45,8 @@ mod door {
         #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
         fn opened(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Push(_) => Transition(State::closing().into()),
-                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+                Event::Push(_) => Transition(State::closing().into(), ()),
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
             }
         }
 
@@ -54,7 +54,7 @@ mod door {
         fn closing(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Push(_) => Super,
-                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
             }
         }
 
@@ -129,7 +129,7 @@ mod laundry {
         #[state]
         fn idle(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Start(_) => Transition(Superstate::loading().into()),
+                Event::Start(_) => Transition(Superstate::loading().into(), ()),
                 _ => Super,
             }
         }
@@ -150,8 +150,8 @@ mod laundry {
             match exit_point {
                 door::DoorExit::Closed => match self.answer {
                     Answer::Handle => Handled,
-                    Answer::Leave => Transition(State::washing().into()),
-                    Answer::Reenter => Transition(State::loading(door::State::opened()).into()),
+                    Answer::Leave => Transition(State::washing().into(), ()),
+                    Answer::Reenter => Transition(State::loading(door::State::opened()).into(), ()),
                     Answer::Decline => Super,
                 },
             }
@@ -198,7 +198,7 @@ mod latch {
         #[state(exit_action = exit_held)]
         fn held(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Release(_) => Transition(Target::ExitPoint(Finished)),
+                Event::Release(_) => Transition(Target::ExitPoint(Finished), ()),
             }
         }
 
@@ -254,7 +254,7 @@ mod panel {
 
             self.released = true;
 
-            Transition(Target::ExitPoint(Done))
+            Transition(Target::ExitPoint(Done), ())
         }
 
         #[action]
@@ -289,7 +289,7 @@ mod station {
         #[state(entry_action = enter_idle)]
         fn idle(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Start(_) => Transition(Superstate::operating().into()),
+                Event::Start(_) => Transition(Superstate::operating().into(), ()),
                 Event::Release(_) => Handled,
             }
         }
@@ -309,7 +309,7 @@ mod station {
             let panel::Done = exit_point;
 
             if submachine.released {
-                Transition(State::idle().into())
+                Transition(State::idle().into(), ())
             } else {
                 Handled
             }
@@ -355,7 +355,7 @@ mod example {
             #[state(entry_action = count_opening)]
             fn opened(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+                    Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
                     Event::Open(_) => Handled,
                 }
             }
@@ -395,7 +395,7 @@ mod example {
             #[state]
             fn idle(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Start(_) => Transition(Superstate::loading().into()),
+                    Event::Start(_) => Transition(Superstate::loading().into(), ()),
                     _ => Super,
                 }
             }
@@ -404,7 +404,9 @@ mod example {
             #[submachine(machine = door::Door, field = door, exit_point_handler = door_exited)]
             fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Tick(_) if submachine.openings > 3 => Transition(State::idle().into()),
+                    Event::Tick(_) if submachine.openings > 3 => {
+                        Transition(State::idle().into(), ())
+                    }
                     _ => Super,
                 }
             }
@@ -412,7 +414,7 @@ mod example {
             #[exit_point_handler]
             fn door_exited(exit_point: door::DoorExit) -> Outcome<Self> {
                 match exit_point {
-                    door::DoorExit::Closed => Transition(State::washing().into()),
+                    door::DoorExit::Closed => Transition(State::washing().into(), ()),
                 }
             }
 
@@ -421,7 +423,7 @@ mod example {
                 match event {
                     Event::Tick(_) => {
                         self.cycles += 1;
-                        Transition(State::idle().into())
+                        Transition(State::idle().into(), ())
                     }
                     _ => Super,
                 }

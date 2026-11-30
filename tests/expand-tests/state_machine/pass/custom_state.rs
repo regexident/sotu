@@ -11,7 +11,7 @@ pub struct Lamp;
 impl Lamp {
     #[state]
     fn off() -> Outcome<Self> {
-        Transition(Light::On { level: 3 }.into())
+        Transition(Light::On { level: 3 }.into(), ())
     }
 
     #[state]

@@ -157,6 +157,8 @@ fn node_of(node: StateOrSuperstate<'_, TreeState, TreeSuperstate<'_>>) -> Node {
 impl Machine for Tree {
     type State = TreeState;
     type ExitPoint = Finished;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         TreeState::A1.into()
@@ -233,10 +235,10 @@ impl State<Tree> for TreeState {
             .push(Record::Handler(leaf_node(leaf_of(self))));
 
         match *event {
-            Input::Go(leaf) => Outcome::Transition(state_for(leaf).into()),
-            Input::ExternalFromLeaf(leaf) => Outcome::Transition(state_for(leaf).into()),
+            Input::Go(leaf) => Outcome::Transition(state_for(leaf).into(), ()),
+            Input::ExternalFromLeaf(leaf) => Outcome::Transition(state_for(leaf).into(), ()),
             Input::Finish if matches!(self, TreeState::B1 { .. } | TreeState::C) => {
-                Outcome::Transition(Target::ExitPoint(Finished::Done))
+                Outcome::Transition(Target::ExitPoint(Finished::Done), ())
             }
             _ => Outcome::Super,
         }
@@ -296,9 +298,9 @@ impl Superstate<Tree> for TreeSuperstate<'_> {
 
                 match *event {
                     Input::LocalFromA(leaf) => {
-                        Outcome::LocalTransition(state_for(leaf.into()).into())
+                        Outcome::LocalTransition(state_for(leaf.into()).into(), ())
                     }
-                    Input::ExternalFromA(leaf) => Outcome::Transition(state_for(leaf).into()),
+                    Input::ExternalFromA(leaf) => Outcome::Transition(state_for(leaf).into(), ()),
                     _ => Outcome::Super,
                 }
             }
@@ -306,7 +308,7 @@ impl Superstate<Tree> for TreeSuperstate<'_> {
                 shared_storage.trace.push(Record::Handler(Node::B));
 
                 match *event {
-                    Input::ExternalFromB(leaf) => Outcome::Transition(state_for(leaf).into()),
+                    Input::ExternalFromB(leaf) => Outcome::Transition(state_for(leaf).into(), ()),
                     _ => Outcome::Super,
                 }
             }

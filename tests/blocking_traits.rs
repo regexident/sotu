@@ -21,6 +21,8 @@ enum ProbeState {
 impl Machine for Probe {
     type State = ProbeState;
     type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         ProbeState::Only.into()
@@ -82,6 +84,7 @@ fn superstate_default_dispatch_calls_handler() {
                 target: StateTarget::new(TreeState::A1),
                 kind: TransitionKind::Local,
                 handler_offset: 0,
+                exits: Some(()),
             },
             event: Input::LocalFromA(InnerLeaf::A1),
         }
@@ -110,6 +113,7 @@ fn default_dispatch_calls_handler_and_returns_event() {
                 target: StateTarget::new(TreeState::C),
                 kind: TransitionKind::External,
                 handler_offset: 0,
+                exits: Some(()),
             },
             event: Input::Go(Leaf::C),
         }
@@ -130,6 +134,7 @@ fn default_dispatch_maps_external_transition_with_zero_offset() {
                 target: StateTarget::new(TreeState::B2 { visits: 0 }),
                 kind: TransitionKind::External,
                 handler_offset: 0,
+                exits: Some(()),
             },
             event: Input::ExternalFromLeaf(Leaf::B2),
         }
@@ -173,33 +178,36 @@ fn node_outcome_from_outcome_maps_every_variant() {
         NodeOutcome::Super
     );
     assert_eq!(
-        NodeOutcome::from(Outcome::<Bytes>::Transition(StateTarget::new(1).into())),
+        NodeOutcome::from(Outcome::<Bytes>::Transition(StateTarget::new(1).into(), ())),
         NodeOutcome::Transition {
             target: StateTarget::new(1),
             kind: TransitionKind::External,
             handler_offset: 0,
+            exits: Some(()),
         }
     );
     assert_eq!(
         NodeOutcome::from(Outcome::<Bytes>::LocalTransition(
-            StateTarget::new(2).into()
+            StateTarget::new(2).into(),
+            ()
         )),
         NodeOutcome::Transition {
             target: StateTarget::new(2),
             kind: TransitionKind::Local,
             handler_offset: 0,
+            exits: Some(()),
         }
     );
     assert_eq!(
-        NodeOutcome::from(Outcome::<Bytes>::Transition(Target::ExitPoint(3))),
-        NodeOutcome::ExitPoint(3)
+        NodeOutcome::from(Outcome::<Bytes>::Transition(Target::ExitPoint(3), ())),
+        NodeOutcome::ExitPoint(3, Some(()))
     );
 
     // A local transition to an exit point panics in debug builds.
     #[cfg(not(debug_assertions))]
     assert_eq!(
-        NodeOutcome::from(Outcome::<Bytes>::LocalTransition(Target::ExitPoint(4))),
-        NodeOutcome::ExitPoint(4)
+        NodeOutcome::from(Outcome::<Bytes>::LocalTransition(Target::ExitPoint(4), ())),
+        NodeOutcome::ExitPoint(4, Some(()))
     );
 }
 
@@ -210,17 +218,19 @@ fn with_handler_offset_sets_only_transition_offsets() {
             target: StateTarget::new(1),
             kind: TransitionKind::Local,
             handler_offset: 5,
+            exits: Some(()),
         }
         .with_handler_offset(2),
         NodeOutcome::Transition {
             target: StateTarget::new(1),
             kind: TransitionKind::Local,
             handler_offset: 2,
+            exits: Some(()),
         }
     );
     assert_eq!(
-        NodeOutcome::<Bytes>::ExitPoint(7).with_handler_offset(2),
-        NodeOutcome::ExitPoint(7)
+        NodeOutcome::<Bytes>::ExitPoint(7, Some(())).with_handler_offset(2),
+        NodeOutcome::ExitPoint(7, Some(()))
     );
     assert_eq!(
         NodeOutcome::<Bytes>::Handled.with_handler_offset(2),

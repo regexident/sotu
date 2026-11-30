@@ -23,7 +23,7 @@ impl Switch {
             Event::Flip(_) => {
                 self.flips += 1;
 
-                Transition(State::on().into())
+                Transition(State::on().into(), ())
             }
             Event::Noop(_) => Super,
         }
@@ -32,7 +32,7 @@ impl Switch {
     #[state]
     fn on(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Flip(_) => Transition(State::off().into()),
+            Event::Flip(_) => Transition(State::off().into(), ()),
             Event::Noop(_) => Super,
         }
     }

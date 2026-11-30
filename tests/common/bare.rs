@@ -40,6 +40,8 @@ pub struct Token(pub u8);
 impl Machine for Bare {
     type State = BareState;
     type ExitPoint = BareExit;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         BareState::First { local: Token(0) }.into()
@@ -75,12 +77,12 @@ impl State<Bare> for BareState {
     ) -> Outcome<Bare> {
         match (event, self) {
             (BareEvent::Advance, BareState::First { .. }) => {
-                Outcome::Transition(BareState::Second { local: Token(0) }.into())
+                Outcome::Transition(BareState::Second { local: Token(0) }.into(), ())
             }
             (BareEvent::Advance, BareState::Second { .. }) => {
-                Outcome::Transition(BareState::First { local: Token(0) }.into())
+                Outcome::Transition(BareState::First { local: Token(0) }.into(), ())
             }
-            (BareEvent::Stop, _) => Outcome::Transition(Target::ExitPoint(BareExit::Stopped)),
+            (BareEvent::Stop, _) => Outcome::Transition(Target::ExitPoint(BareExit::Stopped), ()),
         }
     }
 

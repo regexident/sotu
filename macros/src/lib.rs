@@ -145,12 +145,13 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// attributes other than the ones of `sotu` stay on the function, and its doc
 /// comments are copied to its variant.
 ///
-/// A handler returns `sotu::Outcome<Self>`. `Transition(target)` and
-/// `LocalTransition(target)` take a `sotu::Target`, which a leaf state or the
+/// A handler returns `sotu::Outcome<Self>`. `Transition(target, ())` and
+/// `LocalTransition(target, ())` take a `sotu::Target` and the effect of the
+/// transition, which is `()` for a generated machine. A leaf state or the
 /// `StateTarget` of a generated `Superstate::name()` constructor converts into
-/// with `.into()`. `Transition` is the external kind and `LocalTransition` the
-/// local kind of UML state machines, as described in the documentation of
-/// `sotu::Outcome`.
+/// the target with `.into()`. `Transition` is the external kind and
+/// `LocalTransition` the local kind of UML state machines, as described in the
+/// documentation of `sotu::Outcome`.
 ///
 /// # Item attributes
 ///
@@ -240,10 +241,10 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///   the machine be mounted in another machine.
 ///
 /// Machines without exit points have `Infallible` as their exit point type. A
-/// handler that returns `Transition(Target::ExitPoint(value))` at the root of a
-/// machine terminates it. A handler or an exit point handler that returns
-/// `Transition(Target::Terminate)` from any depth terminates the root machine
-/// without running exit actions.
+/// handler that returns `Transition(Target::ExitPoint(value), ())` at the root
+/// of a machine terminates it. A handler or an exit point handler that returns
+/// `Transition(Target::Terminate, ())` from any depth terminates the root
+/// machine without running exit actions.
 ///
 /// # Examples
 ///
@@ -277,14 +278,14 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///     #[state(superstate = powered)]
 ///     fn off(event: &Event) -> Outcome<Self> {
 ///         match event {
-///             Event::Toggle(_) => Transition(State::on(100).into()),
+///             Event::Toggle(_) => Transition(State::on(100).into(), ()),
 ///         }
 ///     }
 ///
 ///     #[state(superstate = powered)]
 ///     fn on(brightness: &mut u8, event: &Event) -> Outcome<Self> {
 ///         match event {
-///             Event::Toggle(_) => Transition(State::off().into()),
+///             Event::Toggle(_) => Transition(State::off().into(), ()),
 ///         }
 ///     }
 ///
@@ -312,7 +313,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///     #[state]
 ///     fn idle(event: &Event) -> Outcome<Self> {
 ///         match event {
-///             Event::Start(_) => Transition(Superstate::loading().into()),
+///             Event::Start(_) => Transition(Superstate::loading().into(), ()),
 ///             Event::Close(_) | Event::Tick(_) => Super,
 ///         }
 ///     }
@@ -332,7 +333,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///     #[exit_point_handler]
 ///     fn door_exited(exit_point: door::DoorExit) -> Outcome<Self> {
 ///         match exit_point {
-///             door::DoorExit::Closed => Transition(State::idle().into()),
+///             door::DoorExit::Closed => Transition(State::idle().into(), ()),
 ///         }
 ///     }
 ///
@@ -388,7 +389,7 @@ pub fn state_machine(
 ///
 ///             Handled
 ///         }
-///         Event::Clear(_) => Transition(State::first(0, ' ').into()),
+///         Event::Clear(_) => Transition(State::first(0, ' ').into(), ()),
 ///         Event::Plus(_) => Super,
 ///     }
 /// }
@@ -423,7 +424,7 @@ pub fn state(
 /// #[superstate(initial = State::idle(), entry_action = enter_powered)]
 /// fn powered(event: &Event) -> Outcome<Self> {
 ///     match event {
-///         Event::Reset(_) => LocalTransition(State::idle().into()),
+///         Event::Reset(_) => LocalTransition(State::idle().into(), ()),
 ///         Event::Press(_) => Super,
 ///     }
 /// }
@@ -462,7 +463,7 @@ pub fn superstate(
 /// )]
 /// fn backup(event: &Event) -> Outcome<Self> {
 ///     match event {
-///         Event::Close(_) => Transition(State::idle().into()),
+///         Event::Close(_) => Transition(State::idle().into(), ()),
 ///         Event::UseLive(_) | Event::UseBackup(_) | Event::Tick(_) => Super,
 ///     }
 /// }
@@ -531,7 +532,7 @@ pub fn action(
 /// #[exit_point_handler]
 /// fn door_exited(exit_point: door::DoorExit) -> Outcome<Self> {
 ///     match exit_point {
-///         door::DoorExit::Closed => Transition(State::washing().into()),
+///         door::DoorExit::Closed => Transition(State::washing().into(), ()),
 ///     }
 /// }
 /// ```

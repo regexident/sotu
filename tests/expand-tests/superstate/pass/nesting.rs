@@ -20,7 +20,7 @@ impl Hierarchy {
     #[state]
     fn top(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::leaf().into()),
+            Event::Next => Transition(State::leaf().into(), ()),
         }
     }
 
@@ -36,7 +36,7 @@ impl Hierarchy {
     #[superstate(name = Outermost)]
     fn outer(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::top().into()),
+            Event::Next => Transition(State::top().into(), ()),
         }
     }
 }

@@ -23,7 +23,7 @@ mod entry_only {
                     *counter += 1;
                     self.flips = *counter;
 
-                    Transition(State::off().into())
+                    Transition(State::off().into(), ())
                 }
                 Event::Flip => Handled,
             }
@@ -32,7 +32,7 @@ mod entry_only {
         #[state]
         fn off(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Flip => Transition(State::on(0, false).into()),
+                Event::Flip => Transition(State::on(0, false).into(), ()),
             }
         }
 
@@ -59,7 +59,7 @@ mod exit_only {
         #[state(exit_action = record)]
         fn first(amount: &mut u32, event: &Event) -> Outcome<Self> {
             match event {
-                Event::Flip => Transition(State::second(*amount + 1).into()),
+                Event::Flip => Transition(State::second(*amount + 1).into(), ()),
             }
         }
 
@@ -68,7 +68,7 @@ mod exit_only {
             *extra += 1;
 
             match event {
-                Event::Flip => Transition(State::first(*amount).into()),
+                Event::Flip => Transition(State::first(*amount).into(), ()),
             }
         }
 

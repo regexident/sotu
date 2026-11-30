@@ -141,7 +141,7 @@ impl Washer {
     #[state]
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Start(_) => Transition(Superstate::loading().into()),
+            Event::Start(_) => Transition(Superstate::loading().into(), ()),
             _ => Super,
         }
     }
@@ -151,7 +151,7 @@ impl Washer {
     #[submachine(machine = sotu_test_door::Door, field = door, exit_point_handler = door_exited)]
     fn loading(submachine: &mut sotu_test_door::Door, event: &Event) -> Outcome<Self> {
         match event {
-            Event::Tick(_) if submachine.openings > 3 => Transition(State::idle().into()),
+            Event::Tick(_) if submachine.openings > 3 => Transition(State::idle().into(), ()),
             _ => Super,
         }
     }
@@ -159,7 +159,7 @@ impl Washer {
     #[exit_point_handler]
     fn door_exited(exit_point: sotu_test_door::DoorExit) -> Outcome<Self> {
         match exit_point {
-            sotu_test_door::DoorExit::Closed => Transition(State::washing().into()),
+            sotu_test_door::DoorExit::Closed => Transition(State::washing().into(), ()),
         }
     }
 
@@ -170,7 +170,7 @@ impl Washer {
             Event::Tick(_) => {
                 self.cycles += 1;
 
-                Transition(State::idle().into())
+                Transition(State::idle().into(), ())
             }
             _ => Super,
         }
