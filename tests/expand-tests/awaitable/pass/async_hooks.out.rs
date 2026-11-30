@@ -25,7 +25,7 @@ impl Tracer {
         self.trace.push("after transition");
     }
     fn a() -> Outcome<Self> {
-        Transition(State::b().into())
+        Transition(State::b().into(), ())
     }
     fn b(context: &mut Vec<&'static str>) -> Outcome<Self> {
         context.push("b");
@@ -47,6 +47,8 @@ impl State {
 impl ::sotu::Machine for Tracer {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::a())
     }

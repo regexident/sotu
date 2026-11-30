@@ -25,6 +25,8 @@ mod inner {
     impl ::sotu::Machine for Inner {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::leaf())
         }
@@ -116,6 +118,8 @@ mod outer {
     impl ::sotu::Machine for Outer {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(Superstate::nested())
         }
@@ -287,6 +291,7 @@ mod outer {
                                         target,
                                         kind,
                                         handler_offset,
+                                        exits: _,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
                                             target: ::sotu::private::lift_target::<
@@ -295,13 +300,20 @@ mod outer {
                                             >(target, State::Nested, 1usize),
                                             kind,
                                             handler_offset,
+                                            exits: <<Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                                Outer,
+                                            >>::empty_exits(),
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                         match exit_point {}
                                     }
-                                    ::sotu::private::NodeOutcome::Terminate => {
-                                        ::sotu::private::NodeOutcome::Terminate
+                                    ::sotu::private::NodeOutcome::Terminate(_) => {
+                                        ::sotu::private::NodeOutcome::Terminate(
+                                            <<Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                                Outer,
+                                            >>::empty_exits(),
+                                        )
                                     }
                                     ::sotu::private::NodeOutcome::DeferToMount {
                                         mount_offset,
@@ -658,6 +670,7 @@ mod outer {
                                         target,
                                         kind,
                                         handler_offset,
+                                        exits: _,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
                                             target: ::sotu::private::lift_target::<
@@ -666,13 +679,20 @@ mod outer {
                                             >(target, State::Nested, 1usize),
                                             kind,
                                             handler_offset,
+                                            exits: <<Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                                Outer,
+                                            >>::empty_exits(),
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                         match exit_point {}
                                     }
-                                    ::sotu::private::NodeOutcome::Terminate => {
-                                        ::sotu::private::NodeOutcome::Terminate
+                                    ::sotu::private::NodeOutcome::Terminate(_) => {
+                                        ::sotu::private::NodeOutcome::Terminate(
+                                            <<Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                                Outer,
+                                            >>::empty_exits(),
+                                        )
                                     }
                                     ::sotu::private::NodeOutcome::DeferToMount {
                                         mount_offset,
@@ -794,6 +814,8 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Nest {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Superstate::holding())
     }
@@ -963,6 +985,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -971,13 +994,20 @@ where
                                         >(target, State::Holding, 1usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Nest as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Nest,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Nest as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Nest,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
@@ -1328,6 +1358,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -1336,13 +1367,20 @@ where
                                         >(target, State::Holding, 1usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Nest as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Nest,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Nest as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Nest,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,

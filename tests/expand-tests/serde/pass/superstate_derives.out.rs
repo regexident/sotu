@@ -657,6 +657,8 @@ const _: () = {
 impl ::sotu::Machine for Lamp {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::dim())
     }

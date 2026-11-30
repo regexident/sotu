@@ -45,6 +45,8 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::opened())
         }
@@ -493,6 +495,8 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Hall {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle(0))
     }
@@ -671,6 +675,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -679,13 +684,20 @@ where
                                         >(target, State::Loading, 2usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Hall as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Hall,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Hall as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Hall,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
@@ -1059,6 +1071,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -1067,13 +1080,20 @@ where
                                         >(target, State::Loading, 2usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Hall as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Hall,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Hall as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Hall,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,

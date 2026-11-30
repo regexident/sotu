@@ -10,7 +10,7 @@ impl ::core::default::Default for Dial {
 impl Dial {
     fn all_defaults(lit: &mut bool, level: &u8) -> Outcome<Self> {
         *lit = *level > 0;
-        Transition(State::mixed(2, 0, 'a').into())
+        Transition(State::mixed(2, 0, 'a').into(), ())
     }
     fn mixed(first: &u8, middle: &mut u16, last: &mut u32) -> Outcome<Self> {
         *middle += u16::from(*first);
@@ -41,6 +41,8 @@ impl State {
 impl ::sotu::Machine for Dial {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::all_defaults())
     }

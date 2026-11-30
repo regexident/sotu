@@ -28,14 +28,14 @@ mod entry_only {
                 Event::Flip if *lit => {
                     *counter += 1;
                     self.flips = *counter;
-                    Transition(State::off().into())
+                    Transition(State::off().into(), ())
                 }
                 Event::Flip => Handled,
             }
         }
         fn off(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Flip => Transition(State::on(0, false).into()),
+                Event::Flip => Transition(State::on(0, false).into(), ()),
             }
         }
         fn light(&mut self, lit: &mut bool) {
@@ -62,6 +62,8 @@ mod entry_only {
     impl ::sotu::Machine for Lamp {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::on(0, false))
         }
@@ -132,13 +134,13 @@ mod exit_only {
     impl Latch {
         fn first(amount: &mut u32, event: &Event) -> Outcome<Self> {
             match event {
-                Event::Flip => Transition(State::second(*amount + 1).into()),
+                Event::Flip => Transition(State::second(*amount + 1).into(), ()),
             }
         }
         fn second(amount: &mut u32, extra: &mut u8, event: &Event) -> Outcome<Self> {
             *extra += 1;
             match event {
-                Event::Flip => Transition(State::first(*amount).into()),
+                Event::Flip => Transition(State::first(*amount).into(), ()),
             }
         }
         fn record(&mut self, amount: &mut u32) {
@@ -163,6 +165,8 @@ mod exit_only {
     impl ::sotu::Machine for Latch {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::first(1))
         }

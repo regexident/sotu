@@ -122,7 +122,7 @@ mod door {
                     self.pushes += 1;
                     Super
                 }
-                Event::Close(_) => Transition(Target::ExitPoint(Lock::Engaged)),
+                Event::Close(_) => Transition(Target::ExitPoint(Lock::Engaged), ()),
             }
         }
         fn frame() -> Outcome<Self> {
@@ -143,6 +143,8 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = Lock;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::opened())
         }
@@ -677,20 +679,22 @@ impl ::core::default::Default for Hall {
 impl Hall {
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Start(_) => Transition(Superstate::loading().into()),
+            Event::Start(_) => Transition(Superstate::loading().into(), ()),
             _ => Super,
         }
     }
     fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<Self> {
         match event {
-            Event::Push(_) if submachine.pushes > 3 => Transition(State::idle().into()),
+            Event::Push(_) if submachine.pushes > 3 => {
+                Transition(State::idle().into(), ())
+            }
             _ => Handled,
         }
     }
     async fn door_exited(&mut self, exit_point: door::Lock) -> Outcome<Self> {
         let door::Lock::Engaged = exit_point;
         self.entries += 1;
-        Transition(State::idle().into())
+        Transition(State::idle().into(), ())
     }
     async fn enter_loading(&mut self) {
         self.entries += 1;
@@ -735,6 +739,8 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Hall {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
     }
@@ -953,6 +959,7 @@ where
                                         target,
                                         kind,
                                         handler_offset,
+                                        exits: _,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
                                             target: ::sotu::private::lift_target::<
@@ -961,9 +968,12 @@ where
                                             >(target, State::Loading, 1usize),
                                             kind,
                                             handler_offset,
+                                            exits: <<Hall as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                                Hall,
+                                            >>::empty_exits(),
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                         match Hall::door_exited(shared_storage, exit_point).await {
                                             ::sotu::Outcome::Super => {
                                                 ::sotu::private::NodeOutcome::DeferToMount {
@@ -976,8 +986,12 @@ where
                                             }
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::Terminate => {
-                                        ::sotu::private::NodeOutcome::Terminate
+                                    ::sotu::private::NodeOutcome::Terminate(_) => {
+                                        ::sotu::private::NodeOutcome::Terminate(
+                                            <<Hall as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                                Hall,
+                                            >>::empty_exits(),
+                                        )
                                     }
                                     ::sotu::private::NodeOutcome::DeferToMount {
                                         mount_offset,
@@ -1415,6 +1429,7 @@ where
                                         target,
                                         kind,
                                         handler_offset,
+                                        exits: _,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
                                             target: ::sotu::private::lift_target::<
@@ -1423,9 +1438,12 @@ where
                                             >(target, State::Loading, 1usize),
                                             kind,
                                             handler_offset,
+                                            exits: <<Hall as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                                Hall,
+                                            >>::empty_exits(),
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                         match Hall::door_exited(shared_storage, exit_point).await {
                                             ::sotu::Outcome::Super => {
                                                 ::sotu::private::NodeOutcome::DeferToMount {
@@ -1438,8 +1456,12 @@ where
                                             }
                                         }
                                     }
-                                    ::sotu::private::NodeOutcome::Terminate => {
-                                        ::sotu::private::NodeOutcome::Terminate
+                                    ::sotu::private::NodeOutcome::Terminate(_) => {
+                                        ::sotu::private::NodeOutcome::Terminate(
+                                            <<Hall as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                                Hall,
+                                            >>::empty_exits(),
+                                        )
                                     }
                                     ::sotu::private::NodeOutcome::DeferToMount {
                                         mount_offset,

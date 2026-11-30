@@ -26,14 +26,14 @@ impl Meter {
             Event::Next => {
                 *counter += *step;
                 self.readings = *counter;
-                Transition(State::holding(*counter, 0).into())
+                Transition(State::holding(*counter, 0).into(), ())
             }
         }
     }
     /// The meter holds a value it does not read while handling events.
     fn holding(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::shadowing(0).into()),
+            Event::Next => Transition(State::shadowing(0).into(), ()),
         }
     }
     /// A field may share its name with a parameter of the generated methods.
@@ -68,6 +68,8 @@ impl State {
 impl ::sotu::Machine for Meter {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::counting(0, 1, false))
     }

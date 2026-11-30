@@ -14,7 +14,7 @@ impl ::core::default::Default for Probe {
 impl Probe {
     fn measuring(&mut self, first: &mut u32, second: &mut u32) -> Outcome<Self> {
         self.seen += *first + *second;
-        Transition(State::idle().into())
+        Transition(State::idle().into(), ())
     }
     fn idle() -> Outcome<Self> {
         Handled
@@ -42,6 +42,8 @@ impl State {
 impl ::sotu::Machine for Probe {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::measuring(1, 2))
     }
@@ -133,6 +135,8 @@ mod no_receiver {
     impl ::sotu::Machine for Silent {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::only(0))
         }

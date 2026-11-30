@@ -7,7 +7,7 @@ pub struct Counter;
 impl Counter {
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::counting(0).into()),
+            Event::Next => Transition(State::counting(0).into(), ()),
         }
     }
     fn counting(total: &mut u32, event: &Event) -> Outcome<Self> {
@@ -532,6 +532,8 @@ impl State {
 impl ::sotu::Machine for Counter {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
     }

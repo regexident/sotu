@@ -24,7 +24,7 @@ impl Tracer {
         Super
     }
     fn group() -> Outcome<Self> {
-        LocalTransition(State::a().into())
+        LocalTransition(State::a().into(), ())
     }
 }
 pub enum State {
@@ -41,6 +41,8 @@ pub enum Superstate {
 impl ::sotu::Machine for Tracer {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::a())
     }

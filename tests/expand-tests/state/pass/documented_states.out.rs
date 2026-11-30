@@ -22,13 +22,13 @@ impl Door {
     fn door_closed(&mut self, event: &Event) -> Outcome<Self> {
         self.count_opening();
         match event {
-            Event::Toggle => Transition(State::door_open().into()),
+            Event::Toggle => Transition(State::door_open().into(), ()),
         }
     }
     /// The door is open.
     fn door_open(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Toggle => Transition(State::door_closed().into()),
+            Event::Toggle => Transition(State::door_closed().into(), ()),
         }
     }
     /// Count one opening of the door.
@@ -55,6 +55,8 @@ impl State {
 impl ::sotu::Machine for Door {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::door_closed())
     }

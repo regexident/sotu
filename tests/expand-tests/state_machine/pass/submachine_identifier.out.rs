@@ -44,6 +44,8 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::opened())
         }
@@ -102,7 +104,7 @@ impl ::core::default::Default for House {
 impl House {
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Enter => Transition(Superstate::loading().into()),
+            Event::Enter => Transition(Superstate::loading().into(), ()),
             Event::Knock => Handled,
         }
     }
@@ -152,6 +154,8 @@ impl Superstate<'_> {
 impl ::sotu::Machine for House {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
     }
@@ -328,6 +332,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -336,13 +341,20 @@ where
                                         >(target, State::Loading, 1usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            House,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            House,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
@@ -712,6 +724,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -720,13 +733,20 @@ where
                                         >(target, State::Loading, 1usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            House,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            House,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,

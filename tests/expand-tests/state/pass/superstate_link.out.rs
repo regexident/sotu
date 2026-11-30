@@ -19,12 +19,12 @@ impl Linked {
     }
     fn alone(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::member(0).into()),
+            Event::Next => Transition(State::member(0).into(), ()),
         }
     }
     fn group(count: &u32, event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next if *count > 1 => Transition(State::alone().into()),
+            Event::Next if *count > 1 => Transition(State::alone().into(), ()),
             Event::Next => Handled,
         }
     }
@@ -47,6 +47,8 @@ pub enum Superstate<'sub> {
 impl ::sotu::Machine for Linked {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::member(0))
     }

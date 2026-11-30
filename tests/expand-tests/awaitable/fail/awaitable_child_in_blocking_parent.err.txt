@@ -22,7 +22,7 @@ note: required for `Superstate<'sub>` to implement `sotu::blocking::Superstate<H
 note: required by a bound in `sotu::blocking::IntoStateMachine::Superstate`
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-37 |     type Superstate<'sub>: Superstate<Self>
+38 |     type Superstate<'sub>: Superstate<Self>
    |                            ^^^^^^^^^^^^^^^^ required by this bound in `IntoStateMachine::Superstate`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -50,7 +50,7 @@ note: required for `State` to implement `sotu::blocking::State<Hall>`
 note: required by a bound in `sotu::blocking::IntoStateMachine`
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-25 | pub trait IntoStateMachine: Machine<State: State<Self>> {
+26 | pub trait IntoStateMachine: Machine<State: State<Self>> {
    |                                            ^^^^^^^^^^^ required by this bound in `IntoStateMachine`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -109,7 +109,7 @@ note: required for `State` to implement `sotu::blocking::State<Hall>`
 note: required by a bound in `BlockingSubmachine`
    --> /src/private.rs:<ROW>:<COL>
     |
-273 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
+306 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
     |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -232,7 +232,7 @@ note: expected `&mut ...`, found `&mut ()`
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-42 |     fn before_dispatch<'ctx, 'data: 'ctx>(
+43 |     fn before_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -283,7 +283,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-51 |     fn after_dispatch<'ctx, 'data: 'ctx>(
+52 |     fn after_dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -315,7 +315,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-61 |     fn before_transition<'ctx, 'data: 'ctx>(
+62 |     fn before_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -355,7 +355,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-71 |     fn after_transition<'ctx, 'data: 'ctx>(
+72 |     fn after_transition<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -537,7 +537,7 @@ error[E0308]: mismatched types
 note: method defined here
    --> /src/blocking/ext.rs:<ROW>:<COL>
     |
-409 |     fn depth(&mut self) -> usize;
+414 |     fn depth(&mut self) -> usize;
     |        ^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 

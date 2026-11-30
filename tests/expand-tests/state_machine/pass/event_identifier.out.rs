@@ -63,13 +63,13 @@ impl ::core::default::Default for Switch {
 impl Switch {
     fn off(input: &Event) -> Outcome<Self> {
         match input {
-            Event::Flip(_) => Transition(State::on().into()),
+            Event::Flip(_) => Transition(State::on().into(), ()),
         }
     }
     fn on(input: &Event, event: &mut u32) -> Outcome<Self> {
         *event += 1;
         match input {
-            Event::Flip(_) => Transition(State::off().into()),
+            Event::Flip(_) => Transition(State::off().into(), ()),
         }
     }
 }
@@ -90,6 +90,8 @@ impl State {
 impl ::sotu::Machine for Switch {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::off())
     }

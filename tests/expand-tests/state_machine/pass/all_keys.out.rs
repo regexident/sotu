@@ -74,7 +74,7 @@ mod door {
     impl Door {
         fn opened(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
             }
         }
     }
@@ -96,6 +96,8 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = DoorExit;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::opened())
         }
@@ -273,7 +275,7 @@ impl Washer {
     fn after_transition(&mut self, _source: &Mode, _target: &Mode) {}
     fn idle(input: &Event) -> Outcome<Self> {
         match input {
-            Event::Start(_) => Transition(Group::loading().into()),
+            Event::Start(_) => Transition(Group::loading().into(), ()),
             Event::Close(_) => Handled,
         }
     }
@@ -291,9 +293,9 @@ impl Washer {
         sink.output.push("door exited");
         match reason {
             door::DoorExit::Closed if child.openings > 0 => {
-                Transition(Mode::idle().into())
+                Transition(Mode::idle().into(), ())
             }
-            door::DoorExit::Closed => Transition(Target::ExitPoint(Done::Washed)),
+            door::DoorExit::Closed => Transition(Target::ExitPoint(Done::Washed), ()),
         }
     }
 }
@@ -364,6 +366,8 @@ impl Group<'_> {
 impl ::sotu::Machine for Washer {
     type State = Mode;
     type ExitPoint = Done;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Mode::idle())
     }
@@ -610,6 +614,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -618,9 +623,12 @@ where
                                         >(target, Mode::Loading, 1usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Washer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Washer,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match ::sotu::private::MountField::<
                                         door::Door,
                                     >::get_mut(&mut shared_storage.door) {
@@ -644,8 +652,12 @@ where
                                         }
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Washer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Washer,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
@@ -1037,6 +1049,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -1045,9 +1058,12 @@ where
                                         >(target, Mode::Loading, 1usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Washer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Washer,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match ::sotu::private::MountField::<
                                         door::Door,
                                     >::get_mut(&mut shared_storage.door) {
@@ -1071,8 +1087,12 @@ where
                                         }
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Washer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Washer,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,

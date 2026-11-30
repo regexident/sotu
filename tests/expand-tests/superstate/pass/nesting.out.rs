@@ -19,7 +19,7 @@ impl Hierarchy {
     }
     fn top(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::leaf().into()),
+            Event::Next => Transition(State::leaf().into(), ()),
         }
     }
     /// The nearest superstate of `leaf`.
@@ -31,7 +31,7 @@ impl Hierarchy {
     /// The outermost superstate, renamed.
     fn outer(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Next => Transition(State::top().into()),
+            Event::Next => Transition(State::top().into(), ()),
         }
     }
 }
@@ -57,6 +57,8 @@ pub enum Superstate {
 impl ::sotu::Machine for Hierarchy {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::leaf())
     }

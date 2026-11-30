@@ -31,7 +31,7 @@ mod printer {
             context.lines.push("transition");
         }
         fn idle() -> Outcome<Self> {
-            Transition(State::printing().into())
+            Transition(State::printing().into(), ())
         }
         fn printing(context: &mut Sink<'_, '_>) -> Outcome<Self> {
             context.lines.push("page");
@@ -62,6 +62,8 @@ mod printer {
     impl ::sotu::Machine for Printer {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::idle())
         }
@@ -230,6 +232,8 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Office {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Superstate::printing())
     }
@@ -414,6 +418,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -422,13 +427,20 @@ where
                                         >(target, State::Printing, 1usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Office,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Office,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
@@ -806,6 +818,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
+                                    exits: _,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -814,13 +827,20 @@ where
                                         >(target, State::Printing, 1usize),
                                         kind,
                                         handler_offset,
+                                        exits: <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Office,
+                                        >>::empty_exits(),
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point) => {
+                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate => {
-                                    ::sotu::private::NodeOutcome::Terminate
+                                ::sotu::private::NodeOutcome::Terminate(_) => {
+                                    ::sotu::private::NodeOutcome::Terminate(
+                                        <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                            Office,
+                                        >>::empty_exits(),
+                                    )
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,

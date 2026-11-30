@@ -18,7 +18,7 @@ mod door {
     }
     impl Door {
         fn closed() -> Outcome<Self> {
-            Transition(Target::ExitPoint(DoorExit::Closed))
+            Transition(Target::ExitPoint(DoorExit::Closed), ())
         }
     }
     pub enum State {
@@ -32,6 +32,8 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = DoorExit;
+        type Effect = ();
+        type Mounts = ();
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(State::closed())
         }

@@ -2,7 +2,7 @@ use sotu::prelude::*;
 pub struct Blinker;
 impl Blinker {
     fn on(count: &mut u8) -> Outcome<Self> {
-        if *count > 9 { Transition(State::on(0).into()) } else { Super }
+        if *count > 9 { Transition(State::on(0).into(), ()) } else { Super }
     }
     fn blinking(count: &mut u8) -> Outcome<Self> {
         *count += 1;
@@ -51,6 +51,8 @@ impl Group<'_> {
 impl ::sotu::Machine for Blinker {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::on(0))
     }

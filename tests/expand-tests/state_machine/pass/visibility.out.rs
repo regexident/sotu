@@ -2,7 +2,7 @@ use sotu::prelude::*;
 pub(crate) struct Switch;
 impl Switch {
     fn off() -> Outcome<Self> {
-        Transition(State::on().into())
+        Transition(State::on().into(), ())
     }
     fn on() -> Outcome<Self> {
         Super
@@ -41,6 +41,8 @@ impl Superstate {
 impl ::sotu::Machine for Switch {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::off())
     }

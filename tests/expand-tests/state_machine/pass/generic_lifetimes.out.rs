@@ -61,7 +61,7 @@ pub struct Reader<'a, 'b> {
 impl<'a, 'b: 'a> Reader<'a, 'b> {
     fn waiting(event: &Input<'a>) -> Outcome<Self> {
         match event {
-            Input::Line(Line(text)) => Transition(State::remembering(*text).into()),
+            Input::Line(Line(text)) => Transition(State::remembering(*text).into(), ()),
         }
     }
     fn remembering(event: &Input<'a>) -> Outcome<Self> {
@@ -99,6 +99,8 @@ pub enum Superstate<'sub, 'a> {
 impl<'a, 'b: 'a> ::sotu::Machine for Reader<'a, 'b> {
     type State = State<'a>;
     type ExitPoint = ::core::convert::Infallible;
+    type Effect = ();
+    type Mounts = ();
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::waiting())
     }
