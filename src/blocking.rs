@@ -51,13 +51,13 @@
 //! An event goes to the active leaf and then up the chain of superstates for as
 //! long as nodes return `Super`. The first other outcome decides what happens.
 //! A transition runs the `before_transition` hook, the exit actions innermost
-//! first, replaces the state, runs the entry actions outermost first and then
-//! runs the `after_transition` hook. Reaching an exit point runs the exit
-//! actions of every active level and terminates the machine, which then
-//! ignores events until it is restarted. A handler or an exit point handler at
+//! first, then its effect, replaces the state, runs the entry actions outermost
+//! first and then runs the `after_transition` hook. Reaching an exit point runs
+//! the exit actions of every active level and then the effect, and terminates
+//! the machine, which then ignores events until it is restarted. A handler or an exit point handler at
 //! any depth can instead return [`Target::Terminate`](crate::Target::Terminate),
-//! which terminates the root machine without running any exit action, exit
-//! point handler or transition hook.
+//! which runs the effect and terminates the root machine without running any
+//! exit action, exit point handler or transition hook.
 //!
 //! A machine without handlers that take an event has the event type `()`,
 //! which is the tick event, and is driven with `step` instead of `handle`.
@@ -84,7 +84,7 @@
 //!         self.remaining = self.remaining.saturating_sub(1);
 //!
 //!         if self.remaining == 0 {
-//!             Transition(Target::ExitPoint(Liftoff))
+//!             Transition(Target::ExitPoint(Liftoff), ())
 //!         } else {
 //!             Handled
 //!         }

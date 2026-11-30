@@ -39,8 +39,8 @@ mod blocking {
                 trace::record("running handles");
 
                 match event {
-                    Event::Halt => Transition(Target::Terminate),
-                    Event::Advance => Transition(State::resting().into()),
+                    Event::Halt => Transition(Target::Terminate, ()),
+                    Event::Advance => Transition(State::resting().into(), ()),
                     Event::LocalHalt => Super,
                 }
             }
@@ -50,7 +50,7 @@ mod blocking {
                 trace::record("outer handles");
 
                 match event {
-                    Event::LocalHalt => LocalTransition(Target::Terminate),
+                    Event::LocalHalt => LocalTransition(Target::Terminate, ()),
                     Event::Halt | Event::Advance => Super,
                 }
             }
@@ -216,9 +216,9 @@ mod blocking {
             #[state(exit_action = exit_turning)]
             fn turning(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Halt(_) => Transition(Target::Terminate),
-                    Event::Slip(_) => Transition(Target::ExitPoint(GearExit::Slipped)),
-                    Event::Jam(_) => Transition(Target::ExitPoint(GearExit::Jammed)),
+                    Event::Halt(_) => Transition(Target::Terminate, ()),
+                    Event::Slip(_) => Transition(Target::ExitPoint(GearExit::Slipped), ()),
+                    Event::Jam(_) => Transition(Target::ExitPoint(GearExit::Jammed), ()),
                 }
             }
 
@@ -289,8 +289,10 @@ mod blocking {
                 trace::record("gear exit point handler");
 
                 match exit_point {
-                    gear::GearExit::Slipped => Transition(Target::ExitPoint(GearboxExit::Stalled)),
-                    gear::GearExit::Jammed => Transition(Target::Terminate),
+                    gear::GearExit::Slipped => {
+                        Transition(Target::ExitPoint(GearboxExit::Stalled), ())
+                    }
+                    gear::GearExit::Jammed => Transition(Target::Terminate, ()),
                 }
             }
 
@@ -351,7 +353,7 @@ mod blocking {
                 trace::record("gearbox exit point handler");
 
                 match exit_point {
-                    gearbox::GearboxExit::Stalled => Transition(State::parked().into()),
+                    gearbox::GearboxExit::Stalled => Transition(State::parked().into(), ()),
                 }
             }
 
@@ -459,8 +461,8 @@ mod awaitable {
                 trace::record("running handles");
 
                 match event {
-                    Event::Halt => Transition(Target::Terminate),
-                    Event::Advance => Transition(State::resting().into()),
+                    Event::Halt => Transition(Target::Terminate, ()),
+                    Event::Advance => Transition(State::resting().into(), ()),
                     Event::LocalHalt => Super,
                 }
             }
@@ -470,7 +472,7 @@ mod awaitable {
                 trace::record("outer handles");
 
                 match event {
-                    Event::LocalHalt => LocalTransition(Target::Terminate),
+                    Event::LocalHalt => LocalTransition(Target::Terminate, ()),
                     Event::Halt | Event::Advance => Super,
                 }
             }
@@ -641,9 +643,9 @@ mod awaitable {
             #[state(exit_action = exit_turning)]
             fn turning(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Halt(_) => Transition(Target::Terminate),
-                    Event::Slip(_) => Transition(Target::ExitPoint(GearExit::Slipped)),
-                    Event::Jam(_) => Transition(Target::ExitPoint(GearExit::Jammed)),
+                    Event::Halt(_) => Transition(Target::Terminate, ()),
+                    Event::Slip(_) => Transition(Target::ExitPoint(GearExit::Slipped), ()),
+                    Event::Jam(_) => Transition(Target::ExitPoint(GearExit::Jammed), ()),
                 }
             }
 
@@ -717,8 +719,10 @@ mod awaitable {
                 trace::record("gear exit point handler");
 
                 match exit_point {
-                    gear::GearExit::Slipped => Transition(Target::ExitPoint(GearboxExit::Stalled)),
-                    gear::GearExit::Jammed => Transition(Target::Terminate),
+                    gear::GearExit::Slipped => {
+                        Transition(Target::ExitPoint(GearboxExit::Stalled), ())
+                    }
+                    gear::GearExit::Jammed => Transition(Target::Terminate, ()),
                 }
             }
 
@@ -784,7 +788,7 @@ mod awaitable {
                 trace::record("gearbox exit point handler");
 
                 match exit_point {
-                    gearbox::GearboxExit::Stalled => Transition(State::parked().into()),
+                    gearbox::GearboxExit::Stalled => Transition(State::parked().into(), ()),
                 }
             }
 

@@ -33,6 +33,8 @@ enum NestedState {
 impl Machine for Nested {
     type State = NestedState;
     type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         NestedState::Only.into()
@@ -82,7 +84,7 @@ impl State<Nested> for NestedState {
         _event: &(),
         _context: &mut (),
     ) -> Outcome<Nested> {
-        Outcome::Transition(NestedState::Only.into())
+        Outcome::Transition(NestedState::Only.into(), ())
     }
 
     fn call_entry_action<'ctx, 'data: 'ctx>(

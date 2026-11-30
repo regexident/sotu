@@ -2,6 +2,10 @@
 //!
 //! Nothing in this module is public API, and it may change in any release.
 
+mod mounts;
+
+pub use mounts::{ExitProgress, Mounts};
+
 use core::fmt;
 
 use crate::Outcome;
@@ -84,11 +88,15 @@ pub enum NodeOutcome<M: crate::Machine> {
         /// Levels between the visited node and the handling node, where `0` is
         /// the visited node itself.
         handler_offset: usize,
+        /// The effects that run while the transition exits.
+        exits: <M::Mounts as Mounts<M>>::Exits,
     },
-    /// Leave the machine through the given exit point.
-    ExitPoint(M::ExitPoint),
-    /// Terminate the root machine through the terminate pseudostate.
-    Terminate,
+    /// Leave the machine through the given exit point, running the effects of
+    /// the record on the way.
+    ExitPoint(M::ExitPoint, <M::Mounts as Mounts<M>>::Exits),
+    /// Terminate the root machine through the terminate pseudostate, running
+    /// the effects of the record first.
+    Terminate(<M::Mounts as Mounts<M>>::Exits),
     /// Skip nodes and continue dispatch `mount_offset` levels above the
     /// visited node.
     DeferToMount {
@@ -101,6 +109,7 @@ impl<M: crate::Machine> fmt::Debug for NodeOutcome<M>
 where
     M::State: fmt::Debug,
     M::ExitPoint: fmt::Debug,
+    <M::Mounts as Mounts<M>>::Exits: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -110,14 +119,20 @@ where
                 target,
                 kind,
                 handler_offset,
+                exits,
             } => f
                 .debug_struct("Transition")
                 .field("target", target)
                 .field("kind", kind)
                 .field("handler_offset", handler_offset)
+                .field("exits", exits)
                 .finish(),
-            Self::ExitPoint(exit_point) => f.debug_tuple("ExitPoint").field(exit_point).finish(),
-            Self::Terminate => f.write_str("Terminate"),
+            Self::ExitPoint(exit_point, exits) => f
+                .debug_tuple("ExitPoint")
+                .field(exit_point)
+                .field(exits)
+                .finish(),
+            Self::Terminate(exits) => f.debug_tuple("Terminate").field(exits).finish(),
             Self::DeferToMount { mount_offset } => f
                 .debug_struct("DeferToMount")
                 .field("mount_offset", mount_offset)
@@ -130,29 +145,34 @@ impl<M: crate::Machine> PartialEq for NodeOutcome<M>
 where
     M::State: PartialEq,
     M::ExitPoint: PartialEq,
+    <M::Mounts as Mounts<M>>::Exits: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Handled, Self::Handled)
-            | (Self::Super, Self::Super)
-            | (Self::Terminate, Self::Terminate) => true,
+            (Self::Handled, Self::Handled) | (Self::Super, Self::Super) => true,
+            (Self::Terminate(first), Self::Terminate(second)) => first == second,
             (
                 Self::Transition {
                     target,
                     kind,
                     handler_offset,
+                    exits,
                 },
                 Self::Transition {
                     target: other_target,
                     kind: other_kind,
                     handler_offset: other_handler_offset,
+                    exits: other_exits,
                 },
             ) => {
                 target == other_target
                     && kind == other_kind
                     && handler_offset == other_handler_offset
+                    && exits == other_exits
             }
-            (Self::ExitPoint(first), Self::ExitPoint(second)) => first == second,
+            (Self::ExitPoint(first, first_exits), Self::ExitPoint(second, second_exits)) => {
+                first == second && first_exits == second_exits
+            }
             (
                 Self::DeferToMount { mount_offset },
                 Self::DeferToMount {
@@ -168,6 +188,7 @@ impl<M: crate::Machine> Eq for NodeOutcome<M>
 where
     M::State: Eq,
     M::ExitPoint: Eq,
+    <M::Mounts as Mounts<M>>::Exits: Eq,
 {
 }
 
@@ -188,8 +209,10 @@ impl<M: crate::Machine> From<Outcome<M>> for NodeOutcome<M> {
         match outcome {
             Outcome::Handled => Self::Handled,
             Outcome::Super => Self::Super,
-            Outcome::Transition(target) => Self::from_target(target, TransitionKind::External),
-            Outcome::LocalTransition(target) => {
+            Outcome::Transition(target, effect) => {
+                Self::from_target(target, TransitionKind::External, effect)
+            }
+            Outcome::LocalTransition(target, effect) => {
                 debug_assert!(
                     !matches!(target, Target::ExitPoint(_)),
                     "local transition to an exit point"
@@ -199,27 +222,31 @@ impl<M: crate::Machine> From<Outcome<M>> for NodeOutcome<M> {
                     "local transition to the terminate pseudostate"
                 );
 
-                Self::from_target(target, TransitionKind::Local)
+                Self::from_target(target, TransitionKind::Local, effect)
             }
         }
     }
 }
 
 impl<M: crate::Machine> NodeOutcome<M> {
-    /// Return the outcome of a transition of the given `kind` to `target`.
+    /// Return the outcome of a transition of the given `kind` to `target` that
+    /// carries `effect`.
     ///
     /// A target that names an exit point or the terminate pseudostate leaves
     /// the machine regardless of the kind. The handler offset of a state
     /// transition is `0`.
-    fn from_target(target: Target<M>, kind: TransitionKind) -> Self {
+    fn from_target(target: Target<M>, kind: TransitionKind, effect: M::Effect) -> Self {
+        let exits = <M::Mounts as Mounts<M>>::exits(effect);
+
         match target {
             Target::State(target) => Self::Transition {
                 target,
                 kind,
                 handler_offset: 0,
+                exits,
             },
-            Target::ExitPoint(exit_point) => Self::ExitPoint(exit_point),
-            Target::Terminate => Self::Terminate,
+            Target::ExitPoint(exit_point) => Self::ExitPoint(exit_point, exits),
+            Target::Terminate => Self::Terminate(exits),
         }
     }
 
@@ -229,10 +256,16 @@ impl<M: crate::Machine> NodeOutcome<M> {
     /// All other variants are returned unchanged.
     pub fn with_handler_offset(self, handler_offset: usize) -> Self {
         match self {
-            Self::Transition { target, kind, .. } => Self::Transition {
+            Self::Transition {
+                target,
+                kind,
+                exits,
+                ..
+            } => Self::Transition {
                 target,
                 kind,
                 handler_offset,
+                exits,
             },
             other => other,
         }
@@ -524,6 +557,7 @@ impl<M: crate::Machine, E: fmt::Debug> fmt::Debug for Dispatched<M, E>
 where
     M::State: fmt::Debug,
     M::ExitPoint: fmt::Debug,
+    <M::Mounts as Mounts<M>>::Exits: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Dispatched")
@@ -537,6 +571,7 @@ impl<M: crate::Machine, E: PartialEq> PartialEq for Dispatched<M, E>
 where
     M::State: PartialEq,
     M::ExitPoint: PartialEq,
+    <M::Mounts as Mounts<M>>::Exits: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         self.outcome == other.outcome && self.event == other.event
@@ -547,6 +582,7 @@ impl<M: crate::Machine, E: Eq> Eq for Dispatched<M, E>
 where
     M::State: Eq,
     M::ExitPoint: Eq,
+    <M::Mounts as Mounts<M>>::Exits: Eq,
 {
 }
 

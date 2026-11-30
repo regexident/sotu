@@ -297,27 +297,32 @@ fn resolve_node_outcome<M: IntoStateMachine>(
             target,
             kind: TransitionKind::Local,
             handler_offset,
+            exits,
         } => ControlFlow::Break(Decision::transition(
             target.into(),
             true,
             depth.saturating_sub(handler_offset),
+            exits,
         )),
         NodeOutcome::Transition {
             target,
             kind: TransitionKind::External,
             handler_offset,
+            exits,
         } => ControlFlow::Break(Decision::transition(
             target.into(),
             false,
             depth.saturating_sub(handler_offset),
+            exits,
         )),
-        NodeOutcome::ExitPoint(exit_point) => ControlFlow::Break(Decision::transition(
+        NodeOutcome::ExitPoint(exit_point, exits) => ControlFlow::Break(Decision::transition(
             Target::ExitPoint(exit_point),
             false,
             depth,
+            exits,
         )),
-        NodeOutcome::Terminate => {
-            ControlFlow::Break(Decision::transition(Target::Terminate, false, depth))
+        NodeOutcome::Terminate(exits) => {
+            ControlFlow::Break(Decision::transition(Target::Terminate, false, depth, exits))
         }
         NodeOutcome::DeferToMount { mount_offset } if mount_offset >= depth => {
             ControlFlow::Break(Decision::handled(0))

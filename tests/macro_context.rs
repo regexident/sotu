@@ -107,7 +107,7 @@ mod lamp {
                 Event::Toggle(_) => {
                     sink.output.push(sink.prefix);
 
-                    Transition(State::on().into())
+                    Transition(State::on().into(), ())
                 }
             }
         }
@@ -115,7 +115,7 @@ mod lamp {
         #[state(entry_action = light)]
         fn on(input: &Event) -> Outcome<Self> {
             match input {
-                Event::Toggle(_) => Transition(State::off().into()),
+                Event::Toggle(_) => Transition(State::off().into(), ()),
             }
         }
 

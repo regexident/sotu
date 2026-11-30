@@ -41,7 +41,7 @@ impl House {
     #[state]
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Enter(_) => Transition(Superstate::ringing().into()),
+            Event::Enter(_) => Transition(Superstate::ringing().into(), ()),
         }
     }
 

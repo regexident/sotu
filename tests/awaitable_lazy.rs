@@ -26,6 +26,8 @@ enum TickerState {
 impl Machine for Ticker {
     type State = TickerState;
     type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         TickerState::Running.into()
@@ -78,6 +80,8 @@ enum ProbeState {
 impl Machine for Probe {
     type State = ProbeState;
     type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         ProbeState::Only.into()

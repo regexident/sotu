@@ -22,6 +22,8 @@ enum TickerState {
 impl Machine for Ticker {
     type State = TickerState;
     type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         TickerState::Running.into()

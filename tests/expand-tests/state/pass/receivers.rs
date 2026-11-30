@@ -21,7 +21,7 @@ mod mixed {
             self.visits += 1;
 
             match event {
-                Event::Next => Transition(State::shared().into()),
+                Event::Next => Transition(State::shared().into(), ()),
             }
         }
 
@@ -29,14 +29,14 @@ mod mixed {
         fn shared(&self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Next if self.visits > 1 => Handled,
-                Event::Next => Transition(State::detached().into()),
+                Event::Next => Transition(State::detached().into(), ()),
             }
         }
 
         #[state]
         fn detached(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Next => Transition(State::exclusive().into()),
+                Event::Next => Transition(State::exclusive().into(), ()),
             }
         }
     }

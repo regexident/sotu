@@ -25,6 +25,8 @@ enum ProbeState {
 impl Machine for Probe {
     type State = ProbeState;
     type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         ProbeState::Only.into()

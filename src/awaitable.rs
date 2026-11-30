@@ -4,13 +4,13 @@
 //! machine's shared storage. Its leaf states implement [`State`] and its
 //! superstates implement [`Superstate`]. These traits mirror their
 //! counterparts in [`blocking`](crate::blocking), except that every handler,
-//! action and hook returns a [`Future`] that the machine awaits. A step that
+//! action, effect and hook returns a [`Future`] that the machine awaits. A step that
 //! awaits can suspend, and dropping the future that drives the machine cancels
 //! the step at its current await point.
 //!
 //! [`IntoStateMachine`] builds on [`Machine`](crate::Machine), which both modes
-//! share and which names the state and exit point types of a machine and its
-//! initial target.
+//! share and which names the state, exit point and effect types of a machine
+//! and its initial target.
 //!
 //! This mode is available with the `async` feature. It needs neither an
 //! allocator nor a particular executor, and the returned futures carry no
@@ -43,17 +43,18 @@
 //!
 //! # Cancellation
 //!
-//! The wrappers record their progress after every completed action and hook of
-//! an initialization, a transition or a termination. If the future of `init`,
-//! `handle`, `step` or `restart` is dropped while it awaits one of them, the
-//! next of these calls completes the interrupted work first. The interrupted
-//! action or hook runs again from its start, and a completed one never runs
-//! twice. Dropping the future while a handler or a dispatch hook is awaited
+//! The wrappers record their progress after every completed action, effect and
+//! hook of an initialization, a transition or a termination. If the future of
+//! `init`, `handle`, `step` or `restart` is dropped while it awaits one of
+//! them, the next of these calls completes the interrupted work first. The
+//! interrupted action, effect or hook runs again from its start, an effect with
+//! the same value, and a completed one never runs twice. Dropping the future while a handler or a dispatch hook is awaited
 //! loses the event, because nothing is resumed for it. Progress is not part of
 //! the serialized form of a machine.
 //!
-//! Reaching [`Target::Terminate`](crate::Target::Terminate) runs no action, so
-//! it has no await point and cannot be interrupted.
+//! Reaching [`Target::Terminate`](crate::Target::Terminate) runs no action and
+//! no transition hook, so the effect of the transition is its only await
+//! point.
 //!
 //! # Examples
 //!

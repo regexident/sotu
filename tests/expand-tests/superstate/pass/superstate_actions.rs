@@ -24,7 +24,7 @@ mod borrowing {
         fn powered(level: &mut u32) -> Outcome<Self> {
             *level += 1;
 
-            Transition(State::cold().into())
+            Transition(State::cold().into(), ())
         }
 
         #[action]

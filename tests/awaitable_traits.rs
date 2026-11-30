@@ -27,6 +27,8 @@ enum ProbeState {
 impl Machine for Probe {
     type State = ProbeState;
     type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         ProbeState::Only.into()
@@ -101,6 +103,7 @@ fn default_dispatch_awaits_handler_and_returns_event() {
                 target: StateTarget::from(AsyncTreeState::C),
                 kind: TransitionKind::External,
                 handler_offset: 0,
+                exits: Some(()),
             },
             event: Input::Go(Leaf::C),
         }

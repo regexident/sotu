@@ -170,11 +170,11 @@ where
 ///
 /// The machine terminates when an [`Outcome`](crate::Outcome) that targets a
 /// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it, which runs the
-/// exit actions of every active level. It also terminates when a handler or an
-/// exit point handler at any depth returns
-/// [`Target::Terminate`](crate::Target::Terminate), which runs no exit action,
-/// exit point handler or transition hook. The machine records how it ended as a
-/// [`Termination`](crate::Termination), keeps its last state for inspection and
+/// exit actions of every active level and then the effect. It also terminates
+/// when a handler or an exit point handler at any depth returns
+/// [`Target::Terminate`](crate::Target::Terminate), which runs the effect, but
+/// no exit action, exit point handler or transition hook. The machine records
+/// how it ended as a [`Termination`](crate::Termination), keeps its last state for inspection and
 /// ignores events until [`restart`](InitializedStateMachine::restart) is
 /// called.
 pub struct InitializedStateMachine<M: IntoStateMachine> {
@@ -206,12 +206,12 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// dispatch the event at all.
     ///
     /// A transition runs the root's `before_transition` hook, the exit actions
-    /// innermost first on the old state, the replacement of the state, the entry
-    /// actions outermost first on the new state, and the root's
+    /// innermost first on the old state, the effect, the replacement of the
+    /// state, the entry actions outermost first on the new state, and the root's
     /// `after_transition` hook. A root exit point runs the exit actions of every
-    /// level of the active leaf, innermost first, and fires no transition hook.
-    /// [`Target::Terminate`](crate::Target::Terminate) runs no exit action,
-    /// exit point handler or transition hook.
+    /// level of the active leaf, innermost first, then the effect, and fires no
+    /// transition hook. [`Target::Terminate`](crate::Target::Terminate) runs the
+    /// effect, but no exit action, exit point handler or transition hook.
     ///
     /// # Examples
     ///
@@ -234,6 +234,8 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// impl Machine for Light {
     ///     type State = LightState;
     ///     type ExitPoint = Infallible;
+    ///     type Effect = ();
+    ///     type Mounts = ();
     ///
     ///     fn initial() -> StateTarget<Self> {
     ///         LightState::Off.into()
@@ -268,8 +270,8 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     ///         shared_storage.toggles += 1;
     ///
     ///         match self {
-    ///             LightState::Off => Outcome::Transition(LightState::On.into()),
-    ///             LightState::On => Outcome::Transition(LightState::Off.into()),
+    ///             LightState::Off => Outcome::Transition(LightState::On.into(), ()),
+    ///             LightState::On => Outcome::Transition(LightState::Off.into(), ()),
     ///         }
     ///     }
     /// }
@@ -413,11 +415,11 @@ where
 ///
 /// The machine terminates when an [`Outcome`](crate::Outcome) that targets a
 /// [`Target::ExitPoint`](crate::Target::ExitPoint) reaches it, which runs the
-/// exit actions of every active level. It also terminates when a handler or an
-/// exit point handler at any depth returns
-/// [`Target::Terminate`](crate::Target::Terminate), which runs no exit action,
-/// exit point handler or transition hook. The machine records how it ended as a
-/// [`Termination`](crate::Termination), keeps its last state for inspection and
+/// exit actions of every active level and then the effect. It also terminates
+/// when a handler or an exit point handler at any depth returns
+/// [`Target::Terminate`](crate::Target::Terminate), which runs the effect, but
+/// no exit action, exit point handler or transition hook. The machine records
+/// how it ended as a [`Termination`](crate::Termination), keeps its last state for inspection and
 /// ignores events until [`restart`](StateMachine::restart) is called.
 ///
 /// # Examples
@@ -440,6 +442,8 @@ where
 /// impl Machine for Counter {
 ///     type State = CounterState;
 ///     type ExitPoint = Infallible;
+///     type Effect = ();
+///     type Mounts = ();
 ///
 ///     fn initial() -> StateTarget<Self> {
 ///         CounterState::Counting.into()

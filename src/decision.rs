@@ -1,5 +1,6 @@
 use core::fmt;
 
+use crate::private::Mounts;
 use crate::{Machine, Target};
 
 /// The result of dispatching an event along the active path of the machine `M`.
@@ -8,8 +9,8 @@ use crate::{Machine, Target};
 /// [`SuperstateExt::handle`](crate::blocking::SuperstateExt::handle) return a
 /// `Decision`. It records what the deciding node chose: the depth at which the
 /// event is handled and the transition, if any. The transition has not been
-/// carried out, so no exit action, entry action or transition hook has run for
-/// it.
+/// carried out, so no exit action, effect, entry action or transition hook has
+/// run for it.
 ///
 /// `Decision<M>` implements [`Debug`](fmt::Debug) exactly when [`Target<M>`]
 /// does.
@@ -36,6 +37,8 @@ use crate::{Machine, Target};
 /// impl Machine for Lamp {
 ///     type State = Light;
 ///     type ExitPoint = Infallible;
+///     type Effect = ();
+///     type Mounts = ();
 ///
 ///     fn initial() -> StateTarget<Self> {
 ///         StateTarget::new(Light::Off)
@@ -55,7 +58,7 @@ use crate::{Machine, Target};
 ///         _event: &(),
 ///         _context: &mut (),
 ///     ) -> Outcome<Lamp> {
-///         Outcome::Transition(StateTarget::new(Light::On).into())
+///         Outcome::Transition(StateTarget::new(Light::On).into(), ())
 ///     }
 ///
 ///     fn superstate(&mut self) -> Option<NoSuperstate> {
@@ -106,6 +109,8 @@ pub(crate) enum Decided<M: Machine> {
         target: Target<M>,
         /// Whether the transition is local, which only a state target can be.
         local: bool,
+        /// The effects that run while the transition exits.
+        exits: <M::Mounts as Mounts<M>>::Exits,
     },
 }
 
@@ -144,12 +149,21 @@ impl<M: Machine> Decision<M> {
     }
 
     /// Return the decision to move to `target`, handled by the node at
-    /// `handler_depth`.
+    /// `handler_depth`, running the effects of `exits`.
     ///
     /// `local` must be `false` unless `target` is a state target.
-    pub(crate) fn transition(target: Target<M>, local: bool, handler_depth: usize) -> Self {
+    pub(crate) fn transition(
+        target: Target<M>,
+        local: bool,
+        handler_depth: usize,
+        exits: <M::Mounts as Mounts<M>>::Exits,
+    ) -> Self {
         Self {
-            decided: Decided::Transition { target, local },
+            decided: Decided::Transition {
+                target,
+                local,
+                exits,
+            },
             handler_depth,
         }
     }

@@ -50,7 +50,7 @@ mod lamp {
         #[state(superstate = powered, entry_action = enter_dim, exit_action = exit_dim)]
         fn dim(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Brighten(_) => Transition(State::bright().into()),
+                Event::Brighten(_) => Transition(State::bright().into(), ()),
             }
         }
 

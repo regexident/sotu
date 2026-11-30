@@ -25,7 +25,7 @@ mod blocking {
             #[state(superstate = inner, entry_action = enter_start, exit_action = exit_start)]
             fn start(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::LeafLocal => LocalTransition(State::goal().into()),
+                    Event::LeafLocal => LocalTransition(State::goal().into(), ()),
                     Event::Local | Event::External | Event::Outside | Event::OwnSource => Super,
                 }
             }
@@ -59,10 +59,10 @@ mod blocking {
             )]
             fn outer(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Local => LocalTransition(State::goal().into()),
-                    Event::External => Transition(State::goal().into()),
-                    Event::Outside => LocalTransition(State::away().into()),
-                    Event::OwnSource => LocalTransition(Superstate::outer().into()),
+                    Event::Local => LocalTransition(State::goal().into(), ()),
+                    Event::External => Transition(State::goal().into(), ()),
+                    Event::Outside => LocalTransition(State::away().into(), ()),
+                    Event::OwnSource => LocalTransition(Superstate::outer().into(), ()),
                     Event::LeafLocal => Super,
                 }
             }
@@ -167,7 +167,7 @@ mod blocking {
             #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
             fn opened(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+                    Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
                 }
             }
 
@@ -235,8 +235,8 @@ mod blocking {
                 let target = State::loading(framed_door::State::opened()).into();
 
                 match (exit_point, self.keep) {
-                    (framed_door::DoorExit::Closed, true) => LocalTransition(target),
-                    (framed_door::DoorExit::Closed, false) => Transition(target),
+                    (framed_door::DoorExit::Closed, true) => LocalTransition(target, ()),
+                    (framed_door::DoorExit::Closed, false) => Transition(target, ()),
                 }
             }
         }
@@ -263,7 +263,7 @@ mod blocking {
             #[state(exit_action = exit_running)]
             fn running(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Quit => LocalTransition(Target::ExitPoint(Finished::Quit)),
+                    Event::Quit => LocalTransition(Target::ExitPoint(Finished::Quit), ()),
                 }
             }
 
@@ -290,7 +290,7 @@ mod blocking {
             #[state(superstate = inner, entry_action = enter_deep, exit_action = exit_deep)]
             fn deep(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Restart => Transition(Superstate::outer().into()),
+                    Event::Restart => Transition(Superstate::outer().into(), ()),
                 }
             }
 
@@ -632,7 +632,7 @@ mod awaitable {
             #[state(superstate = inner, entry_action = enter_start, exit_action = exit_start)]
             fn start(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::LeafLocal => LocalTransition(State::goal().into()),
+                    Event::LeafLocal => LocalTransition(State::goal().into(), ()),
                     Event::Local | Event::External | Event::Outside | Event::OwnSource => Super,
                 }
             }
@@ -666,10 +666,10 @@ mod awaitable {
             )]
             fn outer(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Local => LocalTransition(State::goal().into()),
-                    Event::External => Transition(State::goal().into()),
-                    Event::Outside => LocalTransition(State::away().into()),
-                    Event::OwnSource => LocalTransition(Superstate::outer().into()),
+                    Event::Local => LocalTransition(State::goal().into(), ()),
+                    Event::External => Transition(State::goal().into(), ()),
+                    Event::Outside => LocalTransition(State::away().into(), ()),
+                    Event::OwnSource => LocalTransition(Superstate::outer().into(), ()),
                     Event::LeafLocal => Super,
                 }
             }
@@ -774,7 +774,7 @@ mod awaitable {
             #[state(superstate = frame, entry_action = enter_opened, exit_action = exit_opened)]
             fn opened(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+                    Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
                 }
             }
 
@@ -841,10 +841,10 @@ mod awaitable {
                 match event {
                     Event::Close(_) => Handled,
                     Event::Recreate(_) => {
-                        Transition(State::loading(framed_door::State::opened()).into())
+                        Transition(State::loading(framed_door::State::opened()).into(), ())
                     }
                     Event::Keep(_) => {
-                        LocalTransition(State::loading(framed_door::State::opened()).into())
+                        LocalTransition(State::loading(framed_door::State::opened()).into(), ())
                     }
                 }
             }
@@ -854,8 +854,8 @@ mod awaitable {
                 let target = State::loading(framed_door::State::opened()).into();
 
                 match (exit_point, self.keep) {
-                    (framed_door::DoorExit::Closed, true) => LocalTransition(target),
-                    (framed_door::DoorExit::Closed, false) => Transition(target),
+                    (framed_door::DoorExit::Closed, true) => LocalTransition(target, ()),
+                    (framed_door::DoorExit::Closed, false) => Transition(target, ()),
                 }
             }
         }
@@ -882,7 +882,7 @@ mod awaitable {
             #[state(exit_action = exit_running)]
             fn running(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Quit => LocalTransition(Target::ExitPoint(Finished::Quit)),
+                    Event::Quit => LocalTransition(Target::ExitPoint(Finished::Quit), ()),
                 }
             }
 
@@ -913,7 +913,7 @@ mod awaitable {
             #[state(superstate = inner, entry_action = enter_deep, exit_action = exit_deep)]
             fn deep(event: &Event) -> Outcome<Self> {
                 match event {
-                    Event::Restart => Transition(Superstate::outer().into()),
+                    Event::Restart => Transition(Superstate::outer().into(), ()),
                 }
             }
 

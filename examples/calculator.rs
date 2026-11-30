@@ -47,7 +47,7 @@ impl Calculator {
     #[superstate]
     fn keypad(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Clear(_) => LocalTransition(State::first(0).into()),
+            Event::Clear(_) => LocalTransition(State::first(0).into(), ()),
             Event::Digit(_) | Event::Plus(_) | Event::Equals(_) => Super,
         }
     }
@@ -60,7 +60,7 @@ impl Calculator {
 
                 Handled
             }
-            Event::Plus(_) => Transition(State::second(*value, 0).into()),
+            Event::Plus(_) => Transition(State::second(*value, 0).into(), ()),
             Event::Equals(_) => Handled,
             Event::Clear(_) => Super,
         }
@@ -74,8 +74,8 @@ impl Calculator {
 
                 Handled
             }
-            Event::Plus(_) => Transition(State::second(first.saturating_add(*value), 0).into()),
-            Event::Equals(_) => Transition(State::done(first.saturating_add(*value)).into()),
+            Event::Plus(_) => Transition(State::second(first.saturating_add(*value), 0).into(), ()),
+            Event::Equals(_) => Transition(State::done(first.saturating_add(*value)).into(), ()),
             Event::Clear(_) => Super,
         }
     }
@@ -83,8 +83,8 @@ impl Calculator {
     #[state(superstate = keypad)]
     fn done(result: &mut i64, event: &Event) -> Outcome<Self> {
         match event {
-            Event::Digit(Digit(digit)) => Transition(State::first(append(0, *digit)).into()),
-            Event::Plus(_) => Transition(State::second(*result, 0).into()),
+            Event::Digit(Digit(digit)) => Transition(State::first(append(0, *digit)).into(), ()),
+            Event::Plus(_) => Transition(State::second(*result, 0).into(), ()),
             Event::Equals(_) => Handled,
             Event::Clear(_) => Super,
         }

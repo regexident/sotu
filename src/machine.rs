@@ -1,6 +1,7 @@
 use crate::StateTarget;
 
-/// Name the leaf states, the exit points and the initial target of a machine.
+/// Name the leaf states, the exit points, the effects and the initial target of
+/// a machine.
 ///
 /// Blocking and awaitable machines share this trait, and `#[state_machine]`
 /// implements it for every machine it generates. The traits that run a machine,
@@ -29,6 +30,8 @@ use crate::StateTarget;
 /// impl Machine for Lamp {
 ///     type State = LampState;
 ///     type ExitPoint = Infallible;
+///     type Effect = ();
+///     type Mounts = ();
 ///
 ///     fn initial() -> StateTarget<Self> {
 ///         LampState::Off.into()
@@ -72,6 +75,18 @@ pub trait Machine: Sized {
 
     /// The exit points through which the machine can be left.
     type ExitPoint;
+
+    /// The values that a transition carries and the machine's `call_effect`
+    /// runs.
+    ///
+    /// A machine without effects uses `()`.
+    type Effect;
+
+    /// The machines mounted in `Self`.
+    ///
+    /// Hand-written machines write `type Mounts = ();`. Generated machines set
+    /// it themselves.
+    type Mounts: crate::private::Mounts<Self>;
 
     /// Return the vertex the machine starts in, as a [`StateTarget`] of this
     /// machine.

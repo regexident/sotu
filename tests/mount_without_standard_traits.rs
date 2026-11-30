@@ -29,7 +29,7 @@ mod child {
         #[state(superstate = cycle, entry_action = enter_filling, exit_action = exit_filling)]
         fn filling(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Spin(_) => Transition(State::spinning().into()),
+                Event::Spin(_) => Transition(State::spinning().into(), ()),
                 Event::Drain(_) => Super,
             }
         }
@@ -51,9 +51,10 @@ mod child {
         fn cycle(&mut self, event: &Event) -> Outcome<Self> {
             match event {
                 Event::Spin(_) => Handled,
-                Event::Drain(_) => {
-                    Transition(Target::ExitPoint(ChildExit::Drained { spins: self.spins }))
-                }
+                Event::Drain(_) => Transition(
+                    Target::ExitPoint(ChildExit::Drained { spins: self.spins }),
+                    (),
+                ),
             }
         }
 
@@ -118,7 +119,7 @@ mod parent {
         #[state(entry_action = enter_idle)]
         fn idle(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Start(_) => Transition(Superstate::running().into()),
+                Event::Start(_) => Transition(Superstate::running().into(), ()),
                 _ => Handled,
             }
         }
@@ -147,7 +148,7 @@ mod parent {
                 child::ChildExit::Drained { spins } => {
                     context.push(8);
 
-                    Transition(Target::ExitPoint(ParentExit::Stopped { spins }))
+                    Transition(Target::ExitPoint(ParentExit::Stopped { spins }), ())
                 }
             }
         }

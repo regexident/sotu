@@ -63,6 +63,8 @@ fn chain_node_of(node: StateOrSuperstate<'_, ChainState, ChainSuperstate>) -> Ch
 impl Machine for Chain {
     type State = ChainState;
     type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
 
     fn initial() -> StateTarget<Self> {
         ChainState::Leaf.into()
@@ -142,8 +144,9 @@ impl State<Chain> for ChainState {
                 target: ChainState::Leaf.into(),
                 kind: TransitionKind::External,
                 handler_offset,
+                exits: Some(()),
             },
-            ChainInput::Terminate => NodeOutcome::Terminate,
+            ChainInput::Terminate => NodeOutcome::Terminate(Some(())),
         };
 
         Dispatched { outcome, event }

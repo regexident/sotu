@@ -15,7 +15,7 @@ impl Switch {
     #[state]
     fn off(input: &Event) -> Outcome<Self> {
         match input {
-            Event::Flip(_) => Transition(State::on().into()),
+            Event::Flip(_) => Transition(State::on().into(), ()),
         }
     }
 
@@ -24,7 +24,7 @@ impl Switch {
         *event += 1;
 
         match input {
-            Event::Flip(_) => Transition(State::off().into()),
+            Event::Flip(_) => Transition(State::off().into(), ()),
         }
     }
 }

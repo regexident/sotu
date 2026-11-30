@@ -41,7 +41,7 @@ impl House {
     #[state]
     fn idle(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Enter => Transition(Superstate::loading().into()),
+            Event::Enter => Transition(Superstate::loading().into(), ()),
             Event::Peek => Handled,
         }
     }
@@ -51,7 +51,7 @@ impl House {
     fn loading(submachine: &mut door::Door, event: &Event) -> Outcome<Self> {
         match event {
             Event::Enter => Handled,
-            Event::Peek if submachine.openings > 1 => Transition(State::idle().into()),
+            Event::Peek if submachine.openings > 1 => Transition(State::idle().into(), ()),
             Event::Peek => Handled,
         }
     }

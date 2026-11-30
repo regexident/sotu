@@ -40,14 +40,14 @@ mod door {
         fn opened(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Open(_) => Handled,
-                Event::Close(_) => Transition(State::ajar().into()),
+                Event::Close(_) => Transition(State::ajar().into(), ()),
             }
         }
 
         #[state]
         fn ajar(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Open(_) => Transition(State::opened().into()),
+                Event::Open(_) => Transition(State::opened().into(), ()),
                 Event::Close(_) => Handled,
             }
         }
@@ -102,7 +102,7 @@ mod washer {
         #[state]
         fn idle(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Start(_) => Transition(Superstate::loading().into()),
+                Event::Start(_) => Transition(Superstate::loading().into(), ()),
                 _ => Super,
             }
         }
@@ -115,7 +115,7 @@ mod washer {
         )]
         fn loading(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Wash(_) => Transition(State::washing().into()),
+                Event::Wash(_) => Transition(State::washing().into(), ()),
                 _ => Super,
             }
         }
@@ -123,7 +123,7 @@ mod washer {
         #[state(entry_action = enter_washing)]
         fn washing(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Finish(_) => Transition(Target::ExitPoint(Ending::Done)),
+                Event::Finish(_) => Transition(Target::ExitPoint(Ending::Done), ()),
                 _ => Super,
             }
         }

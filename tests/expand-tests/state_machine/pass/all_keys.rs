@@ -24,7 +24,7 @@ mod door {
         #[state]
         fn opened(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed)),
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
             }
         }
     }
@@ -88,7 +88,7 @@ impl Washer {
     #[state]
     fn idle(input: &Event) -> Outcome<Self> {
         match input {
-            Event::Start(_) => Transition(Group::loading().into()),
+            Event::Start(_) => Transition(Group::loading().into(), ()),
             Event::Close(_) => Handled,
         }
     }
@@ -115,8 +115,8 @@ impl Washer {
         sink.output.push("door exited");
 
         match reason {
-            door::DoorExit::Closed if child.openings > 0 => Transition(Mode::idle().into()),
-            door::DoorExit::Closed => Transition(Target::ExitPoint(Done::Washed)),
+            door::DoorExit::Closed if child.openings > 0 => Transition(Mode::idle().into(), ()),
+            door::DoorExit::Closed => Transition(Target::ExitPoint(Done::Washed), ()),
         }
     }
 }

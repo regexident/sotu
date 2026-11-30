@@ -102,8 +102,8 @@ mod house {
         #[state]
         fn idle(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Enter => Transition(Superstate::loading().into()),
-                Event::Log => Transition(Superstate::logging().into()),
+                Event::Enter => Transition(Superstate::loading().into(), ()),
+                Event::Log => Transition(Superstate::logging().into(), ()),
                 Event::Leave => Handled,
             }
         }
@@ -111,7 +111,7 @@ mod house {
         #[submachine(machine = door::Door, field = door, factory = Self::make_door)]
         fn loading(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Leave => Transition(State::idle().into()),
+                Event::Leave => Transition(State::idle().into(), ()),
                 Event::Enter | Event::Log => Handled,
             }
         }
@@ -119,7 +119,7 @@ mod house {
         #[submachine(machine = logger::Logger, field = log)]
         fn logging(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Leave => Transition(State::idle().into()),
+                Event::Leave => Transition(State::idle().into(), ()),
                 Event::Enter | Event::Log => Handled,
             }
         }

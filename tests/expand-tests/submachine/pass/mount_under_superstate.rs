@@ -40,12 +40,12 @@ impl Room {
     /// The fan keeps its storage between activations.
     #[submachine(machine = fan::Fan, field = fan, name = Cooling, superstate = powered)]
     fn cool() -> Outcome<Self> {
-        LocalTransition(State::cooling(fan::State::fast()).into())
+        LocalTransition(State::cooling(fan::State::fast()).into(), ())
     }
 
     #[superstate]
     fn powered() -> Outcome<Self> {
-        LocalTransition(State::lit().into())
+        LocalTransition(State::lit().into(), ())
     }
 }
 
