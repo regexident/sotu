@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::interrupt::poll_then_drop;
 use common::pending_once::pending_once;
 use common::trace;
 use futures::executor::block_on;
@@ -32,6 +33,7 @@ enum Note {
     Move,
     Out,
     Leave,
+    Stop,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -43,6 +45,10 @@ enum Input {
     Move,
     Out,
     Leave,
+    Stop,
+    #[expect(dead_code, reason = "no awaitable test sends this event")]
+    LocalStop,
+    Stay,
 }
 
 impl Machine for Probe {
@@ -84,6 +90,7 @@ impl IntoStateMachine for Probe {
             Note::Move => "effect move",
             Note::Out => "effect out",
             Note::Leave => "effect leave",
+            Note::Stop => "effect stop",
         });
         // Recording precedes the only await point, so a future dropped after
         // one poll stops inside an effect that has started.
@@ -110,6 +117,9 @@ impl State<Probe> for ProbeState {
                 Outcome::Transition(StateTarget::new(ProbeState::Outside).into(), Note::Out)
             }
             Input::Leave => Outcome::Transition(Target::ExitPoint(Done::Finished), Note::Leave),
+            Input::Stop => Outcome::Transition(Target::Terminate, Note::Stop),
+            Input::LocalStop => Outcome::LocalTransition(Target::Terminate, Note::Stop),
+            Input::Stay => Outcome::Handled,
         }
     }
 
@@ -234,4 +244,73 @@ fn root_exit_point_runs_effect_after_every_exit_action() {
         Some(&Termination::Exited(Done::Finished))
     );
     assert_eq!(trace::take(), ["exit left", "exit group", "effect leave"]);
+}
+
+// MARK: Terminate Pseudostate
+
+#[test]
+fn terminate_runs_its_effect_without_exit_actions_or_hooks() {
+    let mut machine = initialized_probe();
+
+    assert_eq!(
+        block_on(machine.handle(Input::Stop, &mut ())),
+        Some(&Termination::Terminated)
+    );
+    assert_eq!(trace::take(), ["effect stop"]);
+}
+
+// MARK: Resumption
+
+#[test]
+fn dropped_effect_runs_again_without_repeating_hooks_or_exits() {
+    let mut machine = initialized_probe();
+
+    assert!(!poll_then_drop(machine.handle(Input::Move, &mut ()), 1));
+
+    block_on(machine.handle(Input::Stay, &mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "exit left",
+            "effect move",
+            "effect move",
+            "enter right",
+            "after transition",
+        ]
+    );
+    assert_eq!(machine.state(), &ProbeState::Right);
+}
+
+#[test]
+fn dropped_exit_point_effect_runs_again_before_termination() {
+    let mut machine = initialized_probe();
+
+    assert!(!poll_then_drop(machine.handle(Input::Leave, &mut ()), 1));
+    assert!(!machine.is_terminated());
+
+    assert_eq!(block_on(machine.handle(Input::Stay, &mut ())), None);
+
+    assert_eq!(
+        machine.termination(),
+        Some(&Termination::Exited(Done::Finished))
+    );
+    assert_eq!(
+        trace::take(),
+        ["exit left", "exit group", "effect leave", "effect leave"]
+    );
+}
+
+#[test]
+fn dropped_terminate_effect_runs_again_before_termination() {
+    let mut machine = initialized_probe();
+
+    assert!(!poll_then_drop(machine.handle(Input::Stop, &mut ()), 1));
+    assert!(!machine.is_terminated());
+
+    assert_eq!(block_on(machine.handle(Input::Stay, &mut ())), None);
+
+    assert!(machine.is_terminated());
+    assert_eq!(trace::take(), ["effect stop", "effect stop"]);
 }
