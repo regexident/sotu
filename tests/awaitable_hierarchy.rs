@@ -20,7 +20,7 @@ use proptest::{prop_assert_eq, prop_assume};
 use sotu::awaitable::StateExt as _;
 use sotu::blocking::StateExt as _;
 use sotu::private::composite_target;
-use sotu::{Machine, Outcome, StateTarget};
+use sotu::{Decision, Machine, StateTarget, Target};
 use std::iter::successors;
 use test_strategy::proptest;
 
@@ -167,7 +167,16 @@ fn exit_awaits_exit_actions_innermost_first() {
 
 // MARK: Dispatch
 
-fn run_async_tree(leaf: Leaf, input: Input) -> ((Outcome<AsyncTree>, usize), Vec<Record>) {
+/// The target, locality and handler depth that `decision` reports.
+fn parts<M: Machine>(decision: &Decision<M>) -> (Option<&Target<M>>, bool, usize) {
+    (
+        decision.target(),
+        decision.is_local(),
+        decision.handler_depth(),
+    )
+}
+
+fn run_async_tree(leaf: Leaf, input: Input) -> (Decision<AsyncTree>, Vec<Record>) {
     let mut tree = AsyncTree::default();
     let result = block_on(async_state_for(leaf).handle(&mut tree, input, &mut ()));
 
@@ -193,7 +202,7 @@ fn node_records(node: Node) -> [Record; 3] {
 fn event_bubbles_to_top_with_awaited_hooks() {
     let (result, trace) = run_async_tree(Leaf::B1, Input::Ignore);
 
-    assert_eq!(result, (Outcome::Handled, 0));
+    assert_eq!(parts(&result), (None, false, 0));
     assert_eq!(
         trace,
         [
@@ -210,10 +219,9 @@ fn event_bubbles_to_top_with_awaited_hooks() {
 fn first_non_super_outcome_wins() {
     let (result, trace) = run_async_tree(Leaf::B1, Input::LocalFromA(InnerLeaf::A1));
 
-    assert_eq!(
-        result,
-        (Outcome::LocalTransition(AsyncTreeState::A1.into()), 1)
-    );
+    let expected = Target::State(StateTarget::new(AsyncTreeState::A1));
+
+    assert_eq!(parts(&result), (Some(&expected), true, 1));
     assert_eq!(
         trace,
         [

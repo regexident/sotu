@@ -2,7 +2,7 @@ use crate::{Machine, Target};
 
 /// The result of dispatching an event along the active path of the machine `M`.
 ///
-/// [`StateExt::handle`](crate::blocking::StateExt::handle) and
+/// `StateExt::handle` in both modes and the blocking
 /// [`SuperstateExt::handle`](crate::blocking::SuperstateExt::handle) return a
 /// `Decision`. It records what the deciding node chose: the depth at which the
 /// event is handled and the transition, if any. The transition has not been

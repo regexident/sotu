@@ -1,6 +1,7 @@
 use core::mem;
 
-use crate::{Outcome, Target, Termination};
+use crate::decision::Decided;
+use crate::{Target, Termination};
 
 use super::ext::leave_silently;
 use super::{IntoStateMachine, State, StateExt};
@@ -132,12 +133,17 @@ impl<M: IntoStateMachine> Inner<M> {
             return None;
         }
 
-        let (outcome, handler_depth) =
-            StateExt::<M>::handle(&mut self.state, &mut self.shared_storage, event, context).await;
+        let (decided, handler_depth) =
+            StateExt::<M>::handle(&mut self.state, &mut self.shared_storage, event, context)
+                .await
+                .into_parts();
 
-        match outcome {
-            Outcome::Handled | Outcome::Super => None,
-            Outcome::Transition(Target::State(mut target)) => {
+        match decided {
+            Decided::Handled => None,
+            Decided::Transition {
+                target: Target::State(mut target),
+                local: false,
+            } => {
                 let (exit_levels, enter_levels) =
                     StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
                 let target = target.into_leaf();
@@ -147,7 +153,10 @@ impl<M: IntoStateMachine> Inner<M> {
 
                 None
             }
-            Outcome::LocalTransition(Target::State(mut target)) => {
+            Decided::Transition {
+                target: Target::State(mut target),
+                local: true,
+            } => {
                 let (exit_levels, enter_levels) = StateExt::<M>::local_transition_path(
                     &mut self.state,
                     &mut target,
@@ -160,8 +169,10 @@ impl<M: IntoStateMachine> Inner<M> {
 
                 None
             }
-            Outcome::Transition(Target::ExitPoint(exit))
-            | Outcome::LocalTransition(Target::ExitPoint(exit)) => {
+            Decided::Transition {
+                target: Target::ExitPoint(exit),
+                ..
+            } => {
                 let levels = StateExt::<M>::depth(&mut self.state);
 
                 self.pending = Some(Pending::Terminate {
@@ -173,8 +184,10 @@ impl<M: IntoStateMachine> Inner<M> {
 
                 self.termination.as_ref()
             }
-            Outcome::Transition(Target::Terminate)
-            | Outcome::LocalTransition(Target::Terminate) => {
+            Decided::Transition {
+                target: Target::Terminate,
+                ..
+            } => {
                 // The pseudostate runs no action, so nothing is awaited and no
                 // pending record is needed to resume it.
                 leave_silently::<M>(&mut self.state, &mut self.shared_storage);
