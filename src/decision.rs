@@ -1,3 +1,5 @@
+use core::fmt;
+
 use crate::{Machine, Target};
 
 /// The result of dispatching an event along the active path of the machine `M`.
@@ -8,6 +10,9 @@ use crate::{Machine, Target};
 /// event is handled and the transition, if any. The transition has not been
 /// carried out, so no exit action, entry action or transition hook has run for
 /// it.
+///
+/// `Decision<M>` implements [`Debug`](fmt::Debug) exactly when [`Target<M>`]
+/// does.
 pub struct Decision<M: Machine> {
     decided: Decided<M>,
     handler_depth: usize,
@@ -74,5 +79,20 @@ impl<M: Machine> Decision<M> {
     /// Split the decision into what was chosen and the handler depth.
     pub(crate) fn into_parts(self) -> (Decided<M>, usize) {
         (self.decided, self.handler_depth)
+    }
+}
+
+// The impl is written by hand because a derive would bound `M` itself, while
+// only the types `M` names are stored.
+impl<M: Machine> fmt::Debug for Decision<M>
+where
+    Target<M>: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Decision")
+            .field("handler_depth", &self.handler_depth())
+            .field("target", &self.target())
+            .field("is_local", &self.is_local())
+            .finish()
     }
 }
