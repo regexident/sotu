@@ -1,0 +1,23 @@
+error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mounts = ();`
+  --> /tests/expand-tests/api/fail/invalid_mounts.rs:<ROW>:<COL>
+   |
+26 |     type Mounts = u8;
+   |                   ^^ the trait `Mounts<Blinky>` is not implemented for `u8`
+   |
+   = help: the trait `Mounts<M>` is implemented for `()`
+note: required by a bound in `sotu::Machine::Mounts`
+  --> /src/machine.rs:<ROW>:<COL>
+   |
+89 |     type Mounts: crate::private::Mounts<Self>;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Machine::Mounts`
+
+error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mounts = ();`
+  --> /tests/expand-tests/api/fail/invalid_mounts.rs:<ROW>:<COL>
+   |
+71 |     let decision =
+   |         ^^^^^^^^ the trait `Mounts<Blinky>` is not implemented for `u8`
+   |
+   = help: the trait `Mounts<M>` is implemented for `()`
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `<CRATE>` (bin "<BIN>") due to <N> previous errors
