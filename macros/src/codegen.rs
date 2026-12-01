@@ -10,7 +10,7 @@ use syn::{
 
 use crate::analyze::{HooksModel, Mode};
 use crate::lower::{
-    ActionArmIr, ActionDispatchIr, ArmIr, CallIr, DispatchIr, FieldIr, Ir, MachineIr,
+    ActionArmIr, ActionDispatchIr, ArmIr, CallIr, DispatchIr, ExitRecordIr, FieldIr, Ir, MachineIr,
     MountActionIr, MountIr, NodeTypeIr, ParentArmIr, ParentDispatchIr, ParentFieldIr, ParentIr,
     PatternIr, StateEnumIr, SuperstateIr, generated_ident,
 };
@@ -39,7 +39,12 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
         .as_ref()
         .map(|superstate| superstate_enum(superstate, mounts));
 
-    let machine = machine_impl(&ir.machine);
+    let exit_records = ir
+        .exit_records
+        .as_ref()
+        .map(|records| exit_record_items(&ir.machine, mounts, records));
+
+    let machine = machine_impl(&ir.machine, ir.exit_records.as_ref());
     let into_state_machine = into_state_machine_impl(&ir.machine, mode);
     let dispatch = dispatch_impl(&ir.dispatch, mounts, mode);
 
@@ -58,6 +63,8 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
         #state_enum
 
         #superstate_enum
+
+        #exit_records
 
         #machine
 
@@ -360,7 +367,7 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
 /// The conversions are generated per machine because a blanket impl over
 /// `Machine::State` would overlap with the reflexive `From` impl. They sit next
 /// to the `Machine` impl so that a `custom` state enum receives them too.
-fn machine_impl(machine: &MachineIr) -> TokenStream {
+fn machine_impl(machine: &MachineIr, exit_records: Option<&ExitRecordIr>) -> TokenStream {
     let MachineIr {
         shared_storage,
         generics,
@@ -372,13 +379,17 @@ fn machine_impl(machine: &MachineIr) -> TokenStream {
 
     let (impl_generics, _, where_clause) = generics.split_for_impl();
     let state = state_type(state);
+    let mounts = match exit_records {
+        Some(records) => records.names.mounts.to_token_stream(),
+        None => quote!(()),
+    };
 
     quote! {
         impl #impl_generics ::sotu::Machine for #shared_storage #where_clause {
             type State = #state;
             type ExitPoint = #exit_point_type;
             type Effect = ();
-            type Mounts = ();
+            type Mounts = #mounts;
 
             fn initial() -> ::sotu::StateTarget<Self> {
                 ::core::convert::Into::into(#initial)
@@ -585,6 +596,140 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
         type Event = #event_type;
         type Context<'ctx, 'data: 'ctx> = #context_type;
         type Superstate<'sub> = #superstate where Self: 'sub;
+    }
+}
+
+// MARK: Exit Records
+
+/// Return the type of the mount set of the mounted `machine`, through which
+/// every operation on its exit records goes.
+fn child_mount_set(machine: &Type) -> TokenStream {
+    quote! {
+        <<#machine as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<#machine>>
+    }
+}
+
+/// Generate `progress` of the parent as the machine mounted at `mount_depth`
+/// counts it, next to the parent's record `exits`.
+///
+/// The result has a meaning only while the active depth of the parent has not
+/// passed the mount node. The child's own effect is the outermost exactly when
+/// no enclosing record holds an own effect.
+fn child_progress(progress: &Ident, exits: &Ident, mount_depth: usize) -> TokenStream {
+    quote! {
+        ::sotu::private::ExitProgress {
+            active_depth: #progress.active_depth.saturating_sub(#mount_depth),
+            boundary_depth: #progress.boundary_depth.saturating_sub(#mount_depth),
+            outermost: #progress.outermost && #exits.own.is_none(),
+        }
+    }
+}
+
+/// Generate the mount set of a machine with mounts, its record types and its
+/// `Mounts` impl.
+///
+/// The record types take the records of the mounted machines as type
+/// parameters, so each derived trait applies exactly when those records
+/// implement it.
+fn exit_record_items(
+    machine: &MachineIr,
+    mounts: &[MountIr],
+    records: &ExitRecordIr,
+) -> TokenStream {
+    let shared_storage = &machine.shared_storage;
+    let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
+    let ExitRecordIr { visibility, names } = records;
+    let mount_set = &names.mounts;
+    let exits_type = &names.exits;
+    let inner_type = &names.inner_exits;
+    let exits = generated_ident("exits");
+    let progress = generated_ident("progress");
+    let effect = generated_ident("effect");
+    let child_exits = generated_ident("child_exits");
+    let effect_type = quote!(<#shared_storage as ::sotu::Machine>::Effect);
+    let variants: Vec<&Ident> = mounts.iter().map(|mount| &mount.variant).collect();
+
+    let child_types = mounts.iter().map(|mount| {
+        let mount_set = child_mount_set(&mount.machine);
+
+        quote!(#mount_set::Exits)
+    });
+
+    let due_arms = mounts.iter().map(|mount| {
+        let MountIr {
+            variant,
+            machine,
+            depth,
+            ..
+        } = mount;
+
+        let mount_set = child_mount_set(machine);
+        let translated = child_progress(&progress, &exits, *depth);
+
+        quote! {
+            ::core::option::Option::Some(#inner_type::#variant(#child_exits)) => {
+                #progress.active_depth >= #depth
+                    && #mount_set::has_due_exit(#child_exits, #translated)
+            }
+        }
+    });
+
+    quote! {
+        #[doc(hidden)]
+        #visibility struct #mount_set;
+
+        #[doc(hidden)]
+        #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+        #visibility struct #exits_type<Own, Inner> {
+            pub own: ::core::option::Option<Own>,
+            pub inner: ::core::option::Option<Inner>,
+        }
+
+        #[doc(hidden)]
+        #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+        #visibility enum #inner_type<#(#variants),*> {
+            #(#variants(#variants),)*
+        }
+
+        impl #impl_generics ::sotu::private::Mounts<#shared_storage> for #mount_set
+        #where_clause
+        {
+            type Exits = #exits_type<#effect_type, #inner_type<#(#child_types),*>>;
+
+            fn exits(#effect: #effect_type) -> Self::Exits {
+                #exits_type {
+                    own: ::core::option::Option::Some(#effect),
+                    inner: ::core::option::Option::None,
+                }
+            }
+
+            fn empty_exits() -> Self::Exits {
+                #exits_type {
+                    own: ::core::option::Option::None,
+                    inner: ::core::option::Option::None,
+                }
+            }
+
+            fn own_effect(#exits: &Self::Exits) -> ::core::option::Option<&#effect_type> {
+                #exits.own.as_ref()
+            }
+
+            fn clear_own_effect(#exits: &mut Self::Exits) {
+                #exits.own = ::core::option::Option::None;
+            }
+
+            fn has_due_exit(
+                #exits: &Self::Exits,
+                #progress: ::sotu::private::ExitProgress,
+            ) -> bool {
+                let inner_is_due = match &#exits.inner {
+                    #(#due_arms)*
+                    ::core::option::Option::None => false,
+                };
+
+                inner_is_due || (#exits.own.is_some() && #progress.own_effect_is_due())
+            }
+        }
     }
 }
 
