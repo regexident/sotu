@@ -158,6 +158,7 @@ impl<M: IntoStateMachine> Inner<M> {
                 target: Target::State(mut target),
                 local: false,
                 exits,
+                ..
             } => {
                 let (exit_levels, enter_levels) =
                     StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
@@ -172,6 +173,7 @@ impl<M: IntoStateMachine> Inner<M> {
                 target: Target::State(mut target),
                 local: true,
                 exits,
+                ..
             } => {
                 let (exit_levels, enter_levels) = StateExt::<M>::local_transition_path(
                     &mut self.state,
@@ -207,18 +209,19 @@ impl<M: IntoStateMachine> Inner<M> {
             Decided::Transition {
                 target: Target::Terminate,
                 exits,
+                crossing_depth,
                 ..
             } => {
                 let leaf_depth = StateExt::<M>::depth(&mut self.state);
 
-                // The pseudostate keeps every level active, so no exit action
-                // runs, and only the effect is awaited.
+                // Only the levels below a crossed mount node are exited. The
+                // levels that stay active run no exit action.
                 self.pending = Some(Pending::Terminate {
                     termination: Termination::Terminated,
                     exits,
                     exited: 0,
                     leaf_depth,
-                    boundary_depth: leaf_depth,
+                    boundary_depth: crossing_depth.unwrap_or(leaf_depth),
                     silent: true,
                 });
                 self.drive_pending(context).await;

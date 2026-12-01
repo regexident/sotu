@@ -96,7 +96,15 @@ pub enum NodeOutcome<M: crate::Machine> {
     ExitPoint(M::ExitPoint, <M::Mounts as Mounts<M>>::Exits),
     /// Terminate the root machine through the terminate pseudostate, running
     /// the effects of the record first.
-    Terminate(<M::Mounts as Mounts<M>>::Exits),
+    Terminate {
+        /// The effects that run before the machine terminates.
+        exits: <M::Mounts as Mounts<M>>::Exits,
+        /// Levels between the visited node and the mount node whose exit point
+        /// handler chose the pseudostate, so that the levels below the mount
+        /// node are exited first. `None` if no exit point handler chose it, in
+        /// which case no level is exited.
+        handler_offset: Option<usize>,
+    },
     /// Skip nodes and continue dispatch `mount_offset` levels above the
     /// visited node.
     DeferToMount {
@@ -132,7 +140,14 @@ where
                 .field(exit_point)
                 .field(exits)
                 .finish(),
-            Self::Terminate(exits) => f.debug_tuple("Terminate").field(exits).finish(),
+            Self::Terminate {
+                exits,
+                handler_offset,
+            } => f
+                .debug_struct("Terminate")
+                .field("exits", exits)
+                .field("handler_offset", handler_offset)
+                .finish(),
             Self::DeferToMount { mount_offset } => f
                 .debug_struct("DeferToMount")
                 .field("mount_offset", mount_offset)
@@ -150,7 +165,16 @@ where
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Handled, Self::Handled) | (Self::Super, Self::Super) => true,
-            (Self::Terminate(first), Self::Terminate(second)) => first == second,
+            (
+                Self::Terminate {
+                    exits,
+                    handler_offset,
+                },
+                Self::Terminate {
+                    exits: other_exits,
+                    handler_offset: other_handler_offset,
+                },
+            ) => exits == other_exits && handler_offset == other_handler_offset,
             (
                 Self::Transition {
                     target,
@@ -234,7 +258,7 @@ impl<M: crate::Machine> NodeOutcome<M> {
     ///
     /// A target that names an exit point or the terminate pseudostate leaves
     /// the machine regardless of the kind. The handler offset of a state
-    /// transition is `0`.
+    /// transition is `0`, and a termination has none.
     fn from_target(target: Target<M>, kind: TransitionKind, effect: M::Effect) -> Self {
         let exits = <M::Mounts as Mounts<M>>::exits(effect);
 
@@ -246,12 +270,15 @@ impl<M: crate::Machine> NodeOutcome<M> {
                 exits,
             },
             Target::ExitPoint(exit_point) => Self::ExitPoint(exit_point, exits),
-            Target::Terminate => Self::Terminate(exits),
+            Target::Terminate => Self::Terminate {
+                exits,
+                handler_offset: None,
+            },
         }
     }
 
-    /// Return the outcome with the handler offset of a transition set to
-    /// `handler_offset`.
+    /// Return the outcome with the handler offset of a transition or
+    /// termination set to `handler_offset`.
     ///
     /// All other variants are returned unchanged.
     pub fn with_handler_offset(self, handler_offset: usize) -> Self {
@@ -266,6 +293,10 @@ impl<M: crate::Machine> NodeOutcome<M> {
                 kind,
                 handler_offset,
                 exits,
+            },
+            Self::Terminate { exits, .. } => Self::Terminate {
+                exits,
+                handler_offset: Some(handler_offset),
             },
             other => other,
         }

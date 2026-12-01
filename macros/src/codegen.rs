@@ -2385,7 +2385,7 @@ fn projection_impl(machine: &MachineIr, mounts: &[MountIr], mode: Mode) -> Optio
 /// machines. An exit point of the child goes to the mount's exit point
 /// handler, and without one the child is exit pointless, so its exit point type
 /// is uninhabited. The terminate pseudostate passes the mount boundary without
-/// calling the exit point handler.
+/// calling the exit point handler, and keeps its handler offset.
 ///
 /// The effects of a generated child are `()`, so its record is discarded and a
 /// lifted outcome carries an empty record of the parent.
@@ -2436,9 +2436,13 @@ fn lifted_outcome(
                 exits: #empty_exits,
             },
             #exit_point_arm
-            ::sotu::private::NodeOutcome::Terminate(_) => {
-                ::sotu::private::NodeOutcome::Terminate(#empty_exits)
-            }
+            ::sotu::private::NodeOutcome::Terminate {
+                exits: _,
+                handler_offset,
+            } => ::sotu::private::NodeOutcome::Terminate {
+                exits: #empty_exits,
+                handler_offset,
+            },
             ::sotu::private::NodeOutcome::DeferToMount { mount_offset } => {
                 ::sotu::private::NodeOutcome::DeferToMount { mount_offset }
             }
@@ -2450,12 +2454,13 @@ fn lifted_outcome(
 /// and the expression that turns its answer into the parent's `NodeOutcome`.
 ///
 /// The visited child node lies `mount_offset` levels below the mount node, so
-/// a transition is handled by the mount node, and `Super` continues
-/// at the mount node, skipping the child nodes above the visited one. An exit
-/// of the parent stays an exit and leaves through the next mount boundary or
-/// terminates the root. The `submachine` input borrows the instance again
-/// after the child's dispatch returned, and without the instance, which only
-/// user code can empty, the exit point handler is skipped as if it returned `Super`.
+/// a transition is handled by the mount node, a termination exits the levels
+/// below the mount node first, and `Super` continues at the mount node,
+/// skipping the child nodes above the visited one. An exit of the parent stays
+/// an exit and leaves through the next mount boundary or terminates the root.
+/// The `submachine` input borrows the instance again after the child's dispatch
+/// returned, and without the instance, which only user code can empty, the exit
+/// point handler is skipped as if it returned `Super`.
 fn exit_point_handler_answer(
     shared_storage: &Type,
     mount: &MountIr,

@@ -64,6 +64,7 @@ impl<M: IntoStateMachine> Inner<M> {
                 target: Target::State(mut target),
                 local: false,
                 exits,
+                ..
             } => {
                 let (exit_levels, enter_levels) =
                     StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
@@ -77,6 +78,7 @@ impl<M: IntoStateMachine> Inner<M> {
                 target: Target::State(mut target),
                 local: true,
                 exits,
+                ..
             } => {
                 let (exit_levels, enter_levels) = StateExt::<M>::local_transition_path(
                     &mut self.state,
@@ -97,8 +99,9 @@ impl<M: IntoStateMachine> Inner<M> {
             Decided::Transition {
                 target: Target::Terminate,
                 exits,
+                crossing_depth,
                 ..
-            } => self.terminate_silently(exits, context),
+            } => self.terminate_silently(exits, crossing_depth, context),
         }
     }
 
@@ -227,17 +230,23 @@ impl<M: IntoStateMachine> Inner<M> {
         self.termination.as_ref()
     }
 
-    /// Run the effects of `exits`, release the mounted instances of the active
-    /// path and record the termination through the terminate pseudostate.
+    /// Exit the levels below `crossing_depth`, run the effects of `exits`,
+    /// release the mounted instances that are still held and record the
+    /// termination through the terminate pseudostate.
     ///
-    /// The state stays in place for inspection, and no exit action or
+    /// Without a `crossing_depth` every level stays active. The state stays in
+    /// place for inspection. No exit action of a level that stays active and no
     /// transition hook runs.
     fn terminate_silently(
         &mut self,
         exits: <M::Mounts as Mounts<M>>::Exits,
+        crossing_depth: Option<usize>,
         context: &mut M::Context<'_, '_>,
     ) -> Option<&Termination<M::ExitPoint>> {
-        self.exit_with_effects(exits, 0, context);
+        let leaf_depth = StateExt::<M>::depth(&mut self.state);
+        let boundary_depth = crossing_depth.unwrap_or(leaf_depth);
+
+        self.exit_with_effects(exits, leaf_depth - boundary_depth, context);
 
         leave_silently::<M>(&mut self.state, &mut self.shared_storage);
 

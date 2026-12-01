@@ -111,6 +111,10 @@ pub(crate) enum Decided<M: Machine> {
         local: bool,
         /// The effects that run while the transition exits.
         exits: <M::Mounts as Mounts<M>>::Exits,
+        /// The depth of the mount node whose exit point handler chose the
+        /// terminate pseudostate. Levels deeper than it are exited before the
+        /// machine terminates. `None` for every other transition.
+        crossing_depth: Option<usize>,
     },
 }
 
@@ -151,7 +155,9 @@ impl<M: Machine> Decision<M> {
     /// Return the decision to move to `target`, handled by the node at
     /// `handler_depth`, running the effects of `exits`.
     ///
-    /// `local` must be `false` unless `target` is a state target.
+    /// `local` must be `false` unless `target` is a state target. A transition
+    /// to the terminate pseudostate is built with
+    /// [`terminate`](Decision::terminate).
     pub(crate) fn transition(
         target: Target<M>,
         local: bool,
@@ -163,8 +169,30 @@ impl<M: Machine> Decision<M> {
                 target,
                 local,
                 exits,
+                crossing_depth: None,
             },
             handler_depth,
+        }
+    }
+
+    /// Return the decision to terminate through the terminate pseudostate,
+    /// chosen at `visited_depth`, running the effects of `exits`.
+    ///
+    /// `crossing_depth` is the depth of the mount node whose exit point handler
+    /// chose the pseudostate, and then also the handler depth of the decision.
+    pub(crate) fn terminate(
+        visited_depth: usize,
+        crossing_depth: Option<usize>,
+        exits: <M::Mounts as Mounts<M>>::Exits,
+    ) -> Self {
+        Self {
+            decided: Decided::Transition {
+                target: Target::Terminate,
+                local: false,
+                exits,
+                crossing_depth,
+            },
+            handler_depth: crossing_depth.unwrap_or(visited_depth),
         }
     }
 

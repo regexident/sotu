@@ -34,7 +34,7 @@ enum ChainInput {
     Unaddressed,
     Defer(usize),
     External(usize),
-    Terminate,
+    Terminate(Option<usize>),
 }
 
 #[derive(Default)]
@@ -146,7 +146,10 @@ impl State<Chain> for ChainState {
                 handler_offset,
                 exits: Some(()),
             },
-            ChainInput::Terminate => NodeOutcome::Terminate(Some(())),
+            ChainInput::Terminate(handler_offset) => NodeOutcome::Terminate {
+                exits: Some(()),
+                handler_offset,
+            },
         };
 
         Dispatched { outcome, event }
@@ -355,9 +358,17 @@ fn handler_offset_moves_handling_depth() {
 
 #[test]
 fn terminate_reports_deciding_node_depth() {
-    let (result, trace) = run_chain(ChainInput::Terminate);
+    let (result, trace) = run_chain(ChainInput::Terminate(None));
 
     assert_eq!(parts(&result), (Some(&Target::Terminate), false, 3));
+    assert_eq!(trace, chain_node_records(ChainNode::Leaf));
+}
+
+#[test]
+fn terminate_with_handler_offset_reports_handling_depth() {
+    let (result, trace) = run_chain(ChainInput::Terminate(Some(1)));
+
+    assert_eq!(parts(&result), (Some(&Target::Terminate), false, 2));
     assert_eq!(trace, chain_node_records(ChainNode::Leaf));
 }
 
