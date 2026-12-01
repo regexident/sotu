@@ -34,6 +34,27 @@ pub(crate) struct Ir {
     pub(crate) superstate: Option<SuperstateIr>,
     /// The mounted submachines in declaration order.
     pub(crate) mounts: Vec<MountIr>,
+    /// The hidden types that carry the exit-side effects of the machine, or
+    /// `None` if it has no mounts and `()` serves as its mount set.
+    pub(crate) exit_records: Option<ExitRecordIr>,
+}
+
+/// The hidden types that carry the exit-side effects of a machine with mounts.
+pub(crate) struct ExitRecordIr {
+    /// The visibility of the types, which is that of the state enum.
+    pub(crate) visibility: Visibility,
+    /// The names of the types.
+    pub(crate) names: ExitRecordNames,
+}
+
+/// The names of the types that carry the exit-side effects of a machine.
+pub(crate) struct ExitRecordNames {
+    /// The mount set, which implements `sotu::private::Mounts`.
+    pub(crate) mounts: Ident,
+    /// The record of one transition.
+    pub(crate) exits: Ident,
+    /// The enum of the records of the mounted machines.
+    pub(crate) inner_exits: Ident,
 }
 
 /// A submachine mounted as a composite node.
@@ -435,6 +456,48 @@ pub(crate) fn lower(model: &Model) -> Ir {
             .iter()
             .map(|mount| lower_mount(model, mount))
             .collect(),
+        exit_records: (!model.mounts.is_empty()).then(|| ExitRecordIr {
+            visibility: model.visibility.clone(),
+            names: ExitRecordNames::of(&model.shared_storage),
+        }),
+    }
+}
+
+// MARK: Exit Records
+
+impl ExitRecordNames {
+    /// Derive the names from the last path segment of `shared_storage`, so
+    /// machines whose storage types differ in that segment can share a module.
+    pub(crate) fn of(shared_storage: &Type) -> Self {
+        let mut ty = shared_storage;
+
+        // A type that `macro_rules!` passes through arrives wrapped in an
+        // invisible group.
+        loop {
+            match ty {
+                Type::Group(group) => ty = &group.elem,
+                Type::Paren(parenthesized) => ty = &parenthesized.elem,
+                _ => break,
+            }
+        }
+
+        let segment = match ty {
+            Type::Path(path) => path.path.segments.last(),
+            _ => None,
+        };
+
+        // A shared storage without a path still gets names, so that rustc
+        // reports whatever it rejects about the type itself.
+        let name = segment.map_or_else(
+            || Ident::new("Machine", Span::call_site()),
+            |segment| segment.ident.clone(),
+        );
+
+        Self {
+            mounts: format_ident!("__{name}Mounts"),
+            exits: format_ident!("__{name}Exits"),
+            inner_exits: format_ident!("__{name}InnerExits"),
+        }
     }
 }
 
