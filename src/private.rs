@@ -483,6 +483,19 @@ pub trait AwaitableSubmachine: Submachine {
     where
         Self: 'sub;
 
+    /// Run the innermost effect of `exits` that is due at `progress` and remove
+    /// it from the record once it completed.
+    ///
+    /// `progress` counts levels inside this machine. If the returned future is
+    /// dropped before it completed, the effect stays in `exits` and the next
+    /// call runs it again from its start.
+    fn run_next_due_exit<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        exits: &mut <<Self as crate::Machine>::Mounts as Mounts<Self>>::Exits,
+        progress: ExitProgress,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()>;
+
     /// Leave `superstate` without running its exit action.
     ///
     /// The instance of a mount node is released, and every other node is left
