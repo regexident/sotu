@@ -42,12 +42,15 @@
 //! "description.rs".
 
 mod awaitable_gadget;
+mod awaitable_generated;
 mod awaitable_mini;
 pub mod description;
 mod gadget;
 mod generated;
 mod mini;
 
+pub(crate) use awaitable_generated::plain::Parent as AwaitableGenerated;
+pub(crate) use awaitable_generated::recovering::Parent as AwaitableGeneratedRecovering;
 pub(crate) use generated::plain::Parent as Generated;
 pub(crate) use generated::recovering::Parent as GeneratedRecovering;
 
