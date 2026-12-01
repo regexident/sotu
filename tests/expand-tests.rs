@@ -109,6 +109,21 @@ mod action {
     }
 }
 
+mod api {
+    #[test]
+    pub fn pass() {
+        tryexpand::expand(["tests/expand-tests/api/pass/**/*.rs"]).and_check();
+    }
+
+    #[test]
+    pub fn fail() {
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/api/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
+    }
+}
+
 mod serde {
     #[test]
     pub fn pass() {
