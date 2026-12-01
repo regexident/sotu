@@ -408,7 +408,12 @@ mod blocking {
         );
         assert_eq!(
             trace::take(),
-            ["gear exit point handler", "gear dropped", "gearbox dropped"]
+            [
+                "gear exit point handler",
+                "exit turning",
+                "gear dropped",
+                "gearbox dropped"
+            ]
         );
         assert!(machine.gearbox.is_none());
         assert_eq!(
@@ -843,8 +848,29 @@ mod awaitable {
         );
         assert_eq!(
             trace::take(),
-            ["gear exit point handler", "gear dropped", "gearbox dropped"]
+            [
+                "gear exit point handler",
+                "exit turning",
+                "gear dropped",
+                "gearbox dropped"
+            ]
         );
         assert!(machine.gearbox.is_none());
+    }
+
+    #[test]
+    fn interrupted_exit_before_terminate_resumes() {
+        let mut machine = drive_machine();
+
+        assert!(!poll_then_drop(machine.handle(gear::Jam, &mut ()), 1));
+        assert_eq!(trace::take(), ["gear exit point handler"]);
+        assert_eq!(machine.termination(), None);
+
+        assert_eq!(block_on(machine.handle(gear::Halt, &mut ())), None);
+        assert_eq!(
+            trace::take(),
+            ["exit turning", "gear dropped", "gearbox dropped"]
+        );
+        assert_eq!(machine.termination(), Some(&Termination::Terminated));
     }
 }

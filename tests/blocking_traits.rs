@@ -212,7 +212,7 @@ fn node_outcome_from_outcome_maps_every_variant() {
 }
 
 #[test]
-fn with_handler_offset_sets_only_transition_offsets() {
+fn with_handler_offset_sets_only_transition_and_termination_offsets() {
     assert_eq!(
         NodeOutcome::<Bytes>::Transition {
             target: StateTarget::new(1),
@@ -226,6 +226,17 @@ fn with_handler_offset_sets_only_transition_offsets() {
             kind: TransitionKind::Local,
             handler_offset: 2,
             exits: Some(()),
+        }
+    );
+    assert_eq!(
+        NodeOutcome::<Bytes>::Terminate {
+            exits: Some(()),
+            handler_offset: None,
+        }
+        .with_handler_offset(2),
+        NodeOutcome::Terminate {
+            exits: Some(()),
+            handler_offset: Some(2),
         }
     );
     assert_eq!(
