@@ -5,7 +5,8 @@
 //!
 //! [`state_machine`] turns an impl block of handlers into a complete state
 //! machine, and the item attributes [`state`], [`superstate`], [`submachine`],
-//! [`action`] and [`exit_point_handler`] mark the functions it consumes.
+//! [`action`], [`exit_point_handler`] and [`effect_handler`] mark the functions
+//! it consumes.
 //! [`derive@Event`] builds the event enum that a machine and its parents share.
 
 mod analyze;
@@ -539,6 +540,39 @@ pub fn action(
 /// ```
 #[proc_macro_attribute]
 pub fn exit_point_handler(
+    _arguments: proc_macro::TokenStream,
+    item: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    item
+}
+
+/// Mark a function as the effect handler inside a `#[state_machine]` impl block.
+///
+/// A machine that declares `effect = Type` on `#[state_machine]` declares
+/// exactly one effect handler, which runs the effects of its transitions. The
+/// attribute takes no arguments. The inputs are an optional receiver (`&self`
+/// or `&mut self`), the effect by reference, named `effect` unless
+/// `effect_identifier` renames it, and an optional context. The effect handler
+/// takes no event, no `submachine`, no exit value and no local storage, so an
+/// effect value carries everything it needs from the handler that produced it.
+/// An effect handler may be an `async fn`, which makes the machine awaitable.
+///
+/// The enclosing `#[state_machine]` attribute interprets the arguments and
+/// removes this attribute from its output. Outside such a block this attribute
+/// has no effect: it ignores its arguments and returns the item unchanged.
+///
+/// # Examples
+///
+/// ```ignore
+/// #[effect_handler]
+/// fn apply(&mut self, effect: &Log) {
+///     match effect {
+///         Log::Opened => self.opened += 1,
+///     }
+/// }
+/// ```
+#[proc_macro_attribute]
+pub fn effect_handler(
     _arguments: proc_macro::TokenStream,
     item: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
