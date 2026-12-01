@@ -171,9 +171,11 @@ where
 /// exit actions of every active level and then the effect. It also terminates
 /// when a handler or an exit point handler at any depth returns
 /// [`Target::Terminate`](crate::Target::Terminate), which awaits only the
-/// effect and runs no exit action, exit point handler or transition hook. The
-/// machine records how it ended as a [`Termination`](crate::Termination), keeps its
-/// last state for inspection and ignores events until
+/// effect and runs no exit action, exit point handler or transition hook. As an
+/// exception, an exit point handler that returns it first awaits the exit
+/// actions of the levels below its mount node. The machine records how it ended
+/// as a [`Termination`](crate::Termination), keeps its last state for
+/// inspection and ignores events until
 /// [`restart`](InitializedStateMachine::restart) is awaited.
 ///
 /// # Cancellation
@@ -228,7 +230,9 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// the exit actions of every level of the active leaf, innermost first, then
     /// the effect, and fires no transition hook. Reaching
     /// [`Target::Terminate`](crate::Target::Terminate) awaits the effect and
-    /// runs no exit action, exit point handler or transition hook.
+    /// runs no exit action, exit point handler or transition hook. As an
+    /// exception, an exit point handler that returns it first awaits the exit
+    /// actions of the levels below its mount node.
     ///
     /// # Examples
     ///
@@ -446,9 +450,11 @@ where
 /// exit actions of every active level and then the effect. It also terminates
 /// when a handler or an exit point handler at any depth returns
 /// [`Target::Terminate`](crate::Target::Terminate), which awaits only the
-/// effect and runs no exit action, exit point handler or transition hook. The
-/// machine records how it ended as a [`Termination`](crate::Termination), keeps its
-/// last state for inspection and ignores events until
+/// effect and runs no exit action, exit point handler or transition hook. As an
+/// exception, an exit point handler that returns it first awaits the exit
+/// actions of the levels below its mount node. The machine records how it ended
+/// as a [`Termination`](crate::Termination), keeps its last state for
+/// inspection and ignores events until
 /// [`restart`](StateMachine::restart) is awaited.
 ///
 /// # Cancellation

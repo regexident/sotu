@@ -25,8 +25,9 @@ use crate::Machine;
 /// actions, through the machine's `call_effect`, which receives a reference to
 /// the value. A transition to an exit point runs the effect after the exit
 /// actions, and one to the terminate pseudostate runs the effect without any
-/// exit action. Code that a handler runs before it returns the outcome runs
-/// before any exit action. The effect of a machine without effects is `()`.
+/// exit action, apart from the crossing described for [`Target`]. Code that a
+/// handler runs before it returns the outcome runs before any exit action. The
+/// effect of a machine without effects is `()`.
 ///
 /// # Transition kinds
 ///
@@ -121,6 +122,11 @@ pub enum Outcome<M: Machine> {
 /// point handler and no transition hook, and the machine records
 /// [`Termination::Terminated`](crate::Termination::Terminated).
 ///
+/// As an exception, an exit point handler that answers an exit point with
+/// `Terminate` first exits the levels below its mount node, innermost first,
+/// which runs their exit actions. The mount node and the levels above it run
+/// none.
+///
 /// `Target<M>` implements [`Debug`](fmt::Debug), [`Clone`], [`Copy`],
 /// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`] and
 /// [`Machine::ExitPoint`] implement the trait, whether or not `M` does.
@@ -155,7 +161,9 @@ pub enum Target<M: Machine> {
     ExitPoint(M::ExitPoint),
     /// Reach the terminate pseudostate, which every machine has.
     ///
-    /// Terminates the root machine without running any exit action.
+    /// Terminates the root machine. The only exit actions that run are those of
+    /// the levels below the mount node of an exit point handler that returns
+    /// this target.
     Terminate,
 }
 

@@ -57,7 +57,9 @@
 //! the machine, which then ignores events until it is restarted. A handler or an exit point handler at
 //! any depth can instead return [`Target::Terminate`](crate::Target::Terminate),
 //! which runs the effect and terminates the root machine without running any
-//! exit action, exit point handler or transition hook.
+//! exit action, exit point handler or transition hook. As an exception, an exit
+//! point handler that does so first runs the exit actions of the levels below
+//! its mount node.
 //!
 //! A machine without handlers that take an event has the event type `()`,
 //! which is the tick event, and is driven with `step` instead of `handle`.
