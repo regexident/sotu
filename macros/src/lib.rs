@@ -244,7 +244,8 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// handler that returns `Transition(Target::ExitPoint(value), ())` at the root
 /// of a machine terminates it. A handler or an exit point handler that returns
 /// `Transition(Target::Terminate, ())` from any depth terminates the root
-/// machine without running exit actions.
+/// machine without running exit actions. As an exception, an exit point handler
+/// first runs those of the levels below its mount node.
 ///
 /// # Examples
 ///

@@ -52,9 +52,10 @@
 //! loses the event, because nothing is resumed for it. Progress is not part of
 //! the serialized form of a machine.
 //!
-//! Reaching [`Target::Terminate`](crate::Target::Terminate) runs no action and
-//! no transition hook, so the effect of the transition is its only await
-//! point.
+//! Reaching [`Target::Terminate`](crate::Target::Terminate) runs no transition
+//! hook, and the effect of the transition is its only await point. As an
+//! exception, an exit point handler that returns it also awaits the exit actions
+//! of the levels below its mount node.
 //!
 //! # Examples
 //!

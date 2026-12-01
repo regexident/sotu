@@ -171,7 +171,7 @@ machine enters the mount at the door's initial state.
 
 ## Termination
 
-A machine terminates either through an exit point at its root or through `Target::Terminate`. A root exit point runs the exit action of every active level. `Target::Terminate` can be returned by any handler or exit point handler at any depth. It runs the effect of the transition, terminates the whole root machine, runs no exit action, exit point handler or transition hook, and drops mounted `Option` instances innermost first. The `handle` method returns the `Termination` record, either `Exited(x)` or `Terminated`, from the call that terminated the machine. A terminated machine ignores events until `restart` returns it to its initial state.
+A machine terminates either through an exit point at its root or through `Target::Terminate`. A root exit point runs the exit action of every active level. `Target::Terminate` can be returned by any handler or exit point handler at any depth. It runs the effect of the transition, terminates the whole root machine, runs no exit action, exit point handler or transition hook, and drops mounted `Option` instances innermost first. As an exception, an exit point handler that returns it first runs the exit actions of the levels below its mount node. The `handle` method returns the `Termination` record, either `Exited(x)` or `Terminated`, from the call that terminated the machine. A terminated machine ignores events until `restart` returns it to its initial state.
 
 ## Feature flags
 
