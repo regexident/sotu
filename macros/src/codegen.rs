@@ -1,6 +1,6 @@
 //! Turn the lowered machine into tokens.
 
-use proc_macro2::{Ident, TokenStream};
+use proc_macro2::{Ident, Span, TokenStream};
 use quote::{ToTokens, format_ident, quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{
@@ -45,7 +45,7 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
         .map(|records| exit_record_items(&ir.machine, mounts, records));
 
     let machine = machine_impl(&ir.machine, ir.exit_records.as_ref());
-    let into_state_machine = into_state_machine_impl(&ir.machine, mode);
+    let into_state_machine = into_state_machine_impl(ir);
     let dispatch = dispatch_impl(&ir.dispatch, mounts, mode);
 
     let superstate_dispatch = ir
@@ -414,18 +414,30 @@ fn machine_impl(machine: &MachineIr, exit_records: Option<&ExitRecordIr>) -> Tok
     }
 }
 
-fn into_state_machine_impl(machine: &MachineIr, mode: Mode) -> TokenStream {
+fn into_state_machine_impl(ir: &Ir) -> TokenStream {
+    let mode = ir.mode;
+    let machine = &ir.machine;
     let shared_storage = &machine.shared_storage;
-    let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
+    // The exit runner calls into the mounted machines, which takes the same
+    // bounds as the dispatch into them.
+    let generics = with_mount_bounds(&machine.generics, &ir.mounts, mode);
+    let (impl_generics, _, where_clause) = generics.split_for_impl();
     let items = machine_items(machine);
     let hooks = hook_methods(machine, mode);
     let module = mode_module(mode);
+
+    let exit_runner = ir
+        .exit_records
+        .as_ref()
+        .map(|records| exit_runner_method(machine, &ir.mounts, records, mode));
 
     quote! {
         impl #impl_generics #module::IntoStateMachine for #shared_storage #where_clause {
             #items
 
             #hooks
+
+            #exit_runner
         }
     }
 }
@@ -733,6 +745,126 @@ fn exit_record_items(
     }
 }
 
+/// Generate the `__run_next_due_exit` override of a machine with mounts, which
+/// runs the innermost due effect of the record of the active mount before the
+/// machine's own.
+///
+/// The condition under which a mounted machine is called matches the one under
+/// which `has_due_exit` reports its record, so an engine that calls the method
+/// while that holds terminates.
+fn exit_runner_method(
+    machine: &MachineIr,
+    mounts: &[MountIr],
+    records: &ExitRecordIr,
+    mode: Mode,
+) -> TokenStream {
+    let context_type = &machine.context_type;
+    let inner_type = &records.names.inner_exits;
+    let module = mode_module(mode);
+    let awaited = awaited(mode);
+    let receiver = Ident::new("self", Span::call_site());
+    let exits = generated_ident("exits");
+    let progress = generated_ident("progress");
+    let context = generated_ident("context");
+    let effect = generated_ident("effect");
+    let submachine = generated_ident("submachine");
+    let child_exits = generated_ident("child_exits");
+    let translated = generated_ident("child_progress");
+
+    // Every effect that is left in a record is due for a transition that keeps
+    // every level of the deepest possible leaf active, so this asks whether
+    // the record is spent without looking into it.
+    let any_effect = quote! {
+        ::sotu::private::ExitProgress {
+            active_depth: ::core::primitive::usize::MAX,
+            boundary_depth: ::core::primitive::usize::MAX,
+            outermost: true,
+        }
+    };
+
+    let child_arms = mounts.iter().map(|mount| {
+        let MountIr {
+            variant,
+            machine,
+            depth,
+            ..
+        } = mount;
+
+        let mount_set = child_mount_set(machine);
+        let progress_of_child = child_progress(&progress, &exits, *depth);
+        let call = child_call(machine, mode, ChildCall::NextDueExit);
+
+        let run = child_context_call(
+            mount,
+            |context| quote!(#call(#submachine, #child_exits, #translated, #context)#awaited),
+        );
+
+        let clear_inner = quote!(#exits.inner = ::core::option::Option::None);
+
+        // Only user code can empty an active instance field, and the effects
+        // of the absent instance are then dropped.
+        let step = instance_call(
+            mount,
+            &receiver,
+            &quote! {{
+                #run;
+
+                if !#mount_set::has_due_exit(#child_exits, #any_effect) {
+                    #clear_inner;
+                }
+            }},
+            &clear_inner,
+        );
+
+        quote! {
+            ::core::option::Option::Some(#inner_type::#variant(#child_exits)) => {
+                let #translated = #progress_of_child;
+
+                if #progress.active_depth >= #depth
+                    && #mount_set::has_due_exit(#child_exits, #translated)
+                {
+                    #step
+
+                    return;
+                }
+            }
+        }
+    });
+
+    let body = method_body(
+        mode,
+        quote! {
+            match &mut #exits.inner {
+                #(#child_arms)*
+                ::core::option::Option::None => {}
+            }
+
+            // The effect leaves the record only after its call completed.
+            if #progress.own_effect_is_due() {
+                if let ::core::option::Option::Some(#effect) = &#exits.own {
+                    #module::IntoStateMachine::call_effect(self, #effect, #context)#awaited;
+                    #exits.own = ::core::option::Option::None;
+                }
+            }
+        },
+    );
+
+    let output = method_output(mode, None);
+
+    quote! {
+        #[doc(hidden)]
+        fn __run_next_due_exit<'ctx, 'data: 'ctx>(
+            &mut self,
+            #exits: &mut <<Self as ::sotu::Machine>::Mounts
+                as ::sotu::private::Mounts<Self>>::Exits,
+            #progress: ::sotu::private::ExitProgress,
+            #context: &mut #context_type,
+        ) #output {
+            #body
+        }
+    }
+}
+
 // MARK: Awaitable Boundary
 
 /// Generate the `AwaitableSubmachine` impl of the machine.
@@ -954,6 +1086,10 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
         #machine_trait::after_transition(shared_storage, source, target, context)
     });
 
+    let run_next_due_exit = ready(quote! {
+        #machine_trait::__run_next_due_exit(shared_storage, exits, progress, context)
+    });
+
     let before_internal_transition = ready(quote! {
         #state_trait::__before_internal_transition(
             source,
@@ -1079,6 +1215,16 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
             Self: 'sub,
         {
             #exit_superstate
+        }
+
+        fn run_next_due_exit<'ctx, 'data: 'ctx>(
+            shared_storage: &mut Self,
+            exits: &mut <<Self as ::sotu::Machine>::Mounts
+                as ::sotu::private::Mounts<Self>>::Exits,
+            progress: ::sotu::private::ExitProgress,
+            context: &mut #context,
+        ) -> #unit_future {
+            #run_next_due_exit
         }
 
         fn leave_superstate_silently<'sub>(
@@ -1488,6 +1634,8 @@ enum ChildCall {
     InternalTransitionNesting,
     BeforeInternalTransition,
     AfterInternalTransition,
+    /// Running the next due exit effect of a record of the child.
+    NextDueExit,
 }
 
 /// Return the path of the function that `call` names for the child `machine`
@@ -1557,6 +1705,10 @@ fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
         ChildCall::AfterInternalTransition => (
             quote!(#state_trait::__after_internal_transition),
             "after_internal_transition",
+        ),
+        ChildCall::NextDueExit => (
+            quote!(#machine_trait::__run_next_due_exit),
+            "run_next_due_exit",
         ),
     };
 
@@ -1853,22 +2005,23 @@ fn mount_handler_arms(
 /// borrowed from the shared storage named `shared_storage_parameter`.
 ///
 /// The instance is absent only when user code emptied an active instance
-/// field, and the expression is then `vacant` instead.
+/// field, and the expression is then `vacant` instead. The access to the
+/// instance is spanned at the value of the `field` key, so a field of the
+/// wrong type is reported there.
 fn instance_call(
     mount: &MountIr,
     shared_storage_parameter: &Ident,
     call: &TokenStream,
     vacant: &TokenStream,
 ) -> TokenStream {
-    let field = &mount.field;
+    let MountIr { machine, field, .. } = mount;
     let submachine = generated_ident("submachine");
-    let storage = quote_spanned! {field.span()=>
-        &mut #shared_storage_parameter.#field
+    let storage_access = quote_spanned! {field.span()=>
+        ::sotu::private::MountField::<#machine>::get_mut(&mut #shared_storage_parameter.#field)
     };
-    let machine = &mount.machine;
 
     quote! {
-        match ::sotu::private::MountField::<#machine>::get_mut(#storage) {
+        match #storage_access {
             ::core::option::Option::Some(#submachine) => #call,
             ::core::option::Option::None => #vacant,
         }
