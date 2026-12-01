@@ -229,11 +229,200 @@ impl Superstate<'_> {
         )
     }
 }
+#[doc(hidden)]
+pub struct __OfficeMounts;
+#[doc(hidden)]
+pub struct __OfficeExits<Own, Inner> {
+    pub own: ::core::option::Option<Own>,
+    pub inner: ::core::option::Option<Inner>,
+}
+#[automatically_derived]
+impl<Own: ::core::marker::Copy, Inner: ::core::marker::Copy> ::core::marker::Copy
+for __OfficeExits<Own, Inner> {}
+#[automatically_derived]
+impl<Own: ::core::clone::Clone, Inner: ::core::clone::Clone> ::core::clone::Clone
+for __OfficeExits<Own, Inner> {
+    #[inline]
+    fn clone(&self) -> __OfficeExits<Own, Inner> {
+        __OfficeExits {
+            own: ::core::clone::Clone::clone(&self.own),
+            inner: ::core::clone::Clone::clone(&self.inner),
+        }
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::cmp::Eq, Inner: ::core::cmp::Eq> ::core::cmp::Eq
+for __OfficeExits<Own, Inner> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Own>>;
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Inner>>;
+    }
+}
+#[automatically_derived]
+impl<Own, Inner> ::core::marker::StructuralPartialEq for __OfficeExits<Own, Inner> {}
+#[automatically_derived]
+impl<Own: ::core::cmp::PartialEq, Inner: ::core::cmp::PartialEq> ::core::cmp::PartialEq
+for __OfficeExits<Own, Inner> {
+    #[inline]
+    fn eq(&self, other: &__OfficeExits<Own, Inner>) -> bool {
+        self.own == other.own && self.inner == other.inner
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::hash::Hash, Inner: ::core::hash::Hash> ::core::hash::Hash
+for __OfficeExits<Own, Inner> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        ::core::hash::Hash::hash(&self.own, state);
+        ::core::hash::Hash::hash(&self.inner, state)
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::fmt::Debug, Inner: ::core::fmt::Debug> ::core::fmt::Debug
+for __OfficeExits<Own, Inner> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::debug_struct_field2_finish(
+            f,
+            "__OfficeExits",
+            "own",
+            &self.own,
+            "inner",
+            &&self.inner,
+        )
+    }
+}
+#[doc(hidden)]
+pub enum __OfficeInnerExits<Printing> {
+    Printing(Printing),
+}
+#[automatically_derived]
+impl<Printing: ::core::marker::Copy> ::core::marker::Copy
+for __OfficeInnerExits<Printing> {}
+#[automatically_derived]
+impl<Printing: ::core::clone::Clone> ::core::clone::Clone
+for __OfficeInnerExits<Printing> {
+    #[inline]
+    fn clone(&self) -> __OfficeInnerExits<Printing> {
+        match self {
+            __OfficeInnerExits::Printing(__self_0) => {
+                __OfficeInnerExits::Printing(::core::clone::Clone::clone(__self_0))
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<Printing: ::core::cmp::Eq> ::core::cmp::Eq for __OfficeInnerExits<Printing> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<Printing>;
+    }
+}
+#[automatically_derived]
+impl<Printing> ::core::marker::StructuralPartialEq for __OfficeInnerExits<Printing> {}
+#[automatically_derived]
+impl<Printing: ::core::cmp::PartialEq> ::core::cmp::PartialEq
+for __OfficeInnerExits<Printing> {
+    #[inline]
+    fn eq(&self, other: &__OfficeInnerExits<Printing>) -> bool {
+        match (self, other) {
+            (
+                __OfficeInnerExits::Printing(__self_0),
+                __OfficeInnerExits::Printing(__arg1_0),
+            ) => __self_0 == __arg1_0,
+        }
+    }
+}
+#[automatically_derived]
+impl<Printing: ::core::hash::Hash> ::core::hash::Hash for __OfficeInnerExits<Printing> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        match self {
+            __OfficeInnerExits::Printing(__self_0) => {
+                ::core::hash::Hash::hash(__self_0, state)
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<Printing: ::core::fmt::Debug> ::core::fmt::Debug for __OfficeInnerExits<Printing> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __OfficeInnerExits::Printing(__self_0) => {
+                ::core::fmt::Formatter::debug_tuple_field1_finish(
+                    f,
+                    "Printing",
+                    &__self_0,
+                )
+            }
+        }
+    }
+}
+impl ::sotu::private::Mounts<Office> for __OfficeMounts {
+    type Exits = __OfficeExits<
+        <Office as ::sotu::Machine>::Effect,
+        __OfficeInnerExits<
+            <<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                printer::Printer,
+            >>::Exits,
+        >,
+    >;
+    fn exits(effect: <Office as ::sotu::Machine>::Effect) -> Self::Exits {
+        __OfficeExits {
+            own: ::core::option::Option::Some(effect),
+            inner: ::core::option::Option::None,
+        }
+    }
+    fn empty_exits() -> Self::Exits {
+        __OfficeExits {
+            own: ::core::option::Option::None,
+            inner: ::core::option::Option::None,
+        }
+    }
+    fn own_effect(
+        exits: &Self::Exits,
+    ) -> ::core::option::Option<&<Office as ::sotu::Machine>::Effect> {
+        exits.own.as_ref()
+    }
+    fn clear_own_effect(exits: &mut Self::Exits) {
+        exits.own = ::core::option::Option::None;
+    }
+    fn has_due_exit(
+        exits: &Self::Exits,
+        progress: ::sotu::private::ExitProgress,
+    ) -> bool {
+        let inner_is_due = match &exits.inner {
+            ::core::option::Option::Some(__OfficeInnerExits::Printing(child_exits)) => {
+                progress.active_depth >= 1usize
+                    && <<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        printer::Printer,
+                    >>::has_due_exit(
+                        child_exits,
+                        ::sotu::private::ExitProgress {
+                            active_depth: progress.active_depth.saturating_sub(1usize),
+                            boundary_depth: progress
+                                .boundary_depth
+                                .saturating_sub(1usize),
+                            outermost: progress.outermost && exits.own.is_none(),
+                        },
+                    )
+            }
+            ::core::option::Option::None => false,
+        };
+        inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+}
 impl ::sotu::Machine for Office {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
-    type Mounts = ();
+    type Mounts = __OfficeMounts;
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Superstate::printing())
     }
@@ -248,10 +437,77 @@ impl ::core::convert::From<State> for ::sotu::Target<Office> {
         ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Office {
+impl ::sotu::blocking::IntoStateMachine for Office
+where
+    printer::Printer: ::sotu::private::BlockingSubmachine,
+    printer::Printer: ::sotu::private::ExitPointlessSubmachine,
+{
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = Writer<'ctx, 'data>;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    #[doc(hidden)]
+    fn __run_next_due_exit<'ctx, 'data: 'ctx>(
+        &mut self,
+        exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Exits,
+        progress: ::sotu::private::ExitProgress,
+        context: &mut Writer<'ctx, 'data>,
+    ) {
+        match &mut exits.inner {
+            ::core::option::Option::Some(__OfficeInnerExits::Printing(child_exits)) => {
+                let child_progress = ::sotu::private::ExitProgress {
+                    active_depth: progress.active_depth.saturating_sub(1usize),
+                    boundary_depth: progress.boundary_depth.saturating_sub(1usize),
+                    outermost: progress.outermost && exits.own.is_none(),
+                };
+                if progress.active_depth >= 1usize
+                    && <<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        printer::Printer,
+                    >>::has_due_exit(child_exits, child_progress)
+                {
+                    match ::sotu::private::MountField::<
+                        printer::Printer,
+                    >::get_mut(&mut self.printer) {
+                        ::core::option::Option::Some(submachine) => {
+                            {
+                                let mut child_context = (map_context)(context);
+                                <printer::Printer as ::sotu::blocking::IntoStateMachine>::__run_next_due_exit(
+                                    submachine,
+                                    child_exits,
+                                    child_progress,
+                                    &mut child_context,
+                                )
+                            };
+                            if !<<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                printer::Printer,
+                            >>::has_due_exit(
+                                child_exits,
+                                ::sotu::private::ExitProgress {
+                                    active_depth: ::core::primitive::usize::MAX,
+                                    boundary_depth: ::core::primitive::usize::MAX,
+                                    outermost: true,
+                                },
+                            ) {
+                                exits.inner = ::core::option::Option::None;
+                            }
+                        }
+                        ::core::option::Option::None => {
+                            exits.inner = ::core::option::Option::None;
+                        }
+                    }
+                    return;
+                }
+            }
+            ::core::option::Option::None => {}
+        }
+        if progress.own_effect_is_due() {
+            if let ::core::option::Option::Some(effect) = &exits.own {
+                ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
+                exits.own = ::core::option::Option::None;
+            }
+        }
+    }
 }
 impl ::sotu::blocking::State<Office> for State
 where
@@ -418,7 +674,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
-                                    exits: _,
+                                    exits: child_exits,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -427,22 +683,28 @@ where
                                         >(target, State::Printing, 1usize),
                                         kind,
                                         handler_offset,
-                                        exits: <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Office,
-                                        >>::empty_exits(),
+                                        exits: __OfficeExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __OfficeInnerExits::Printing(child_exits),
+                                            ),
+                                        },
                                     }
                                 }
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
                                 ::sotu::private::NodeOutcome::Terminate {
-                                    exits: _,
+                                    exits: child_exits,
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Office,
-                                        >>::empty_exits(),
+                                        exits: __OfficeExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __OfficeInnerExits::Printing(child_exits),
+                                            ),
+                                        },
                                         handler_offset,
                                     }
                                 }
@@ -822,7 +1084,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
-                                    exits: _,
+                                    exits: child_exits,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -831,22 +1093,28 @@ where
                                         >(target, State::Printing, 1usize),
                                         kind,
                                         handler_offset,
-                                        exits: <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Office,
-                                        >>::empty_exits(),
+                                        exits: __OfficeExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __OfficeInnerExits::Printing(child_exits),
+                                            ),
+                                        },
                                     }
                                 }
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
                                 ::sotu::private::NodeOutcome::Terminate {
-                                    exits: _,
+                                    exits: child_exits,
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Office,
-                                        >>::empty_exits(),
+                                        exits: __OfficeExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __OfficeInnerExits::Printing(child_exits),
+                                            ),
+                                        },
                                         handler_offset,
                                     }
                                 }
