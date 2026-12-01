@@ -244,6 +244,21 @@ impl ::sotu::private::AwaitableSubmachine for Button {
             Button,
         >>::call_exit_action(superstate, shared_storage, context)
     }
+    fn run_next_due_exit<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Exits,
+        progress: ::sotu::private::ExitProgress,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <Button as ::sotu::awaitable::IntoStateMachine>::__run_next_due_exit(
+            shared_storage,
+            exits,
+            progress,
+            context,
+        )
+    }
     fn leave_superstate_silently<'sub>(
         superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
         shared_storage: &mut Self,

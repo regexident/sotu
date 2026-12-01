@@ -184,11 +184,200 @@ impl Superstate<'_> {
         )
     }
 }
+#[doc(hidden)]
+pub struct __DeskMounts;
+#[doc(hidden)]
+pub struct __DeskExits<Own, Inner> {
+    pub own: ::core::option::Option<Own>,
+    pub inner: ::core::option::Option<Inner>,
+}
+#[automatically_derived]
+impl<Own: ::core::marker::Copy, Inner: ::core::marker::Copy> ::core::marker::Copy
+for __DeskExits<Own, Inner> {}
+#[automatically_derived]
+impl<Own: ::core::clone::Clone, Inner: ::core::clone::Clone> ::core::clone::Clone
+for __DeskExits<Own, Inner> {
+    #[inline]
+    fn clone(&self) -> __DeskExits<Own, Inner> {
+        __DeskExits {
+            own: ::core::clone::Clone::clone(&self.own),
+            inner: ::core::clone::Clone::clone(&self.inner),
+        }
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::cmp::Eq, Inner: ::core::cmp::Eq> ::core::cmp::Eq
+for __DeskExits<Own, Inner> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Own>>;
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Inner>>;
+    }
+}
+#[automatically_derived]
+impl<Own, Inner> ::core::marker::StructuralPartialEq for __DeskExits<Own, Inner> {}
+#[automatically_derived]
+impl<Own: ::core::cmp::PartialEq, Inner: ::core::cmp::PartialEq> ::core::cmp::PartialEq
+for __DeskExits<Own, Inner> {
+    #[inline]
+    fn eq(&self, other: &__DeskExits<Own, Inner>) -> bool {
+        self.own == other.own && self.inner == other.inner
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::hash::Hash, Inner: ::core::hash::Hash> ::core::hash::Hash
+for __DeskExits<Own, Inner> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        ::core::hash::Hash::hash(&self.own, state);
+        ::core::hash::Hash::hash(&self.inner, state)
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::fmt::Debug, Inner: ::core::fmt::Debug> ::core::fmt::Debug
+for __DeskExits<Own, Inner> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::debug_struct_field2_finish(
+            f,
+            "__DeskExits",
+            "own",
+            &self.own,
+            "inner",
+            &&self.inner,
+        )
+    }
+}
+#[doc(hidden)]
+pub enum __DeskInnerExits<Lighting> {
+    Lighting(Lighting),
+}
+#[automatically_derived]
+impl<Lighting: ::core::marker::Copy> ::core::marker::Copy
+for __DeskInnerExits<Lighting> {}
+#[automatically_derived]
+impl<Lighting: ::core::clone::Clone> ::core::clone::Clone
+for __DeskInnerExits<Lighting> {
+    #[inline]
+    fn clone(&self) -> __DeskInnerExits<Lighting> {
+        match self {
+            __DeskInnerExits::Lighting(__self_0) => {
+                __DeskInnerExits::Lighting(::core::clone::Clone::clone(__self_0))
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<Lighting: ::core::cmp::Eq> ::core::cmp::Eq for __DeskInnerExits<Lighting> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<Lighting>;
+    }
+}
+#[automatically_derived]
+impl<Lighting> ::core::marker::StructuralPartialEq for __DeskInnerExits<Lighting> {}
+#[automatically_derived]
+impl<Lighting: ::core::cmp::PartialEq> ::core::cmp::PartialEq
+for __DeskInnerExits<Lighting> {
+    #[inline]
+    fn eq(&self, other: &__DeskInnerExits<Lighting>) -> bool {
+        match (self, other) {
+            (
+                __DeskInnerExits::Lighting(__self_0),
+                __DeskInnerExits::Lighting(__arg1_0),
+            ) => __self_0 == __arg1_0,
+        }
+    }
+}
+#[automatically_derived]
+impl<Lighting: ::core::hash::Hash> ::core::hash::Hash for __DeskInnerExits<Lighting> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        match self {
+            __DeskInnerExits::Lighting(__self_0) => {
+                ::core::hash::Hash::hash(__self_0, state)
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<Lighting: ::core::fmt::Debug> ::core::fmt::Debug for __DeskInnerExits<Lighting> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __DeskInnerExits::Lighting(__self_0) => {
+                ::core::fmt::Formatter::debug_tuple_field1_finish(
+                    f,
+                    "Lighting",
+                    &__self_0,
+                )
+            }
+        }
+    }
+}
+impl ::sotu::private::Mounts<Desk> for __DeskMounts {
+    type Exits = __DeskExits<
+        <Desk as ::sotu::Machine>::Effect,
+        __DeskInnerExits<
+            <<lamp::Lamp as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                lamp::Lamp,
+            >>::Exits,
+        >,
+    >;
+    fn exits(effect: <Desk as ::sotu::Machine>::Effect) -> Self::Exits {
+        __DeskExits {
+            own: ::core::option::Option::Some(effect),
+            inner: ::core::option::Option::None,
+        }
+    }
+    fn empty_exits() -> Self::Exits {
+        __DeskExits {
+            own: ::core::option::Option::None,
+            inner: ::core::option::Option::None,
+        }
+    }
+    fn own_effect(
+        exits: &Self::Exits,
+    ) -> ::core::option::Option<&<Desk as ::sotu::Machine>::Effect> {
+        exits.own.as_ref()
+    }
+    fn clear_own_effect(exits: &mut Self::Exits) {
+        exits.own = ::core::option::Option::None;
+    }
+    fn has_due_exit(
+        exits: &Self::Exits,
+        progress: ::sotu::private::ExitProgress,
+    ) -> bool {
+        let inner_is_due = match &exits.inner {
+            ::core::option::Option::Some(__DeskInnerExits::Lighting(child_exits)) => {
+                progress.active_depth >= 1usize
+                    && <<lamp::Lamp as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        lamp::Lamp,
+                    >>::has_due_exit(
+                        child_exits,
+                        ::sotu::private::ExitProgress {
+                            active_depth: progress.active_depth.saturating_sub(1usize),
+                            boundary_depth: progress
+                                .boundary_depth
+                                .saturating_sub(1usize),
+                            outermost: progress.outermost && exits.own.is_none(),
+                        },
+                    )
+            }
+            ::core::option::Option::None => false,
+        };
+        inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+}
 impl ::sotu::Machine for Desk {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
-    type Mounts = ();
+    type Mounts = __DeskMounts;
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Superstate::lighting())
     }
@@ -203,10 +392,74 @@ impl ::core::convert::From<State> for ::sotu::Target<Desk> {
         ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Desk {
+impl ::sotu::blocking::IntoStateMachine for Desk
+where
+    lamp::Lamp: ::sotu::private::BlockingSubmachine,
+    lamp::Lamp: ::sotu::private::ExitPointlessSubmachine,
+{
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    #[doc(hidden)]
+    fn __run_next_due_exit<'ctx, 'data: 'ctx>(
+        &mut self,
+        exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Exits,
+        progress: ::sotu::private::ExitProgress,
+        context: &mut (),
+    ) {
+        match &mut exits.inner {
+            ::core::option::Option::Some(__DeskInnerExits::Lighting(child_exits)) => {
+                let child_progress = ::sotu::private::ExitProgress {
+                    active_depth: progress.active_depth.saturating_sub(1usize),
+                    boundary_depth: progress.boundary_depth.saturating_sub(1usize),
+                    outermost: progress.outermost && exits.own.is_none(),
+                };
+                if progress.active_depth >= 1usize
+                    && <<lamp::Lamp as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        lamp::Lamp,
+                    >>::has_due_exit(child_exits, child_progress)
+                {
+                    match ::sotu::private::MountField::<
+                        lamp::Lamp,
+                    >::get_mut(&mut self.lamp) {
+                        ::core::option::Option::Some(submachine) => {
+                            <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::__run_next_due_exit(
+                                submachine,
+                                child_exits,
+                                child_progress,
+                                context,
+                            );
+                            if !<<lamp::Lamp as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                lamp::Lamp,
+                            >>::has_due_exit(
+                                child_exits,
+                                ::sotu::private::ExitProgress {
+                                    active_depth: ::core::primitive::usize::MAX,
+                                    boundary_depth: ::core::primitive::usize::MAX,
+                                    outermost: true,
+                                },
+                            ) {
+                                exits.inner = ::core::option::Option::None;
+                            }
+                        }
+                        ::core::option::Option::None => {
+                            exits.inner = ::core::option::Option::None;
+                        }
+                    }
+                    return;
+                }
+            }
+            ::core::option::Option::None => {}
+        }
+        if progress.own_effect_is_due() {
+            if let ::core::option::Option::Some(effect) = &exits.own {
+                ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
+                exits.own = ::core::option::Option::None;
+            }
+        }
+    }
 }
 impl ::sotu::blocking::State<Desk> for State
 where
@@ -358,7 +611,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
-                                    exits: _,
+                                    exits: child_exits,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -367,22 +620,28 @@ where
                                         >(target, State::Lighting, 1usize),
                                         kind,
                                         handler_offset,
-                                        exits: <<Desk as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Desk,
-                                        >>::empty_exits(),
+                                        exits: __DeskExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __DeskInnerExits::Lighting(child_exits),
+                                            ),
+                                        },
                                     }
                                 }
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
                                 ::sotu::private::NodeOutcome::Terminate {
-                                    exits: _,
+                                    exits: child_exits,
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: <<Desk as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Desk,
-                                        >>::empty_exits(),
+                                        exits: __DeskExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __DeskInnerExits::Lighting(child_exits),
+                                            ),
+                                        },
                                         handler_offset,
                                     }
                                 }
@@ -733,7 +992,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
-                                    exits: _,
+                                    exits: child_exits,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -742,22 +1001,28 @@ where
                                         >(target, State::Lighting, 1usize),
                                         kind,
                                         handler_offset,
-                                        exits: <<Desk as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Desk,
-                                        >>::empty_exits(),
+                                        exits: __DeskExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __DeskInnerExits::Lighting(child_exits),
+                                            ),
+                                        },
                                     }
                                 }
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
                                 ::sotu::private::NodeOutcome::Terminate {
-                                    exits: _,
+                                    exits: child_exits,
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: <<Desk as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Desk,
-                                        >>::empty_exits(),
+                                        exits: __DeskExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __DeskInnerExits::Lighting(child_exits),
+                                            ),
+                                        },
                                         handler_offset,
                                     }
                                 }

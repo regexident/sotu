@@ -145,11 +145,198 @@ impl Superstate<'_> {
         )
     }
 }
+#[doc(hidden)]
+pub struct __HouseMounts;
+#[doc(hidden)]
+pub struct __HouseExits<Own, Inner> {
+    pub own: ::core::option::Option<Own>,
+    pub inner: ::core::option::Option<Inner>,
+}
+#[automatically_derived]
+impl<Own: ::core::marker::Copy, Inner: ::core::marker::Copy> ::core::marker::Copy
+for __HouseExits<Own, Inner> {}
+#[automatically_derived]
+impl<Own: ::core::clone::Clone, Inner: ::core::clone::Clone> ::core::clone::Clone
+for __HouseExits<Own, Inner> {
+    #[inline]
+    fn clone(&self) -> __HouseExits<Own, Inner> {
+        __HouseExits {
+            own: ::core::clone::Clone::clone(&self.own),
+            inner: ::core::clone::Clone::clone(&self.inner),
+        }
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::cmp::Eq, Inner: ::core::cmp::Eq> ::core::cmp::Eq
+for __HouseExits<Own, Inner> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Own>>;
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Inner>>;
+    }
+}
+#[automatically_derived]
+impl<Own, Inner> ::core::marker::StructuralPartialEq for __HouseExits<Own, Inner> {}
+#[automatically_derived]
+impl<Own: ::core::cmp::PartialEq, Inner: ::core::cmp::PartialEq> ::core::cmp::PartialEq
+for __HouseExits<Own, Inner> {
+    #[inline]
+    fn eq(&self, other: &__HouseExits<Own, Inner>) -> bool {
+        self.own == other.own && self.inner == other.inner
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::hash::Hash, Inner: ::core::hash::Hash> ::core::hash::Hash
+for __HouseExits<Own, Inner> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        ::core::hash::Hash::hash(&self.own, state);
+        ::core::hash::Hash::hash(&self.inner, state)
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::fmt::Debug, Inner: ::core::fmt::Debug> ::core::fmt::Debug
+for __HouseExits<Own, Inner> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::debug_struct_field2_finish(
+            f,
+            "__HouseExits",
+            "own",
+            &self.own,
+            "inner",
+            &&self.inner,
+        )
+    }
+}
+#[doc(hidden)]
+pub enum __HouseInnerExits<Loading> {
+    Loading(Loading),
+}
+#[automatically_derived]
+impl<Loading: ::core::marker::Copy> ::core::marker::Copy for __HouseInnerExits<Loading> {}
+#[automatically_derived]
+impl<Loading: ::core::clone::Clone> ::core::clone::Clone for __HouseInnerExits<Loading> {
+    #[inline]
+    fn clone(&self) -> __HouseInnerExits<Loading> {
+        match self {
+            __HouseInnerExits::Loading(__self_0) => {
+                __HouseInnerExits::Loading(::core::clone::Clone::clone(__self_0))
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<Loading: ::core::cmp::Eq> ::core::cmp::Eq for __HouseInnerExits<Loading> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<Loading>;
+    }
+}
+#[automatically_derived]
+impl<Loading> ::core::marker::StructuralPartialEq for __HouseInnerExits<Loading> {}
+#[automatically_derived]
+impl<Loading: ::core::cmp::PartialEq> ::core::cmp::PartialEq
+for __HouseInnerExits<Loading> {
+    #[inline]
+    fn eq(&self, other: &__HouseInnerExits<Loading>) -> bool {
+        match (self, other) {
+            (
+                __HouseInnerExits::Loading(__self_0),
+                __HouseInnerExits::Loading(__arg1_0),
+            ) => __self_0 == __arg1_0,
+        }
+    }
+}
+#[automatically_derived]
+impl<Loading: ::core::hash::Hash> ::core::hash::Hash for __HouseInnerExits<Loading> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        match self {
+            __HouseInnerExits::Loading(__self_0) => {
+                ::core::hash::Hash::hash(__self_0, state)
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<Loading: ::core::fmt::Debug> ::core::fmt::Debug for __HouseInnerExits<Loading> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __HouseInnerExits::Loading(__self_0) => {
+                ::core::fmt::Formatter::debug_tuple_field1_finish(
+                    f,
+                    "Loading",
+                    &__self_0,
+                )
+            }
+        }
+    }
+}
+impl ::sotu::private::Mounts<House> for __HouseMounts {
+    type Exits = __HouseExits<
+        <House as ::sotu::Machine>::Effect,
+        __HouseInnerExits<
+            <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                door::Door,
+            >>::Exits,
+        >,
+    >;
+    fn exits(effect: <House as ::sotu::Machine>::Effect) -> Self::Exits {
+        __HouseExits {
+            own: ::core::option::Option::Some(effect),
+            inner: ::core::option::Option::None,
+        }
+    }
+    fn empty_exits() -> Self::Exits {
+        __HouseExits {
+            own: ::core::option::Option::None,
+            inner: ::core::option::Option::None,
+        }
+    }
+    fn own_effect(
+        exits: &Self::Exits,
+    ) -> ::core::option::Option<&<House as ::sotu::Machine>::Effect> {
+        exits.own.as_ref()
+    }
+    fn clear_own_effect(exits: &mut Self::Exits) {
+        exits.own = ::core::option::Option::None;
+    }
+    fn has_due_exit(
+        exits: &Self::Exits,
+        progress: ::sotu::private::ExitProgress,
+    ) -> bool {
+        let inner_is_due = match &exits.inner {
+            ::core::option::Option::Some(__HouseInnerExits::Loading(child_exits)) => {
+                progress.active_depth >= 1usize
+                    && <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        door::Door,
+                    >>::has_due_exit(
+                        child_exits,
+                        ::sotu::private::ExitProgress {
+                            active_depth: progress.active_depth.saturating_sub(1usize),
+                            boundary_depth: progress
+                                .boundary_depth
+                                .saturating_sub(1usize),
+                            outermost: progress.outermost && exits.own.is_none(),
+                        },
+                    )
+            }
+            ::core::option::Option::None => false,
+        };
+        inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+}
 impl ::sotu::Machine for House {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
-    type Mounts = ();
+    type Mounts = __HouseMounts;
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::idle())
     }
@@ -164,10 +351,74 @@ impl ::core::convert::From<State> for ::sotu::Target<House> {
         ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
-impl ::sotu::blocking::IntoStateMachine for House {
+impl ::sotu::blocking::IntoStateMachine for House
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
+{
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    #[doc(hidden)]
+    fn __run_next_due_exit<'ctx, 'data: 'ctx>(
+        &mut self,
+        exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Exits,
+        progress: ::sotu::private::ExitProgress,
+        context: &mut (),
+    ) {
+        match &mut exits.inner {
+            ::core::option::Option::Some(__HouseInnerExits::Loading(child_exits)) => {
+                let child_progress = ::sotu::private::ExitProgress {
+                    active_depth: progress.active_depth.saturating_sub(1usize),
+                    boundary_depth: progress.boundary_depth.saturating_sub(1usize),
+                    outermost: progress.outermost && exits.own.is_none(),
+                };
+                if progress.active_depth >= 1usize
+                    && <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        door::Door,
+                    >>::has_due_exit(child_exits, child_progress)
+                {
+                    match ::sotu::private::MountField::<
+                        door::Door,
+                    >::get_mut(&mut self.door) {
+                        ::core::option::Option::Some(submachine) => {
+                            <door::Door as ::sotu::blocking::IntoStateMachine>::__run_next_due_exit(
+                                submachine,
+                                child_exits,
+                                child_progress,
+                                context,
+                            );
+                            if !<<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                door::Door,
+                            >>::has_due_exit(
+                                child_exits,
+                                ::sotu::private::ExitProgress {
+                                    active_depth: ::core::primitive::usize::MAX,
+                                    boundary_depth: ::core::primitive::usize::MAX,
+                                    outermost: true,
+                                },
+                            ) {
+                                exits.inner = ::core::option::Option::None;
+                            }
+                        }
+                        ::core::option::Option::None => {
+                            exits.inner = ::core::option::Option::None;
+                        }
+                    }
+                    return;
+                }
+            }
+            ::core::option::Option::None => {}
+        }
+        if progress.own_effect_is_due() {
+            if let ::core::option::Option::Some(effect) = &exits.own {
+                ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
+                exits.own = ::core::option::Option::None;
+            }
+        }
+    }
 }
 impl ::sotu::blocking::State<House> for State
 where
@@ -326,7 +577,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
-                                    exits: _,
+                                    exits: child_exits,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -335,22 +586,28 @@ where
                                         >(target, State::Loading, 1usize),
                                         kind,
                                         handler_offset,
-                                        exits: <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            House,
-                                        >>::empty_exits(),
+                                        exits: __HouseExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __HouseInnerExits::Loading(child_exits),
+                                            ),
+                                        },
                                     }
                                 }
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
                                 ::sotu::private::NodeOutcome::Terminate {
-                                    exits: _,
+                                    exits: child_exits,
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            House,
-                                        >>::empty_exits(),
+                                        exits: __HouseExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __HouseInnerExits::Loading(child_exits),
+                                            ),
+                                        },
                                         handler_offset,
                                     }
                                 }
@@ -718,7 +975,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
-                                    exits: _,
+                                    exits: child_exits,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -727,22 +984,28 @@ where
                                         >(target, State::Loading, 1usize),
                                         kind,
                                         handler_offset,
-                                        exits: <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            House,
-                                        >>::empty_exits(),
+                                        exits: __HouseExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __HouseInnerExits::Loading(child_exits),
+                                            ),
+                                        },
                                     }
                                 }
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
                                 ::sotu::private::NodeOutcome::Terminate {
-                                    exits: _,
+                                    exits: child_exits,
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            House,
-                                        >>::empty_exits(),
+                                        exits: __HouseExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __HouseInnerExits::Loading(child_exits),
+                                            ),
+                                        },
                                         handler_offset,
                                     }
                                 }

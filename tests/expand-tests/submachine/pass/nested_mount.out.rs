@@ -115,11 +115,202 @@ mod outer {
             )
         }
     }
+    #[doc(hidden)]
+    pub struct __OuterMounts;
+    #[doc(hidden)]
+    pub struct __OuterExits<Own, Inner> {
+        pub own: ::core::option::Option<Own>,
+        pub inner: ::core::option::Option<Inner>,
+    }
+    #[automatically_derived]
+    impl<Own: ::core::marker::Copy, Inner: ::core::marker::Copy> ::core::marker::Copy
+    for __OuterExits<Own, Inner> {}
+    #[automatically_derived]
+    impl<Own: ::core::clone::Clone, Inner: ::core::clone::Clone> ::core::clone::Clone
+    for __OuterExits<Own, Inner> {
+        #[inline]
+        fn clone(&self) -> __OuterExits<Own, Inner> {
+            __OuterExits {
+                own: ::core::clone::Clone::clone(&self.own),
+                inner: ::core::clone::Clone::clone(&self.inner),
+            }
+        }
+    }
+    #[automatically_derived]
+    impl<Own: ::core::cmp::Eq, Inner: ::core::cmp::Eq> ::core::cmp::Eq
+    for __OuterExits<Own, Inner> {
+        #[inline]
+        #[doc(hidden)]
+        #[coverage(off)]
+        fn assert_receiver_is_total_eq(&self) -> () {
+            let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Own>>;
+            let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Inner>>;
+        }
+    }
+    #[automatically_derived]
+    impl<Own, Inner> ::core::marker::StructuralPartialEq for __OuterExits<Own, Inner> {}
+    #[automatically_derived]
+    impl<
+        Own: ::core::cmp::PartialEq,
+        Inner: ::core::cmp::PartialEq,
+    > ::core::cmp::PartialEq for __OuterExits<Own, Inner> {
+        #[inline]
+        fn eq(&self, other: &__OuterExits<Own, Inner>) -> bool {
+            self.own == other.own && self.inner == other.inner
+        }
+    }
+    #[automatically_derived]
+    impl<Own: ::core::hash::Hash, Inner: ::core::hash::Hash> ::core::hash::Hash
+    for __OuterExits<Own, Inner> {
+        #[inline]
+        fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+            ::core::hash::Hash::hash(&self.own, state);
+            ::core::hash::Hash::hash(&self.inner, state)
+        }
+    }
+    #[automatically_derived]
+    impl<Own: ::core::fmt::Debug, Inner: ::core::fmt::Debug> ::core::fmt::Debug
+    for __OuterExits<Own, Inner> {
+        #[inline]
+        fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+            ::core::fmt::Formatter::debug_struct_field2_finish(
+                f,
+                "__OuterExits",
+                "own",
+                &self.own,
+                "inner",
+                &&self.inner,
+            )
+        }
+    }
+    #[doc(hidden)]
+    pub enum __OuterInnerExits<Nested> {
+        Nested(Nested),
+    }
+    #[automatically_derived]
+    impl<Nested: ::core::marker::Copy> ::core::marker::Copy
+    for __OuterInnerExits<Nested> {}
+    #[automatically_derived]
+    impl<Nested: ::core::clone::Clone> ::core::clone::Clone
+    for __OuterInnerExits<Nested> {
+        #[inline]
+        fn clone(&self) -> __OuterInnerExits<Nested> {
+            match self {
+                __OuterInnerExits::Nested(__self_0) => {
+                    __OuterInnerExits::Nested(::core::clone::Clone::clone(__self_0))
+                }
+            }
+        }
+    }
+    #[automatically_derived]
+    impl<Nested: ::core::cmp::Eq> ::core::cmp::Eq for __OuterInnerExits<Nested> {
+        #[inline]
+        #[doc(hidden)]
+        #[coverage(off)]
+        fn assert_receiver_is_total_eq(&self) -> () {
+            let _: ::core::cmp::AssertParamIsEq<Nested>;
+        }
+    }
+    #[automatically_derived]
+    impl<Nested> ::core::marker::StructuralPartialEq for __OuterInnerExits<Nested> {}
+    #[automatically_derived]
+    impl<Nested: ::core::cmp::PartialEq> ::core::cmp::PartialEq
+    for __OuterInnerExits<Nested> {
+        #[inline]
+        fn eq(&self, other: &__OuterInnerExits<Nested>) -> bool {
+            match (self, other) {
+                (
+                    __OuterInnerExits::Nested(__self_0),
+                    __OuterInnerExits::Nested(__arg1_0),
+                ) => __self_0 == __arg1_0,
+            }
+        }
+    }
+    #[automatically_derived]
+    impl<Nested: ::core::hash::Hash> ::core::hash::Hash for __OuterInnerExits<Nested> {
+        #[inline]
+        fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+            match self {
+                __OuterInnerExits::Nested(__self_0) => {
+                    ::core::hash::Hash::hash(__self_0, state)
+                }
+            }
+        }
+    }
+    #[automatically_derived]
+    impl<Nested: ::core::fmt::Debug> ::core::fmt::Debug for __OuterInnerExits<Nested> {
+        #[inline]
+        fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+            match self {
+                __OuterInnerExits::Nested(__self_0) => {
+                    ::core::fmt::Formatter::debug_tuple_field1_finish(
+                        f,
+                        "Nested",
+                        &__self_0,
+                    )
+                }
+            }
+        }
+    }
+    impl ::sotu::private::Mounts<Outer> for __OuterMounts {
+        type Exits = __OuterExits<
+            <Outer as ::sotu::Machine>::Effect,
+            __OuterInnerExits<
+                <<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                    inner::Inner,
+                >>::Exits,
+            >,
+        >;
+        fn exits(effect: <Outer as ::sotu::Machine>::Effect) -> Self::Exits {
+            __OuterExits {
+                own: ::core::option::Option::Some(effect),
+                inner: ::core::option::Option::None,
+            }
+        }
+        fn empty_exits() -> Self::Exits {
+            __OuterExits {
+                own: ::core::option::Option::None,
+                inner: ::core::option::Option::None,
+            }
+        }
+        fn own_effect(
+            exits: &Self::Exits,
+        ) -> ::core::option::Option<&<Outer as ::sotu::Machine>::Effect> {
+            exits.own.as_ref()
+        }
+        fn clear_own_effect(exits: &mut Self::Exits) {
+            exits.own = ::core::option::Option::None;
+        }
+        fn has_due_exit(
+            exits: &Self::Exits,
+            progress: ::sotu::private::ExitProgress,
+        ) -> bool {
+            let inner_is_due = match &exits.inner {
+                ::core::option::Option::Some(__OuterInnerExits::Nested(child_exits)) => {
+                    progress.active_depth >= 1usize
+                        && <<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                            inner::Inner,
+                        >>::has_due_exit(
+                            child_exits,
+                            ::sotu::private::ExitProgress {
+                                active_depth: progress.active_depth.saturating_sub(1usize),
+                                boundary_depth: progress
+                                    .boundary_depth
+                                    .saturating_sub(1usize),
+                                outermost: progress.outermost && exits.own.is_none(),
+                            },
+                        )
+                }
+                ::core::option::Option::None => false,
+            };
+            inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+        }
+    }
     impl ::sotu::Machine for Outer {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
-        type Mounts = ();
+        type Mounts = __OuterMounts;
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(Superstate::nested())
         }
@@ -134,10 +325,78 @@ mod outer {
             ::sotu::Target::State(::sotu::StateTarget::new(leaf))
         }
     }
-    impl ::sotu::blocking::IntoStateMachine for Outer {
+    impl ::sotu::blocking::IntoStateMachine for Outer
+    where
+        inner::Inner: ::sotu::private::BlockingSubmachine,
+        inner::Inner: ::sotu::private::ExitPointlessSubmachine,
+    {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+        #[doc(hidden)]
+        fn __run_next_due_exit<'ctx, 'data: 'ctx>(
+            &mut self,
+            exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                Self,
+            >>::Exits,
+            progress: ::sotu::private::ExitProgress,
+            context: &mut (),
+        ) {
+            match &mut exits.inner {
+                ::core::option::Option::Some(__OuterInnerExits::Nested(child_exits)) => {
+                    let child_progress = ::sotu::private::ExitProgress {
+                        active_depth: progress.active_depth.saturating_sub(1usize),
+                        boundary_depth: progress.boundary_depth.saturating_sub(1usize),
+                        outermost: progress.outermost && exits.own.is_none(),
+                    };
+                    if progress.active_depth >= 1usize
+                        && <<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                            inner::Inner,
+                        >>::has_due_exit(child_exits, child_progress)
+                    {
+                        match ::sotu::private::MountField::<
+                            inner::Inner,
+                        >::get_mut(&mut self.inner) {
+                            ::core::option::Option::Some(submachine) => {
+                                <inner::Inner as ::sotu::blocking::IntoStateMachine>::__run_next_due_exit(
+                                    submachine,
+                                    child_exits,
+                                    child_progress,
+                                    context,
+                                );
+                                if !<<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                    inner::Inner,
+                                >>::has_due_exit(
+                                    child_exits,
+                                    ::sotu::private::ExitProgress {
+                                        active_depth: ::core::primitive::usize::MAX,
+                                        boundary_depth: ::core::primitive::usize::MAX,
+                                        outermost: true,
+                                    },
+                                ) {
+                                    exits.inner = ::core::option::Option::None;
+                                }
+                            }
+                            ::core::option::Option::None => {
+                                exits.inner = ::core::option::Option::None;
+                            }
+                        }
+                        return;
+                    }
+                }
+                ::core::option::Option::None => {}
+            }
+            if progress.own_effect_is_due() {
+                if let ::core::option::Option::Some(effect) = &exits.own {
+                    ::sotu::blocking::IntoStateMachine::call_effect(
+                        self,
+                        effect,
+                        context,
+                    );
+                    exits.own = ::core::option::Option::None;
+                }
+            }
+        }
     }
     impl ::sotu::blocking::State<Outer> for State
     where
@@ -291,7 +550,7 @@ mod outer {
                                         target,
                                         kind,
                                         handler_offset,
-                                        exits: _,
+                                        exits: child_exits,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
                                             target: ::sotu::private::lift_target::<
@@ -300,22 +559,28 @@ mod outer {
                                             >(target, State::Nested, 1usize),
                                             kind,
                                             handler_offset,
-                                            exits: <<Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                                Outer,
-                                            >>::empty_exits(),
+                                            exits: __OuterExits {
+                                                own: ::core::option::Option::None,
+                                                inner: ::core::option::Option::Some(
+                                                    __OuterInnerExits::Nested(child_exits),
+                                                ),
+                                            },
                                         }
                                     }
                                     ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                         match exit_point {}
                                     }
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: _,
+                                        exits: child_exits,
                                         handler_offset,
                                     } => {
                                         ::sotu::private::NodeOutcome::Terminate {
-                                            exits: <<Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                                Outer,
-                                            >>::empty_exits(),
+                                            exits: __OuterExits {
+                                                own: ::core::option::Option::None,
+                                                inner: ::core::option::Option::Some(
+                                                    __OuterInnerExits::Nested(child_exits),
+                                                ),
+                                            },
                                             handler_offset,
                                         }
                                     }
@@ -674,7 +939,7 @@ mod outer {
                                         target,
                                         kind,
                                         handler_offset,
-                                        exits: _,
+                                        exits: child_exits,
                                     } => {
                                         ::sotu::private::NodeOutcome::Transition {
                                             target: ::sotu::private::lift_target::<
@@ -683,22 +948,28 @@ mod outer {
                                             >(target, State::Nested, 1usize),
                                             kind,
                                             handler_offset,
-                                            exits: <<Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                                Outer,
-                                            >>::empty_exits(),
+                                            exits: __OuterExits {
+                                                own: ::core::option::Option::None,
+                                                inner: ::core::option::Option::Some(
+                                                    __OuterInnerExits::Nested(child_exits),
+                                                ),
+                                            },
                                         }
                                     }
                                     ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                         match exit_point {}
                                     }
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: _,
+                                        exits: child_exits,
                                         handler_offset,
                                     } => {
                                         ::sotu::private::NodeOutcome::Terminate {
-                                            exits: <<Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                                Outer,
-                                            >>::empty_exits(),
+                                            exits: __OuterExits {
+                                                own: ::core::option::Option::None,
+                                                inner: ::core::option::Option::Some(
+                                                    __OuterInnerExits::Nested(child_exits),
+                                                ),
+                                            },
                                             handler_offset,
                                         }
                                     }
@@ -819,11 +1090,198 @@ impl Superstate<'_> {
         )
     }
 }
+#[doc(hidden)]
+pub struct __NestMounts;
+#[doc(hidden)]
+pub struct __NestExits<Own, Inner> {
+    pub own: ::core::option::Option<Own>,
+    pub inner: ::core::option::Option<Inner>,
+}
+#[automatically_derived]
+impl<Own: ::core::marker::Copy, Inner: ::core::marker::Copy> ::core::marker::Copy
+for __NestExits<Own, Inner> {}
+#[automatically_derived]
+impl<Own: ::core::clone::Clone, Inner: ::core::clone::Clone> ::core::clone::Clone
+for __NestExits<Own, Inner> {
+    #[inline]
+    fn clone(&self) -> __NestExits<Own, Inner> {
+        __NestExits {
+            own: ::core::clone::Clone::clone(&self.own),
+            inner: ::core::clone::Clone::clone(&self.inner),
+        }
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::cmp::Eq, Inner: ::core::cmp::Eq> ::core::cmp::Eq
+for __NestExits<Own, Inner> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Own>>;
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Inner>>;
+    }
+}
+#[automatically_derived]
+impl<Own, Inner> ::core::marker::StructuralPartialEq for __NestExits<Own, Inner> {}
+#[automatically_derived]
+impl<Own: ::core::cmp::PartialEq, Inner: ::core::cmp::PartialEq> ::core::cmp::PartialEq
+for __NestExits<Own, Inner> {
+    #[inline]
+    fn eq(&self, other: &__NestExits<Own, Inner>) -> bool {
+        self.own == other.own && self.inner == other.inner
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::hash::Hash, Inner: ::core::hash::Hash> ::core::hash::Hash
+for __NestExits<Own, Inner> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        ::core::hash::Hash::hash(&self.own, state);
+        ::core::hash::Hash::hash(&self.inner, state)
+    }
+}
+#[automatically_derived]
+impl<Own: ::core::fmt::Debug, Inner: ::core::fmt::Debug> ::core::fmt::Debug
+for __NestExits<Own, Inner> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::debug_struct_field2_finish(
+            f,
+            "__NestExits",
+            "own",
+            &self.own,
+            "inner",
+            &&self.inner,
+        )
+    }
+}
+#[doc(hidden)]
+pub enum __NestInnerExits<Holding> {
+    Holding(Holding),
+}
+#[automatically_derived]
+impl<Holding: ::core::marker::Copy> ::core::marker::Copy for __NestInnerExits<Holding> {}
+#[automatically_derived]
+impl<Holding: ::core::clone::Clone> ::core::clone::Clone for __NestInnerExits<Holding> {
+    #[inline]
+    fn clone(&self) -> __NestInnerExits<Holding> {
+        match self {
+            __NestInnerExits::Holding(__self_0) => {
+                __NestInnerExits::Holding(::core::clone::Clone::clone(__self_0))
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<Holding: ::core::cmp::Eq> ::core::cmp::Eq for __NestInnerExits<Holding> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<Holding>;
+    }
+}
+#[automatically_derived]
+impl<Holding> ::core::marker::StructuralPartialEq for __NestInnerExits<Holding> {}
+#[automatically_derived]
+impl<Holding: ::core::cmp::PartialEq> ::core::cmp::PartialEq
+for __NestInnerExits<Holding> {
+    #[inline]
+    fn eq(&self, other: &__NestInnerExits<Holding>) -> bool {
+        match (self, other) {
+            (
+                __NestInnerExits::Holding(__self_0),
+                __NestInnerExits::Holding(__arg1_0),
+            ) => __self_0 == __arg1_0,
+        }
+    }
+}
+#[automatically_derived]
+impl<Holding: ::core::hash::Hash> ::core::hash::Hash for __NestInnerExits<Holding> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        match self {
+            __NestInnerExits::Holding(__self_0) => {
+                ::core::hash::Hash::hash(__self_0, state)
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<Holding: ::core::fmt::Debug> ::core::fmt::Debug for __NestInnerExits<Holding> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __NestInnerExits::Holding(__self_0) => {
+                ::core::fmt::Formatter::debug_tuple_field1_finish(
+                    f,
+                    "Holding",
+                    &__self_0,
+                )
+            }
+        }
+    }
+}
+impl ::sotu::private::Mounts<Nest> for __NestMounts {
+    type Exits = __NestExits<
+        <Nest as ::sotu::Machine>::Effect,
+        __NestInnerExits<
+            <<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                outer::Outer,
+            >>::Exits,
+        >,
+    >;
+    fn exits(effect: <Nest as ::sotu::Machine>::Effect) -> Self::Exits {
+        __NestExits {
+            own: ::core::option::Option::Some(effect),
+            inner: ::core::option::Option::None,
+        }
+    }
+    fn empty_exits() -> Self::Exits {
+        __NestExits {
+            own: ::core::option::Option::None,
+            inner: ::core::option::Option::None,
+        }
+    }
+    fn own_effect(
+        exits: &Self::Exits,
+    ) -> ::core::option::Option<&<Nest as ::sotu::Machine>::Effect> {
+        exits.own.as_ref()
+    }
+    fn clear_own_effect(exits: &mut Self::Exits) {
+        exits.own = ::core::option::Option::None;
+    }
+    fn has_due_exit(
+        exits: &Self::Exits,
+        progress: ::sotu::private::ExitProgress,
+    ) -> bool {
+        let inner_is_due = match &exits.inner {
+            ::core::option::Option::Some(__NestInnerExits::Holding(child_exits)) => {
+                progress.active_depth >= 1usize
+                    && <<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        outer::Outer,
+                    >>::has_due_exit(
+                        child_exits,
+                        ::sotu::private::ExitProgress {
+                            active_depth: progress.active_depth.saturating_sub(1usize),
+                            boundary_depth: progress
+                                .boundary_depth
+                                .saturating_sub(1usize),
+                            outermost: progress.outermost && exits.own.is_none(),
+                        },
+                    )
+            }
+            ::core::option::Option::None => false,
+        };
+        inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+}
 impl ::sotu::Machine for Nest {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
-    type Mounts = ();
+    type Mounts = __NestMounts;
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Superstate::holding())
     }
@@ -838,10 +1296,74 @@ impl ::core::convert::From<State> for ::sotu::Target<Nest> {
         ::sotu::Target::State(::sotu::StateTarget::new(leaf))
     }
 }
-impl ::sotu::blocking::IntoStateMachine for Nest {
+impl ::sotu::blocking::IntoStateMachine for Nest
+where
+    outer::Outer: ::sotu::private::BlockingSubmachine,
+    outer::Outer: ::sotu::private::ExitPointlessSubmachine,
+{
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    #[doc(hidden)]
+    fn __run_next_due_exit<'ctx, 'data: 'ctx>(
+        &mut self,
+        exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Exits,
+        progress: ::sotu::private::ExitProgress,
+        context: &mut (),
+    ) {
+        match &mut exits.inner {
+            ::core::option::Option::Some(__NestInnerExits::Holding(child_exits)) => {
+                let child_progress = ::sotu::private::ExitProgress {
+                    active_depth: progress.active_depth.saturating_sub(1usize),
+                    boundary_depth: progress.boundary_depth.saturating_sub(1usize),
+                    outermost: progress.outermost && exits.own.is_none(),
+                };
+                if progress.active_depth >= 1usize
+                    && <<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        outer::Outer,
+                    >>::has_due_exit(child_exits, child_progress)
+                {
+                    match ::sotu::private::MountField::<
+                        outer::Outer,
+                    >::get_mut(&mut self.outer) {
+                        ::core::option::Option::Some(submachine) => {
+                            <outer::Outer as ::sotu::blocking::IntoStateMachine>::__run_next_due_exit(
+                                submachine,
+                                child_exits,
+                                child_progress,
+                                context,
+                            );
+                            if !<<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                outer::Outer,
+                            >>::has_due_exit(
+                                child_exits,
+                                ::sotu::private::ExitProgress {
+                                    active_depth: ::core::primitive::usize::MAX,
+                                    boundary_depth: ::core::primitive::usize::MAX,
+                                    outermost: true,
+                                },
+                            ) {
+                                exits.inner = ::core::option::Option::None;
+                            }
+                        }
+                        ::core::option::Option::None => {
+                            exits.inner = ::core::option::Option::None;
+                        }
+                    }
+                    return;
+                }
+            }
+            ::core::option::Option::None => {}
+        }
+        if progress.own_effect_is_due() {
+            if let ::core::option::Option::Some(effect) = &exits.own {
+                ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
+                exits.own = ::core::option::Option::None;
+            }
+        }
+    }
 }
 impl ::sotu::blocking::State<Nest> for State
 where
@@ -993,7 +1515,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
-                                    exits: _,
+                                    exits: child_exits,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -1002,22 +1524,28 @@ where
                                         >(target, State::Holding, 1usize),
                                         kind,
                                         handler_offset,
-                                        exits: <<Nest as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Nest,
-                                        >>::empty_exits(),
+                                        exits: __NestExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __NestInnerExits::Holding(child_exits),
+                                            ),
+                                        },
                                     }
                                 }
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
                                 ::sotu::private::NodeOutcome::Terminate {
-                                    exits: _,
+                                    exits: child_exits,
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: <<Nest as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Nest,
-                                        >>::empty_exits(),
+                                        exits: __NestExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __NestInnerExits::Holding(child_exits),
+                                            ),
+                                        },
                                         handler_offset,
                                     }
                                 }
@@ -1370,7 +1898,7 @@ where
                                     target,
                                     kind,
                                     handler_offset,
-                                    exits: _,
+                                    exits: child_exits,
                                 } => {
                                     ::sotu::private::NodeOutcome::Transition {
                                         target: ::sotu::private::lift_target::<
@@ -1379,22 +1907,28 @@ where
                                         >(target, State::Holding, 1usize),
                                         kind,
                                         handler_offset,
-                                        exits: <<Nest as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Nest,
-                                        >>::empty_exits(),
+                                        exits: __NestExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __NestInnerExits::Holding(child_exits),
+                                            ),
+                                        },
                                     }
                                 }
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
                                 ::sotu::private::NodeOutcome::Terminate {
-                                    exits: _,
+                                    exits: child_exits,
                                     handler_offset,
                                 } => {
                                     ::sotu::private::NodeOutcome::Terminate {
-                                        exits: <<Nest as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                            Nest,
-                                        >>::empty_exits(),
+                                        exits: __NestExits {
+                                            own: ::core::option::Option::None,
+                                            inner: ::core::option::Option::Some(
+                                                __NestInnerExits::Holding(child_exits),
+                                            ),
+                                        },
                                         handler_offset,
                                     }
                                 }
