@@ -144,6 +144,11 @@ pub(crate) struct MachineArgs {
     pub(crate) exit_point_identifier: Option<Ident>,
     /// The type of the exit points through which the machine can be left.
     pub(crate) exit_point: Option<Type>,
+    /// The type of the effects that the effect handler runs.
+    pub(crate) effect: Option<Type>,
+    /// The name of the effect handler input that receives an effect, replacing
+    /// `effect`.
+    pub(crate) effect_identifier: Option<Ident>,
     /// The function called just before a node handles an event.
     pub(crate) before_dispatch: Option<Path>,
     /// The function called just after a node handled an event.
@@ -204,6 +209,8 @@ impl MachineArgs {
         "submachine_identifier",
         "exit_point_identifier",
         "exit_point",
+        "effect",
+        "effect_identifier",
         "before_dispatch",
         "after_dispatch",
         "before_transition",
@@ -214,12 +221,14 @@ impl MachineArgs {
     ];
 
     /// The keys of `#[state_machine]` whose value is a type.
-    const TYPE_KEYS: &[&str] = &["context", "exit_point"];
+    const TYPE_KEYS: &[&str] = &["context", "exit_point", "effect"];
 
     /// Store the `key = Type` argument `key`, reporting a duplicate.
     fn set_type(&mut self, key: &Ident, ty: Type) -> syn::Result<()> {
         let slot = if key == "context" {
             &mut self.context
+        } else if key == "effect" {
+            &mut self.effect
         } else {
             &mut self.exit_point
         };
@@ -308,6 +317,8 @@ impl MachineArgs {
             self.submachine_identifier = Some(ident);
         } else if key == "exit_point_identifier" {
             self.exit_point_identifier = Some(ident);
+        } else if key == "effect_identifier" {
+            self.effect_identifier = Some(ident);
         } else {
             self.context_identifier = Some(ident);
         }
@@ -326,6 +337,8 @@ impl Parse for MachineArgs {
             submachine_identifier: None,
             exit_point_identifier: None,
             exit_point: None,
+            effect: None,
+            effect_identifier: None,
             before_dispatch: None,
             after_dispatch: None,
             before_transition: None,
@@ -341,9 +354,9 @@ impl Parse for MachineArgs {
         let mut errors = None;
 
         // A syntax error leaves the stream in an unknown position, so it ends the
-        // loop while keeping the errors found so far. The context and exit are
-        // types and the visibility is a visibility, none of which parse as the
-        // expression every other value is.
+        // loop while keeping the errors found so far. The context, exit and effect
+        // are types and the visibility is a visibility, none of which parse as
+        // the expression every other value is.
         while !input.is_empty() {
             if is_flag_argument(input, "awaitable") {
                 match parse_flag_argument(input) {
@@ -1424,6 +1437,34 @@ mod tests {
         );
         assert!(arguments.submachine_identifier.is_none());
         assert!(arguments.context_identifier.is_none());
+    }
+
+    #[test]
+    fn machine_arguments_read_effect_and_effect_identifier() {
+        let arguments: MachineArgs =
+            syn::parse_str("initial = State::a(), effect = Log, effect_identifier = change")
+                .unwrap();
+
+        assert_eq!(arguments.effect, Some(parse_quote!(Log)));
+        assert!(
+            arguments
+                .effect_identifier
+                .is_some_and(|name| name == "change")
+        );
+        assert!(arguments.context.is_none());
+    }
+
+    #[test]
+    fn machine_arguments_report_duplicate_effect() {
+        let result =
+            syn::parse_str::<MachineArgs>("initial = State::a(), effect = Log, effect = Log");
+
+        let message = match result {
+            Ok(_) => panic!("a second `effect` should be rejected"),
+            Err(error) => error.to_string(),
+        };
+
+        assert_eq!(message, "duplicate `effect` item");
     }
 
     #[test]
