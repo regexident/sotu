@@ -652,12 +652,16 @@ where
                                         }
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Terminate(_) => {
-                                    ::sotu::private::NodeOutcome::Terminate(
-                                        <<Washer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                ::sotu::private::NodeOutcome::Terminate {
+                                    exits: _,
+                                    handler_offset,
+                                } => {
+                                    ::sotu::private::NodeOutcome::Terminate {
+                                        exits: <<Washer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                             Washer,
                                         >>::empty_exits(),
-                                    )
+                                        handler_offset,
+                                    }
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
@@ -1087,12 +1091,16 @@ where
                                         }
                                     }
                                 }
-                                ::sotu::private::NodeOutcome::Terminate(_) => {
-                                    ::sotu::private::NodeOutcome::Terminate(
-                                        <<Washer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                ::sotu::private::NodeOutcome::Terminate {
+                                    exits: _,
+                                    handler_offset,
+                                } => {
+                                    ::sotu::private::NodeOutcome::Terminate {
+                                        exits: <<Washer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                             Washer,
                                         >>::empty_exits(),
-                                    )
+                                        handler_offset,
+                                    }
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,

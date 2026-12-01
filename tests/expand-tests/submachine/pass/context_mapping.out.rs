@@ -435,12 +435,16 @@ where
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate(_) => {
-                                    ::sotu::private::NodeOutcome::Terminate(
-                                        <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                ::sotu::private::NodeOutcome::Terminate {
+                                    exits: _,
+                                    handler_offset,
+                                } => {
+                                    ::sotu::private::NodeOutcome::Terminate {
+                                        exits: <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                             Office,
                                         >>::empty_exits(),
-                                    )
+                                        handler_offset,
+                                    }
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
@@ -835,12 +839,16 @@ where
                                 ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
                                     match exit_point {}
                                 }
-                                ::sotu::private::NodeOutcome::Terminate(_) => {
-                                    ::sotu::private::NodeOutcome::Terminate(
-                                        <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                ::sotu::private::NodeOutcome::Terminate {
+                                    exits: _,
+                                    handler_offset,
+                                } => {
+                                    ::sotu::private::NodeOutcome::Terminate {
+                                        exits: <<Office as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                             Office,
                                         >>::empty_exits(),
-                                    )
+                                        handler_offset,
+                                    }
                                 }
                                 ::sotu::private::NodeOutcome::DeferToMount {
                                     mount_offset,
