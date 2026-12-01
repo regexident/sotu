@@ -10,9 +10,9 @@ use syn::{
 
 use crate::analyze::{HooksModel, Mode};
 use crate::lower::{
-    ActionArmIr, ActionDispatchIr, ArmIr, CallIr, DispatchIr, ExitRecordIr, FieldIr, Ir, MachineIr,
-    MountActionIr, MountIr, NodeTypeIr, ParentArmIr, ParentDispatchIr, ParentFieldIr, ParentIr,
-    PatternIr, StateEnumIr, SuperstateIr, generated_ident,
+    ActionArmIr, ActionDispatchIr, ArmIr, CallIr, DispatchIr, ExitRecordIr, ExitRecordNames,
+    FieldIr, Ir, MachineIr, MountActionIr, MountIr, NodeTypeIr, ParentArmIr, ParentDispatchIr,
+    ParentFieldIr, ParentIr, PatternIr, StateEnumIr, SuperstateIr, generated_ident,
 };
 
 // MARK: Generation
@@ -2685,8 +2685,8 @@ fn projection_impl(machine: &MachineIr, mounts: &[MountIr], mode: Mode) -> Optio
 /// is uninhabited. The terminate pseudostate passes the mount boundary without
 /// calling the exit point handler, and keeps its handler offset.
 ///
-/// The effects of a generated child are `()`, so its record is discarded and a
-/// lifted outcome carries an empty record of the parent.
+/// The child's record is wrapped into the parent's, which holds no own effect
+/// until an exit point handler answers with one.
 fn lifted_outcome(
     state_name: &Ident,
     shared_storage: &Type,
@@ -2696,17 +2696,26 @@ fn lifted_outcome(
     let variant = &mount.variant;
     let machine = &mount.machine;
     let mount_depth = mount.depth;
-    let empty_exits = quote! {
-        <<#shared_storage as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<#shared_storage>>::empty_exits()
+    let child_exits = generated_ident("child_exits");
+    let ExitRecordNames {
+        exits: exits_type, ..
+    } = &ExitRecordNames::of(shared_storage);
+    let inner = wrapped_child_exits(shared_storage, mount, &child_exits);
+    let exits = quote! {
+        #exits_type {
+            own: ::core::option::Option::None,
+            inner: #inner,
+        }
     };
 
     let exit_point_arm = match &mount.exit_point_handler {
         Some(exit_point_handler) => {
             let exit_point = generated_ident("exit_point");
-            let answer = exit_point_handler_answer(shared_storage, mount, exit_point_handler);
+            let answer =
+                exit_point_handler_answer(shared_storage, mount, exit_point_handler, &child_exits);
 
             quote! {
-                ::sotu::private::NodeOutcome::ExitPoint(#exit_point, _) => #answer,
+                ::sotu::private::NodeOutcome::ExitPoint(#exit_point, #child_exits) => #answer,
             }
         }
         None => quote! {
@@ -2722,7 +2731,7 @@ fn lifted_outcome(
                 target,
                 kind,
                 handler_offset,
-                exits: _,
+                exits: #child_exits,
             } => ::sotu::private::NodeOutcome::Transition {
                 target: ::sotu::private::lift_target::<#machine, #shared_storage>(
                     target,
@@ -2731,14 +2740,14 @@ fn lifted_outcome(
                 ),
                 kind,
                 handler_offset,
-                exits: #empty_exits,
+                exits: #exits,
             },
             #exit_point_arm
             ::sotu::private::NodeOutcome::Terminate {
-                exits: _,
+                exits: #child_exits,
                 handler_offset,
             } => ::sotu::private::NodeOutcome::Terminate {
-                exits: #empty_exits,
+                exits: #exits,
                 handler_offset,
             },
             ::sotu::private::NodeOutcome::DeferToMount { mount_offset } => {
@@ -2746,6 +2755,18 @@ fn lifted_outcome(
             }
         }
     }
+}
+
+/// Generate the value of the inner part of a parent record that holds the
+/// record `child_exits` of the machine mounted by `mount`.
+fn wrapped_child_exits(shared_storage: &Type, mount: &MountIr, child_exits: &Ident) -> TokenStream {
+    let ExitRecordNames {
+        inner_exits: inner_type,
+        ..
+    } = &ExitRecordNames::of(shared_storage);
+    let variant = &mount.variant;
+
+    quote!(::core::option::Option::Some(#inner_type::#variant(#child_exits)))
 }
 
 /// Generate the call of `mount`'s exit point handler with the child's exit value
@@ -2759,19 +2780,39 @@ fn lifted_outcome(
 /// The `submachine` input borrows the instance again after the child's dispatch
 /// returned, and without the instance, which only user code can empty, the exit
 /// point handler is skipped as if it returned `Super`.
+///
+/// The record `child_exits` of the child waits for the answer. An answer with a
+/// target holds it next to its own effect, while `Handled` and `Super` decline
+/// the crossing and drop it without running its effects.
 fn exit_point_handler_answer(
     shared_storage: &Type,
     mount: &MountIr,
     exit_point_handler: &MountActionIr,
+    child_exits: &Ident,
 ) -> TokenStream {
     let handler = call(shared_storage, &exit_point_handler.call);
     let deferred = quote!(::sotu::private::NodeOutcome::DeferToMount { mount_offset });
     let catch_all = generated_ident("answer");
+    let outcome = generated_ident("answered");
+    let answered_exits = generated_ident("answered_exits");
+    let inner = wrapped_child_exits(shared_storage, mount, child_exits);
 
     let answer = quote! {
         match #handler {
             ::sotu::Outcome::Super => #deferred,
-            #catch_all => ::sotu::private::NodeOutcome::from(#catch_all).with_handler_offset(mount_offset),
+            #catch_all => {
+                let mut #outcome = ::sotu::private::NodeOutcome::from(#catch_all)
+                    .with_handler_offset(mount_offset);
+
+                if let ::sotu::private::NodeOutcome::Transition { exits: #answered_exits, .. }
+                | ::sotu::private::NodeOutcome::ExitPoint(_, #answered_exits)
+                | ::sotu::private::NodeOutcome::Terminate { exits: #answered_exits, .. } = &mut #outcome
+                {
+                    #answered_exits.inner = #inner;
+                }
+
+                #outcome
+            }
         }
     };
 
