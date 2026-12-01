@@ -23,6 +23,7 @@ hierarchy = []
 awaitable_hierarchy = []
 history = []
 history_none = []
+submachine = []
 
 [dependencies]
 sotu = { path = "../.." }

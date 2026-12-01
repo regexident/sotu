@@ -24,6 +24,10 @@
 # The sample history_none has the same states and transitions without history.
 # The difference of the two rows is the cost of history.
 #
+# The sample submachine is a machine with one submachine state that runs a
+# child machine of two states. The row shows the cost of the code that runs a
+# child. It also holds the code of the child, which is small.
+#
 # For each sample, the script prints these values in bytes:
 #
 # - text: the code, which is the sum of the sections ".text*".
@@ -56,7 +60,7 @@ set -euo pipefail
 target="thumbv7em-none-eabihf"
 
 # The features of the crate "test-crates/size-samples", one for each sample.
-samples=(flat flat_fallible hierarchy awaitable_hierarchy history history_none)
+samples=(flat flat_fallible hierarchy awaitable_hierarchy history history_none submachine)
 
 usage() {
     echo "Usage: bash scripts/size-report.sh"
