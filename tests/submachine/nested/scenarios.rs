@@ -10,6 +10,31 @@ use sotu::{Failure, Response};
 
 use super::{Error, Input, State, inner, middle, send, started};
 
+#[test]
+fn a_transition_out_of_the_outer_submachine_state_exits_each_level_innermost_first() {
+    let (mut machine, _) = started();
+
+    let (result, trace) = send(&mut machine, Input::Leave);
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // `Inner` exits first, then the submachine state of `Middle` exits, then
+    // the submachine state of `Top`, then the composite state that contains it.
+    assert_eq!(
+        trace,
+        [
+            "hosted.event",
+            "run.exit",
+            "nested.exit",
+            "hosted.exit",
+            "frame.exit",
+            "leave",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert!(!machine.is_poisoned());
+}
+
 // sotu[verify error.selection]
 #[test]
 fn a_failing_handler_in_the_innermost_machine_returns_the_event_and_error_of_the_root() {
