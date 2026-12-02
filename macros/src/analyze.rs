@@ -54,6 +54,13 @@ pub(crate) struct Model {
     pub(crate) exit_point_type: Type,
     /// Whether `#[state_machine]` declares the exit type with `exit_point = Type`.
     pub(crate) declares_exit_point: bool,
+    /// The effect type declared with `effect = Type`, or `None` if the machine
+    /// declares no effects.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the generated effect type is always `()`")
+    )]
+    pub(crate) effect_type: Option<Type>,
     /// The functions that observe dispatch and transitions.
     pub(crate) hooks: HooksModel,
     /// The states in declaration order.
@@ -66,6 +73,12 @@ pub(crate) struct Model {
     pub(crate) actions: Vec<ActionModel>,
     /// The exit point handlers in declaration order.
     pub(crate) exit_point_handlers: Vec<ExitPointHandlerModel>,
+    /// The effect handler of the machine.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no generated code calls the effect handler")
+    )]
+    pub(crate) effect_handler: Option<EffectHandlerModel>,
     /// The impl block with the attributes of `sotu` removed.
     pub(crate) item: ItemImpl,
     /// The generics and where-clause of the impl block, which every generated
@@ -239,6 +252,21 @@ pub(crate) struct ExitPointHandlerModel {
     pub(crate) is_async: bool,
 }
 
+/// The effect handler of the machine, which runs the effects of its transitions.
+pub(crate) struct EffectHandlerModel {
+    /// The name of the effect handler function.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) name: Ident,
+    /// The classified inputs of the effect handler, in declaration order.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no generated code calls the effect handler")
+    )]
+    pub(crate) inputs: Vec<InputKind>,
+    /// Whether the effect handler is an `async fn`.
+    pub(crate) is_async: bool,
+}
+
 /// What an input of a handler or action receives.
 // Inputs live in short vectors for the duration of one macro expansion, so the
 // size of the largest variant does not justify boxing the syntax trees.
@@ -258,6 +286,9 @@ pub(crate) enum InputKind {
     /// The exit value of a mounted machine, which an exit point handler takes by
     /// value. It is named `exit_point` unless `exit_point_identifier` renames it.
     ExitPoint,
+    /// The effect that an effect handler runs, taken by reference. It is named
+    /// `effect` unless `effect_identifier` renames it.
+    Effect,
     /// A reference to the local storage field called `name`.
     LocalStorage {
         /// The name of the field.
@@ -280,7 +311,8 @@ pub(crate) enum DefaultValue {
     Expr(Expr),
 }
 
-/// The names that classify the event, context, `submachine` and exit inputs.
+/// The names that classify the event, context, `submachine`, exit and effect
+/// inputs.
 ///
 /// Classification is by name only, so a renamed input replaces the default
 /// name, which then classifies as local storage.
@@ -294,6 +326,8 @@ struct InputNames {
     /// The name of the exit point handler input that receives a mounted machine's
     /// exit value.
     exit: Ident,
+    /// The name of the effect handler input that receives an effect.
+    effect: Ident,
 }
 
 /// A function that a mount calls with access to its instance: the mount
@@ -318,6 +352,8 @@ struct Nodes {
     actions: Vec<ActionModel>,
     /// The exit point handlers.
     exit_point_handlers: Vec<ExitPointHandlerModel>,
+    /// The effect handlers, of which a valid machine has at most one.
+    effect_handlers: Vec<EffectHandlerModel>,
     /// The type behind the first event input.
     event_type: Option<Type>,
     /// The context inputs of the handlers and actions.
@@ -360,6 +396,9 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         exit: arguments
             .exit_point_identifier
             .unwrap_or_else(|| Ident::new("exit_point", Span::call_site())),
+        effect: arguments
+            .effect_identifier
+            .unwrap_or_else(|| Ident::new("effect", Span::call_site())),
     };
 
     let (
@@ -369,6 +408,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
             mounts,
             actions,
             exit_point_handlers,
+            effect_handlers,
             event_type,
             context_inputs,
         },
@@ -388,6 +428,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         mounts: &mounts,
         actions: &actions,
         exit_point_handlers: &exit_point_handlers,
+        effect_handlers: &effect_handlers,
     };
 
     let mode = machine_mode(arguments.awaitable, &nodes, &hooks, &item);
@@ -429,12 +470,14 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         exit_point_type: arguments
             .exit_point
             .unwrap_or_else(|| parse_quote!(::core::convert::Infallible)),
+        effect_type: arguments.effect,
         hooks,
         states,
         superstates,
         mounts,
         actions,
         exit_point_handlers,
+        effect_handler: effect_handlers.into_iter().next(),
         generics: item.generics.clone(),
         item,
         visibility: arguments.visibility.unwrap_or_else(|| parse_quote!(pub)),
@@ -469,6 +512,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
     let mut mounts = Vec::new();
     let mut actions = Vec::new();
     let mut exit_point_handlers = Vec::new();
+    let mut effect_handlers = Vec::new();
     let mut event_type = None;
     let mut context_inputs = Vec::new();
 
@@ -559,6 +603,9 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
 
                 exit_point_handlers.push(analyze_exit_point_handler(function, names));
             }
+            (ItemAttribute::EffectHandler, ImplItem::Fn(function)) => {
+                effect_handlers.push(analyze_effect_handler(function, names));
+            }
             (ItemAttribute::State(_), _) => push_error(
                 &mut errors,
                 syn::Error::new_spanned(&*impl_item, "`#[state]` can only be applied to functions"),
@@ -591,6 +638,13 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                     "`#[exit_point_handler]` can only be applied to functions",
                 ),
             ),
+            (ItemAttribute::EffectHandler, _) => push_error(
+                &mut errors,
+                syn::Error::new_spanned(
+                    &*impl_item,
+                    "`#[effect_handler]` can only be applied to functions",
+                ),
+            ),
         }
     }
 
@@ -600,6 +654,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
         mounts,
         actions,
         exit_point_handlers,
+        effect_handlers,
         event_type,
         context_inputs,
     };
@@ -1429,6 +1484,29 @@ fn analyze_exit_point_handler(function: &ImplItemFn, names: &InputNames) -> Exit
     }
 }
 
+/// Classify the inputs of the effect handler `function`.
+///
+/// Inputs other than the receiver, the context and the effect are skipped.
+fn analyze_effect_handler(function: &ImplItemFn, names: &InputNames) -> EffectHandlerModel {
+    let inputs = function
+        .sig
+        .inputs
+        .iter()
+        .filter_map(|input| match input {
+            FnArg::Receiver(_) => Some(InputKind::Receiver),
+            FnArg::Typed(typed) if is_named(typed, &names.context) => Some(InputKind::Context),
+            FnArg::Typed(typed) if is_named(typed, &names.effect) => Some(InputKind::Effect),
+            FnArg::Typed(_) => None,
+        })
+        .collect();
+
+    EffectHandlerModel {
+        name: function.sig.ident.clone(),
+        inputs,
+        is_async: function.sig.asyncness.is_some(),
+    }
+}
+
 /// Return the field name, field type and mutability of the local storage input `typed`.
 ///
 /// Returns `None` unless `typed` is a plain identifier bound to a reference.
@@ -1491,7 +1569,8 @@ fn input_field(input: &InputKind) -> Option<FieldModel> {
         | InputKind::Event
         | InputKind::Context
         | InputKind::Submachine
-        | InputKind::ExitPoint => None,
+        | InputKind::ExitPoint
+        | InputKind::Effect => None,
     }
 }
 
@@ -1788,6 +1867,7 @@ struct AsyncItems<'model> {
     mounts: &'model [MountModel],
     actions: &'model [ActionModel],
     exit_point_handlers: &'model [ExitPointHandlerModel],
+    effect_handlers: &'model [EffectHandlerModel],
 }
 
 /// Return the mode of a machine with the items `nodes` and the hooks `hooks`
@@ -1809,7 +1889,11 @@ fn machine_mode(
         || nodes
             .exit_point_handlers
             .iter()
-            .any(|exit_point_handler| exit_point_handler.is_async);
+            .any(|exit_point_handler| exit_point_handler.is_async)
+        || nodes
+            .effect_handlers
+            .iter()
+            .any(|effect_handler| effect_handler.is_async);
 
     let hook_paths = [
         &hooks.before_dispatch,
@@ -1922,6 +2006,7 @@ mod tests {
             context: ident("context"),
             submachine: ident("submachine"),
             exit: ident("exit_point"),
+            effect: ident("effect"),
         }
     }
 
@@ -3499,6 +3584,97 @@ mod tests {
         };
 
         assert_eq!(model.mode, Mode::Blocking);
+    }
+
+    fn effect_arguments() -> MachineArgs {
+        syn::parse_str("initial = State::on(), effect = Log").unwrap()
+    }
+
+    #[test]
+    fn effect_handler_inputs_are_classified() {
+        let arguments: MachineArgs = syn::parse_str(
+            "initial = State::on(), context = Sink<'ctx, 'data>, effect = Log, \
+             effect_identifier = change",
+        )
+        .unwrap();
+
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[effect_handler]
+                fn apply(&mut self, change: &Log, context: &mut Sink<'_, '_>) {}
+            }
+        };
+
+        let model = match analyze(arguments, item) {
+            Ok(model) => model,
+            Err(error) => panic!("analysis failed: {error}"),
+        };
+
+        assert_eq!(model.effect_type, Some(parse_quote!(Log)));
+        assert_eq!(model.mode, Mode::Blocking);
+
+        let Some(effect_handler) = model.effect_handler else {
+            panic!("the machine should have an effect handler");
+        };
+
+        assert_eq!(effect_handler.name, ident("apply"));
+        assert_eq!(
+            effect_handler.inputs,
+            [InputKind::Receiver, InputKind::Effect, InputKind::Context]
+        );
+        assert!(!effect_handler.is_async);
+    }
+
+    #[test]
+    fn async_effect_handler_makes_machine_awaitable() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[effect_handler]
+                async fn apply(effect: &Log) {}
+            }
+        };
+
+        let model = match analyze(effect_arguments(), item) {
+            Ok(model) => model,
+            Err(error) => panic!("analysis failed: {error}"),
+        };
+
+        assert_eq!(model.mode, Mode::Awaitable);
+        assert!(
+            model
+                .effect_handler
+                .is_some_and(|effect_handler| effect_handler.is_async)
+        );
+    }
+
+    #[test]
+    fn effect_handler_on_non_function_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[effect_handler]
+                const LIMIT: u32 = 1;
+            }
+        };
+
+        assert_eq!(
+            messages(analyze(arguments(), item).err()),
+            ["`#[effect_handler]` can only be applied to functions"]
+        );
     }
 
     #[test]

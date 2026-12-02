@@ -387,6 +387,7 @@ const EVENT: &str = "event";
 const CONTEXT: &str = "context";
 const SUBMACHINE: &str = "submachine";
 const EXIT_POINT: &str = "exit_point";
+const EFFECT: &str = "effect";
 
 /// Resolve `model` into the [`Ir`] that code generation reads.
 pub(crate) fn lower(model: &Model) -> Ir {
@@ -1209,7 +1210,8 @@ fn lower_pattern(variant: &Ident, fields: &[FieldModel], inputs: &[InputKind]) -
             | InputKind::Event
             | InputKind::Context
             | InputKind::Submachine
-            | InputKind::ExitPoint => None,
+            | InputKind::ExitPoint
+            | InputKind::Effect => None,
         })
         .collect();
 
@@ -1235,6 +1237,7 @@ fn argument(input: &InputKind) -> Ident {
         InputKind::Context => generated_ident(CONTEXT),
         InputKind::Submachine => generated_ident(SUBMACHINE),
         InputKind::ExitPoint => generated_ident(EXIT_POINT),
+        InputKind::Effect => generated_ident(EFFECT),
         InputKind::LocalStorage { name, .. } => name.clone(),
     }
 }
