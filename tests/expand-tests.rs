@@ -111,6 +111,21 @@ mod action {
 
 mod effect {
     #[test]
+    pub fn pass() {
+        // One suite builds with one set of features, and only the input with an
+        // `async` effect handler needs `async`.
+        tryexpand::expand([
+            "tests/expand-tests/effect/pass/handler_forms.rs",
+            "tests/expand-tests/effect/pass/mount_with_effects.rs",
+        ])
+        .and_check();
+
+        tryexpand::expand(["tests/expand-tests/effect/pass/async_effect_handler.rs"])
+            .args(["--features", "async"])
+            .and_check();
+    }
+
+    #[test]
     pub fn fail() {
         apply_filters_stderr!(
             tryexpand::expand(["tests/expand-tests/effect/fail/**/*.rs"]).and_check()
