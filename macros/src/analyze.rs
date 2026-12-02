@@ -8,6 +8,7 @@ use syn::{
     Path, Type, Visibility, parse_quote,
 };
 
+use crate::event_derive::type_display;
 use crate::parse::{
     ItemAttribute, MachineArgs, StateArgs, StateTypeArgs, SubmachineArgs, SuperstateArgs,
     parse_item_attribute, push_error,
@@ -73,7 +74,7 @@ pub(crate) struct Model {
     pub(crate) actions: Vec<ActionModel>,
     /// The exit point handlers in declaration order.
     pub(crate) exit_point_handlers: Vec<ExitPointHandlerModel>,
-    /// The effect handler of the machine.
+    /// The effect handler, which is present exactly when `effect_type` is.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no generated code calls the effect handler")
@@ -255,7 +256,6 @@ pub(crate) struct ExitPointHandlerModel {
 /// The effect handler of the machine, which runs the effects of its transitions.
 pub(crate) struct EffectHandlerModel {
     /// The name of the effect handler function.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) name: Ident,
     /// The classified inputs of the effect handler, in declaration order.
     #[cfg_attr(
@@ -437,6 +437,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
     check_links(&states, &superstates, &mounts, &actions, &mut errors);
     check_exit_point_handler_references(&mounts, &exit_point_handlers, &mut errors);
     check_unused_exit_point_handlers(&mounts, &exit_point_handlers, &mut errors);
+    check_effect_handler(arguments.effect.as_ref(), &effect_handlers, &mut errors);
     check_context_declared(&context_inputs, arguments.context.is_some(), &mut errors);
     check_custom_with_derives(&arguments.state, &mut errors);
 
@@ -822,6 +823,46 @@ fn check_unused_exit_point_handlers(
                 syn::Error::new_spanned(&exit_point_handler.name, "unused exit point handler"),
             );
         }
+    }
+}
+
+/// Report an effect type without an effect handler, an effect handler without an
+/// effect type, and every effect handler after the first.
+///
+/// The generated machine runs all effects of its one effect type through one
+/// function, so the type and the handler only make sense together.
+fn check_effect_handler(
+    effect_type: Option<&Type>,
+    effect_handlers: &[EffectHandlerModel],
+    errors: &mut Option<syn::Error>,
+) {
+    match (effect_type, effect_handlers.first()) {
+        (Some(effect_type), None) => push_error(
+            errors,
+            syn::Error::new_spanned(
+                effect_type,
+                format!(
+                    "missing effect handler; add an `#[effect_handler]` for effect type `{}`",
+                    type_display(effect_type)
+                ),
+            ),
+        ),
+        (None, Some(effect_handler)) => push_error(
+            errors,
+            syn::Error::new_spanned(
+                &effect_handler.name,
+                "effect handler without an effect type; declare `effect = ...` on \
+                 `#[state_machine]`",
+            ),
+        ),
+        (Some(_), Some(_)) | (None, None) => {}
+    }
+
+    for effect_handler in effect_handlers.iter().skip(1) {
+        push_error(
+            errors,
+            syn::Error::new_spanned(&effect_handler.name, "duplicate effect handler"),
+        );
     }
 }
 
@@ -3590,6 +3631,10 @@ mod tests {
         syn::parse_str("initial = State::on(), effect = Log").unwrap()
     }
 
+    fn analysis_messages(arguments: MachineArgs, item: ItemImpl) -> Vec<String> {
+        messages(analyze(arguments, item).err())
+    }
+
     #[test]
     fn effect_handler_inputs_are_classified() {
         let arguments: MachineArgs = syn::parse_str(
@@ -3658,6 +3703,78 @@ mod tests {
     }
 
     #[test]
+    fn missing_effect_handler_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(effect_arguments(), item.clone()),
+            ["missing effect handler; add an `#[effect_handler]` for effect type `Log`"]
+        );
+
+        let qualified: MachineArgs =
+            syn::parse_str("initial = State::on(), effect = door::Log<(u8, &'static str)>")
+                .unwrap();
+
+        assert_eq!(
+            analysis_messages(qualified, item),
+            [
+                "missing effect handler; add an `#[effect_handler]` for effect type \
+                 `door::Log<(u8, &'static str)>`"
+            ]
+        );
+    }
+
+    #[test]
+    fn effect_handler_without_effect_type_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[effect_handler]
+                fn apply(effect: &Log) {}
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(arguments(), item),
+            ["effect handler without an effect type; declare `effect = ...` on `#[state_machine]`"]
+        );
+    }
+
+    #[test]
+    fn duplicate_effect_handler_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[effect_handler]
+                fn apply(effect: &Log) {}
+
+                #[effect_handler]
+                fn repeat(effect: &Log) {}
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(effect_arguments(), item),
+            ["duplicate effect handler"]
+        );
+    }
+
+    #[test]
     fn effect_handler_on_non_function_is_reported() {
         let item: ItemImpl = parse_quote! {
             impl Lamp {
@@ -3672,7 +3789,7 @@ mod tests {
         };
 
         assert_eq!(
-            messages(analyze(arguments(), item).err()),
+            analysis_messages(arguments(), item),
             ["`#[effect_handler]` can only be applied to functions"]
         );
     }

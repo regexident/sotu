@@ -78,10 +78,12 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `initial` | expression | none, required | Builds the vertex the machine starts in, such as `State::idle()` or `Superstate::powered()`. Any value that implements `Into<StateTarget<Self>>` is accepted, and only its leaf and the superstates above it are entered. |
 /// | `context` | type | `()` | The context handed to every handler, action and hook, which becomes `type Context<'ctx, 'data: 'ctx> = Type`. The type may use `'ctx`, `'data` and any lifetime of the impl block. |
 /// | `exit_point` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type ExitPoint = Type`. A handler leaves through one with `Target::ExitPoint`. |
+/// | `effect` | type | `()` | The effects of the machine's transitions, which becomes `type Effect = Type`. The machine then declares exactly one `#[effect_handler]`. |
 /// | `event_identifier` | identifier | `event` | The name of the event input of handlers. |
-/// | `context_identifier` | identifier | `context` | The name of the context input of handlers, actions and exit point handlers. |
+/// | `context_identifier` | identifier | `context` | The name of the context input of handlers, actions, exit point handlers and the effect handler. |
 /// | `submachine_identifier` | identifier | `submachine` | The name of the input that borrows a mounted machine's storage. |
 /// | `exit_point_identifier` | identifier | `exit_point` | The name of the input of an exit point handler that receives the mounted machine's exit value. |
+/// | `effect_identifier` | identifier | `effect` | The name of the input of the effect handler that receives an effect. |
 /// | `before_dispatch` | path | no hook | A function called just before each node handles an event. |
 /// | `after_dispatch` | path | no hook | A function called just after each node handled an event. |
 /// | `before_transition` | path | no hook | A function called just before the first exit action of a transition. |
@@ -117,15 +119,15 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// # Awaitable machines
 ///
 /// The machine is awaitable when any `#[state]`, `#[superstate]` or
-/// `#[submachine]` handler, `#[action]` or `#[exit_point_handler]` is an `async fn`,
-/// when a hook names an `async fn` of the impl block as `name` or `Self::name`,
-/// or when `awaitable` is given. An awaitable machine implements the traits of
-/// `sotu::awaitable` in place of those of `sotu::blocking`, awaits its `async`
-/// handlers, actions and hooks, and calls its plain ones directly. Hooks
-/// defined elsewhere are not inspected, so a machine whose only `async` items
-/// are such hooks must declare `awaitable`. An awaitable machine can mount
-/// submachines of either mode, and a blocking machine can mount blocking
-/// submachines only.
+/// `#[submachine]` handler, `#[action]`, `#[exit_point_handler]` or
+/// `#[effect_handler]` is an `async fn`, when a hook names an `async fn` of the
+/// impl block as `name` or `Self::name`, or when `awaitable` is given. An
+/// awaitable machine implements the traits of `sotu::awaitable` in place of
+/// those of `sotu::blocking`, awaits its `async` handlers, actions and hooks,
+/// and calls its plain ones directly. Hooks defined elsewhere are not
+/// inspected, so a machine whose only `async` items are such hooks must declare
+/// `awaitable`. An awaitable machine can mount submachines of either mode, and
+/// a blocking machine can mount blocking submachines only.
 ///
 /// # Handlers and their inputs
 ///
@@ -134,10 +136,10 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// machine usable through `step`. The context input has the type
 /// `&mut Ctx<'_, '_>`, where `Ctx` is the type given to `context`.
 ///
-/// Every handler, action and exit point handler may take the context input. Two
-/// lifetimes exist because `&'a mut T` is invariant in `T`: with only one,
-/// a context such as `Writer<'a>` holding `&'a mut Vec<&'a str>` could not be
-/// rebuilt for each event inside a loop.
+/// Every handler, action, exit point handler and effect handler may take the
+/// context input. Two lifetimes exist because `&'a mut T` is invariant in `T`:
+/// with only one, a context such as `Writer<'a>` holding `&'a mut Vec<&'a str>`
+/// could not be rebuilt for each event inside a loop.
 ///
 /// A handler may declare generics only through the impl block. Inputs are
 /// plain identifiers. The event input must be a shared reference, and every
@@ -148,11 +150,11 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// A handler returns `sotu::Outcome<Self>`. `Transition(target, ())` and
 /// `LocalTransition(target, ())` take a `sotu::Target` and the effect of the
-/// transition, which is `()` for a generated machine. A leaf state or the
-/// `StateTarget` of a generated `Superstate::name()` constructor converts into
-/// the target with `.into()`. `Transition` is the external kind and
-/// `LocalTransition` the local kind of UML state machines, as described in the
-/// documentation of `sotu::Outcome`.
+/// transition, which is `()` unless the machine declares `effect = Type`. A
+/// leaf state or the `StateTarget` of a generated `Superstate::name()`
+/// constructor converts into the target with `.into()`. `Transition` is the
+/// external kind and `LocalTransition` the local kind of UML state machines, as
+/// described in the documentation of `sotu::Outcome`.
 ///
 /// # Item attributes
 ///
@@ -191,6 +193,11 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// parent. It takes the exit value by value, named by `exit_point_identifier`,
 /// and may take the receiver, the context and the `submachine` input.
 ///
+/// [`#[effect_handler]`](macro@effect_handler) declares the one function that
+/// runs the effects of a machine with `effect = Type`. It takes the effect by
+/// reference, named by `effect_identifier`, and may take the receiver and the
+/// context.
+///
 /// The keys of the item attributes are:
 ///
 /// | Attribute | Key | Default | Effect |
@@ -207,7 +214,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[submachine]` | `factory = path` | `Default::default()` | A function `fn(&mut self, &mut Context) -> Machine` that creates the machine. Only valid for an `Option<Machine>` field. |
 /// | `#[submachine]` | `context = path` | the parent's context unchanged | A function from the parent's context to the child's, called for each call into the child. `sotu::event::unit_context` maps any context to `()`. |
 /// | `#[submachine]` | `exit_point_handler = handler` | none | The `#[exit_point_handler]` that receives the child's exit values. Required when the child declares an exit point type. |
-/// | `#[action]`, `#[exit_point_handler]` | none | | These attributes take no arguments. |
+/// | `#[action]`, `#[exit_point_handler]`, `#[effect_handler]` | none | | These attributes take no arguments. |
 ///
 /// A mount's entry action runs after the child is created and its exit action
 /// runs before the child is released. The type of the `field` decides how the
