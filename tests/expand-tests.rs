@@ -109,6 +109,16 @@ mod action {
     }
 }
 
+mod effect {
+    #[test]
+    pub fn fail() {
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/effect/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
+    }
+}
+
 mod api {
     #[test]
     pub fn pass() {
