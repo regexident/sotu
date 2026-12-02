@@ -8,7 +8,9 @@ The awaitable benchmark numbers and the size of the sample `awaitable_hierarchy`
 
 The benchmark `history/6_events`, the sizes of the samples `history` and `history_none`, and the comparison in the section "History" were taken at revision `9c9c30989de9647bd6f1e9a1f2217bfbd9dd9b81`, with the revision `75f8c3e86e59985ea157768c1c2896ebab200c47` as the revision before history. The working tree had no uncommitted change. The date is 2026-12-19.
 
-The expansion sizes are from revision `43067c58772309245029805c15a02c2e920b4b53` and were not taken again. The macro changed after that revision, so run `scripts/expansion-report.sh` again before you use them as a baseline.
+The numbers in the section "Submachine states" were taken at revision `58f3dba01570076467b64c4b53e092617b43d8cf`. The working tree had no uncommitted change. The date is 2026-12-20. That section also has the output of `scripts/size-report.sh` and of `scripts/expansion-report.sh` at that revision.
+
+The expansion sizes of the flat machines in the section "Expansion size" are from revision `43067c58772309245029805c15a02c2e920b4b53` and were not taken again. The macro changed after that revision, so run `scripts/expansion-report.sh` again before you use them as a baseline.
 
 ## Machine and tools
 
@@ -155,3 +157,72 @@ flat_16       16     210       82       7.00       2.00
 The cost of one more state is 7 lines of the expansion. Five of them are the function of the state that the user wrote, and the macro keeps it. The macro emits 2 lines for each state: one variant of the `State` enum and one arm of the match in `state_event`. The value is the same for each pair of samples, so the generated size of a state does not depend on the number of the other states.
 
 The expansion of a machine of one state has 105 lines, and 7 of them are the block that the user wrote. A different version of `cargo-expand` or `rustfmt` can change the line counts. Compare only reports that print the same versions.
+
+## Submachine states
+
+The commands are the ones of "Benchmarks", "Binary size" and "Expansion size". The numbers come from the revision `58f3dba01570076467b64c4b53e092617b43d8cf` and from the machine of "Machine and tools". Nothing was optimized.
+
+### Benchmarks
+
+The scenario `submachine/8_events` has a parent with the states `Idle` and `Running`. `Running` is a submachine state that runs a child with two states. The sequence is `Start`, `Turn`, `Ping`, `Turn`, `Other`, `Stop`, `Other`, `Ping`. The responses are a transition, a transition, consumed, a transition, discarded, a transition, discarded and discarded. Both `Turn` events go to the child first, and the child makes a transition. The first `Ping` reaches the handler of `Running` after the child did not handle it. The scenario checks the response to each event and the state at the end before the measurement.
+
+The three numbers of a row are the lower bound, the estimate and the upper bound of the confidence interval of criterion. The rows are the first and the second run.
+
+| Scenario | Engine | Time per sequence |
+| --- | --- | --- |
+| `submachine/8_events` | Blocking, first run | 11.544 ns, 11.583 ns, 11.622 ns |
+| `submachine/8_events` | Blocking, second run | 12.582 ns, 12.658 ns, 12.734 ns |
+| `submachine/8_events` | Awaitable, first run | 266.81 ns, 267.20 ns, 267.71 ns |
+| `submachine/8_events` | Awaitable, second run | 266.40 ns, 266.68 ns, 267.06 ns |
+
+The two blocking runs differ by 9 percent, and the two awaitable runs differ by less than 1 percent. The other scenarios were not measured again, so this section has no comparison with them. The machines of the scenarios differ, and a sequence has a different number of events in most of them. For this reason the numbers do not give the cost of one submachine state. They show only that the scenario runs in the order of magnitude of the scenarios `hierarchy` and `history` of the same engine.
+
+### Binary size
+
+Output of `bash scripts/size-report.sh`:
+
+```plain
+Sizes in bytes for thumbv7em-none-eabihf
+(opt-level s, fat LTO, one codegen unit, panic abort)
+
+sample                   text   rodata      ram  wrapper    state
+flat                       52        0        0        2        1
+flat_fallible              52        0        0        2        1
+hierarchy                 792       12        0        2        1
+awaitable_hierarchy      4048       12        0        2        1
+history                  1158       12        0        3        1
+history_none              802        0        0        2        1
+submachine                 66        0        0        2        1
+```
+
+The sample `submachine` is a machine with the states `Idle` and `Running`, and `Running` runs a child with two states. It has 66 bytes of code, which is 14 bytes more than `flat`. The wrapper has 2 bytes and the `State` type has 1 byte. The disassembly of the entry function shows one function that calls no other function of the sample, so the compiler inlined the engine and the child. The behaviors of the sample do nothing. A machine with real behaviors in the child and in the parent can need more code.
+
+The other rows differ from the rows of the earlier sections, because they come from a later revision. For example `flat_fallible` has 52 bytes here. The report compares the samples of one run only.
+
+### Expansion size
+
+Output of `bash scripts/expansion-report.sh`, the part for the submachine samples:
+
+```plain
+Expansion of machines with submachine states, formatted with rustfmt
+
+Sample submachines_N is a parent with N submachine states that run a child
+of the same type. written: the impl block and the struct of the parent, with
+one field for each submachine state. The columns per_state and generated
+are the lines per additional submachine state.
+
+sample          states   lines  written  per_state  generated
+submachines_1        1     461       10          -          -
+submachines_2        2     536       16      75.00      69.00
+submachines_4        4     684       28      74.00      68.00
+submachines_6        6     832       40      74.00      68.00
+submachines_8        8     980       52      74.00      68.00
+
+Per additional submachine state, from 4 to 8: 6.00 lines written, 68.00 lines generated.
+```
+
+The cost of one more submachine state is 74 lines of the expansion between 4 and 8 states. Six lines are the function of the state and the field of the child, which the user wrote. The macro emits 68 lines for the state. The cost is the same between 4 and 6 states and between 6 and 8 states, so the generated size of a submachine state does not depend on the number of the other submachine states. The step from 1 to 2 states costs one line more.
+
+A simple state of the flat samples costs 2 generated lines. A submachine state costs 68 generated lines. All submachine samples have the same child of two states, so the sample `submachines_1` has 461 lines for one submachine state and the child.
+
+The line counts of the flat machines in this run are 115, 122, 136, 164 and 220 lines for 1, 2, 4, 8 and 16 states. They differ from the table in "Expansion size" because the macro changed after that table, and the cost of 7 lines and 2 generated lines for each state did not change.
