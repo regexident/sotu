@@ -1,0 +1,6 @@
+error: missing effect handler; add an `#[effect_handler]` for effect type `Log`
+ --> /tests/expand-tests/effect/fail/missing_effect_handler.rs:<ROW>:<COL>
+  |
+7 | #[state_machine(initial = State::a(), effect = Log)]
+  |                                                ^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

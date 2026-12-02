@@ -1,0 +1,6 @@
+error: effect handler without an effect type; declare `effect = ...` on `#[state_machine]`
+  --> /tests/expand-tests/effect/fail/effect_handler_without_effect_type.rs:<ROW>:<COL>
+   |
+15 |     fn apply(effect: &Log) {}
+   |        ^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

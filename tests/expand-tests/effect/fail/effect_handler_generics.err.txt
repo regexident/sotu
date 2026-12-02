@@ -1,0 +1,6 @@
+error: effect handlers can not define their generics themselves
+  --> /tests/expand-tests/effect/fail/effect_handler_generics.rs:<ROW>:<COL>
+   |
+15 |     fn apply<T>(effect: &Log) {}
+   |             ^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
