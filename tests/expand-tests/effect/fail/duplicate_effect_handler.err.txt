@@ -1,0 +1,6 @@
+error: duplicate effect handler
+  --> /tests/expand-tests/effect/fail/duplicate_effect_handler.rs:<ROW>:<COL>
+   |
+18 |     fn repeat(effect: &Log) {}
+   |        ^^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

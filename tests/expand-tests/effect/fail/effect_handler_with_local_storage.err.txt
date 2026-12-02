@@ -1,0 +1,6 @@
+error: effect handlers take only a receiver, `effect` and `context`
+  --> /tests/expand-tests/effect/fail/effect_handler_with_local_storage.rs:<ROW>:<COL>
+   |
+15 |     fn apply(effect: &Log, count: &mut u32) {}
+   |                            ^^^^^^^^^^^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
