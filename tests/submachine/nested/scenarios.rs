@@ -6,9 +6,23 @@
 //! The module that includes it defines the types of the machines and the
 //! functions `started`, `started_with` and `send`.
 
-use sotu::{Failure, Response};
+use sotu::{Failed, Failure, Response};
 
-use super::{Error, Input, State, inner, middle, send, started};
+use super::{Error, Input, State, Top, inner, middle, send, started, started_with};
+
+/// Returns the failure that a step must have reported.
+fn execution_failure(result: Result<Response<Top>, Failure<Top>>) -> Failed<Error> {
+    match result {
+        Err(Failure::Execution(failed)) => failed,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The input that makes `Run` of `Inner` take a transition with a failing
+/// effect.
+fn break_inner() -> Input {
+    Input::Down(middle::Input::Down(inner::Input::Break))
+}
 
 #[test]
 fn a_transition_out_of_the_outer_submachine_state_exits_each_level_innermost_first() {
@@ -76,4 +90,68 @@ fn a_failing_handler_in_the_innermost_machine_returns_the_event_and_error_of_the
 
     assert!(matches!(next, Ok(Response::Consumed)), "{next:?}");
     assert_eq!(next_trace, ["run.event"]);
+}
+
+// MARK: Failure in a transition of the innermost machine
+
+// sotu[verify error.submachine]
+#[test]
+fn the_innermost_machine_recovers_from_a_failure_in_its_own_transition() {
+    let mut top = Top::default();
+    top.middle.inner.recoverable = true;
+    let (mut machine, _) = started_with(top);
+
+    let (result, trace) = send(&mut machine, break_inner());
+
+    let failed = execution_failure(result);
+
+    // The error crosses two boundaries, and `Inner` sees it unconverted.
+    assert_eq!(
+        failed.error,
+        Error::Middle(middle::Error::Inner(inner::Error::Effect))
+    );
+    assert!(failed.recovered);
+    assert_eq!(machine.middle.inner.seen, Some(inner::Error::Effect));
+    assert_eq!(
+        trace,
+        [
+            "run.event",
+            "run.exit",
+            "fail",
+            "inner.recovery",
+            "idle.entry"
+        ]
+    );
+    // Both submachine states stay active, and `Inner` is in its recovery target.
+    assert_eq!(
+        machine.state(),
+        Some(&State::Hosted(Some(middle::State::Nested(Some(
+            inner::State::Idle
+        )))))
+    );
+    assert!(!machine.is_poisoned());
+
+    // The submachine state of `Middle` is active, so it handles its own event.
+    let (next, next_trace) = send(&mut machine, Input::Down(middle::Input::Own));
+
+    assert!(matches!(next, Ok(Response::Consumed)), "{next:?}");
+    assert_eq!(next_trace, ["middle.event"]);
+}
+
+#[test]
+fn a_failure_in_a_transition_of_the_innermost_machine_poisons_the_root_if_no_machine_recovers() {
+    let (mut machine, _) = started();
+
+    let (result, trace) = send(&mut machine, break_inner());
+
+    let failed = execution_failure(result);
+
+    assert_eq!(
+        failed.error,
+        Error::Middle(middle::Error::Inner(inner::Error::Effect))
+    );
+    assert!(!failed.recovered);
+    assert_eq!(trace, ["run.event", "run.exit", "fail"]);
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
 }
