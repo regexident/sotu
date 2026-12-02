@@ -133,7 +133,7 @@ fn type_key(payload: &Type) -> String {
 /// Token streams print a space between every pair of tokens, as in
 /// `Vec < u8 >`. Removing the spaces around the punctuation that is written
 /// tight in practice keeps the diagnostics readable.
-fn type_display(ty: &Type) -> String {
+pub(crate) fn type_display(ty: &Type) -> String {
     ty.to_token_stream()
         .to_string()
         .replace(" :: ", "::")
