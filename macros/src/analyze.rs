@@ -57,10 +57,6 @@ pub(crate) struct Model {
     pub(crate) declares_exit_point: bool,
     /// The effect type declared with `effect = Type`, or `None` if the machine
     /// declares no effects.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the generated effect type is always `()`")
-    )]
     pub(crate) effect_type: Option<Type>,
     /// The functions that observe dispatch and transitions.
     pub(crate) hooks: HooksModel,
@@ -75,10 +71,6 @@ pub(crate) struct Model {
     /// The exit point handlers in declaration order.
     pub(crate) exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The effect handler, which is present exactly when `effect_type` is.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no generated code calls the effect handler")
-    )]
     pub(crate) effect_handler: Option<EffectHandlerModel>,
     /// The impl block with the attributes of `sotu` removed.
     pub(crate) item: ItemImpl,
@@ -258,10 +250,6 @@ pub(crate) struct EffectHandlerModel {
     /// The name of the effect handler function.
     pub(crate) name: Ident,
     /// The classified inputs of the effect handler, in declaration order.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no generated code calls the effect handler")
-    )]
     pub(crate) inputs: Vec<InputKind>,
     /// Whether the effect handler is an `async fn`.
     pub(crate) is_async: bool,

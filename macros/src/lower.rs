@@ -12,8 +12,8 @@ use syn::{
 };
 
 use crate::analyze::{
-    ActionModel, DefaultValue, FieldModel, HooksModel, InputKind, Mode, Model, MountModel,
-    StateModel, SuperstateModel,
+    ActionModel, DefaultValue, EffectHandlerModel, FieldModel, HooksModel, InputKind, Mode, Model,
+    MountModel, StateModel, SuperstateModel,
 };
 
 // MARK: Intermediate Representation
@@ -168,6 +168,11 @@ pub(crate) struct MachineIr {
     /// Whether the machine declares its exit type, which otherwise is
     /// `Infallible` and lets the machine be mounted without an exit point handler.
     pub(crate) declares_exit_point: bool,
+    /// The effect type of the machine, which is `()` without `effect = Type`.
+    pub(crate) effect_type: Type,
+    /// The call to the effect handler inside `call_effect`, or `None` if the
+    /// machine declares no effects.
+    pub(crate) effect_handler: Option<CallIr>,
     /// The type of the state enum.
     pub(crate) state: NodeTypeIr,
     /// The superstate enum, or `None` if the associated type is `()`.
@@ -414,6 +419,11 @@ pub(crate) fn lower(model: &Model) -> Ir {
             context_type: model.context_type.clone(),
             exit_point_type: model.exit_point_type.clone(),
             declares_exit_point: model.declares_exit_point,
+            effect_type: model
+                .effect_type
+                .clone()
+                .unwrap_or_else(|| parse_quote!(())),
+            effect_handler: model.effect_handler.as_ref().map(lower_effect_handler),
             state: state.clone(),
             superstate: superstate_type.clone(),
             initial: model.initial.clone(),
@@ -1227,6 +1237,27 @@ fn lower_call(function: &Ident, inputs: &[InputKind], is_async: bool) -> CallIr 
         function: function.clone(),
         arguments: inputs.iter().map(argument).collect(),
         is_async,
+    }
+}
+
+/// Lower the effect handler into a call from within `call_effect`.
+///
+/// `call_effect` receives the shared storage as its receiver and has no
+/// `shared_storage` parameter, so the receiver argument is `self`.
+fn lower_effect_handler(effect_handler: &EffectHandlerModel) -> CallIr {
+    let arguments = effect_handler
+        .inputs
+        .iter()
+        .map(|input| match input {
+            InputKind::Receiver => Ident::new("self", Span::call_site()),
+            _ => argument(input),
+        })
+        .collect();
+
+    CallIr {
+        function: effect_handler.name.clone(),
+        arguments,
+        is_async: effect_handler.is_async,
     }
 }
 

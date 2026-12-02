@@ -55,7 +55,7 @@ assert_eq!(machine.state(), &State::Off {});
 assert_eq!(machine.toggles, 2);
 ```
 
-The second field of `Transition` is its effect, a value that runs between the exit and the entry actions of the transition. The effect of a machine declared with `#[state_machine]` is `()`.
+The second field of `Transition` is its effect, a value that runs between the exit and the entry actions of the transition. The effect of a machine declared with `#[state_machine]` is `()` unless the machine declares `effect = Type`.
 
 ## Hierarchical State Machine
 

@@ -372,6 +372,7 @@ fn machine_impl(machine: &MachineIr, exit_records: Option<&ExitRecordIr>) -> Tok
         shared_storage,
         generics,
         exit_point_type,
+        effect_type,
         state,
         initial,
         ..
@@ -388,7 +389,7 @@ fn machine_impl(machine: &MachineIr, exit_records: Option<&ExitRecordIr>) -> Tok
         impl #impl_generics ::sotu::Machine for #shared_storage #where_clause {
             type State = #state;
             type ExitPoint = #exit_point_type;
-            type Effect = ();
+            type Effect = #effect_type;
             type Mounts = #mounts;
 
             fn initial() -> ::sotu::StateTarget<Self> {
@@ -424,6 +425,7 @@ fn into_state_machine_impl(ir: &Ir) -> TokenStream {
     let (impl_generics, _, where_clause) = generics.split_for_impl();
     let items = machine_items(machine);
     let hooks = hook_methods(machine, mode);
+    let effect = effect_method(machine, mode);
     let module = mode_module(mode);
 
     let exit_runner = ir
@@ -437,9 +439,60 @@ fn into_state_machine_impl(ir: &Ir) -> TokenStream {
 
             #hooks
 
+            #effect
+
             #exit_runner
         }
     }
+}
+
+/// Generate `call_effect`, which calls the effect handler of the machine.
+///
+/// A machine without an effect handler generates no method, which keeps the
+/// no-op default of the trait. A parameter that the handler does not declare is
+/// underscored, so it is not reported as unused in the user's crate. An
+/// awaitable method returns a future that awaits an `async` handler, while a
+/// plain handler runs to completion before the method returns a ready future.
+fn effect_method(machine: &MachineIr, mode: Mode) -> Option<TokenStream> {
+    let MachineIr {
+        shared_storage,
+        context_type,
+        effect_type,
+        effect_handler,
+        ..
+    } = machine;
+
+    let handler = effect_handler.as_ref()?;
+
+    let parameter = |name: &str| {
+        if handler.arguments.iter().any(|argument| argument == name) {
+            generated_ident(name)
+        } else {
+            generated_ident(&format!("_{name}"))
+        }
+    };
+
+    let effect = parameter("effect");
+    let context = parameter("context");
+    let call = call(shared_storage, handler);
+
+    let body = match mode {
+        Mode::Blocking => call,
+        Mode::Awaitable if handler.is_async => method_body(mode, call),
+        Mode::Awaitable => quote!(::core::future::ready(#call)),
+    };
+
+    let output = method_output(mode, None);
+
+    Some(quote! {
+        fn call_effect<'ctx, 'data: 'ctx>(
+            &mut self,
+            #effect: &#effect_type,
+            #context: &mut #context_type,
+        ) #output {
+            #body
+        }
+    })
 }
 
 /// Generate the hook methods whose key is present, each delegating to the arity
@@ -593,6 +646,8 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
         context_type,
         exit_point_type: _,
         declares_exit_point: _,
+        effect_type: _,
+        effect_handler: _,
         state: _,
         superstate,
         initial: _,
