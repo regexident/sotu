@@ -18,16 +18,33 @@ use sotu::awaitable::{Behavior, StateMachine, Uninitialized};
 use sotu::prelude::*;
 use sotu::submachine::awaitable::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{CompositeNode, HistoryKind, Probe, StateKind, StateNode, SubEvent, Termination};
+use sotu::{
+    CompositeNode, Failure, HistoryKind, Probe, StateKind, StateNode, SubEvent, Termination,
+};
 
 use super::levels::{Log, inner, middle};
 use crate::pending::{block_on, suspend};
 
+/// The scenarios are the file of the blocking fixture.
+#[path = "../submachine/nested/scenarios.rs"]
+mod scenarios;
+
 // MARK: Top
 
-#[derive(Debug)]
+#[derive(Eq, PartialEq, Debug)]
 enum Input {
     Down(middle::Input),
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+enum Error {
+    Middle(middle::Error),
+}
+
+impl From<middle::Error> for Error {
+    fn from(error: middle::Error) -> Self {
+        Self::Middle(error)
+    }
 }
 
 impl SubEvent<Input> for middle::Input {
@@ -88,7 +105,7 @@ impl Binding<Top> for Hosted {
     async fn entry<'ctx, 'data: 'ctx>(
         _parent: &mut Top,
         context: &mut <Top as Machine>::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("hosted.entry");
         suspend().await;
 
@@ -98,7 +115,7 @@ impl Binding<Top> for Hosted {
     async fn exit<'ctx, 'data: 'ctx>(
         _parent: &mut Top,
         context: &mut <Top as Machine>::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("hosted.exit");
         suspend().await;
 
@@ -115,7 +132,7 @@ impl Machine for Top {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Never;
     type ExitPoint = Never;
 
@@ -166,7 +183,7 @@ impl Behavior for Top {
         _state: &mut State,
         _event: &Input,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         context.push("hosted.event");
         suspend().await;
 
@@ -178,7 +195,7 @@ impl Behavior for Top {
         _composite: Frame,
         _event: &Input,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         context.push("frame.event");
         suspend().await;
 
@@ -189,7 +206,7 @@ impl Behavior for Top {
         &mut self,
         _composite: Frame,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("frame.entry");
         suspend().await;
 
@@ -200,7 +217,7 @@ impl Behavior for Top {
         &mut self,
         _composite: Frame,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("frame.exit");
         suspend().await;
 
@@ -211,7 +228,7 @@ impl Behavior for Top {
         &mut self,
         effect: &'static str,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push(effect);
         suspend().await;
 
@@ -222,7 +239,7 @@ impl Behavior for Top {
         &mut self,
         choice: Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Target<Self>, Never> {
+    ) -> Result<Target<Self>, Error> {
         match choice {}
     }
 
@@ -250,7 +267,7 @@ impl Behavior for Top {
         leaf: &mut Option<State>,
         history: &mut (),
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         awaitable::exit::<Hosted, _, _>(self, leaf, history, context).await
     }
 
@@ -264,11 +281,31 @@ impl Behavior for Top {
 
 // MARK: Tests
 
-fn started() -> (StateMachine<Top>, Log) {
+/// Initializes `top` and returns it with the trace of the initial transition.
+fn started_with(top: Top) -> (StateMachine<Top>, Log) {
     let mut trace = Vec::new();
-    let machine = block_on(Uninitialized::new(Top::default()).init(&mut trace));
+    let machine = match block_on(Uninitialized::new(top).try_init(&mut trace)) {
+        Ok(machine) => machine,
+        Err(failure) => panic!("the initial transition failed with {:?}", failure.error),
+    };
 
     (machine, trace)
+}
+
+fn started() -> (StateMachine<Top>, Log) {
+    started_with(Top::default())
+}
+
+/// Sends `event` to `machine` and returns the result with the trace of the
+/// step.
+fn send(
+    machine: &mut StateMachine<Top>,
+    event: Input,
+) -> (Result<Response<Top>, Failure<Top>>, Log) {
+    let mut trace = Vec::new();
+    let result = block_on(machine.handle(event, &mut trace));
+
+    (result, trace)
 }
 
 #[test]

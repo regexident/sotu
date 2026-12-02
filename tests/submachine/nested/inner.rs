@@ -6,10 +6,17 @@ use sotu::{StateKind, StateNode};
 
 use super::Log;
 
-#[derive(Debug)]
+#[derive(Eq, PartialEq, Debug)]
 pub enum Input {
     Ping,
     Stop,
+    /// The handler of `Run` fails.
+    Boom,
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Error {
+    Handler,
 }
 
 #[derive(Clone, Eq, PartialEq, Debug)]
@@ -29,7 +36,7 @@ impl Machine for Inner {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Never;
     type ExitPoint = Never;
 
@@ -62,12 +69,13 @@ impl Behavior for Inner {
         _state: &mut State,
         event: &Input,
         context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         context.push("run.event");
 
         Ok(match event {
             Input::Ping => Handled,
             Input::Stop => Transition(Target::terminate().with("inner.stop")),
+            Input::Boom => return Err(Error::Handler),
         })
     }
 
@@ -76,29 +84,29 @@ impl Behavior for Inner {
         composite: Never,
         _event: &Input,
         _context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match composite {}
     }
 
-    fn state_entry(&mut self, _state: &mut State, context: &mut Log) -> Result<(), Never> {
+    fn state_entry(&mut self, _state: &mut State, context: &mut Log) -> Result<(), Error> {
         context.push("run.entry");
 
         Ok(())
     }
 
-    fn state_exit(&mut self, _state: &mut State, context: &mut Log) -> Result<(), Never> {
+    fn state_exit(&mut self, _state: &mut State, context: &mut Log) -> Result<(), Error> {
         context.push("run.exit");
 
         Ok(())
     }
 
-    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Never> {
+    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Error> {
         context.push(effect);
 
         Ok(())
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Never> {
+    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Error> {
         match choice {}
     }
 }

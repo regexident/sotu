@@ -7,10 +7,17 @@ use sotu::{StateKind, StateNode};
 use super::Log;
 use crate::pending::suspend;
 
-#[derive(Debug)]
+#[derive(Eq, PartialEq, Debug)]
 pub enum Input {
     Ping,
     Stop,
+    /// The handler of `Run` fails.
+    Boom,
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Error {
+    Handler,
 }
 
 #[derive(Clone, Eq, PartialEq, Debug)]
@@ -30,7 +37,7 @@ impl Machine for Inner {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Never;
     type ExitPoint = Never;
 
@@ -63,13 +70,14 @@ impl Behavior for Inner {
         _state: &mut State,
         event: &Input,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         context.push("run.event");
         suspend().await;
 
         Ok(match event {
             Input::Ping => Handled,
             Input::Stop => Transition(Target::terminate().with("inner.stop")),
+            Input::Boom => return Err(Error::Handler),
         })
     }
 
@@ -78,7 +86,7 @@ impl Behavior for Inner {
         composite: Never,
         _event: &Input,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match composite {}
     }
 
@@ -86,7 +94,7 @@ impl Behavior for Inner {
         &mut self,
         _state: &mut State,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("run.entry");
         suspend().await;
 
@@ -97,7 +105,7 @@ impl Behavior for Inner {
         &mut self,
         _state: &mut State,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("run.exit");
         suspend().await;
 
@@ -108,7 +116,7 @@ impl Behavior for Inner {
         &mut self,
         effect: &'static str,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push(effect);
         suspend().await;
 
@@ -119,7 +127,7 @@ impl Behavior for Inner {
         &mut self,
         choice: Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Target<Self>, Never> {
+    ) -> Result<Target<Self>, Error> {
         match choice {}
     }
 }

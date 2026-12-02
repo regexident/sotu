@@ -10,10 +10,21 @@ use sotu::{Probe, StateKind, StateNode, SubEvent};
 use super::{Log, inner};
 use crate::pending::suspend;
 
-#[derive(Debug)]
+#[derive(Eq, PartialEq, Debug)]
 pub enum Input {
     Down(inner::Input),
     Own,
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Error {
+    Inner(inner::Error),
+}
+
+impl From<inner::Error> for Error {
+    fn from(error: inner::Error) -> Self {
+        Self::Inner(error)
+    }
 }
 
 impl SubEvent<Input> for inner::Input {
@@ -70,7 +81,7 @@ impl Binding<Middle> for Nested {
     async fn entry<'ctx, 'data: 'ctx>(
         _parent: &mut Middle,
         context: &mut <Middle as Machine>::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("nested.entry");
         suspend().await;
 
@@ -80,7 +91,7 @@ impl Binding<Middle> for Nested {
     async fn exit<'ctx, 'data: 'ctx>(
         _parent: &mut Middle,
         context: &mut <Middle as Machine>::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("nested.exit");
         suspend().await;
 
@@ -97,7 +108,7 @@ impl Machine for Middle {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Never;
     type ExitPoint = Never;
 
@@ -130,7 +141,7 @@ impl Behavior for Middle {
         _state: &mut State,
         event: &Input,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         context.push("middle.event");
         suspend().await;
 
@@ -145,7 +156,7 @@ impl Behavior for Middle {
         composite: Never,
         _event: &Input,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match composite {}
     }
 
@@ -153,7 +164,7 @@ impl Behavior for Middle {
         &mut self,
         effect: &'static str,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push(effect);
         suspend().await;
 
@@ -164,7 +175,7 @@ impl Behavior for Middle {
         &mut self,
         choice: Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Target<Self>, Never> {
+    ) -> Result<Target<Self>, Error> {
         match choice {}
     }
 
@@ -192,7 +203,7 @@ impl Behavior for Middle {
         leaf: &mut Option<State>,
         history: &mut (),
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         awaitable::exit::<Nested, _, _>(self, leaf, history, context).await
     }
 

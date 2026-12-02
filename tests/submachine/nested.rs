@@ -12,20 +12,34 @@
 
 mod inner;
 mod middle;
+mod scenarios;
 
 use sotu::blocking::{Behavior, StateMachine, Uninitialized};
 use sotu::prelude::*;
 use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{CompositeNode, HistoryKind, Probe, StateKind, StateNode, SubEvent, Termination};
+use sotu::{
+    CompositeNode, Failure, HistoryKind, Probe, StateKind, StateNode, SubEvent, Termination,
+};
 
 type Log = Vec<&'static str>;
 
 // MARK: Top
 
-#[derive(Debug)]
+#[derive(Eq, PartialEq, Debug)]
 enum Input {
     Down(middle::Input),
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+enum Error {
+    Middle(middle::Error),
+}
+
+impl From<middle::Error> for Error {
+    fn from(error: middle::Error) -> Self {
+        Self::Middle(error)
+    }
 }
 
 impl SubEvent<Input> for middle::Input {
@@ -83,13 +97,13 @@ impl Binding<Top> for Hosted {
         leaf
     }
 
-    fn entry(_parent: &mut Top, context: &mut Log) -> Result<(), Never> {
+    fn entry(_parent: &mut Top, context: &mut Log) -> Result<(), Error> {
         context.push("hosted.entry");
 
         Ok(())
     }
 
-    fn exit(_parent: &mut Top, context: &mut Log) -> Result<(), Never> {
+    fn exit(_parent: &mut Top, context: &mut Log) -> Result<(), Error> {
         context.push("hosted.exit");
 
         Ok(())
@@ -105,7 +119,7 @@ impl Machine for Top {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Never;
     type ExitPoint = Never;
 
@@ -156,7 +170,7 @@ impl Behavior for Top {
         _state: &mut State,
         _event: &Input,
         context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         context.push("hosted.event");
 
         Ok(Unhandled)
@@ -167,31 +181,31 @@ impl Behavior for Top {
         _composite: Frame,
         _event: &Input,
         context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         context.push("frame.event");
 
         Ok(Unhandled)
     }
 
-    fn composite_entry(&mut self, _composite: Frame, context: &mut Log) -> Result<(), Never> {
+    fn composite_entry(&mut self, _composite: Frame, context: &mut Log) -> Result<(), Error> {
         context.push("frame.entry");
 
         Ok(())
     }
 
-    fn composite_exit(&mut self, _composite: Frame, context: &mut Log) -> Result<(), Never> {
+    fn composite_exit(&mut self, _composite: Frame, context: &mut Log) -> Result<(), Error> {
         context.push("frame.exit");
 
         Ok(())
     }
 
-    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Never> {
+    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Error> {
         context.push(effect);
 
         Ok(())
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Never> {
+    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Error> {
         match choice {}
     }
 
@@ -219,7 +233,7 @@ impl Behavior for Top {
         leaf: &mut Option<State>,
         history: &mut (),
         context: &mut Log,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         blocking::exit::<Hosted, _>(self, leaf, history, context)
     }
 
@@ -233,11 +247,31 @@ impl Behavior for Top {
 
 // MARK: Tests
 
-fn started() -> (StateMachine<Top>, Log) {
+/// Initializes `top` and returns it with the trace of the initial transition.
+fn started_with(top: Top) -> (StateMachine<Top>, Log) {
     let mut trace = Vec::new();
-    let machine = Uninitialized::new(Top::default()).init(&mut trace);
+    let machine = match Uninitialized::new(top).try_init(&mut trace) {
+        Ok(machine) => machine,
+        Err(failure) => panic!("the initial transition failed with {:?}", failure.error),
+    };
 
     (machine, trace)
+}
+
+fn started() -> (StateMachine<Top>, Log) {
+    started_with(Top::default())
+}
+
+/// Sends `event` to `machine` and returns the result with the trace of the
+/// step.
+fn send(
+    machine: &mut StateMachine<Top>,
+    event: Input,
+) -> (Result<Response<Top>, Failure<Top>>, Log) {
+    let mut trace = Vec::new();
+    let result = machine.handle(event, &mut trace);
+
+    (result, trace)
 }
 
 #[test]

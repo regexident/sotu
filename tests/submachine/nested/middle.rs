@@ -8,10 +8,21 @@ use sotu::{Probe, StateKind, StateNode, SubEvent};
 
 use super::{Log, inner};
 
-#[derive(Debug)]
+#[derive(Eq, PartialEq, Debug)]
 pub enum Input {
     Down(inner::Input),
     Own,
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Error {
+    Inner(inner::Error),
+}
+
+impl From<inner::Error> for Error {
+    fn from(error: inner::Error) -> Self {
+        Self::Inner(error)
+    }
 }
 
 impl SubEvent<Input> for inner::Input {
@@ -65,13 +76,13 @@ impl Binding<Middle> for Nested {
         leaf
     }
 
-    fn entry(_parent: &mut Middle, context: &mut Log) -> Result<(), Never> {
+    fn entry(_parent: &mut Middle, context: &mut Log) -> Result<(), Error> {
         context.push("nested.entry");
 
         Ok(())
     }
 
-    fn exit(_parent: &mut Middle, context: &mut Log) -> Result<(), Never> {
+    fn exit(_parent: &mut Middle, context: &mut Log) -> Result<(), Error> {
         context.push("nested.exit");
 
         Ok(())
@@ -87,7 +98,7 @@ impl Machine for Middle {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Never;
     type ExitPoint = Never;
 
@@ -120,7 +131,7 @@ impl Behavior for Middle {
         _state: &mut State,
         event: &Input,
         context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         context.push("middle.event");
 
         Ok(match event {
@@ -134,17 +145,17 @@ impl Behavior for Middle {
         composite: Never,
         _event: &Input,
         _context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match composite {}
     }
 
-    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Never> {
+    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Error> {
         context.push(effect);
 
         Ok(())
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Never> {
+    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Error> {
         match choice {}
     }
 
@@ -172,7 +183,7 @@ impl Behavior for Middle {
         leaf: &mut Option<State>,
         history: &mut (),
         context: &mut Log,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         blocking::exit::<Nested, _>(self, leaf, history, context)
     }
 
