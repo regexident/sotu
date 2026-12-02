@@ -373,6 +373,8 @@ enum Role {
     Action,
     /// An `#[exit_point_handler]`.
     ExitPointHandler,
+    /// An `#[effect_handler]`.
+    EffectHandler,
 }
 
 // MARK: Analysis
@@ -605,6 +607,10 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                 exit_point_handlers.push(analyze_exit_point_handler(function, names));
             }
             (ItemAttribute::EffectHandler, ImplItem::Fn(function)) => {
+                check_generics(function, Role::EffectHandler, &mut errors);
+                check_default_attributes(function, Role::EffectHandler, names, &mut errors);
+                check_input_patterns(function, &mut errors);
+                check_effect_handler_inputs(function, names, &mut errors);
                 effect_handlers.push(analyze_effect_handler(function, names));
             }
             (ItemAttribute::State(_), _) => push_error(
@@ -951,6 +957,7 @@ fn check_generics(function: &ImplItemFn, role: Role, errors: &mut Option<syn::Er
         Role::Submachine => "submachine handlers",
         Role::Action => "actions",
         Role::ExitPointHandler => "exit point handlers",
+        Role::EffectHandler => "effect handlers",
     };
 
     push_error(
@@ -1196,6 +1203,43 @@ fn check_receiver_and_submachine(
                          receiver or `{submachine}`, not both"
                     ),
                 ),
+            );
+        }
+    }
+}
+
+/// Report every input of the effect handler `function` other than the receiver,
+/// the effect and the context, and an effect passed by value.
+///
+/// An effect runs after the handler that produced it returned, so no event,
+/// mounted machine, exit value or state is there to lend. Inputs whose pattern
+/// is not an identifier are left to [`check_input_patterns`].
+fn check_effect_handler_inputs(
+    function: &ImplItemFn,
+    names: &InputNames,
+    errors: &mut Option<syn::Error>,
+) {
+    for input in &function.sig.inputs {
+        let FnArg::Typed(typed) = input else {
+            continue;
+        };
+
+        if !matches!(&*typed.pat, Pat::Ident(_)) || is_named(typed, &names.context) {
+            continue;
+        }
+
+        if !is_named(typed, &names.effect) {
+            push_error(
+                errors,
+                syn::Error::new_spanned(
+                    typed,
+                    "effect handlers take only a receiver, `effect` and `context`",
+                ),
+            );
+        } else if !matches!(&*typed.ty, Type::Reference(_)) {
+            push_error(
+                errors,
+                syn::Error::new_spanned(&typed.ty, "input must be passed as a reference"),
             );
         }
     }
@@ -1527,7 +1571,8 @@ fn analyze_exit_point_handler(function: &ImplItemFn, names: &InputNames) -> Exit
 
 /// Classify the inputs of the effect handler `function`.
 ///
-/// Inputs other than the receiver, the context and the effect are skipped.
+/// Inputs other than the receiver, the context and the effect are skipped, since
+/// [`check_effect_handler_inputs`] and [`check_input_patterns`] report them.
 fn analyze_effect_handler(function: &ImplItemFn, names: &InputNames) -> EffectHandlerModel {
     let inputs = function
         .sig
@@ -3771,6 +3816,72 @@ mod tests {
         assert_eq!(
             analysis_messages(effect_arguments(), item),
             ["duplicate effect handler"]
+        );
+    }
+
+    #[test]
+    fn effect_handler_inputs_are_restricted() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[effect_handler]
+                fn apply(
+                    event: &Event,
+                    submachine: &mut door::Door,
+                    exit_point: DoorExit,
+                    count: &mut u32,
+                ) {
+                }
+            }
+        };
+
+        let message = "effect handlers take only a receiver, `effect` and `context`";
+
+        assert_eq!(analysis_messages(effect_arguments(), item), [message; 4]);
+
+        let malformed: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[effect_handler]
+                fn apply(#[default] effect: Log, (first, second): &Pair) {}
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(effect_arguments(), malformed),
+            [
+                "`#[default]` is only supported on state inputs",
+                "tuple pattern is not supported",
+                "input must be passed as a reference",
+            ]
+        );
+    }
+
+    #[test]
+    fn effect_handler_generics_are_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[effect_handler]
+                fn apply<T>(effect: &Log) {}
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(effect_arguments(), item),
+            ["effect handlers can not define their generics themselves"]
         );
     }
 
