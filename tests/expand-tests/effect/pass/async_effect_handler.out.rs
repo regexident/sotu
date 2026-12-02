@@ -1,0 +1,381 @@
+use sotu::prelude::*;
+pub struct Log(pub &'static str);
+pub struct Lamp {
+    entries: Vec<&'static str>,
+}
+#[automatically_derived]
+impl ::core::default::Default for Lamp {
+    #[inline]
+    fn default() -> Lamp {
+        Lamp {
+            entries: ::core::default::Default::default(),
+        }
+    }
+}
+/// The effect handler is the only `async` item, which makes the machine
+/// awaitable.
+impl Lamp {
+    async fn apply(&mut self, effect: &Log) {
+        self.entries.push(effect.0);
+    }
+    fn idle() -> Outcome<Self> {
+        Transition(State::idle().into(), Log("idle"))
+    }
+}
+pub enum State {
+    Idle {},
+}
+impl State {
+    pub fn idle() -> Self {
+        Self::Idle {}
+    }
+}
+impl ::sotu::Machine for Lamp {
+    type State = State;
+    type ExitPoint = ::core::convert::Infallible;
+    type Effect = Log;
+    type Mounts = ();
+    fn initial() -> ::sotu::StateTarget<Self> {
+        ::core::convert::Into::into(State::idle())
+    }
+}
+impl ::core::convert::From<State> for ::sotu::StateTarget<Lamp> {
+    fn from(leaf: State) -> Self {
+        ::sotu::StateTarget::new(leaf)
+    }
+}
+impl ::core::convert::From<State> for ::sotu::Target<Lamp> {
+    fn from(leaf: State) -> Self {
+        ::sotu::Target::State(::sotu::StateTarget::new(leaf))
+    }
+}
+impl ::sotu::awaitable::IntoStateMachine for Lamp {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = () where Self: 'sub;
+    fn call_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        effect: &Log,
+        _context: &mut (),
+    ) -> impl ::core::future::Future<Output = ()> {
+        async move { Lamp::apply(self, effect).await }
+    }
+}
+impl ::sotu::awaitable::State<Lamp> for State {
+    fn call_handler<'ctx, 'data: 'ctx>(
+        &mut self,
+        _shared_storage: &mut Lamp,
+        _event: &(),
+        _context: &mut (),
+    ) -> impl ::core::future::Future<Output = ::sotu::Outcome<Lamp>> {
+        async move {
+            match self {
+                State::Idle {} => Lamp::idle(),
+            }
+        }
+    }
+}
+impl ::sotu::private::Submachine for Lamp {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = () where Self: 'sub;
+}
+impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
+impl ::sotu::private::AwaitableSubmachine for Lamp {
+    fn state_superstate<'sub>(
+        state: &'sub mut <Self as ::sotu::Machine>::State,
+    ) -> ::core::option::Option<<Self as ::sotu::private::Submachine>::Superstate<'sub>>
+    where
+        Self: 'sub,
+    {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
+            Lamp,
+        >>::superstate(state)
+    }
+    fn state_same(
+        first: &<Self as ::sotu::Machine>::State,
+        second: &<Self as ::sotu::Machine>::State,
+    ) -> bool {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
+            Lamp,
+        >>::same_state(first, second)
+    }
+    fn superstate_same<'first, 'second>(
+        first: &<Self as ::sotu::private::Submachine>::Superstate<'first>,
+        second: &<Self as ::sotu::private::Submachine>::Superstate<'second>,
+    ) -> bool
+    where
+        Self: 'first + 'second,
+    {
+        <<Lamp as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<Lamp>>::same_state(first, second)
+    }
+    fn state_depth(state: &mut <Self as ::sotu::Machine>::State) -> usize {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::StateExt<
+            Lamp,
+        >>::depth(state)
+    }
+    fn state_is_addressed(
+        state: &<Self as ::sotu::Machine>::State,
+        event: <Self as ::sotu::private::Submachine>::Event,
+    ) -> (bool, <Self as ::sotu::private::Submachine>::Event) {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
+            Lamp,
+        >>::__is_addressed(state, event)
+    }
+    fn superstate_is_addressed<'sub>(
+        superstate: &<Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        event: <Self as ::sotu::private::Submachine>::Event,
+    ) -> (bool, <Self as ::sotu::private::Submachine>::Event)
+    where
+        Self: 'sub,
+    {
+        <<Lamp as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<Lamp>>::__is_addressed(superstate, event)
+    }
+    fn superstate_depth<'sub>(
+        _superstate: &<Self as ::sotu::private::Submachine>::Superstate<'sub>,
+    ) -> usize
+    where
+        Self: 'sub,
+    {
+        0
+    }
+    fn superstate_parent<'sub>(
+        superstate: <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+    ) -> ::core::option::Option<<Self as ::sotu::private::Submachine>::Superstate<'sub>>
+    where
+        Self: 'sub,
+    {
+        <<Lamp as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<Lamp>>::superstate(superstate)
+    }
+    fn dispatch_state<'ctx, 'data: 'ctx>(
+        state: &mut <Self as ::sotu::Machine>::State,
+        shared_storage: &mut Self,
+        event: <Self as ::sotu::private::Submachine>::Event,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<
+        Output = ::sotu::private::Dispatched<
+            Self,
+            <Self as ::sotu::private::Submachine>::Event,
+        >,
+    > {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
+            Lamp,
+        >>::__dispatch(state, shared_storage, event, context)
+    }
+    fn dispatch_superstate<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        shared_storage: &mut Self,
+        event: <Self as ::sotu::private::Submachine>::Event,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<
+        Output = ::sotu::private::Dispatched<
+            Self,
+            <Self as ::sotu::private::Submachine>::Event,
+        >,
+    >
+    where
+        Self: 'sub,
+    {
+        <<Lamp as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<
+            Lamp,
+        >>::__dispatch(superstate, shared_storage, event, context)
+    }
+    fn enter_state<'ctx, 'data: 'ctx>(
+        state: &mut <Self as ::sotu::Machine>::State,
+        shared_storage: &mut Self,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
+            Lamp,
+        >>::call_entry_action(state, shared_storage, context)
+    }
+    fn exit_state<'ctx, 'data: 'ctx>(
+        state: &mut <Self as ::sotu::Machine>::State,
+        shared_storage: &mut Self,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
+            Lamp,
+        >>::call_exit_action(state, shared_storage, context)
+    }
+    fn enter_superstate<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        shared_storage: &mut Self,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()>
+    where
+        Self: 'sub,
+    {
+        <<Lamp as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<
+            Lamp,
+        >>::call_entry_action(superstate, shared_storage, context)
+    }
+    fn exit_superstate<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        shared_storage: &mut Self,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()>
+    where
+        Self: 'sub,
+    {
+        <<Lamp as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<
+            Lamp,
+        >>::call_exit_action(superstate, shared_storage, context)
+    }
+    fn run_next_due_exit<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Exits,
+        progress: ::sotu::private::ExitProgress,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <Lamp as ::sotu::awaitable::IntoStateMachine>::__run_next_due_exit(
+            shared_storage,
+            exits,
+            progress,
+            context,
+        )
+    }
+    fn leave_superstate_silently<'sub>(
+        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        shared_storage: &mut Self,
+    )
+    where
+        Self: 'sub,
+    {
+        <<Lamp as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<
+            Lamp,
+        >>::__leave_silently(superstate, shared_storage)
+    }
+    fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
+        shared_storage: &mut Self,
+        node: ::sotu::StateOrSuperstate<
+            '_,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        >,
+        event: &<Self as ::sotu::private::Submachine>::Event,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()>
+    where
+        Self: 'sub,
+    {
+        <Lamp as ::sotu::awaitable::IntoStateMachine>::before_dispatch(
+            shared_storage,
+            node,
+            event,
+            context,
+        )
+    }
+    fn after_dispatch<'ctx, 'data: 'ctx, 'sub>(
+        shared_storage: &mut Self,
+        node: ::sotu::StateOrSuperstate<
+            '_,
+            <Self as ::sotu::Machine>::State,
+            <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        >,
+        event: &<Self as ::sotu::private::Submachine>::Event,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()>
+    where
+        Self: 'sub,
+    {
+        <Lamp as ::sotu::awaitable::IntoStateMachine>::after_dispatch(
+            shared_storage,
+            node,
+            event,
+            context,
+        )
+    }
+    fn before_transition<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <Lamp as ::sotu::awaitable::IntoStateMachine>::before_transition(
+            shared_storage,
+            source,
+            target,
+            context,
+        )
+    }
+    fn after_transition<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        source: &<Self as ::sotu::Machine>::State,
+        target: &<Self as ::sotu::Machine>::State,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <Lamp as ::sotu::awaitable::IntoStateMachine>::after_transition(
+            shared_storage,
+            source,
+            target,
+            context,
+        )
+    }
+    fn internal_transition_nesting(
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
+        exit_levels: usize,
+    ) -> usize {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
+            Lamp,
+        >>::__internal_transition_nesting(source, target, exit_levels)
+    }
+    fn before_internal_transition<'ctx, 'data: 'ctx>(
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
+        exit_levels: usize,
+        nesting: usize,
+        shared_storage: &mut Self,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
+            Lamp,
+        >>::__before_internal_transition(
+            source,
+            target,
+            exit_levels,
+            nesting,
+            shared_storage,
+            context,
+        )
+    }
+    fn after_internal_transition<'ctx, 'data: 'ctx>(
+        source: &mut <Self as ::sotu::Machine>::State,
+        target: &mut <Self as ::sotu::Machine>::State,
+        exit_levels: usize,
+        nesting: usize,
+        shared_storage: &mut Self,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
+            Lamp,
+        >>::__after_internal_transition(
+            source,
+            target,
+            exit_levels,
+            nesting,
+            shared_storage,
+            context,
+        )
+    }
+}
+fn main() {
+    let _machine = Lamp::default().state_machine();
+}
