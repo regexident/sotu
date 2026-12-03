@@ -84,6 +84,39 @@ pub trait Superstate<M: IntoStateMachine> {
             event,
         }
     }
+
+    /// Return the effect of the initial transition of this superstate, or
+    /// `None` if the transition has no effect.
+    ///
+    /// The machine runs the effect through
+    /// [`call_effect`](IntoStateMachine::call_effect), right after the entry
+    /// action of this superstate and before the entry action of the level
+    /// below. It does so when it enters both levels and this superstate is the
+    /// vertex that the target names, or lies below that vertex on the way to
+    /// the leaf. A superstate above the target vertex is entered explicitly and
+    /// runs no initial effect, and neither does any superstate when the machine
+    /// initializes a deserialized configuration.
+    ///
+    /// The effect is never stored: it is evaluated each time it runs. Results
+    /// that differ between evaluations are a logic error. They cause neither
+    /// undefined behavior nor a panic, but which effects run is unspecified.
+    ///
+    /// The default implementation returns `None`.
+    fn initial_effect(&self) -> Option<M::Effect> {
+        None
+    }
+
+    /// Evaluate the initial effect of this node and run it.
+    #[doc(hidden)]
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut M,
+        context: &mut M::Context<'ctx, 'data>,
+    ) {
+        if let Some(effect) = self.initial_effect() {
+            shared_storage.call_effect(&effect, context);
+        }
+    }
 }
 
 impl<M: IntoStateMachine> Superstate<M> for () {

@@ -77,12 +77,12 @@ pub trait IntoStateMachine: Machine<State: State<Self>> {
     ) {
     }
 
-    /// Run `effect`, the effect of a transition.
+    /// Run `effect`, the effect of a transition or of an initial transition.
     ///
-    /// The effect is the value that a handler returns in
-    /// [`Outcome::Transition`](crate::Outcome::Transition) or
-    /// [`Outcome::LocalTransition`](crate::Outcome::LocalTransition). It runs
-    /// after the exit actions of the transition and before its entry actions.
+    /// A handler's [`Outcome::Transition`](crate::Outcome::Transition) or
+    /// [`Outcome::LocalTransition`](crate::Outcome::LocalTransition) carries an
+    /// effect that runs between exit and entry actions. Initial effects come
+    /// from [`Machine::initial_effect`] and [`Superstate::initial_effect`].
     /// The default does nothing.
     fn call_effect<'ctx, 'data: 'ctx>(
         &mut self,

@@ -82,15 +82,20 @@ pub trait IntoStateMachine: Machine<State: State<Self>> {
         core::future::ready(())
     }
 
-    /// Run `effect`, the effect of a transition.
+    /// Run `effect`, the effect of a transition or of an initial transition.
     ///
-    /// The effect is the value that a handler returns in
-    /// [`Outcome::Transition`](crate::Outcome::Transition) or
-    /// [`Outcome::LocalTransition`](crate::Outcome::LocalTransition). It runs
-    /// after the exit actions of the transition and before its entry actions.
-    /// The machine awaits the returned future. If the future that drives the
-    /// machine is dropped while it awaits the effect, the next call runs the
-    /// effect again from its start with the same value. The default completes
+    /// A handler's [`Outcome::Transition`](crate::Outcome::Transition) or
+    /// [`Outcome::LocalTransition`](crate::Outcome::LocalTransition) carries an
+    /// effect that runs after the exit actions of the transition and before its
+    /// entry actions. If the future that drives the machine is dropped while it
+    /// awaits such an effect, the next call runs the effect again from its
+    /// start with the same value.
+    ///
+    /// Initial effects come from [`Machine::initial_effect`] and
+    /// [`Superstate::initial_effect`]. They run through this method as well,
+    /// and an interrupted one is evaluated again before it runs again.
+    ///
+    /// The machine awaits the returned future. The default completes
     /// immediately.
     fn call_effect<'ctx, 'data: 'ctx>(
         &mut self,
