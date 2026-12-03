@@ -96,4 +96,23 @@ pub trait Machine: Sized {
     /// target that names a composite node starts the machine in the node's
     /// leaf.
     fn initial() -> StateTarget<Self>;
+
+    /// Return the effect of the initial transition of this machine, or `None`
+    /// if the transition has no effect.
+    ///
+    /// The machine runs the effect through its `call_effect` on every
+    /// initialization and restart, before the first entry action. Initializing
+    /// a deserialized machine restores a configuration and does not run it.
+    ///
+    /// The effect is never stored: it is evaluated each time it runs, also
+    /// when an interrupted run starts over. The effect and the target that
+    /// [`initial`](Machine::initial) returns describe one transition and must
+    /// agree. Results that disagree, or differ between evaluations, are a logic
+    /// error. They cause neither undefined behavior nor a panic, but which
+    /// effects run is unspecified.
+    ///
+    /// The default implementation returns `None`.
+    fn initial_effect() -> Option<Self::Effect> {
+        None
+    }
 }
