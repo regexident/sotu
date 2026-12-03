@@ -504,6 +504,116 @@ mod outer {
     }
 }
 
+// MARK: Unit Parent
+
+mod slow_door {
+    use sotu::prelude::*;
+
+    use super::{pending_once, trace};
+
+    /// A door whose only effect suspends once.
+    #[derive(Default)]
+    pub struct Door;
+
+    pub struct Close;
+
+    /// An event that every level defers and no step records.
+    pub struct Ignore;
+
+    #[derive(Event)]
+    pub enum Event {
+        Close(Close),
+        Ignore(Ignore),
+    }
+
+    pub enum DoorExit {
+        Closed,
+    }
+
+    pub enum DoorEffect {
+        Closing,
+    }
+
+    #[state_machine(initial = State::ajar(), effect = DoorEffect, exit_point = DoorExit)]
+    impl Door {
+        #[state(exit_action = exit_ajar)]
+        fn ajar(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Close(_) => {
+                    Transition(Target::ExitPoint(DoorExit::Closed), DoorEffect::Closing)
+                }
+                Event::Ignore(_) => Super,
+            }
+        }
+
+        #[action]
+        fn exit_ajar() {
+            trace::record("door exit ajar");
+        }
+
+        #[effect_handler]
+        async fn apply() {
+            trace::record("door effect closing");
+            pending_once().await;
+        }
+    }
+}
+
+mod unit_parent {
+    use sotu::prelude::*;
+
+    use super::{slow_door, trace};
+
+    /// A parent without an effect type, awaitable through its flag alone.
+    #[derive(Default)]
+    pub struct Hall {
+        pub door: Option<slow_door::Door>,
+    }
+
+    #[derive(Event)]
+    pub enum Event {
+        Close(slow_door::Close),
+        Ignore(slow_door::Ignore),
+    }
+
+    #[state_machine(initial = Superstate::doorway(), awaitable)]
+    impl Hall {
+        #[submachine(
+            machine = slow_door::Door,
+            field = door,
+            exit_action = exit_doorway,
+            exit_point_handler = door_closed
+        )]
+        fn doorway(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Close(_) | Event::Ignore(_) => Super,
+            }
+        }
+
+        #[exit_point_handler]
+        fn door_closed(exit_point: slow_door::DoorExit) -> Outcome<Self> {
+            match exit_point {
+                slow_door::DoorExit::Closed => Transition(State::inside().into(), ()),
+            }
+        }
+
+        #[state(entry_action = enter_inside)]
+        fn inside() -> Outcome<Self> {
+            Super
+        }
+
+        #[action]
+        fn exit_doorway() {
+            trace::record("doorway exit");
+        }
+
+        #[action]
+        fn enter_inside() {
+            trace::record("inside enter");
+        }
+    }
+}
+
 // MARK: Crossing Tests
 
 /// Return an initialized `Hall` that answers the door's exit as `answer` says,
@@ -702,6 +812,39 @@ fn dropped_outer_effect_resumes_once() {
             "effect outer",
             "effect outer",
             "enter done",
+        ]
+    );
+}
+
+// MARK: Unit Parent Tests
+
+#[test]
+fn unit_parent_adds_no_resumption_point_after_child_effect() {
+    let mut machine = block_on(
+        unit_parent::Hall::default()
+            .uninitialized_state_machine()
+            .init(&mut ()),
+    );
+
+    trace::take();
+
+    let completed = poll_then_drop(machine.handle(slow_door::Close, &mut ()), 1);
+
+    assert!(!completed);
+
+    // The resumed child effect suspends once, so two polls complete the call
+    // only if nothing after it suspends.
+    let completed = poll_then_drop(machine.handle(slow_door::Ignore, &mut ()), 2);
+
+    assert!(completed);
+    assert_eq!(
+        trace::take(),
+        [
+            "door exit ajar",
+            "door effect closing",
+            "door effect closing",
+            "doorway exit",
+            "inside enter",
         ]
     );
 }
