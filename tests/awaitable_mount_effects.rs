@@ -311,6 +311,187 @@ mod mixed_hall {
     }
 }
 
+// MARK: Three Levels
+
+mod inner {
+    use sotu::prelude::*;
+
+    use super::{pending_once, trace};
+
+    /// The innermost of three levels, which exits on `Go`.
+    #[derive(Default)]
+    pub struct Inner;
+
+    pub struct Go;
+
+    #[derive(Event)]
+    pub enum Event {
+        Go(Go),
+    }
+
+    pub enum InnerExit {
+        Out,
+    }
+
+    pub enum InnerEffect {
+        Leave,
+    }
+
+    #[state_machine(initial = State::deep(), effect = InnerEffect, exit_point = InnerExit)]
+    impl Inner {
+        #[state(exit_action = exit_deep)]
+        fn deep(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Go(_) => Transition(Target::ExitPoint(InnerExit::Out), InnerEffect::Leave),
+            }
+        }
+
+        #[action]
+        fn exit_deep() {
+            trace::record("exit deep");
+        }
+
+        #[effect_handler]
+        async fn apply() {
+            trace::record("effect inner");
+            pending_once().await;
+        }
+    }
+}
+
+mod middle {
+    use sotu::prelude::*;
+
+    use super::{inner, pending_once, trace};
+
+    /// A level that answers the exit of `Inner` with its own exit.
+    #[derive(Default)]
+    pub struct Middle {
+        pub core: Option<inner::Inner>,
+    }
+
+    #[derive(Event)]
+    pub enum Event {
+        Go(inner::Go),
+    }
+
+    pub enum MiddleExit {
+        Out,
+    }
+
+    pub enum MiddleEffect {
+        Pass,
+    }
+
+    #[state_machine(initial = Superstate::core(), effect = MiddleEffect, exit_point = MiddleExit)]
+    impl Middle {
+        #[submachine(
+            machine = inner::Inner,
+            field = core,
+            exit_action = exit_core,
+            exit_point_handler = core_exited
+        )]
+        fn core(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Go(_) => Super,
+            }
+        }
+
+        #[exit_point_handler]
+        fn core_exited(exit_point: inner::InnerExit) -> Outcome<Self> {
+            match exit_point {
+                inner::InnerExit::Out => {
+                    Transition(Target::ExitPoint(MiddleExit::Out), MiddleEffect::Pass)
+                }
+            }
+        }
+
+        #[action]
+        fn exit_core() {
+            trace::record("exit core");
+        }
+
+        #[effect_handler]
+        async fn apply() {
+            trace::record("effect middle");
+            pending_once().await;
+        }
+    }
+}
+
+mod outer {
+    use sotu::prelude::*;
+
+    use super::{inner, middle, pending_once, trace};
+
+    /// The root of three levels, which answers the exit of `Middle` with a
+    /// transition to `done`.
+    #[derive(Default)]
+    pub struct Outer {
+        pub shell: Option<middle::Middle>,
+    }
+
+    #[derive(Event)]
+    pub enum Event {
+        Go(inner::Go),
+    }
+
+    pub enum OuterEffect {
+        Arrive,
+    }
+
+    #[state_machine(
+        initial = Superstate::shell(),
+        effect = OuterEffect,
+        before_transition = Self::before
+    )]
+    impl Outer {
+        fn before(&mut self, _source: &State, _target: &State) {
+            trace::record("before transition");
+        }
+
+        #[submachine(
+            machine = middle::Middle,
+            field = shell,
+            exit_action = exit_shell,
+            exit_point_handler = shell_exited
+        )]
+        fn shell(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Go(_) => Super,
+            }
+        }
+
+        #[exit_point_handler]
+        fn shell_exited(exit_point: middle::MiddleExit) -> Outcome<Self> {
+            match exit_point {
+                middle::MiddleExit::Out => Transition(State::done().into(), OuterEffect::Arrive),
+            }
+        }
+
+        #[state(entry_action = enter_done)]
+        fn done() -> Outcome<Self> {
+            Super
+        }
+
+        #[action]
+        fn exit_shell() {
+            trace::record("exit shell");
+        }
+
+        #[action]
+        fn enter_done() {
+            trace::record("enter done");
+        }
+
+        #[effect_handler]
+        async fn apply() {
+            trace::record("effect outer");
+            pending_once().await;
+        }
+    }
+}
+
 // MARK: Crossing Tests
 
 /// Return an initialized `Hall` that answers the door's exit as `answer` says,
@@ -406,5 +587,41 @@ fn terminate_after_crossing_runs_child_effect_then_handler_effect() {
     assert_eq!(
         trace::take(),
         ["door exit ajar", "door effect closing", "effect halted"]
+    );
+}
+
+// MARK: Two Level Tests
+
+/// Return an initialized `Outer` with an empty trace.
+fn started_outer() -> InitializedStateMachine<outer::Outer> {
+    let machine = block_on(
+        outer::Outer::default()
+            .uninitialized_state_machine()
+            .init(&mut ()),
+    );
+
+    trace::take();
+
+    machine
+}
+
+#[test]
+fn two_level_crossing_runs_three_effects_innermost_first() {
+    let mut machine = started_outer();
+
+    block_on(machine.handle(inner::Go, &mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "exit deep",
+            "effect inner",
+            "exit core",
+            "effect middle",
+            "exit shell",
+            "effect outer",
+            "enter done",
+        ]
     );
 }
