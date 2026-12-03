@@ -334,6 +334,221 @@ mod outer {
     }
 }
 
+mod plain_door {
+    use sotu::prelude::*;
+
+    use super::trace;
+
+    /// A door whose machine declares no effect type.
+    #[derive(Default)]
+    pub struct Door;
+
+    pub struct Close;
+
+    #[derive(Event)]
+    pub enum Event {
+        Close(Close),
+    }
+
+    pub enum DoorExit {
+        Closed,
+    }
+
+    #[state_machine(
+        initial = State::ajar(),
+        context = &'ctx mut u32,
+        exit_point = DoorExit
+    )]
+    impl Door {
+        #[state(exit_action = exit_ajar)]
+        fn ajar(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
+            }
+        }
+
+        #[action]
+        fn exit_ajar() {
+            trace::record("door exit ajar");
+        }
+    }
+}
+
+mod plain_hall {
+    use sotu::prelude::*;
+
+    use super::{plain_door, trace};
+
+    #[derive(Default)]
+    pub struct HallContext {
+        pub door_effects: u32,
+    }
+
+    fn map_context(context: &mut HallContext) -> &mut u32 {
+        &mut context.door_effects
+    }
+
+    /// A hall whose machine declares no effect type.
+    #[derive(Default)]
+    pub struct Hall {
+        pub door: Option<plain_door::Door>,
+    }
+
+    #[derive(Event)]
+    pub enum Event {
+        Close(plain_door::Close),
+    }
+
+    #[state_machine(initial = Superstate::doorway(), context = HallContext)]
+    impl Hall {
+        #[submachine(
+            machine = plain_door::Door,
+            field = door,
+            context = map_context,
+            exit_action = exit_doorway,
+            exit_point_handler = door_closed
+        )]
+        fn doorway(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Close(_) => Super,
+            }
+        }
+
+        #[exit_point_handler]
+        fn door_closed(exit_point: plain_door::DoorExit) -> Outcome<Self> {
+            match exit_point {
+                plain_door::DoorExit::Closed => Transition(State::inside().into(), ()),
+            }
+        }
+
+        #[state(entry_action = enter_inside)]
+        fn inside() -> Outcome<Self> {
+            Super
+        }
+
+        #[action]
+        fn exit_doorway() {
+            trace::record("doorway exit");
+        }
+
+        #[action]
+        fn enter_inside() {
+            trace::record("inside enter");
+        }
+    }
+}
+
+mod unit_door {
+    use sotu::prelude::*;
+
+    use super::trace;
+
+    /// A door whose effect type is `()`.
+    #[derive(Default)]
+    pub struct Door;
+
+    pub struct Close;
+
+    #[derive(Event)]
+    pub enum Event {
+        Close(Close),
+    }
+
+    pub enum DoorExit {
+        Closed,
+    }
+
+    #[state_machine(
+        initial = State::ajar(),
+        context = &'ctx mut u32,
+        effect = (),
+        exit_point = DoorExit
+    )]
+    impl Door {
+        #[state(exit_action = exit_ajar)]
+        fn ajar(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
+            }
+        }
+
+        #[action]
+        fn exit_ajar() {
+            trace::record("door exit ajar");
+        }
+
+        #[effect_handler]
+        fn apply() {}
+    }
+}
+
+mod unit_hall {
+    use sotu::prelude::*;
+
+    use super::{trace, unit_door};
+
+    #[derive(Default)]
+    pub struct HallContext {
+        pub door_effects: u32,
+    }
+
+    fn map_context(context: &mut HallContext) -> &mut u32 {
+        &mut context.door_effects
+    }
+
+    /// A hall whose effect type is `()`.
+    #[derive(Default)]
+    pub struct Hall {
+        pub door: Option<unit_door::Door>,
+    }
+
+    #[derive(Event)]
+    pub enum Event {
+        Close(unit_door::Close),
+    }
+
+    #[state_machine(initial = Superstate::doorway(), context = HallContext, effect = ())]
+    impl Hall {
+        #[submachine(
+            machine = unit_door::Door,
+            field = door,
+            context = map_context,
+            exit_action = exit_doorway,
+            exit_point_handler = door_closed
+        )]
+        fn doorway(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Close(_) => Super,
+            }
+        }
+
+        #[exit_point_handler]
+        fn door_closed(exit_point: unit_door::DoorExit) -> Outcome<Self> {
+            match exit_point {
+                unit_door::DoorExit::Closed => Transition(State::inside().into(), ()),
+            }
+        }
+
+        #[state(entry_action = enter_inside)]
+        fn inside() -> Outcome<Self> {
+            Super
+        }
+
+        #[action]
+        fn exit_doorway() {
+            trace::record("doorway exit");
+        }
+
+        #[action]
+        fn enter_inside() {
+            trace::record("inside enter");
+        }
+
+        #[effect_handler]
+        fn apply() {}
+    }
+}
+
 // MARK: Tests
 
 /// Return an initialized `Hall` that answers the door's exit as `answer` says,
@@ -427,4 +642,31 @@ fn terminate_after_crossing_runs_child_effect_then_handler_effect() {
         trace::take(),
         ["door exit ajar", "door effect closing", "effect halted"]
     );
+}
+
+#[test]
+fn unit_effect_machine_matches_machine_without_effects() {
+    let expected = ["door exit ajar", "doorway exit", "inside enter"];
+
+    let mut context = plain_hall::HallContext::default();
+    let mut machine = plain_hall::Hall::default()
+        .uninitialized_state_machine()
+        .init(&mut context);
+
+    trace::take();
+
+    machine.handle(plain_door::Close, &mut context);
+
+    assert_eq!(trace::take(), expected);
+
+    let mut context = unit_hall::HallContext::default();
+    let mut machine = unit_hall::Hall::default()
+        .uninitialized_state_machine()
+        .init(&mut context);
+
+    trace::take();
+
+    machine.handle(unit_door::Close, &mut context);
+
+    assert_eq!(trace::take(), expected);
 }
