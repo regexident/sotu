@@ -2,11 +2,16 @@
 
 mod common;
 
+use common::interrupt::poll_then_drop;
 use common::pending_once::pending_once;
 use common::trace;
 use futures::executor::block_on;
 use sotu::awaitable::InitializedStateMachine;
 use sotu::prelude::*;
+
+// Every effect handler of an awaitable fixture records before its only await,
+// and every action and hook is synchronous. A future can therefore only be
+// suspended inside an effect, and each poll stops in the next one.
 
 // MARK: Doors
 
@@ -324,9 +329,13 @@ mod inner {
 
     pub struct Go;
 
+    /// An event that every level defers and no step records.
+    pub struct Ignore;
+
     #[derive(Event)]
     pub enum Event {
         Go(Go),
+        Ignore(Ignore),
     }
 
     pub enum InnerExit {
@@ -343,6 +352,7 @@ mod inner {
         fn deep(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Go(_) => Transition(Target::ExitPoint(InnerExit::Out), InnerEffect::Leave),
+                Event::Ignore(_) => Super,
             }
         }
 
@@ -373,6 +383,7 @@ mod middle {
     #[derive(Event)]
     pub enum Event {
         Go(inner::Go),
+        Ignore(inner::Ignore),
     }
 
     pub enum MiddleExit {
@@ -393,7 +404,7 @@ mod middle {
         )]
         fn core(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Go(_) => Super,
+                Event::Go(_) | Event::Ignore(_) => Super,
             }
         }
 
@@ -434,6 +445,7 @@ mod outer {
     #[derive(Event)]
     pub enum Event {
         Go(inner::Go),
+        Ignore(inner::Ignore),
     }
 
     pub enum OuterEffect {
@@ -458,7 +470,7 @@ mod outer {
         )]
         fn shell(event: &Event) -> Outcome<Self> {
             match event {
-                Event::Go(_) => Super,
+                Event::Go(_) | Event::Ignore(_) => Super,
             }
         }
 
@@ -605,6 +617,20 @@ fn started_outer() -> InitializedStateMachine<outer::Outer> {
     machine
 }
 
+/// Drop the future of a two level crossing after `polls` polls, which suspends
+/// it in the effect of that number, then resume it and return the whole trace.
+fn trace_of_interrupted_crossing(polls: usize) -> Vec<&'static str> {
+    let mut machine = started_outer();
+
+    let completed = poll_then_drop(machine.handle(inner::Go, &mut ()), polls);
+
+    assert!(!completed);
+
+    block_on(machine.handle(inner::Ignore, &mut ()));
+
+    trace::take()
+}
+
 #[test]
 fn two_level_crossing_runs_three_effects_innermost_first() {
     let mut machine = started_outer();
@@ -620,6 +646,60 @@ fn two_level_crossing_runs_three_effects_innermost_first() {
             "exit core",
             "effect middle",
             "exit shell",
+            "effect outer",
+            "enter done",
+        ]
+    );
+}
+
+#[test]
+fn dropped_inner_effect_resumes_once() {
+    assert_eq!(
+        trace_of_interrupted_crossing(1),
+        [
+            "before transition",
+            "exit deep",
+            "effect inner",
+            "effect inner",
+            "exit core",
+            "effect middle",
+            "exit shell",
+            "effect outer",
+            "enter done",
+        ]
+    );
+}
+
+#[test]
+fn dropped_middle_effect_resumes_once() {
+    assert_eq!(
+        trace_of_interrupted_crossing(2),
+        [
+            "before transition",
+            "exit deep",
+            "effect inner",
+            "exit core",
+            "effect middle",
+            "effect middle",
+            "exit shell",
+            "effect outer",
+            "enter done",
+        ]
+    );
+}
+
+#[test]
+fn dropped_outer_effect_resumes_once() {
+    assert_eq!(
+        trace_of_interrupted_crossing(3),
+        [
+            "before transition",
+            "exit deep",
+            "effect inner",
+            "exit core",
+            "effect middle",
+            "exit shell",
+            "effect outer",
             "effect outer",
             "enter done",
         ]
