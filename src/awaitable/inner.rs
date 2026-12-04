@@ -28,8 +28,12 @@ pub(crate) struct Inner<M: IntoStateMachine> {
 /// Every counter counts completed calls. A call that was interrupted counts as
 /// not completed and runs again from its start.
 pub(crate) enum Pending<M: IntoStateMachine> {
-    /// Entering the levels of the active leaf.
-    Init { entry: Entry },
+    /// Running the initial effect of the machine while `machine_effect_due`,
+    /// then entering the levels of the active leaf.
+    Init {
+        machine_effect_due: bool,
+        entry: Entry,
+    },
     /// Moving from the active leaf to `target`.
     ///
     /// `target` is `Some` until all `exit_levels` levels are exited and the
@@ -175,6 +179,10 @@ impl<M: IntoStateMachine> Inner<M> {
     /// Complete any pending work, then await the entry actions of every level
     /// of the active leaf, outermost first.
     ///
+    /// The initial effect of the machine is awaited first, and the composite
+    /// nodes that [`Machine::initial`](crate::Machine::initial) enters through
+    /// their initial transitions have their initial effects awaited.
+    ///
     /// Runs no actions on a terminated machine.
     pub(crate) async fn init(&mut self, context: &mut M::Context<'_, '_>) {
         self.drive_pending(context).await;
@@ -315,10 +323,12 @@ impl<M: IntoStateMachine> Inner<M> {
 
     /// Record an initialization of every level of the active leaf.
     fn begin_init(&mut self) {
-        let levels = StateExt::<M>::depth(&mut self.state);
+        let leaf_depth = StateExt::<M>::depth(&mut self.state);
+        let vertex_depth = M::initial().vertex_depth(leaf_depth);
 
         self.pending = Some(Pending::Init {
-            entry: Entry::new(levels, levels, levels),
+            machine_effect_due: true,
+            entry: Entry::new(leaf_depth, vertex_depth, leaf_depth),
         });
     }
 
@@ -370,8 +380,17 @@ impl<M: IntoStateMachine> Inner<M> {
 
         while let Some(pending) = slot {
             match pending {
-                Pending::Init { entry } => {
-                    if !entry.is_complete() {
+                Pending::Init {
+                    machine_effect_due,
+                    entry,
+                } => {
+                    if *machine_effect_due {
+                        if let Some(effect) = M::initial_effect() {
+                            shared_storage.call_effect(&effect, context).await;
+                        }
+
+                        *machine_effect_due = false;
+                    } else if !entry.is_complete() {
                         entry.advance(state, shared_storage, context).await;
                     } else {
                         *slot = None;

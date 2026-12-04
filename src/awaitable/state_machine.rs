@@ -79,6 +79,11 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
     /// Await the entry actions of every level of the initial state, outermost
     /// first, and return the running machine.
     ///
+    /// Initial effects are awaited as part of this entry: the one of
+    /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
+    /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
+    /// between the entry actions.
+    ///
     /// No transition hook fires, because no source state exists. Dropping the
     /// returned future drops the machine with it.
     pub async fn init(mut self, context: &mut M::Context<'_, '_>) -> InitializedStateMachine<M> {
@@ -339,7 +344,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
 
     /// Complete any interrupted work, then reset a terminated machine to
     /// [`Machine::initial`](crate::Machine::initial), clear its termination record and await
-    /// the initial entry actions again.
+    /// the initial effects and entry actions again.
     ///
     /// Does nothing else on a running machine. The shared storage is kept.
     pub async fn restart(&mut self, context: &mut M::Context<'_, '_>) {
@@ -603,6 +608,11 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// Await the entry actions of every level of the initial state, outermost
     /// first, unless the machine is already initialized.
     ///
+    /// Initial effects are awaited as part of this entry: the one of
+    /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
+    /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
+    /// between the entry actions.
+    ///
     /// On an initialized machine this only completes any interrupted
     /// initialization, transition or termination, and never restarts a
     /// terminated machine. No transition hook fires for the initial entry,
@@ -662,7 +672,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
 
     /// Complete any interrupted work, then reset a terminated machine to
     /// [`Machine::initial`](crate::Machine::initial), clear its termination record and await
-    /// the initial entry actions again.
+    /// the initial effects and entry actions again.
     ///
     /// Does nothing else on a running machine or on an uninitialized machine.
     /// The shared storage is kept.
