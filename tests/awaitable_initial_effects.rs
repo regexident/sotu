@@ -9,7 +9,7 @@ use futures::executor::block_on;
 use sotu::awaitable::{
     InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State, Superstate,
 };
-use sotu::{Machine, Outcome, StateTarget};
+use sotu::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Fixture
 
@@ -44,6 +44,7 @@ enum Input {
     GoOuter,
     TargetMiddle,
     GoLeaf,
+    Stop,
     Ignore,
 }
 
@@ -107,6 +108,7 @@ impl<const COMPOSITE_INITIAL: bool> State<Lamp<COMPOSITE_INITIAL>> for LampState
             Input::GoOuter => composite(1).into(),
             Input::TargetMiddle => composite(2).into(),
             Input::GoLeaf => StateTarget::new(LampState::Leaf).into(),
+            Input::Stop => Target::Terminate,
             Input::Ignore => return Outcome::Handled,
         };
 
@@ -265,6 +267,24 @@ fn leaf_target_runs_no_initial_effect() {
     );
 }
 
+// MARK: Initialization
+
+#[test]
+fn initialization_and_restart_run_the_machine_initial_effect_first() {
+    let lamp: Lamp = Lamp;
+    let mut machine = block_on(lamp.uninitialized_state_machine().init(&mut ()));
+
+    assert_eq!(trace::take(), ["machine initial effect", "enter start"]);
+
+    block_on(machine.handle(Input::Stop, &mut ()));
+
+    assert_eq!(trace::take(), ["effect moved"]);
+
+    block_on(machine.restart(&mut ()));
+
+    assert_eq!(trace::take(), ["machine initial effect", "enter start"]);
+}
+
 // MARK: Resumption
 
 #[test]
@@ -282,6 +302,33 @@ fn dropped_initial_effect_is_evaluated_again() {
         [
             "exit start",
             "effect moved",
+            "enter outer",
+            "outer initial effect",
+            "outer initial effect",
+            "enter middle",
+            "middle initial effect",
+            "enter leaf",
+        ]
+    );
+}
+
+#[test]
+fn dropped_initialization_evaluates_initial_effects_again() {
+    let mut machine = Lamp::<true>.state_machine();
+
+    // The first poll stops inside the initial effect of the machine.
+    assert!(!poll_then_drop(machine.init(&mut ()), 1));
+    // The first poll stops inside that effect again, and the second one inside
+    // the initial effect of `Outer`.
+    assert!(!poll_then_drop(machine.init(&mut ()), 2));
+
+    block_on(machine.init(&mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "machine initial effect",
+            "machine initial effect",
             "enter outer",
             "outer initial effect",
             "outer initial effect",
