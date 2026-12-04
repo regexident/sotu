@@ -47,10 +47,12 @@
 //! hook of an initialization, a transition or a termination. If the future of
 //! `init`, `handle`, `step` or `restart` is dropped while it awaits one of
 //! them, the next of these calls completes the interrupted work first. The
-//! interrupted action, effect or hook runs again from its start, an effect with
-//! the same value, and a completed one never runs twice. Dropping the future while a handler or a dispatch hook is awaited
-//! loses the event, because nothing is resumed for it. Progress is not part of
-//! the serialized form of a machine.
+//! interrupted action, effect or hook runs again from its start, and a
+//! completed one never runs twice. The effect of a transition runs again with
+//! the same value, and an initial effect is evaluated again. Dropping the
+//! future while a handler or a dispatch hook is awaited loses the event,
+//! because nothing is resumed for it. Progress is not part of the serialized
+//! form of a machine.
 //!
 //! Reaching [`Target::Terminate`](crate::Target::Terminate) runs no transition
 //! hook, and the effect of the transition is its only await point. As an

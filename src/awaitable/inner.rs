@@ -4,7 +4,7 @@ use crate::decision::Decided;
 use crate::private::{ExitProgress, Mounts};
 use crate::{Target, Termination};
 
-use super::ext::leave_silently;
+use super::ext::{leave_silently, run_initial_effect_level};
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the awaitable machine wrappers.
@@ -28,8 +28,8 @@ pub(crate) struct Inner<M: IntoStateMachine> {
 /// Every counter counts completed calls. A call that was interrupted counts as
 /// not completed and runs again from its start.
 pub(crate) enum Pending<M: IntoStateMachine> {
-    /// Entering the levels of the active leaf, outermost first.
-    Init { entered: usize, levels: usize },
+    /// Entering the levels of the active leaf.
+    Init { entry: Entry },
     /// Moving from the active leaf to `target`.
     ///
     /// `target` is `Some` until all `exit_levels` levels are exited and the
@@ -43,8 +43,7 @@ pub(crate) enum Pending<M: IntoStateMachine> {
         leaf_depth: usize,
         exit_levels: usize,
         exited: usize,
-        enter_levels: usize,
-        entered: usize,
+        entry: Entry,
         nesting: usize,
         phase: Phase,
     },
@@ -72,11 +71,72 @@ pub(crate) enum Phase {
     /// Exiting the levels of the source, innermost first, and running the
     /// effects that fall due on the way.
     Exiting,
-    /// Entering the levels of the target, outermost first.
+    /// Entering the levels of the target, outermost first, and running the
+    /// initial effects on the way.
     Entering,
     /// Calling the internal hooks for the nesting levels `nesting..=1`, then
     /// the root's `after_transition` hook.
     AfterHook { completed: usize },
+}
+
+/// The progress of entering the lowest levels of the active leaf, outermost
+/// first.
+///
+/// A composite node at `vertex_depth` or below it runs its initial effect
+/// between its own entry action and that of the level below.
+pub(crate) struct Entry {
+    leaf_depth: usize,
+    vertex_depth: usize,
+    levels: usize,
+    /// The number of completed entry actions.
+    entered: usize,
+    /// Whether the initial effect of the node entered last has yet to complete.
+    initial_effect_due: bool,
+}
+
+impl Entry {
+    /// Return the record of an entry of `levels` levels that has run nothing.
+    fn new(leaf_depth: usize, vertex_depth: usize, levels: usize) -> Self {
+        Self {
+            leaf_depth,
+            vertex_depth,
+            levels,
+            entered: 0,
+            initial_effect_due: false,
+        }
+    }
+
+    /// Return whether every entry action and initial effect has completed.
+    fn is_complete(&self) -> bool {
+        // The entry ends with the leaf, which has no initial effect, so no
+        // effect is due once the last entry action completed.
+        self.entered == self.levels
+    }
+
+    /// Await the next entry action or initial effect and record it as
+    /// completed.
+    ///
+    /// Must not be called on a complete record.
+    async fn advance<M: IntoStateMachine>(
+        &mut self,
+        state: &mut M::State,
+        shared_storage: &mut M,
+        context: &mut M::Context<'_, '_>,
+    ) {
+        if self.initial_effect_due {
+            let level = self.levels - self.entered;
+
+            run_initial_effect_level::<M>(state, shared_storage, context, level).await;
+            self.initial_effect_due = false;
+        } else {
+            let level = self.levels - 1 - self.entered;
+
+            state.enter_level(shared_storage, context, level).await;
+            self.entered += 1;
+            // Level `0` is the leaf, which has no initial transition.
+            self.initial_effect_due = level > 0 && self.leaf_depth - level >= self.vertex_depth;
+        }
+    }
 }
 
 impl<M: IntoStateMachine> Inner<M> {
@@ -162,9 +222,11 @@ impl<M: IntoStateMachine> Inner<M> {
             } => {
                 let (exit_levels, enter_levels) =
                     StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
+                let leaf_depth = StateExt::<M>::depth(target.leaf_mut());
+                let vertex_depth = target.vertex_depth(leaf_depth);
                 let target = target.into_leaf();
 
-                self.begin_transition(target, exits, exit_levels, enter_levels);
+                self.begin_transition(target, exits, exit_levels, enter_levels, vertex_depth);
                 self.drive_pending(context).await;
 
                 None
@@ -180,9 +242,11 @@ impl<M: IntoStateMachine> Inner<M> {
                     &mut target,
                     handler_depth,
                 );
+                let leaf_depth = StateExt::<M>::depth(target.leaf_mut());
+                let vertex_depth = target.vertex_depth(leaf_depth);
                 let target = target.into_leaf();
 
-                self.begin_transition(target, exits, exit_levels, enter_levels);
+                self.begin_transition(target, exits, exit_levels, enter_levels, vertex_depth);
                 self.drive_pending(context).await;
 
                 None
@@ -253,7 +317,9 @@ impl<M: IntoStateMachine> Inner<M> {
     fn begin_init(&mut self) {
         let levels = StateExt::<M>::depth(&mut self.state);
 
-        self.pending = Some(Pending::Init { entered: 0, levels });
+        self.pending = Some(Pending::Init {
+            entry: Entry::new(levels, levels, levels),
+        });
     }
 
     /// Record a transition from the active leaf to `target` that runs the
@@ -264,8 +330,10 @@ impl<M: IntoStateMachine> Inner<M> {
         exits: <M::Mounts as Mounts<M>>::Exits,
         exit_levels: usize,
         enter_levels: usize,
+        vertex_depth: usize,
     ) {
         let leaf_depth = StateExt::<M>::depth(&mut self.state);
+        let target_depth = StateExt::<M>::depth(&mut target);
         let nesting = self
             .state
             .__internal_transition_nesting(&mut target, exit_levels);
@@ -276,8 +344,7 @@ impl<M: IntoStateMachine> Inner<M> {
             leaf_depth,
             exit_levels,
             exited: 0,
-            enter_levels,
-            entered: 0,
+            entry: Entry::new(target_depth, vertex_depth, enter_levels),
             nesting,
             phase: Phase::BeforeHook { completed: 0 },
         });
@@ -303,12 +370,9 @@ impl<M: IntoStateMachine> Inner<M> {
 
         while let Some(pending) = slot {
             match pending {
-                Pending::Init { entered, levels } => {
-                    if *entered < *levels {
-                        let level = *levels - 1 - *entered;
-
-                        state.enter_level(shared_storage, context, level).await;
-                        *entered += 1;
+                Pending::Init { entry } => {
+                    if !entry.is_complete() {
+                        entry.advance(state, shared_storage, context).await;
                     } else {
                         *slot = None;
                     }
@@ -319,8 +383,7 @@ impl<M: IntoStateMachine> Inner<M> {
                     leaf_depth,
                     exit_levels,
                     exited,
-                    enter_levels,
-                    entered,
+                    entry,
                     nesting,
                     phase,
                 } => match phase {
@@ -371,11 +434,8 @@ impl<M: IntoStateMachine> Inner<M> {
                             *phase = Phase::Entering;
                         }
                     }
-                    Phase::Entering if *entered < *enter_levels => {
-                        let level = *enter_levels - 1 - *entered;
-
-                        state.enter_level(shared_storage, context, level).await;
-                        *entered += 1;
+                    Phase::Entering if !entry.is_complete() => {
+                        entry.advance(state, shared_storage, context).await;
                     }
                     Phase::Entering => *phase = Phase::AfterHook { completed: 0 },
                     Phase::AfterHook { completed } if *completed < *nesting => {

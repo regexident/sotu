@@ -356,6 +356,23 @@ fn superstate_at_level<M: IntoStateMachine>(
     Some(superstate)
 }
 
+/// Await the initial effect of the superstate `level` levels above `state`.
+///
+/// `level` must be at least 1. Does nothing if `level` is not smaller than the
+/// depth of `state`.
+pub(crate) async fn run_initial_effect_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+    state: &mut M::State,
+    shared_storage: &mut M,
+    context: &mut M::Context<'ctx, 'data>,
+    level: usize,
+) {
+    if let Some(mut superstate) = superstate_at_level::<M>(state, level) {
+        superstate
+            .__run_initial_effect(shared_storage, context)
+            .await;
+    }
+}
+
 /// Leave every superstate above `state` without running any exit action,
 /// innermost first.
 ///

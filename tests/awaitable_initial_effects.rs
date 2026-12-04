@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::interrupt::poll_then_drop;
 use common::pending_once::pending_once;
 use common::trace;
 use futures::executor::block_on;
@@ -40,7 +41,10 @@ enum Boot {
 }
 
 enum Input {
+    GoOuter,
+    TargetMiddle,
     GoLeaf,
+    Ignore,
 }
 
 /// Return a target that names the composite at `depth` and ends in `Leaf`.
@@ -100,7 +104,10 @@ impl<const COMPOSITE_INITIAL: bool> State<Lamp<COMPOSITE_INITIAL>> for LampState
         }
 
         let target = match event {
+            Input::GoOuter => composite(1).into(),
+            Input::TargetMiddle => composite(2).into(),
             Input::GoLeaf => StateTarget::new(LampState::Leaf).into(),
+            Input::Ignore => return Outcome::Handled,
         };
 
         Outcome::Transition(target, Boot::Moved)
@@ -202,6 +209,45 @@ fn started() -> InitializedStateMachine<Lamp> {
 // MARK: Transitions
 
 #[test]
+fn composite_target_runs_initial_effects_below_its_vertex() {
+    let mut machine = started();
+
+    block_on(machine.handle(Input::GoOuter, &mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "exit start",
+            "effect moved",
+            "enter outer",
+            "outer initial effect",
+            "enter middle",
+            "middle initial effect",
+            "enter leaf",
+        ]
+    );
+}
+
+#[test]
+fn composite_above_the_target_vertex_runs_no_initial_effect() {
+    let mut machine = started();
+
+    block_on(machine.handle(Input::TargetMiddle, &mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "exit start",
+            "effect moved",
+            "enter outer",
+            "enter middle",
+            "middle initial effect",
+            "enter leaf",
+        ]
+    );
+}
+
+#[test]
 fn leaf_target_runs_no_initial_effect() {
     let mut machine = started();
 
@@ -214,6 +260,33 @@ fn leaf_target_runs_no_initial_effect() {
             "effect moved",
             "enter outer",
             "enter middle",
+            "enter leaf",
+        ]
+    );
+}
+
+// MARK: Resumption
+
+#[test]
+fn dropped_initial_effect_is_evaluated_again() {
+    let mut machine = started();
+
+    // The first poll stops inside the effect of the transition, and the second
+    // one inside the initial effect of `Outer`.
+    assert!(!poll_then_drop(machine.handle(Input::GoOuter, &mut ()), 2));
+
+    block_on(machine.handle(Input::Ignore, &mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "exit start",
+            "effect moved",
+            "enter outer",
+            "outer initial effect",
+            "outer initial effect",
+            "enter middle",
+            "middle initial effect",
             "enter leaf",
         ]
     );
