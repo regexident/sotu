@@ -186,8 +186,9 @@ where
 /// [`step`](InitializedStateMachine::step) or
 /// [`restart`](InitializedStateMachine::restart) is dropped while it awaits one
 /// of them, the next of these calls first completes the interrupted work. The
-/// interrupted action, effect or hook runs again from its start, an effect with
-/// the same value, and every completed one is never repeated.
+/// interrupted action, effect or hook runs again from its start, and every
+/// completed one is never repeated. The effect of a transition runs again with
+/// the same value, and an initial effect is evaluated again.
 ///
 /// Dropping the future while the event is being dispatched, that is while a
 /// handler or a dispatch hook is awaited, loses the event: nothing is resumed
@@ -226,9 +227,12 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// A transition awaits the root's `before_transition` hook, the exit
     /// actions innermost first on the old state and the effect, replaces the
     /// state, and then awaits the entry actions outermost first on the new
-    /// state and the root's `after_transition` hook. A root exit point awaits
-    /// the exit actions of every level of the active leaf, innermost first, then
-    /// the effect, and fires no transition hook. Reaching
+    /// state and the root's `after_transition` hook. A superstate that is
+    /// entered through its initial transition has its
+    /// [`initial_effect`](super::Superstate::initial_effect) awaited right
+    /// after its entry action. A root exit point awaits the exit actions of
+    /// every level of the active leaf, innermost first, then the effect, and
+    /// fires no transition hook. Reaching
     /// [`Target::Terminate`](crate::Target::Terminate) awaits the effect and
     /// runs no exit action, exit point handler or transition hook. As an
     /// exception, an exit point handler that returns it first awaits the exit
@@ -465,8 +469,10 @@ where
 /// [`step`](StateMachine::step) or [`restart`](StateMachine::restart) is
 /// dropped while it awaits one of them, the next of these calls first
 /// completes the interrupted work. The interrupted action, effect or hook runs
-/// again from its start, an effect with the same value, and every completed one
-/// is never repeated. An interrupted initialization counts as begun, so it is completed and never started over.
+/// again from its start, and every completed one is never repeated. The effect
+/// of a transition runs again with the same value, and an initial effect is
+/// evaluated again. An interrupted initialization counts as begun, so it is
+/// completed and never started over.
 /// On an initialized machine, `init` completes the interrupted work and does
 /// nothing else, so a completed termination leaves the machine terminated.
 ///
