@@ -82,7 +82,7 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
     /// Initial effects are awaited as part of this entry: the one of
     /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
     /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
-    /// between the entry actions.
+    /// between the entry actions. A deserialized machine runs none.
     ///
     /// No transition hook fires, because no source state exists. Dropping the
     /// returned future drops the machine with it.
@@ -611,7 +611,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// Initial effects are awaited as part of this entry: the one of
     /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
     /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
-    /// between the entry actions.
+    /// between the entry actions. A deserialized machine runs none.
     ///
     /// On an initialized machine this only completes any interrupted
     /// initialization, transition or termination, and never restarts a
