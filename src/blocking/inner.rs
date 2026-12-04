@@ -29,15 +29,23 @@ impl<M: IntoStateMachine> Inner<M> {
 
     /// Run the entry actions of every level of the active leaf, outermost first.
     ///
+    /// The initial effect of the machine runs first, and the composite nodes
+    /// that [`Machine::initial`](crate::Machine::initial) enters through their
+    /// initial transitions run their initial effects.
+    ///
     /// Runs no actions on a terminated machine.
     pub(crate) fn init(&mut self, context: &mut M::Context<'_, '_>) {
         if self.termination.is_some() {
             return;
         }
 
-        let levels = StateExt::<M>::depth(&mut self.state);
+        let leaf_depth = StateExt::<M>::depth(&mut self.state);
 
-        self.enter(levels, levels, context);
+        if let Some(effect) = M::initial_effect() {
+            self.shared_storage.call_effect(&effect, context);
+        }
+
+        self.enter(leaf_depth, M::initial().vertex_depth(leaf_depth), context);
     }
 
     /// Dispatch `event` and carry out the deciding outcome.

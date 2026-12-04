@@ -83,6 +83,11 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
     /// Run the entry actions of every level of the initial state, outermost
     /// first, and return the running machine.
     ///
+    /// Initial effects run as part of this entry: the one of
+    /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
+    /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
+    /// between the entry actions.
+    ///
     /// No transition hook fires, because no source state exists.
     pub fn init(mut self, context: &mut M::Context<'_, '_>) -> InitializedStateMachine<M> {
         self.inner.init(context);
@@ -310,7 +315,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     }
 
     /// Reset a terminated machine to [`Machine::initial`](crate::Machine::initial), clear its
-    /// termination record and run the initial entry actions again.
+    /// termination record and run the initial effects and entry actions again.
     ///
     /// Does nothing on a running machine. The shared storage is kept.
     pub fn restart(&mut self, context: &mut M::Context<'_, '_>) {
@@ -551,6 +556,11 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// Run the entry actions of every level of the initial state, outermost
     /// first, unless the machine is already initialized.
     ///
+    /// Initial effects run as part of this entry: the one of
+    /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
+    /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
+    /// between the entry actions.
+    ///
     /// No transition hook fires, because no source state exists.
     pub fn init(&mut self, context: &mut M::Context<'_, '_>) {
         if self.initialized {
@@ -595,7 +605,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
     }
 
     /// Reset a terminated machine to [`Machine::initial`](crate::Machine::initial), clear its
-    /// termination record and run the initial entry actions again.
+    /// termination record and run the initial effects and entry actions again.
     ///
     /// Does nothing on a running machine or on an uninitialized machine. The
     /// shared storage is kept.
