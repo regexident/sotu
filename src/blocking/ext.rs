@@ -458,3 +458,37 @@ where
         dispatch_superstate::<M>(self, shared_storage, event, context, depth, None)
     }
 }
+
+/// Run the initial effect of the superstate `level` levels above `state`.
+///
+/// `level` must be at least 1. Does nothing if `level` is not smaller than the
+/// depth of `state`.
+pub(crate) fn run_initial_effect_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+    state: &mut M::State,
+    shared_storage: &mut M,
+    context: &mut M::Context<'ctx, 'data>,
+    level: usize,
+) {
+    if let Some(mut superstate) = state.superstate() {
+        run_superstate_initial_effect_level::<M>(
+            &mut superstate,
+            shared_storage,
+            context,
+            level - 1,
+        );
+    }
+}
+
+/// Run the initial effect of the superstate `level` levels above `superstate`.
+fn run_superstate_initial_effect_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+    superstate: &mut M::Superstate<'_>,
+    shared_storage: &mut M,
+    context: &mut M::Context<'ctx, 'data>,
+    level: usize,
+) {
+    if level == 0 {
+        superstate.__run_initial_effect(shared_storage, context);
+    } else if let Some(mut parent) = superstate.superstate() {
+        run_superstate_initial_effect_level::<M>(&mut parent, shared_storage, context, level - 1);
+    }
+}

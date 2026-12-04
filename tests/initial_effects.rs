@@ -36,6 +36,8 @@ enum Boot {
 }
 
 enum Input {
+    GoOuter,
+    TargetMiddle,
     GoLeaf,
 }
 
@@ -93,6 +95,8 @@ impl<const COMPOSITE_INITIAL: bool> State<Lamp<COMPOSITE_INITIAL>> for LampState
         }
 
         let target = match event {
+            Input::GoOuter => composite(1).into(),
+            Input::TargetMiddle => composite(2).into(),
             Input::GoLeaf => StateTarget::new(LampState::Leaf).into(),
         };
 
@@ -193,6 +197,45 @@ fn started() -> InitializedStateMachine<Lamp> {
 }
 
 // MARK: Transitions
+
+#[test]
+fn composite_target_runs_initial_effects_below_its_vertex() {
+    let mut machine = started();
+
+    machine.handle(Input::GoOuter, &mut ());
+
+    assert_eq!(
+        trace::take(),
+        [
+            "exit start",
+            "effect moved",
+            "enter outer",
+            "outer initial effect",
+            "enter middle",
+            "middle initial effect",
+            "enter leaf",
+        ]
+    );
+}
+
+#[test]
+fn composite_above_the_target_vertex_runs_no_initial_effect() {
+    let mut machine = started();
+
+    machine.handle(Input::TargetMiddle, &mut ());
+
+    assert_eq!(
+        trace::take(),
+        [
+            "exit start",
+            "effect moved",
+            "enter outer",
+            "enter middle",
+            "middle initial effect",
+            "enter leaf",
+        ]
+    );
+}
 
 #[test]
 fn leaf_target_runs_no_initial_effect() {
