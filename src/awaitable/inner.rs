@@ -20,6 +20,10 @@ pub(crate) struct Inner<M: IntoStateMachine> {
     /// The state replaced by a transition, kept until its after-hooks ran.
     source: Option<M::State>,
     pending: Option<Pending<M>>,
+    /// Whether the configuration comes from
+    /// [`Machine::initial`](crate::Machine::initial), so that initializing it
+    /// takes the initial transition. A restored configuration does not.
+    starts_from_initial: bool,
 }
 
 /// The progress of an initialization, transition or termination whose actions,
@@ -153,6 +157,7 @@ impl<M: IntoStateMachine> Inner<M> {
             termination: None,
             source: None,
             pending: None,
+            starts_from_initial: true,
         }
     }
 
@@ -173,15 +178,18 @@ impl<M: IntoStateMachine> Inner<M> {
             termination,
             source: None,
             pending: None,
+            starts_from_initial: false,
         }
     }
 
     /// Complete any pending work, then await the entry actions of every level
     /// of the active leaf, outermost first.
     ///
-    /// The initial effect of the machine is awaited first, and the composite
-    /// nodes that [`Machine::initial`](crate::Machine::initial) enters through
-    /// their initial transitions have their initial effects awaited.
+    /// A configuration that comes from
+    /// [`Machine::initial`](crate::Machine::initial) first awaits the initial
+    /// effect of the machine, and awaits the initial effects of the composite
+    /// nodes it is entered through. A restored configuration runs no initial
+    /// effect.
     ///
     /// Runs no actions on a terminated machine.
     pub(crate) async fn init(&mut self, context: &mut M::Context<'_, '_>) {
@@ -316,6 +324,7 @@ impl<M: IntoStateMachine> Inner<M> {
 
         self.state = M::initial().into_leaf();
         self.termination = None;
+        self.starts_from_initial = true;
 
         self.begin_init();
         self.drive_pending(context).await;
@@ -324,10 +333,14 @@ impl<M: IntoStateMachine> Inner<M> {
     /// Record an initialization of every level of the active leaf.
     fn begin_init(&mut self) {
         let leaf_depth = StateExt::<M>::depth(&mut self.state);
-        let vertex_depth = M::initial().vertex_depth(leaf_depth);
+        let vertex_depth = if self.starts_from_initial {
+            M::initial().vertex_depth(leaf_depth)
+        } else {
+            leaf_depth
+        };
 
         self.pending = Some(Pending::Init {
-            machine_effect_due: true,
+            machine_effect_due: self.starts_from_initial,
             entry: Entry::new(leaf_depth, vertex_depth, leaf_depth),
         });
     }
@@ -376,6 +389,7 @@ impl<M: IntoStateMachine> Inner<M> {
             termination,
             source,
             pending: slot,
+            ..
         } = self;
 
         while let Some(pending) = slot {

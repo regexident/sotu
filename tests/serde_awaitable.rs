@@ -94,6 +94,136 @@ mod lamp {
     }
 }
 
+/// A hand-written machine with the top-level leaf `Start` and the leaf `Leaf`
+/// inside the superstate `Middle`, which lies inside the superstate `Outer`.
+/// Every initial transition has a traced effect.
+mod hand_written {
+    use serde::{Deserialize, Serialize};
+    use sotu::awaitable::{IntoStateMachine, State, Superstate};
+    use sotu::{Machine, Outcome, StateTarget};
+
+    use super::trace;
+
+    #[derive(Default, Serialize, Deserialize)]
+    pub struct Lamp;
+
+    #[derive(Serialize, Deserialize)]
+    pub enum LampState {
+        Start,
+        Leaf,
+    }
+
+    #[derive(Eq, PartialEq)]
+    pub enum LampSuperstate {
+        Outer,
+        Middle,
+    }
+
+    pub enum Boot {
+        Machine,
+        Outer,
+        Middle,
+    }
+
+    impl Machine for Lamp {
+        type State = LampState;
+        type ExitPoint = ();
+        type Effect = Boot;
+        type Mounts = ();
+
+        fn initial() -> StateTarget<Self> {
+            StateTarget::new(LampState::Start)
+        }
+
+        fn initial_effect() -> Option<Boot> {
+            Some(Boot::Machine)
+        }
+    }
+
+    impl IntoStateMachine for Lamp {
+        type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = LampSuperstate;
+
+        async fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Boot, _context: &mut ()) {
+            trace::record(match effect {
+                Boot::Machine => "machine initial effect",
+                Boot::Outer => "outer initial effect",
+                Boot::Middle => "middle initial effect",
+            });
+        }
+    }
+
+    impl State<Lamp> for LampState {
+        async fn call_handler<'ctx, 'data: 'ctx>(
+            &mut self,
+            _shared_storage: &mut Lamp,
+            _event: &(),
+            _context: &mut (),
+        ) -> Outcome<Lamp> {
+            Outcome::Handled
+        }
+
+        async fn call_entry_action<'ctx, 'data: 'ctx>(
+            &mut self,
+            _shared_storage: &mut Lamp,
+            _context: &mut (),
+        ) {
+            trace::record(match self {
+                LampState::Start => "enter start",
+                LampState::Leaf => "enter leaf",
+            });
+        }
+
+        fn superstate(&mut self) -> Option<LampSuperstate> {
+            match self {
+                LampState::Start => None,
+                LampState::Leaf => Some(LampSuperstate::Middle),
+            }
+        }
+    }
+
+    impl Superstate<Lamp> for LampSuperstate {
+        async fn call_handler<'ctx, 'data: 'ctx>(
+            &mut self,
+            _shared_storage: &mut Lamp,
+            _event: &(),
+            _context: &mut (),
+        ) -> Outcome<Lamp> {
+            Outcome::Super
+        }
+
+        async fn call_entry_action<'ctx, 'data: 'ctx>(
+            &mut self,
+            _shared_storage: &mut Lamp,
+            _context: &mut (),
+        ) {
+            trace::record(match self {
+                LampSuperstate::Outer => "enter outer",
+                LampSuperstate::Middle => "enter middle",
+            });
+        }
+
+        fn initial_effect(&self) -> Option<Boot> {
+            Some(match self {
+                LampSuperstate::Outer => Boot::Outer,
+                LampSuperstate::Middle => Boot::Middle,
+            })
+        }
+
+        fn superstate(self) -> Option<LampSuperstate> {
+            match self {
+                LampSuperstate::Outer => None,
+                LampSuperstate::Middle => Some(LampSuperstate::Outer),
+            }
+        }
+
+        fn same_state(&self, other: &LampSuperstate) -> bool {
+            self == other
+        }
+    }
+}
+
 fn initialized_lamp() -> InitializedStateMachine<Lamp> {
     let machine = block_on(Lamp::default().uninitialized_state_machine().init(&mut ()));
 
@@ -234,6 +364,56 @@ fn terminated_awaitable_machine_round_trips_for_each_kind() -> Result<(), serde_
         assert!(trace::take().is_empty());
         assert_eq!(serde_json::to_value(&initialized)?, value);
     }
+
+    Ok(())
+}
+
+#[test]
+fn initializing_deserialized_machine_runs_no_initial_effect() -> Result<(), serde_json::Error> {
+    let machine = IntoStateMachineExt::uninitialized_state_machine(hand_written::Lamp);
+    let serialized = serde_json::to_string(&machine)?;
+    let restored: UninitializedStateMachine<hand_written::Lamp> =
+        serde_json::from_str(&serialized)?;
+
+    block_on(restored.init(&mut ()));
+
+    assert_eq!(trace::take(), ["enter start"]);
+
+    Ok(())
+}
+
+#[test]
+fn initializing_deserialized_nested_leaf_runs_no_initial_effect() -> Result<(), serde_json::Error> {
+    let value = json!({
+        "shared_storage": null,
+        "state": "Leaf",
+        "termination": null,
+    });
+    let restored: UninitializedStateMachine<hand_written::Lamp> = serde_json::from_value(value)?;
+
+    block_on(restored.init(&mut ()));
+
+    assert_eq!(trace::take(), ["enter outer", "enter middle", "enter leaf"]);
+
+    Ok(())
+}
+
+#[test]
+fn restarting_deserialized_machine_runs_the_machine_initial_effect() -> Result<(), serde_json::Error>
+{
+    let value = json!({
+        "shared_storage": null,
+        "state": "Leaf",
+        "termination": "Terminated",
+    });
+    let restored: UninitializedStateMachine<hand_written::Lamp> = serde_json::from_value(value)?;
+    let mut initialized = block_on(restored.init(&mut ()));
+
+    assert!(trace::take().is_empty());
+
+    block_on(initialized.restart(&mut ()));
+
+    assert_eq!(trace::take(), ["machine initial effect", "enter start"]);
 
     Ok(())
 }
