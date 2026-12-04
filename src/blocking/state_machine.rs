@@ -66,6 +66,7 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
                 shared_storage,
                 state,
                 termination,
+                starts_from_initial: false,
             },
         }
     }
@@ -86,7 +87,7 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
     /// Initial effects run as part of this entry: the one of
     /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
     /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
-    /// between the entry actions.
+    /// between the entry actions. A deserialized machine runs none.
     ///
     /// No transition hook fires, because no source state exists.
     pub fn init(mut self, context: &mut M::Context<'_, '_>) -> InitializedStateMachine<M> {
@@ -538,6 +539,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
                 shared_storage,
                 state,
                 termination,
+                starts_from_initial: false,
             },
             initialized: false,
         }
@@ -559,7 +561,7 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// Initial effects run as part of this entry: the one of
     /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
     /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
-    /// between the entry actions.
+    /// between the entry actions. A deserialized machine runs none.
     ///
     /// No transition hook fires, because no source state exists.
     pub fn init(&mut self, context: &mut M::Context<'_, '_>) {
