@@ -4,7 +4,7 @@ use crate::decision::Decided;
 use crate::private::{ExitProgress, Mounts};
 use crate::{Target, Termination};
 
-use super::ext::leave_silently;
+use super::ext::{leave_silently, run_initial_effect_level};
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the machine wrappers.
@@ -37,7 +37,7 @@ impl<M: IntoStateMachine> Inner<M> {
 
         let levels = StateExt::<M>::depth(&mut self.state);
 
-        self.state.enter(&mut self.shared_storage, context, levels);
+        self.enter(levels, levels, context);
     }
 
     /// Dispatch `event` and carry out the deciding outcome.
@@ -68,9 +68,18 @@ impl<M: IntoStateMachine> Inner<M> {
             } => {
                 let (exit_levels, enter_levels) =
                     StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
+                let leaf_depth = StateExt::<M>::depth(target.leaf_mut());
+                let vertex_depth = target.vertex_depth(leaf_depth);
                 let target = target.into_leaf();
 
-                self.transition(target, exits, exit_levels, enter_levels, context);
+                self.transition(
+                    target,
+                    exits,
+                    exit_levels,
+                    enter_levels,
+                    vertex_depth,
+                    context,
+                );
 
                 None
             }
@@ -85,9 +94,18 @@ impl<M: IntoStateMachine> Inner<M> {
                     &mut target,
                     handler_depth,
                 );
+                let leaf_depth = StateExt::<M>::depth(target.leaf_mut());
+                let vertex_depth = target.vertex_depth(leaf_depth);
                 let target = target.into_leaf();
 
-                self.transition(target, exits, exit_levels, enter_levels, context);
+                self.transition(
+                    target,
+                    exits,
+                    exit_levels,
+                    enter_levels,
+                    vertex_depth,
+                    context,
+                );
 
                 None
             }
@@ -131,6 +149,7 @@ impl<M: IntoStateMachine> Inner<M> {
         exits: <M::Mounts as Mounts<M>>::Exits,
         exit_levels: usize,
         enter_levels: usize,
+        vertex_depth: usize,
         context: &mut M::Context<'_, '_>,
     ) {
         self.shared_storage
@@ -154,8 +173,7 @@ impl<M: IntoStateMachine> Inner<M> {
 
         let mut source = mem::replace(&mut self.state, target);
 
-        self.state
-            .enter(&mut self.shared_storage, context, enter_levels);
+        self.enter(enter_levels, vertex_depth, context);
 
         for level in (1..=nesting).rev() {
             source.__after_internal_transition(
@@ -169,6 +187,35 @@ impl<M: IntoStateMachine> Inner<M> {
 
         self.shared_storage
             .after_transition(&source, &self.state, context);
+    }
+
+    /// Run the entry actions of the lowest `enter_levels` levels of the active
+    /// leaf, outermost first.
+    ///
+    /// A composite node at `vertex_depth` or below it runs its initial effect
+    /// between its own entry action and that of the level below.
+    fn enter(
+        &mut self,
+        enter_levels: usize,
+        vertex_depth: usize,
+        context: &mut M::Context<'_, '_>,
+    ) {
+        let leaf_depth = StateExt::<M>::depth(&mut self.state);
+
+        for level in (0..enter_levels).rev() {
+            self.state
+                .enter_level(&mut self.shared_storage, context, level);
+
+            // Level `0` is the leaf, which has no initial transition.
+            if level > 0 && leaf_depth - level >= vertex_depth {
+                run_initial_effect_level::<M>(
+                    &mut self.state,
+                    &mut self.shared_storage,
+                    context,
+                    level,
+                );
+            }
+        }
     }
 
     /// Exit the lowest `exit_levels` levels of the active leaf, innermost

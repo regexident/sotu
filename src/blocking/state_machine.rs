@@ -210,7 +210,10 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// A transition runs the root's `before_transition` hook, the exit actions
     /// innermost first on the old state, the effect, the replacement of the
     /// state, the entry actions outermost first on the new state, and the root's
-    /// `after_transition` hook. A root exit point runs the exit actions of every
+    /// `after_transition` hook. A superstate that is entered through its initial
+    /// transition runs its
+    /// [`initial_effect`](super::Superstate::initial_effect) right after its
+    /// entry action. A root exit point runs the exit actions of every
     /// level of the active leaf, innermost first, then the effect, and fires no
     /// transition hook. [`Target::Terminate`](crate::Target::Terminate) runs the
     /// effect, but no exit action, exit point handler or transition hook. As an
