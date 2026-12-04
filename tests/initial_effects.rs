@@ -4,7 +4,7 @@ use common::trace;
 use sotu::blocking::{
     InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State, Superstate,
 };
-use sotu::{Machine, Outcome, StateTarget};
+use sotu::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Fixture
 
@@ -39,6 +39,7 @@ enum Input {
     GoOuter,
     TargetMiddle,
     GoLeaf,
+    Stop,
 }
 
 /// Return a target that names the composite at `depth` and ends in `Leaf`.
@@ -98,6 +99,7 @@ impl<const COMPOSITE_INITIAL: bool> State<Lamp<COMPOSITE_INITIAL>> for LampState
             Input::GoOuter => composite(1).into(),
             Input::TargetMiddle => composite(2).into(),
             Input::GoLeaf => StateTarget::new(LampState::Leaf).into(),
+            Input::Stop => Target::Terminate,
         };
 
         Outcome::Transition(target, Boot::Moved)
@@ -250,6 +252,41 @@ fn leaf_target_runs_no_initial_effect() {
             "effect moved",
             "enter outer",
             "enter middle",
+            "enter leaf",
+        ]
+    );
+}
+
+// MARK: Initialization
+
+#[test]
+fn initialization_and_restart_run_the_machine_initial_effect_first() {
+    let lamp: Lamp = Lamp;
+    let mut machine = lamp.uninitialized_state_machine().init(&mut ());
+
+    assert_eq!(trace::take(), ["machine initial effect", "enter start"]);
+
+    machine.handle(Input::Stop, &mut ());
+
+    assert_eq!(trace::take(), ["effect moved"]);
+
+    machine.restart(&mut ());
+
+    assert_eq!(trace::take(), ["machine initial effect", "enter start"]);
+}
+
+#[test]
+fn composite_initial_target_runs_initial_effects_at_initialization() {
+    Lamp::<true>.uninitialized_state_machine().init(&mut ());
+
+    assert_eq!(
+        trace::take(),
+        [
+            "machine initial effect",
+            "enter outer",
+            "outer initial effect",
+            "enter middle",
+            "middle initial effect",
             "enter leaf",
         ]
     );
