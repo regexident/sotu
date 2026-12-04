@@ -18,9 +18,10 @@
 //! and both come back uninitialized, because the entry actions that built the
 //! serialized state are not part of the data. Initializing such a machine runs
 //! the entry actions of every level of the deserialized state, outermost first,
-//! and creates a mounted instance only when its field is `None`. When the
-//! deserialized `termination` is `Some`, whichever kind it records,
-//! initialization runs no action and leaves a terminated machine.
+//! runs no initial effect, since it restores a configuration instead of taking
+//! an initial transition, and creates a mounted instance only when its field is
+//! `None`. When the deserialized `termination` is `Some`, whichever kind it
+//! records, initialization runs no action and leaves a terminated machine.
 //! [`InitializedStateMachine`] implements only `Serialize`, since deserializing
 //! into it would skip the entry actions.
 //!

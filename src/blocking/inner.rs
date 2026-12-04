@@ -14,6 +14,10 @@ pub(crate) struct Inner<M: IntoStateMachine> {
     pub(crate) shared_storage: M,
     pub(crate) state: M::State,
     pub(crate) termination: Option<Termination<M::ExitPoint>>,
+    /// Whether the configuration comes from
+    /// [`Machine::initial`](crate::Machine::initial), so that initializing it
+    /// takes the initial transition. A restored configuration does not.
+    pub(crate) starts_from_initial: bool,
 }
 
 impl<M: IntoStateMachine> Inner<M> {
@@ -24,14 +28,17 @@ impl<M: IntoStateMachine> Inner<M> {
             shared_storage,
             state: M::initial().into_leaf(),
             termination: None,
+            starts_from_initial: true,
         }
     }
 
     /// Run the entry actions of every level of the active leaf, outermost first.
     ///
-    /// The initial effect of the machine runs first, and the composite nodes
-    /// that [`Machine::initial`](crate::Machine::initial) enters through their
-    /// initial transitions run their initial effects.
+    /// A configuration that comes from
+    /// [`Machine::initial`](crate::Machine::initial) first runs the initial
+    /// effect of the machine, and runs the initial effects of the composite
+    /// nodes it is entered through. A restored configuration runs no initial
+    /// effect.
     ///
     /// Runs no actions on a terminated machine.
     pub(crate) fn init(&mut self, context: &mut M::Context<'_, '_>) {
@@ -40,12 +47,17 @@ impl<M: IntoStateMachine> Inner<M> {
         }
 
         let leaf_depth = StateExt::<M>::depth(&mut self.state);
+        let vertex_depth = if self.starts_from_initial {
+            if let Some(effect) = M::initial_effect() {
+                self.shared_storage.call_effect(&effect, context);
+            }
 
-        if let Some(effect) = M::initial_effect() {
-            self.shared_storage.call_effect(&effect, context);
-        }
+            M::initial().vertex_depth(leaf_depth)
+        } else {
+            leaf_depth
+        };
 
-        self.enter(leaf_depth, M::initial().vertex_depth(leaf_depth), context);
+        self.enter(leaf_depth, vertex_depth, context);
     }
 
     /// Dispatch `event` and carry out the deciding outcome.
@@ -141,6 +153,7 @@ impl<M: IntoStateMachine> Inner<M> {
 
         self.state = M::initial().into_leaf();
         self.termination = None;
+        self.starts_from_initial = true;
 
         self.init(context);
     }
