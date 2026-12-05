@@ -1,4 +1,4 @@
-//! The records that carry the exit-side effects of a transition.
+//! The records that carry the effects of a transition.
 
 /// The machines mounted in the machine `M`, as far as the effects of a
 /// transition of `M` depend on them.
@@ -20,6 +20,9 @@ pub trait Mounts<M: crate::Machine> {
     /// The exit-side effects of one transition.
     type Exits;
 
+    /// The entry effects that a target carries.
+    type Entries;
+
     /// Return a record holding `effect` as the machine's own effect.
     fn exits(effect: M::Effect) -> Self::Exits;
 
@@ -34,6 +37,35 @@ pub trait Mounts<M: crate::Machine> {
 
     /// Return whether an effect of `exits` is due at `progress`.
     fn has_due_exit(exits: &Self::Exits, progress: ExitProgress) -> bool;
+
+    /// Return a record holding no entry effect.
+    fn no_entries() -> Self::Entries;
+
+    /// Return what runs after the level at `depth` was entered, before the
+    /// level below it is entered.
+    ///
+    /// The entry ends at a leaf at `leaf_depth`, its target names the node at
+    /// `vertex_depth` and carries `entries`. Depths count the levels of `M`,
+    /// where a top-level node has depth 1.
+    fn entry_step(
+        entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> EntryStep;
+}
+
+/// What runs between the entry action of a level and the entry of the level
+/// below it.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum EntryStep {
+    /// Nothing runs.
+    Nothing,
+    /// The initial effect of the node runs, because the node is entered
+    /// through its initial transition.
+    InitialEffect,
+    /// The entry effect that the target carries for the node runs.
+    EntryEffect,
 }
 
 /// How far a transition has exited the levels of a machine.
@@ -63,9 +95,11 @@ impl ExitProgress {
     }
 }
 
-/// A machine that mounts no machine records at most its own effect.
+/// A machine that mounts no machine records at most its own effect, and its
+/// targets carry no entry effect.
 impl<M: crate::Machine> Mounts<M> for () {
     type Exits = Option<M::Effect>;
+    type Entries = ();
 
     fn exits(effect: M::Effect) -> Self::Exits {
         Some(effect)
@@ -85,5 +119,22 @@ impl<M: crate::Machine> Mounts<M> for () {
 
     fn has_due_exit(exits: &Self::Exits, progress: ExitProgress) -> bool {
         <Self as Mounts<M>>::own_effect(exits).is_some() && progress.own_effect_is_due()
+    }
+
+    fn no_entries() -> Self::Entries {}
+
+    /// A composite node at or below the target's vertex is entered through its
+    /// initial transition. The leaf has none.
+    fn entry_step(
+        _entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> EntryStep {
+        if depth < leaf_depth && depth >= vertex_depth {
+            EntryStep::InitialEffect
+        } else {
+            EntryStep::Nothing
+        }
     }
 }
