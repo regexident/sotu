@@ -508,7 +508,8 @@ pub trait AwaitableSubmachine: Submachine {
     /// Evaluate the initial effect of `superstate` and run it through the
     /// effect handler of the machine.
     ///
-    /// Does nothing if the superstate has no initial effect.
+    /// Does nothing if the superstate has no initial effect. The mount node of
+    /// a nested mount runs the initial effect of the machine it mounts.
     fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
         superstate: &mut Self::Superstate<'sub>,
         shared_storage: &mut Self,
