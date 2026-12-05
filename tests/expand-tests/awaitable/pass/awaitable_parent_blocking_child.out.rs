@@ -378,6 +378,35 @@ mod door {
                 >>::call_exit_action(superstate, shared_storage, context),
             )
         }
+        fn run_initial_effect<'ctx, 'data: 'ctx>(
+            shared_storage: &mut Self,
+            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        ) -> impl ::core::future::Future<Output = ()> {
+            if let ::core::option::Option::Some(effect) = <Door as ::sotu::Machine>::initial_effect() {
+                <Door as ::sotu::blocking::IntoStateMachine>::call_effect(
+                    shared_storage,
+                    &effect,
+                    context,
+                );
+            }
+            ::core::future::ready(())
+        }
+        fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
+            superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            shared_storage: &mut Self,
+            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        ) -> impl ::core::future::Future<Output = ()>
+        where
+            Self: 'sub,
+        {
+            ::core::future::ready(
+                <<Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                    '_,
+                > as ::sotu::blocking::Superstate<
+                    Door,
+                >>::__run_initial_effect(superstate, shared_storage, context),
+            )
+        }
         fn run_next_due_exit<'ctx, 'data: 'ctx>(
             shared_storage: &mut Self,
             exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
@@ -1997,6 +2026,35 @@ where
         > as ::sotu::awaitable::Superstate<
             Hall,
         >>::call_exit_action(superstate, shared_storage, context)
+    }
+    fn run_initial_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        async move {
+            if let ::core::option::Option::Some(effect) = <Hall as ::sotu::Machine>::initial_effect() {
+                <Hall as ::sotu::awaitable::IntoStateMachine>::call_effect(
+                        shared_storage,
+                        &effect,
+                        context,
+                    )
+                    .await;
+            }
+        }
+    }
+    fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        shared_storage: &mut Self,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()>
+    where
+        Self: 'sub,
+    {
+        <<Hall as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<
+            Hall,
+        >>::__run_initial_effect(superstate, shared_storage, context)
     }
     fn run_next_due_exit<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
