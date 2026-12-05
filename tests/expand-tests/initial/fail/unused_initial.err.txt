@@ -1,0 +1,6 @@
+error: unused initial function; name it with `initial = ...` on its composite
+  --> /tests/expand-tests/initial/fail/unused_initial.rs:<ROW>:<COL>
+   |
+13 |     fn start() -> (StateTarget<Self>, ()) {
+   |        ^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

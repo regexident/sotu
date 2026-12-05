@@ -134,6 +134,21 @@ mod effect {
     }
 }
 
+mod initial {
+    #[test]
+    pub fn pass() {
+        tryexpand::expand(["tests/expand-tests/initial/pass/**/*.rs"]).and_check();
+    }
+
+    #[test]
+    pub fn fail() {
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/initial/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
+    }
+}
+
 mod api {
     #[test]
     pub fn pass() {

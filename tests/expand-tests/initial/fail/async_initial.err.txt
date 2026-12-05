@@ -1,0 +1,6 @@
+error: initial functions can not be `async`
+  --> /tests/expand-tests/initial/fail/async_initial.rs:<ROW>:<COL>
+   |
+13 |     async fn start() -> (StateTarget<Self>, ()) {
+   |              ^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
