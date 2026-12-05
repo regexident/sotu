@@ -113,6 +113,17 @@ pub trait Superstate<M: IntoStateMachine> {
     /// runs no initial effect, and neither does any superstate when the machine
     /// initializes a deserialized configuration.
     ///
+    /// A mounted machine runs its initial effects through its own effect
+    /// handler with its own storage. A mount is entered by default when the
+    /// mount node lies at or below the target vertex, that is, the vertex is
+    /// the mount node or a superstate enclosing it. Entering such a mount takes
+    /// the initial transition of the mounted machine: its
+    /// [`Machine::initial_effect`](crate::Machine::initial_effect) runs right
+    /// after the mount's entry action, even if the initial target of an
+    /// enclosing superstate is `State::name(child_state)`. Every superstate of
+    /// the mounted machine on the way to the leaf then lies below the vertex
+    /// and runs its initial effect.
+    ///
     /// The effect is never stored: it is evaluated each time it runs, also
     /// when an interrupted run starts over. Results that differ between
     /// evaluations are a logic error. They cause neither undefined behavior nor
