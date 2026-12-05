@@ -492,6 +492,31 @@ pub trait AwaitableSubmachine: Submachine {
     where
         Self: 'sub;
 
+    /// Evaluate the initial effect of the machine,
+    /// [`Machine::initial_effect`](crate::Machine::initial_effect), and run it
+    /// through the effect handler of the machine.
+    ///
+    /// Does nothing if the initial transition has no effect. A parent calls it
+    /// when it enters this machine through its initial transition. If the
+    /// returned future is dropped before it completed, the next call evaluates
+    /// the effect again.
+    fn run_initial_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()>;
+
+    /// Evaluate the initial effect of `superstate` and run it through the
+    /// effect handler of the machine.
+    ///
+    /// Does nothing if the superstate has no initial effect.
+    fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut Self::Superstate<'sub>,
+        shared_storage: &mut Self,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()>
+    where
+        Self: 'sub;
+
     /// Run the innermost effect of `exits` that is due at `progress` and remove
     /// it from the record once it completed.
     ///
