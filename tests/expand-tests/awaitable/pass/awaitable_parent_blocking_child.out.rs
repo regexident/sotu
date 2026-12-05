@@ -1610,6 +1610,45 @@ where
             }
         }
     }
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Hall,
+        context: &mut u32,
+    ) -> impl ::core::future::Future<Output = ()> {
+        async move {
+            match self {
+                Superstate::Loading(::sotu::SubmachineNode::Mount) => {
+                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                        door::Door,
+                    >::get_mut(&mut shared_storage.door) {
+                        {
+                            let mut child_context = (sotu::event::unit_context)(context);
+                            <door::Door as ::sotu::private::AwaitableSubmachine>::run_initial_effect(
+                                    submachine,
+                                    &mut child_context,
+                                )
+                                .await
+                        }
+                    }
+                }
+                Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
+                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                        door::Door,
+                    >::get_mut(&mut shared_storage.door) {
+                        {
+                            let mut child_context = (sotu::event::unit_context)(context);
+                            <door::Door as ::sotu::private::AwaitableSubmachine>::run_superstate_initial_effect(
+                                    state,
+                                    submachine,
+                                    &mut child_context,
+                                )
+                                .await
+                        };
+                    }
+                }
+            }
+        }
+    }
     fn superstate(self) -> ::core::option::Option<Self> {
         match self {
             Superstate::Loading(::sotu::SubmachineNode::Mount) => {
