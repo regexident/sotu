@@ -416,6 +416,32 @@ note: method defined here
    |        ^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
+error[E0308]: arguments to this function are incorrect
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&mut ...`, found `&mut ()`
+    |
+    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Superstate<'_>`
+               found mutable reference `&mut ()`
+    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Superstate<'_>`
+    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
+note: expected `&mut ...`, found `&mut ()`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
+               found mutable reference `&mut ()`
+    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
+    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
+note: method defined here
+   --> /src/blocking/superstate.rs:<ROW>:<COL>
+    |
+111 |     fn __run_initial_effect<'ctx, 'data: 'ctx>(
+    |        ^^^^^^^^^^^^^^^^^^^^
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
 error[E0308]: mismatched types
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |

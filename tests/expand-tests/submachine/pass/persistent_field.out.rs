@@ -844,15 +844,15 @@ where
                     }
                 }
             }
-            _ => {
-                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
-                    House,
-                >>::initial_effect(self) {
-                    <House as ::sotu::blocking::IntoStateMachine>::call_effect(
-                        shared_storage,
-                        &effect,
-                        context,
-                    );
+            Superstate::Logging(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    log::Log,
+                >::get_mut(&mut shared_storage.log) {
+                    <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        log::Log,
+                    >>::__run_initial_effect(state, submachine, context);
                 }
             }
         }

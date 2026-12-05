@@ -815,15 +815,15 @@ mod outer {
                         }
                     }
                 }
-                _ => {
-                    if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
-                        Outer,
-                    >>::initial_effect(self) {
-                        <Outer as ::sotu::blocking::IntoStateMachine>::call_effect(
-                            shared_storage,
-                            &effect,
-                            context,
-                        );
+                Superstate::Nested(::sotu::SubmachineNode::Inner(state)) => {
+                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                        inner::Inner,
+                    >::get_mut(&mut shared_storage.inner) {
+                        <<inner::Inner as ::sotu::blocking::IntoStateMachine>::Superstate<
+                            '_,
+                        > as ::sotu::blocking::Superstate<
+                            inner::Inner,
+                        >>::__run_initial_effect(state, submachine, context);
                     }
                 }
             }
@@ -1808,15 +1808,15 @@ where
                     }
                 }
             }
-            _ => {
-                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
-                    Nest,
-                >>::initial_effect(self) {
-                    <Nest as ::sotu::blocking::IntoStateMachine>::call_effect(
-                        shared_storage,
-                        &effect,
-                        context,
-                    );
+            Superstate::Holding(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    outer::Outer,
+                >::get_mut(&mut shared_storage.outer) {
+                    <<outer::Outer as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        outer::Outer,
+                    >>::__run_initial_effect(state, submachine, context);
                 }
             }
         }

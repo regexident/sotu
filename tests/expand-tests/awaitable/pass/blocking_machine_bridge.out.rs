@@ -1251,6 +1251,17 @@ where
                     }
                 }
             }
+            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    door::Door,
+                >::get_mut(&mut shared_storage.door) {
+                    <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        door::Door,
+                    >>::__run_initial_effect(state, submachine, context);
+                }
+            }
             _ => {
                 if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
                     Hall,

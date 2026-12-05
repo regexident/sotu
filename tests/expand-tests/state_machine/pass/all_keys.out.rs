@@ -1211,15 +1211,18 @@ where
                     }
                 }
             }
-            _ => {
-                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
-                    Washer,
-                >>::initial_effect(self) {
-                    <Washer as ::sotu::blocking::IntoStateMachine>::call_effect(
-                        shared_storage,
-                        &effect,
-                        context,
-                    );
+            Group::Loading(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    door::Door,
+                >::get_mut(&mut shared_storage.door) {
+                    {
+                        let mut child_context = (sotu::event::unit_context)(context);
+                        <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                            '_,
+                        > as ::sotu::blocking::Superstate<
+                            door::Door,
+                        >>::__run_initial_effect(state, submachine, &mut child_context)
+                    };
                 }
             }
         }
