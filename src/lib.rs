@@ -33,7 +33,8 @@ pub use node::{StateOrSuperstate, SubmachineNode};
 pub use outcome::{Outcome, StateTarget, Target};
 #[cfg(feature = "macros")]
 pub use sotu_macros::{
-    Event, action, effect_handler, exit_point_handler, state, state_machine, submachine, superstate,
+    Event, action, effect_handler, exit_point_handler, initial, state, state_machine, submachine,
+    superstate,
 };
 pub use termination::Termination;
 
@@ -59,7 +60,7 @@ pub mod prelude {
 
     #[cfg(feature = "macros")]
     pub use sotu_macros::{
-        Event, action, effect_handler, exit_point_handler, state, state_machine, submachine,
-        superstate,
+        Event, action, effect_handler, exit_point_handler, initial, state, state_machine,
+        submachine, superstate,
     };
 }

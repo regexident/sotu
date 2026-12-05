@@ -245,6 +245,17 @@ pub(crate) struct ExitPointHandlerModel {
     pub(crate) is_async: bool,
 }
 
+/// An `#[initial]` function, which yields the target and the effect of an
+/// initial transition.
+pub(crate) struct InitialFunctionModel {
+    /// The name of the function.
+    pub(crate) name: Ident,
+    /// Whether the function takes any input, including a receiver.
+    pub(crate) has_inputs: bool,
+    /// Whether the function is an `async fn`.
+    pub(crate) is_async: bool,
+}
+
 /// The effect handler of the machine, which runs the effects of its transitions.
 pub(crate) struct EffectHandlerModel {
     /// The name of the effect handler function.
@@ -342,6 +353,8 @@ struct Nodes {
     exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The effect handlers, of which a valid machine has at most one.
     effect_handlers: Vec<EffectHandlerModel>,
+    /// The initial functions.
+    initial_functions: Vec<InitialFunctionModel>,
     /// The type behind the first event input.
     event_type: Option<Type>,
     /// The context inputs of the handlers and actions.
@@ -363,6 +376,8 @@ enum Role {
     ExitPointHandler,
     /// An `#[effect_handler]`.
     EffectHandler,
+    /// An `#[initial]` function.
+    Initial,
 }
 
 // MARK: Analysis
@@ -399,6 +414,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
             actions,
             exit_point_handlers,
             effect_handlers,
+            initial_functions,
             event_type,
             context_inputs,
         },
@@ -428,6 +444,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
     check_exit_point_handler_references(&mounts, &exit_point_handlers, &mut errors);
     check_unused_exit_point_handlers(&mounts, &exit_point_handlers, &mut errors);
     check_effect_handler(arguments.effect.as_ref(), &effect_handlers, &mut errors);
+    check_initial_functions(&initial_functions, &mut errors);
     check_context_declared(&context_inputs, arguments.context.is_some(), &mut errors);
     check_custom_with_derives(&arguments.state, &mut errors);
 
@@ -517,13 +534,18 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
         .collect();
 
     let attachments = mount_attachments(&taken);
+    let initial_functions = initial_functions(&item.items, &taken);
 
     for (impl_item, taken) in item.items.iter_mut().zip(taken) {
         let Some((attribute, source)) = taken else {
             continue;
         };
 
-        if let ImplItem::Fn(function) = &*impl_item {
+        // Every input of an initial function is rejected as such, so its context
+        // input requires no context type.
+        if let ImplItem::Fn(function) = &*impl_item
+            && !matches!(attribute, ItemAttribute::Initial)
+        {
             context_inputs.extend(context_input(function, names).cloned());
         }
 
@@ -601,6 +623,9 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                 check_effect_handler_inputs(function, names, &mut errors);
                 effect_handlers.push(analyze_effect_handler(function, names));
             }
+            (ItemAttribute::Initial, ImplItem::Fn(function)) => {
+                check_generics(function, Role::Initial, &mut errors);
+            }
             (ItemAttribute::State(_), _) => push_error(
                 &mut errors,
                 syn::Error::new_spanned(&*impl_item, "`#[state]` can only be applied to functions"),
@@ -640,6 +665,13 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                     "`#[effect_handler]` can only be applied to functions",
                 ),
             ),
+            (ItemAttribute::Initial, _) => push_error(
+                &mut errors,
+                syn::Error::new_spanned(
+                    &*impl_item,
+                    "`#[initial]` can only be applied to functions",
+                ),
+            ),
         }
     }
 
@@ -650,6 +682,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
         actions,
         exit_point_handlers,
         effect_handlers,
+        initial_functions,
         event_type,
         context_inputs,
     };
@@ -682,6 +715,27 @@ fn mount_attachments(taken: &[Option<(ItemAttribute, Attribute)>]) -> Vec<Attach
     }
 
     attachments
+}
+
+/// Return the functions among `items` that `taken` marks as initial functions.
+fn initial_functions(
+    items: &[ImplItem],
+    taken: &[Option<(ItemAttribute, Attribute)>],
+) -> Vec<InitialFunctionModel> {
+    items
+        .iter()
+        .zip(taken)
+        .filter_map(|(impl_item, taken)| match (impl_item, taken) {
+            (ImplItem::Fn(function), Some((ItemAttribute::Initial, _))) => {
+                Some(InitialFunctionModel {
+                    name: function.sig.ident.clone(),
+                    has_inputs: !function.sig.inputs.is_empty(),
+                    is_async: function.sig.asyncness.is_some(),
+                })
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// Remove the attributes of `sotu` from `item`, returning the one it carried
@@ -860,6 +914,32 @@ fn check_effect_handler(
     }
 }
 
+/// Report every `#[initial]` function that takes inputs or is `async`.
+///
+/// An initial transition has no trigger and no guard, and its target and effect
+/// are needed where there is nothing to pass and nothing can be awaited.
+fn check_initial_functions(functions: &[InitialFunctionModel], errors: &mut Option<syn::Error>) {
+    for function in functions {
+        if function.has_inputs {
+            push_error(
+                errors,
+                syn::Error::new_spanned(
+                    &function.name,
+                    "initial functions take no inputs; an initial transition has no trigger \
+                     and no guard",
+                ),
+            );
+        }
+
+        if function.is_async {
+            push_error(
+                errors,
+                syn::Error::new_spanned(&function.name, "initial functions can not be `async`"),
+            );
+        }
+    }
+}
+
 /// Report every variant that repeats the name of an earlier variant of the same enum.
 ///
 /// States and superstates become variants of separate enums, so a state and a
@@ -946,6 +1026,7 @@ fn check_generics(function: &ImplItemFn, role: Role, errors: &mut Option<syn::Er
         Role::Action => "actions",
         Role::ExitPointHandler => "exit point handlers",
         Role::EffectHandler => "effect handlers",
+        Role::Initial => "initial functions",
     };
 
     push_error(
@@ -3890,6 +3971,78 @@ mod tests {
         assert_eq!(
             analysis_messages(arguments(), item),
             ["`#[effect_handler]` can only be applied to functions"]
+        );
+    }
+
+    #[test]
+    fn invalid_initial_functions_are_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[superstate(initial = with_input)]
+                fn first() -> Outcome<State> {
+                    Super
+                }
+
+                #[superstate(initial = later)]
+                fn second() -> Outcome<State> {
+                    Super
+                }
+
+                #[superstate(initial = generic)]
+                fn third() -> Outcome<State> {
+                    Super
+                }
+
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[initial]
+                fn with_input(context: &mut u32) -> (StateTarget<Self>, ()) {
+                    (State::on().into(), ())
+                }
+
+                #[initial]
+                async fn later() -> (StateTarget<Self>, ()) {
+                    (State::on().into(), ())
+                }
+
+                #[initial]
+                fn generic<T>() -> (StateTarget<Self>, ()) {
+                    (State::on().into(), ())
+                }
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(arguments(), item),
+            [
+                "initial functions can not define their generics themselves",
+                "initial functions take no inputs; an initial transition has no trigger and no \
+                 guard",
+                "initial functions can not be `async`",
+            ]
+        );
+    }
+
+    #[test]
+    fn initial_on_non_function_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[initial]
+                const LIMIT: u32 = 1;
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(arguments(), item),
+            ["`#[initial]` can only be applied to functions"]
         );
     }
 
