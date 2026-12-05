@@ -281,6 +281,9 @@ pub(crate) struct SuperstateVariantIr {
     pub(crate) initial: Option<InitialSource>,
     /// The borrowed fields in declaration order.
     pub(crate) fields: Vec<FieldIr>,
+    /// The variants of the state enum whose states lie inside the superstate:
+    /// those of its states, then those of the mounts inside it.
+    pub(crate) state_variants: Vec<Ident>,
     /// The depth of the superstate, counting itself, where a top-level
     /// superstate has depth `1`.
     pub(crate) depth: usize,
@@ -974,7 +977,40 @@ fn lower_superstate_variant(model: &Model, superstate: &SuperstateModel) -> Supe
         constructor: superstate.constructor.clone(),
         initial: superstate.initial.clone(),
         fields: superstate.fields.iter().map(lower_field).collect(),
+        state_variants: state_variants_inside(model, &superstate.handler),
     }
+}
+
+/// Return the variants of the state enum whose states lie inside the superstate
+/// `handler`, directly or through other composite nodes.
+fn state_variants_inside(model: &Model, handler: &Ident) -> Vec<Ident> {
+    let nodes = model.superstates.len() + model.mounts.len();
+
+    // Analysis rejects cycles of links. The bound keeps the walk finite
+    // regardless.
+    let is_inside = |link: Option<&Ident>| {
+        std::iter::successors(find_parent(model, link), |parent| {
+            find_parent(model, parent.link())
+        })
+        .take(nodes)
+        .any(|parent| {
+            matches!(parent, ParentNode::Superstate(superstate) if superstate.handler == *handler)
+        })
+    };
+
+    let states = model
+        .states
+        .iter()
+        .filter(|state| is_inside(state.superstate.as_ref()))
+        .map(|state| state.variant.clone());
+
+    let mounts = model
+        .mounts
+        .iter()
+        .filter(|mount| is_inside(mount.superstate.as_ref()))
+        .map(|mount| mount.variant.clone());
+
+    states.chain(mounts).collect()
 }
 
 // MARK: Parents

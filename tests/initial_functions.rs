@@ -223,3 +223,157 @@ fn shorthand_initial_runs_no_initial_effect() {
 
     assert_eq!(trace::take(), ["enter idle"]);
 }
+
+// MARK: Ill-Formed Initial Targets
+
+mod ill_formed {
+    use sotu::prelude::*;
+
+    pub struct Lamp;
+
+    #[state_machine(
+        initial = State::outside(),
+        effect = Effect,
+        state(derive(PartialEq, Debug))
+    )]
+    impl Lamp {
+        #[state]
+        fn outside() -> Outcome<Self> {
+            Transition(State::outside().into(), Effect::Moved)
+        }
+
+        #[initial]
+        fn broken_initial() -> (StateTarget<Self>, Effect) {
+            (State::outside().into(), Effect::Moved)
+        }
+
+        #[superstate(initial = broken_initial)]
+        fn broken() -> Outcome<Self> {
+            Super
+        }
+
+        #[state(superstate = broken)]
+        fn inside() -> Outcome<Self> {
+            Handled
+        }
+
+        #[effect_handler]
+        fn apply() {}
+    }
+
+    pub enum Effect {
+        Moved,
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "initial transition to a target outside its composite")]
+fn initial_target_outside_its_superstate_panics() {
+    let _ = ill_formed::Superstate::broken();
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn initial_target_outside_its_superstate_becomes_a_leaf_target() {
+    assert_eq!(
+        ill_formed::Superstate::broken(),
+        StateTarget::new(ill_formed::State::outside())
+    );
+}
+
+// MARK: Mount Inside A Superstate
+
+mod mounting {
+    use sotu::prelude::*;
+
+    use super::trace;
+
+    mod bulb {
+        use sotu::prelude::*;
+
+        use super::trace;
+
+        #[derive(Default)]
+        pub struct Bulb;
+
+        #[state_machine(initial = State::glow())]
+        impl Bulb {
+            #[state(entry_action = enter_glow)]
+            fn glow() -> Outcome<Self> {
+                Handled
+            }
+
+            #[action]
+            fn enter_glow() {
+                trace::record("enter glow");
+            }
+        }
+    }
+
+    #[derive(Default)]
+    pub struct Lamp {
+        bulb: Option<bulb::Bulb>,
+    }
+
+    pub enum Effect {
+        Powered,
+    }
+
+    #[state_machine(initial = start, effect = Effect)]
+    impl Lamp {
+        #[initial]
+        fn start() -> (StateTarget<Self>, Effect) {
+            (Superstate::powered(), Effect::Powered)
+        }
+
+        #[initial]
+        fn powered_initial() -> (StateTarget<Self>, Effect) {
+            (Superstate::socket(), Effect::Powered)
+        }
+
+        #[superstate(initial = powered_initial)]
+        fn powered() -> Outcome<Self> {
+            Super
+        }
+
+        #[submachine(
+            machine = bulb::Bulb,
+            field = bulb,
+            superstate = powered,
+            entry_action = enter_socket
+        )]
+        fn socket() -> Outcome<Self> {
+            Super
+        }
+
+        #[action]
+        fn enter_socket() {
+            trace::record("enter socket");
+        }
+
+        #[effect_handler]
+        fn apply(effect: &Effect) {
+            trace::record(match effect {
+                Effect::Powered => "powered effect",
+            });
+        }
+    }
+}
+
+#[test]
+fn superstate_initial_function_may_target_a_mount_inside_it() {
+    mounting::Lamp::default()
+        .uninitialized_state_machine()
+        .init(&mut ());
+
+    assert_eq!(
+        trace::take(),
+        [
+            "powered effect",
+            "powered effect",
+            "enter socket",
+            "enter glow"
+        ]
+    );
+}
