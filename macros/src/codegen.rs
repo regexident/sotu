@@ -285,14 +285,19 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
         );
 
     // A superstate constructor names the superstate itself and enters it at the
-    // leaf its `initial` expression yields.
+    // leaf of its initial transition.
     let initial_states = superstate.variants.iter().filter_map(|variant| {
-        let initial = variant.initial.as_ref()?;
-        let leaf = quote! {
-            ::sotu::StateTarget::into_leaf(
-                ::core::convert::Into::<::sotu::StateTarget<#shared_storage>>::into(#initial)
-            )
+        let target = match variant.initial.as_ref()? {
+            InitialSource::Function(function) => {
+                let path = expression_path(shared_storage);
+
+                quote!(#path::#function().0)
+            }
+            InitialSource::Expression(expression) => quote! {
+                ::core::convert::Into::<::sotu::StateTarget<#shared_storage>>::into(#expression)
+            },
         };
+        let leaf = quote!(::sotu::StateTarget::into_leaf(#target));
 
         Some((&variant.constructor, leaf, variant.depth))
     });
@@ -1948,6 +1953,7 @@ fn superstate_dispatch_impl(
     let boundary =
         (!mounts.is_empty()).then(|| superstate_boundary_methods(superstate, mounts, mode));
 
+    let initial_effect = superstate_initial_effect_method(superstate, mounts);
     let module = mode_module(mode);
     let output = method_output(mode, Some(&quote!(::sotu::Outcome<#shared_storage>)));
 
@@ -1977,6 +1983,8 @@ fn superstate_dispatch_impl(
 
             #exit_action
 
+            #initial_effect
+
             #parents
 
             fn same_state(&self, other: &#elided) -> bool {
@@ -1992,6 +2000,53 @@ fn superstate_dispatch_impl(
             #boundary
         }
     }
+}
+
+/// Generate `Superstate::initial_effect` of the superstate enum.
+///
+/// A machine whose superstates name no initial function generates no method,
+/// which keeps the `None` default of the trait. The wildcard arm covers the
+/// other variants and is emitted only if they exist.
+fn superstate_initial_effect_method(
+    superstate: &SuperstateIr,
+    mounts: &[MountIr],
+) -> Option<TokenStream> {
+    let name = &superstate.ty.name;
+    let shared_storage = &superstate.shared_storage;
+    let path = expression_path(shared_storage);
+
+    let arms: Vec<TokenStream> = superstate
+        .variants
+        .iter()
+        .filter_map(|variant| {
+            let Some(InitialSource::Function(function)) = &variant.initial else {
+                return None;
+            };
+            let variant_name = &variant.name;
+
+            Some(quote! {
+                #name::#variant_name { .. } => ::core::option::Option::Some(#path::#function().1),
+            })
+        })
+        .collect();
+
+    if arms.is_empty() {
+        return None;
+    }
+
+    let has_other_variants = arms.len() < superstate.variants.len() + mounts.len();
+    let other_variants = has_other_variants.then(|| quote!(_ => ::core::option::Option::None,));
+
+    Some(quote! {
+        fn initial_effect(
+            &self,
+        ) -> ::core::option::Option<<#shared_storage as ::sotu::Machine>::Effect> {
+            match self {
+                #(#arms)*
+                #other_variants
+            }
+        }
+    })
 }
 
 /// Generate `Superstate::__leave_silently` of the superstate enum.

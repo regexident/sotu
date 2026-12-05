@@ -202,10 +202,17 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// transition. It takes no inputs and returns the target of the transition
 /// together with its effect, as `(StateTarget<Self>, Effect)`, where `Effect`
 /// is `()` unless the machine declares `effect = Type`. `initial = start` on
-/// `#[state_machine]` names the function `start`. The machine runs the effect
-/// through its effect handler on every initialization and restart, before the
-/// first entry action. Initializing a deserialized machine runs no initial
-/// effect.
+/// `#[state_machine]` or `#[superstate]` names the function `start`. The machine
+/// runs the effect of its own initial transition through its effect handler on
+/// every initialization and restart, before the first entry action. The effect
+/// of a superstate's initial transition runs right after the entry action of
+/// the superstate, when the superstate is the node that the target of a
+/// transition names or lies below that node, and the level below it is entered
+/// too. Initializing a deserialized machine runs no initial effect.
+///
+/// An initial function that calls the constructor of its own superstate,
+/// directly or through other initial functions or `initial` expressions,
+/// recurses without bound, because the constructor calls the function in turn.
 ///
 /// `sotu` calls an initial function whenever it needs either half of its
 /// result, so the function must have no side effects and must return the same
@@ -222,7 +229,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `entry_action = action` | none | The `#[action]` that runs when the node is entered. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `exit_action = action` | none | The `#[action]` that runs when the node is left. |
 /// | `#[state]`, `#[superstate]` | `local_storage(field: Type, ...)` | none | Extra fields of the variant that no handler input declares. A `#[superstate]` uses the listed type as written, so it must be the reference that the superstate borrows from the leaf, such as `unit: &'sub mut char` or `unit: &'sub char`. The leaf declares the plain `unit: char` field. |
-/// | `#[superstate]` | `initial = expression` | none | The state that the generated constructor `Superstate::name()` enters the superstate at. Any value that implements `Into<StateTarget<Self>>` is accepted, and its leaf is the state entered. |
+/// | `#[superstate]` | `initial = function name or expression` | none | The initial transition of the superstate, named or written as for `#[state_machine]`. The generated constructor `Superstate::name()` enters the superstate at the leaf of its target. |
 /// | `#[superstate]`, `#[submachine]` | `name = Name` | PascalCase of the function name | The name of the variant. |
 /// | `#[submachine]` | `machine = Type` | none, required | The type of the mounted machine. |
 /// | `#[submachine]` | `field = ident` | none, required | The field of the storage that holds the mounted machine. |
@@ -256,8 +263,8 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// - For each `#[superstate]` with `initial` and for each mount, a constructor
 ///   `Superstate::name()` that returns a `StateTarget` naming the node itself,
 ///   so that a transition to it exits and re-enters the node. The target
-///   enters the node at the `initial` state, and a mount at the child's
-///   initial state.
+///   enters a superstate at the leaf of its initial transition, and a mount at
+///   the child's initial state.
 /// - `From<State>` for `StateTarget<Self>` and for `Target<Self>`, also for a
 ///   `custom` state enum. Both build a target that names the leaf itself.
 /// - The trait implementations named above, and the implementations that let
@@ -432,9 +439,11 @@ pub fn state(
 /// receives the events that the states below it defer with `Super`, and its
 /// local storage inputs are borrowed from the active leaf. The keys are `name`,
 /// `superstate`, `entry_action`, `exit_action`, `initial` and
-/// `local_storage(field: Type, ...)`. With `initial = expression`, the macro
-/// generates a constructor `Superstate::name()` that returns a `StateTarget`
-/// naming the superstate and entering it at that state. The keys, their
+/// `local_storage(field: Type, ...)`. With `initial = ...`, which names an
+/// [`#[initial]`](macro@initial) function or gives the target as an expression,
+/// the macro generates a constructor `Superstate::name()` that returns a
+/// `StateTarget` naming the superstate and entering it at that target's leaf.
+/// The keys, their
 /// defaults and the inputs are described in the documentation of
 /// [`state_machine`](macro@state_machine).
 ///
@@ -606,7 +615,7 @@ pub fn effect_handler(
 /// An initial function describes an initial transition, the transition into the
 /// first state of a composite: it returns the target of the transition together
 /// with its effect. `initial = name` on [`state_machine`](macro@state_machine)
-/// names it. It takes no inputs, because an initial transition has no trigger
+/// or [`superstate`](macro@superstate) names it. It takes no inputs, because an initial transition has no trigger
 /// and no guard, it can not be an `async fn`, and it can not define generics of
 /// its own. The attribute takes no arguments. How often the function is called
 /// is described in the documentation of [`state_machine`](macro@state_machine).

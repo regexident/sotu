@@ -663,7 +663,8 @@ pub(crate) struct SuperstateArgs {
     pub(crate) entry_action: Option<Ident>,
     /// The action to run when the superstate is exited.
     pub(crate) exit_action: Option<Ident>,
-    /// The state expression that the generated `initial` constructor returns.
+    /// The value of the `initial` key, which names an `#[initial]` function or
+    /// is an expression for the target of a transition without effect.
     pub(crate) initial: Option<Expr>,
     /// The extra borrowed fields, in declaration order.
     pub(crate) local_storage: Vec<(Ident, Type)>,
