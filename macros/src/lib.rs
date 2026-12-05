@@ -199,9 +199,10 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// context.
 ///
 /// [`#[initial]`](macro@initial) declares a function that describes an initial
-/// transition. It takes no inputs and returns the target of the transition
-/// together with its effect, as `(StateTarget<Self>, Effect)`, where `Effect`
-/// is `()` unless the machine declares `effect = Type`. `initial = start` on
+/// transition. Exactly one `initial` key names it. It takes no inputs and
+/// returns the target of the transition together with its effect, as
+/// `(StateTarget<Self>, Effect)`, where `Effect` is `()` unless the machine
+/// declares `effect = Type`. `initial = start` on
 /// `#[state_machine]` or `#[superstate]` names the function `start`. The machine
 /// runs the effect of its own initial transition through its effect handler on
 /// every initialization and restart, before the first entry action. The effect
@@ -622,10 +623,12 @@ pub fn effect_handler(
 /// An initial function describes an initial transition, the transition into the
 /// first state of a composite: it returns the target of the transition together
 /// with its effect. `initial = name` on [`state_machine`](macro@state_machine)
-/// or [`superstate`](macro@superstate) names it. It takes no inputs, because an initial transition has no trigger
-/// and no guard, it can not be an `async fn`, and it can not define generics of
-/// its own. The attribute takes no arguments. How often the function is called
-/// is described in the documentation of [`state_machine`](macro@state_machine).
+/// or [`superstate`](macro@superstate) names it, and exactly one such key names
+/// each initial function. It takes no inputs, because an initial transition has
+/// no trigger and no guard, it can not be an `async fn`, and it can not define
+/// generics of its own. The attribute takes no arguments. How often the function
+/// is called is described in the documentation of
+/// [`state_machine`](macro@state_machine).
 ///
 /// The enclosing `#[state_machine]` attribute interprets the arguments and
 /// removes this attribute from its output. Outside such a block this attribute
