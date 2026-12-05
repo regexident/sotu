@@ -100,6 +100,7 @@ fn the_innermost_machine_recovers_from_a_failure_in_its_own_transition() {
     let mut top = Top::default();
     top.middle.inner.recoverable = true;
     top.middle.recoverable = true;
+    top.recoverable = true;
     let (mut machine, _) = started_with(top);
 
     let (result, trace) = send(&mut machine, break_inner());
@@ -113,8 +114,9 @@ fn the_innermost_machine_recovers_from_a_failure_in_its_own_transition() {
     );
     assert!(failed.recovered);
     assert_eq!(machine.middle.inner.seen, Some(inner::Error::Effect));
-    // The recovery function of `Middle` does not run.
+    // The recovery functions of `Middle` and `Top` do not run.
     assert_eq!(machine.middle.seen, None);
+    assert_eq!(machine.seen, None);
     assert_eq!(
         trace,
         [
@@ -146,6 +148,7 @@ fn the_innermost_machine_recovers_from_a_failure_in_its_own_transition() {
 fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function() {
     let mut top = Top::default();
     top.middle.recoverable = true;
+    top.recoverable = true;
     let (mut machine, _) = started_with(top);
 
     let (result, trace) = send(&mut machine, break_inner());
@@ -157,6 +160,8 @@ fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function
         Error::Middle(middle::Error::Inner(inner::Error::Effect))
     );
     assert!(failed.recovered);
+    // The recovery function of `Top` does not run.
+    assert_eq!(machine.seen, None);
     // `Middle` sees the error of `Inner` converted once. `Inner` has no
     // recovery function.
     assert_eq!(
@@ -187,6 +192,54 @@ fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function
 
     assert!(matches!(next, Ok(Response::Discarded)), "{next:?}");
     assert_eq!(next_trace, ["resting.event", "hosted.event", "frame.event"]);
+}
+
+// sotu[verify error.submachine]
+#[test]
+fn the_top_machine_recovers_if_no_lower_machine_has_a_recovery_function() {
+    let top = Top {
+        recoverable: true,
+        ..Top::default()
+    };
+    let (mut machine, _) = started_with(top);
+
+    let (result, trace) = send(&mut machine, break_inner());
+
+    let failed = execution_failure(result);
+
+    assert_eq!(
+        failed.error,
+        Error::Middle(middle::Error::Inner(inner::Error::Effect))
+    );
+    assert!(failed.recovered);
+    // `Top` sees the error of `Inner` converted twice.
+    assert_eq!(
+        machine.seen,
+        Some(Error::Middle(middle::Error::Inner(inner::Error::Effect)))
+    );
+    assert_eq!(machine.middle.seen, None);
+    assert_eq!(machine.middle.inner.seen, None);
+    // The recovery drops the configuration of `Inner`, `Middle` and the two
+    // submachine states. No exit behavior of `Inner`, `Middle` or `Top` runs
+    // after the failure.
+    assert_eq!(
+        trace,
+        [
+            "run.event",
+            "run.exit",
+            "fail",
+            "top.recovery",
+            "idle.entry"
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert!(!machine.is_poisoned());
+
+    // The machine is active in its recovery target.
+    let (next, next_trace) = send(&mut machine, Input::Leave);
+
+    assert!(matches!(next, Ok(Response::Discarded)), "{next:?}");
+    assert_eq!(next_trace, ["idle.event"]);
 }
 
 #[test]

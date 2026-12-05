@@ -68,9 +68,14 @@ enum Frame {
     Frame,
 }
 
+/// The data of the top machine. It owns the machine of its submachine state.
 #[derive(Default)]
 struct Top {
     middle: middle::Middle,
+    /// The machine has a recovery function that enters `Idle`.
+    recoverable: bool,
+    /// The error that the recovery function received.
+    seen: Option<Error>,
 }
 
 struct Hosted;
@@ -238,6 +243,17 @@ impl Behavior for Top {
 
     fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Error> {
         match choice {}
+    }
+
+    fn recovery(&mut self, error: &Error, context: &mut Log) -> Option<Target<Self>> {
+        if !self.recoverable {
+            return None;
+        }
+
+        context.push("top.recovery");
+        self.seen = Some(*error);
+
+        Some(Target::state(State::Idle))
     }
 
     fn submachine_dispatch(
