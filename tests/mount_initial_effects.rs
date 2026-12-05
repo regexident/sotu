@@ -77,14 +77,17 @@ mod lamp {
 
     use super::{bulb, trace};
 
-    /// A parent that mounts a bulb.
+    /// A parent that mounts a bulb. With `unplugged`, the entry action of the
+    /// mount empties the instance field.
     #[derive(Default)]
     pub struct Lamp {
+        pub unplugged: bool,
         pub bulb: Option<bulb::Bulb>,
     }
 
     pub enum Event {
         On,
+        Direct,
     }
 
     #[state_machine(initial = State::off(), before_transition = Self::before)]
@@ -97,6 +100,7 @@ mod lamp {
         fn off(event: &Event) -> Outcome<Self> {
             match event {
                 Event::On => Transition(Superstate::socket().into(), ()),
+                Event::Direct => Transition(State::socket(bulb::State::glow()).into(), ()),
             }
         }
 
@@ -106,8 +110,12 @@ mod lamp {
         }
 
         #[action]
-        fn enter_socket() {
+        fn enter_socket(&mut self) {
             trace::record("enter socket");
+
+            if self.unplugged {
+                self.bulb = None;
+            }
         }
     }
 }
@@ -133,5 +141,43 @@ fn default_mount_entry_runs_child_initial_effects() {
             "enter lit",
             "enter glow"
         ]
+    );
+}
+
+#[test]
+fn direct_mount_entry_runs_no_child_initial_effect() {
+    let mut machine = lamp::Lamp::default()
+        .uninitialized_state_machine()
+        .init(&mut ());
+    trace::take();
+
+    machine.handle(lamp::Event::Direct, &mut ());
+
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "bulb created",
+            "enter socket",
+            "enter lit",
+            "enter glow"
+        ]
+    );
+}
+
+#[test]
+fn emptied_instance_field_skips_child_initial_effects() {
+    let lamp = lamp::Lamp {
+        unplugged: true,
+        bulb: None,
+    };
+    let mut machine = lamp.uninitialized_state_machine().init(&mut ());
+    trace::take();
+
+    machine.handle(lamp::Event::On, &mut ());
+
+    assert_eq!(
+        trace::take(),
+        ["before transition", "bulb created", "enter socket"]
     );
 }
