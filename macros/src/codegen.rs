@@ -297,9 +297,15 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
                 ::core::convert::Into::<::sotu::StateTarget<#shared_storage>>::into(#expression)
             },
         };
-        let leaf = quote!(::sotu::StateTarget::into_leaf(#target));
+        let depth = variant.depth;
+        let body = quote! {
+            ::sotu::private::composite_target::<#shared_storage>(
+                ::sotu::StateTarget::into_leaf(#target),
+                #depth,
+            )
+        };
 
-        Some((&variant.constructor, leaf, variant.depth))
+        Some((&variant.constructor, body))
     });
 
     // A mount names itself and enters the initial state of the child.
@@ -314,24 +320,27 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
             ..
         } = mount;
 
-        let leaf = quote! {
-            #state_name::#variant(
-                ::sotu::StateTarget::into_leaf(<#machine as ::sotu::Machine>::initial())
+        let body = quote! {
+            ::sotu::private::composite_target::<#shared_storage>(
+                #state_name::#variant(
+                    ::sotu::StateTarget::into_leaf(<#machine as ::sotu::Machine>::initial())
+                ),
+                #depth,
             )
         };
 
-        (constructor, leaf, *depth)
+        (constructor, body)
     });
 
     let constructors: Vec<TokenStream> = initial_states
         .chain(mount_states)
-        .map(|(constructor, leaf, depth)| {
+        .map(|(constructor, body)| {
             quote! {
                 #visibility fn #constructor #constructor_generics()
                     -> ::sotu::StateTarget<#shared_storage>
                 #constructor_where_clause
                 {
-                    ::sotu::private::composite_target::<#shared_storage>(#leaf, #depth)
+                    #body
                 }
             }
         })
