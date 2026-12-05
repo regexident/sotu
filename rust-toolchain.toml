@@ -4,5 +4,5 @@
 # `Cargo.toml`'s `tryexpand` dependency and re-record the snapshots with
 # `TRYEXPAND=overwrite cargo test`.
 [toolchain]
-channel = "1.91.0"
+channel = "1.100.1"
 components = ["rust-src"]
