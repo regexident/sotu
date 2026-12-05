@@ -2089,7 +2089,7 @@ fn superstate_dispatch_impl(
 
     let initial_effect = superstate_initial_effect_method(superstate, mounts);
 
-    let run_initial_effect = (mode == Mode::Blocking && !mounts.is_empty())
+    let run_initial_effect = (!mounts.is_empty())
         .then(|| superstate_run_initial_effect_method(superstate, mounts, mode));
 
     let module = mode_module(mode);
@@ -2885,13 +2885,21 @@ fn child_action(mount: &MountIr, action: ChildCall, mode: Mode) -> TokenStream {
 ///
 /// The storage is absent only when user code emptied an active instance
 /// field, and the effect is then skipped. A blocking parent evaluates the
-/// effect and calls the child's effect handler itself.
+/// effect and calls the child's effect handler itself, and an awaitable one
+/// awaits `AwaitableSubmachine`, so the child can be of either mode.
 fn child_machine_initial_effect(mount: &MountIr, mode: Mode) -> TokenStream {
     let submachine = generated_ident("submachine");
     let storage = field_call(mount, "MountField", "get_mut");
 
-    let call = child_context_call(mount, |context| {
-        machine_initial_effect_run(&mount.machine, mode, &quote!(#submachine), context)
+    let call = child_context_call(mount, |context| match mode {
+        Mode::Blocking => {
+            machine_initial_effect_run(&mount.machine, mode, &quote!(#submachine), context)
+        }
+        Mode::Awaitable => {
+            let run = awaitable_call(&mount.machine, "run_initial_effect");
+
+            quote!(#run(#submachine, #context).await)
+        }
     });
 
     quote! {
