@@ -12,7 +12,8 @@ use crate::analyze::{HooksModel, InitialSource, Mode};
 use crate::lower::{
     ActionArmIr, ActionDispatchIr, ArmIr, CallIr, DispatchIr, ExitRecordIr, ExitRecordNames,
     FieldIr, Ir, MachineIr, MountActionIr, MountIr, NodeTypeIr, ParentArmIr, ParentDispatchIr,
-    ParentFieldIr, ParentIr, PatternIr, StateEnumIr, SuperstateIr, generated_ident,
+    ParentFieldIr, ParentIr, PatternIr, StateEnumIr, SuperstateIr, SuperstateVariantIr,
+    generated_ident,
 };
 
 // MARK: Generation
@@ -284,32 +285,33 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
                 .map(|mount| mount_variant(mount, &mount.superstate_type)),
         );
 
+    // A mount names itself and enters the initial state of the child.
+    let state_name = &superstate.state.name;
+
     // A superstate constructor names the superstate itself and enters it at the
     // leaf of its initial transition.
     let initial_states = superstate.variants.iter().filter_map(|variant| {
-        let target = match variant.initial.as_ref()? {
-            InitialSource::Function(function) => {
-                let path = expression_path(shared_storage);
+        let constructor = &variant.constructor;
+        let depth = variant.depth;
 
-                quote!(#path::#function().0)
+        let body = match variant.initial.as_ref()? {
+            InitialSource::Function(function) => {
+                initial_function_target(shared_storage, state_name, variant, function)
             }
             InitialSource::Expression(expression) => quote! {
-                ::core::convert::Into::<::sotu::StateTarget<#shared_storage>>::into(#expression)
+                ::sotu::private::composite_target::<#shared_storage>(
+                    ::sotu::StateTarget::into_leaf(
+                        ::core::convert::Into::<::sotu::StateTarget<#shared_storage>>::into(
+                            #expression
+                        )
+                    ),
+                    #depth,
+                )
             },
         };
-        let depth = variant.depth;
-        let body = quote! {
-            ::sotu::private::composite_target::<#shared_storage>(
-                ::sotu::StateTarget::into_leaf(#target),
-                #depth,
-            )
-        };
 
-        Some((&variant.constructor, body))
+        Some((constructor, body))
     });
-
-    // A mount names itself and enters the initial state of the child.
-    let state_name = &superstate.state.name;
 
     let mount_states = mounts.iter().map(|mount| {
         let MountIr {
@@ -370,6 +372,59 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
         }
 
         #constructor_impl
+    }
+}
+
+/// Generate the body of the constructor of `variant`, whose initial transition
+/// the `#[initial]` function `function` describes.
+///
+/// The target of an initial transition must lie inside its composite, which
+/// only the returned value can tell: its leaf has to be one of the states below
+/// the superstate. A target that fails this panics in debug builds. In release
+/// builds it is entered directly, as a target that names its leaf.
+fn initial_function_target(
+    shared_storage: &Type,
+    state_name: &Ident,
+    variant: &SuperstateVariantIr,
+    function: &Ident,
+) -> TokenStream {
+    let path = expression_path(shared_storage);
+    let depth = variant.depth;
+    let target = generated_ident("target");
+    let is_inside = generated_ident("is_inside");
+
+    // A superstate without any state below it has no target inside it, and
+    // `matches!` takes at least one pattern.
+    let leaf_is_inside = if variant.state_variants.is_empty() {
+        quote!(false)
+    } else {
+        let variants = &variant.state_variants;
+
+        quote! {
+            ::core::matches!(
+                ::sotu::StateTarget::leaf(&#target),
+                #(#state_name::#variants { .. })|*
+            )
+        }
+    };
+
+    quote! {
+        let #target = #path::#function().0;
+        let #is_inside = #leaf_is_inside;
+
+        ::core::debug_assert!(
+            #is_inside,
+            "initial transition to a target outside its composite"
+        );
+
+        if #is_inside {
+            ::sotu::private::composite_target::<#shared_storage>(
+                ::sotu::StateTarget::into_leaf(#target),
+                #depth,
+            )
+        } else {
+            ::sotu::StateTarget::new(::sotu::StateTarget::into_leaf(#target))
+        }
     }
 }
 

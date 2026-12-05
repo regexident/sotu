@@ -210,6 +210,11 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// transition names or lies below that node, and the level below it is entered
 /// too. Initializing a deserialized machine runs no initial effect.
 ///
+/// The leaf of the target that a superstate's initial function returns must lie
+/// inside the superstate. Otherwise the superstate's constructor panics in debug builds with `initial
+/// transition to a target outside its composite`, and in release builds returns
+/// a target that names the leaf, which enters it directly.
+///
 /// An initial function that calls the constructor of its own superstate,
 /// directly or through other initial functions or `initial` expressions,
 /// recurses without bound, because the constructor calls the function in turn.
@@ -229,7 +234,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `entry_action = action` | none | The `#[action]` that runs when the node is entered. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `exit_action = action` | none | The `#[action]` that runs when the node is left. |
 /// | `#[state]`, `#[superstate]` | `local_storage(field: Type, ...)` | none | Extra fields of the variant that no handler input declares. A `#[superstate]` uses the listed type as written, so it must be the reference that the superstate borrows from the leaf, such as `unit: &'sub mut char` or `unit: &'sub char`. The leaf declares the plain `unit: char` field. |
-/// | `#[superstate]` | `initial = function name or expression` | none | The initial transition of the superstate, named or written as for `#[state_machine]`. The generated constructor `Superstate::name()` enters the superstate at the leaf of its target. |
+/// | `#[superstate]` | `initial = function name or expression` | none | The initial transition of the superstate, named or written as for `#[state_machine]`. The generated constructor `Superstate::name()` enters the superstate at the leaf of its target. The target of an `#[initial]` function must lie inside the superstate. |
 /// | `#[superstate]`, `#[submachine]` | `name = Name` | PascalCase of the function name | The name of the variant. |
 /// | `#[submachine]` | `machine = Type` | none, required | The type of the mounted machine. |
 /// | `#[submachine]` | `field = ident` | none, required | The field of the storage that holds the mounted machine. |
