@@ -99,6 +99,7 @@ fn a_failing_handler_in_the_innermost_machine_returns_the_event_and_error_of_the
 fn the_innermost_machine_recovers_from_a_failure_in_its_own_transition() {
     let mut top = Top::default();
     top.middle.inner.recoverable = true;
+    top.middle.recoverable = true;
     let (mut machine, _) = started_with(top);
 
     let (result, trace) = send(&mut machine, break_inner());
@@ -112,6 +113,8 @@ fn the_innermost_machine_recovers_from_a_failure_in_its_own_transition() {
     );
     assert!(failed.recovered);
     assert_eq!(machine.middle.inner.seen, Some(inner::Error::Effect));
+    // The recovery function of `Middle` does not run.
+    assert_eq!(machine.middle.seen, None);
     assert_eq!(
         trace,
         [
@@ -136,6 +139,54 @@ fn the_innermost_machine_recovers_from_a_failure_in_its_own_transition() {
 
     assert!(matches!(next, Ok(Response::Consumed)), "{next:?}");
     assert_eq!(next_trace, ["middle.event"]);
+}
+
+// sotu[verify error.submachine]
+#[test]
+fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function() {
+    let mut top = Top::default();
+    top.middle.recoverable = true;
+    let (mut machine, _) = started_with(top);
+
+    let (result, trace) = send(&mut machine, break_inner());
+
+    let failed = execution_failure(result);
+
+    assert_eq!(
+        failed.error,
+        Error::Middle(middle::Error::Inner(inner::Error::Effect))
+    );
+    assert!(failed.recovered);
+    // `Middle` sees the error of `Inner` converted once. `Inner` has no
+    // recovery function.
+    assert_eq!(
+        machine.middle.seen,
+        Some(middle::Error::Inner(inner::Error::Effect))
+    );
+    assert_eq!(machine.middle.inner.seen, None);
+    // The recovery drops the configuration of `Inner` and runs no exit behavior.
+    assert_eq!(
+        trace,
+        [
+            "run.event",
+            "run.exit",
+            "fail",
+            "middle.recovery",
+            "resting.entry"
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::Hosted(Some(middle::State::Resting)))
+    );
+    assert!(!machine.is_poisoned());
+
+    // The submachine state of `Top` is still active: its handler and the handler
+    // of its composite state see an event that `Middle` does not handle.
+    let (next, next_trace) = send(&mut machine, Input::Down(middle::Input::Own));
+
+    assert!(matches!(next, Ok(Response::Discarded)), "{next:?}");
+    assert_eq!(next_trace, ["resting.event", "hosted.event", "frame.event"]);
 }
 
 #[test]
