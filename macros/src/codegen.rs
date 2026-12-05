@@ -380,8 +380,9 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
 ///
 /// The target of an initial transition must lie inside its composite, which
 /// only the returned value can tell: its leaf has to be one of the states below
-/// the superstate. A target that fails this panics in debug builds. In release
-/// builds it is entered directly, as a target that names its leaf.
+/// the superstate, and the node it names has to be deeper than the superstate.
+/// A target that fails this panics in debug builds. In release builds it is
+/// entered directly, as a target that names its leaf.
 fn initial_function_target(
     shared_storage: &Type,
     state_name: &Ident,
@@ -410,7 +411,8 @@ fn initial_function_target(
 
     quote! {
         let #target = #path::#function().0;
-        let #is_inside = #leaf_is_inside;
+        let #is_inside =
+            ::sotu::private::names_node_below(&#target, #depth) && #leaf_is_inside;
 
         ::core::debug_assert!(
             #is_inside,
