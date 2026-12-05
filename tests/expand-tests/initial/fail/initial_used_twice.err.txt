@@ -1,0 +1,6 @@
+error: initial function `start` is used by more than one composite
+  --> /tests/expand-tests/initial/fail/initial_used_twice.rs:<ROW>:<COL>
+   |
+12 |     #[superstate(initial = start)]
+   |                            ^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

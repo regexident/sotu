@@ -1,0 +1,6 @@
+error: initial functions can not define their generics themselves
+  --> /tests/expand-tests/initial/fail/initial_generics.rs:<ROW>:<COL>
+   |
+13 |     fn start<T>() -> (StateTarget<Self>, ()) {
+   |             ^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

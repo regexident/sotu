@@ -1,0 +1,6 @@
+error: initial functions take no inputs; an initial transition has no trigger and no guard
+  --> /tests/expand-tests/initial/fail/initial_with_inputs.rs:<ROW>:<COL>
+   |
+13 |     fn start(&mut self) -> (StateTarget<Self>, ()) {
+   |        ^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
