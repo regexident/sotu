@@ -632,6 +632,8 @@ pub(crate) enum ItemAttribute {
     ExitPointHandler,
     /// The item is the effect handler of the machine.
     EffectHandler,
+    /// The item is an initial function.
+    Initial,
 }
 
 /// The arguments of `#[state]`.
@@ -1008,8 +1010,8 @@ fn parse_local_storage_field(input: ParseStream<'_>) -> syn::Result<(Ident, Type
 /// Parse `attribute` if it is an attribute of `sotu`.
 ///
 /// Returns `Ok(None)` for any attribute whose last path segment is not one of
-/// `state`, `superstate`, `submachine`, `action`, `exit_point_handler` or
-/// `effect_handler`.
+/// `state`, `superstate`, `submachine`, `action`, `exit_point_handler`,
+/// `effect_handler` or `initial`.
 pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<ItemAttribute>> {
     let Some(segment) = attribute.path().segments.last() else {
         return Ok(None);
@@ -1032,6 +1034,7 @@ pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<
         "effect_handler" => {
             parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::EffectHandler))
         }
+        "initial" => parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::Initial)),
         _ => Ok(None),
     }
 }
@@ -1463,6 +1466,27 @@ mod tests {
         assert_eq!(
             message,
             "unknown argument `of`; this attribute takes no arguments"
+        );
+    }
+
+    #[test]
+    fn initial_attribute_accepts_no_arguments() {
+        let bare: Attribute = parse_quote!(#[initial]);
+        let valued: Attribute = parse_quote!(#[initial(superstate = powered)]);
+
+        assert!(matches!(
+            parse_item_attribute(&bare),
+            Ok(Some(ItemAttribute::Initial))
+        ));
+
+        let message = match parse_item_attribute(&valued) {
+            Ok(_) => panic!("`#[initial(superstate = powered)]` should be rejected"),
+            Err(error) => error.to_string(),
+        };
+
+        assert_eq!(
+            message,
+            "unknown argument `superstate`; this attribute takes no arguments"
         );
     }
 

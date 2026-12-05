@@ -5,8 +5,8 @@
 //!
 //! [`state_machine`] turns an impl block of handlers into a complete state
 //! machine, and the item attributes [`state`], [`superstate`], [`submachine`],
-//! [`action`], [`exit_point_handler`] and [`effect_handler`] mark the functions
-//! it consumes.
+//! [`action`], [`exit_point_handler`], [`effect_handler`] and [`initial`] mark
+//! the functions it consumes.
 //! [`derive@Event`] builds the event enum that a machine and its parents share.
 
 mod analyze;
@@ -580,6 +580,34 @@ pub fn exit_point_handler(
 /// ```
 #[proc_macro_attribute]
 pub fn effect_handler(
+    _arguments: proc_macro::TokenStream,
+    item: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    item
+}
+
+/// Mark a function as an initial function inside a `#[state_machine]` impl block.
+///
+/// An initial function describes an initial transition, the transition into the
+/// first state of a composite: it returns the target of the transition together
+/// with its effect. It takes no inputs, because an initial transition has no
+/// trigger and no guard, it can not be an `async fn`, and it can not define
+/// generics of its own. The attribute takes no arguments.
+///
+/// The enclosing `#[state_machine]` attribute interprets the arguments and
+/// removes this attribute from its output. Outside such a block this attribute
+/// has no effect: it ignores its arguments and returns the item unchanged.
+///
+/// # Examples
+///
+/// ```ignore
+/// #[initial]
+/// fn start() -> (StateTarget<Self>, Log) {
+///     (State::off().into(), Log::Booted)
+/// }
+/// ```
+#[proc_macro_attribute]
+pub fn initial(
     _arguments: proc_macro::TokenStream,
     item: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
