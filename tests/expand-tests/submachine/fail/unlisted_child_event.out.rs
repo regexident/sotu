@@ -917,6 +917,38 @@ where
             }
         }
     }
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut House,
+        context: &mut (),
+    ) {
+        match self {
+            Superstate::Ringing(::sotu::SubmachineNode::Mount) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    bell::Bell,
+                >::get_mut(&mut shared_storage.bell) {
+                    if let ::core::option::Option::Some(effect) = <bell::Bell as ::sotu::Machine>::initial_effect() {
+                        <bell::Bell as ::sotu::blocking::IntoStateMachine>::call_effect(
+                            submachine,
+                            &effect,
+                            context,
+                        );
+                    }
+                }
+            }
+            _ => {
+                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
+                    House,
+                >>::initial_effect(self) {
+                    <House as ::sotu::blocking::IntoStateMachine>::call_effect(
+                        shared_storage,
+                        &effect,
+                        context,
+                    );
+                }
+            }
+        }
+    }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
         match self {
             Superstate::Ringing(::sotu::SubmachineNode::Mount) => {

@@ -796,6 +796,38 @@ mod outer {
                 }
             }
         }
+        fn __run_initial_effect<'ctx, 'data: 'ctx>(
+            &mut self,
+            shared_storage: &mut Outer,
+            context: &mut (),
+        ) {
+            match self {
+                Superstate::Nested(::sotu::SubmachineNode::Mount) => {
+                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                        inner::Inner,
+                    >::get_mut(&mut shared_storage.inner) {
+                        if let ::core::option::Option::Some(effect) = <inner::Inner as ::sotu::Machine>::initial_effect() {
+                            <inner::Inner as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                submachine,
+                                &effect,
+                                context,
+                            );
+                        }
+                    }
+                }
+                _ => {
+                    if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
+                        Outer,
+                    >>::initial_effect(self) {
+                        <Outer as ::sotu::blocking::IntoStateMachine>::call_effect(
+                            shared_storage,
+                            &effect,
+                            context,
+                        );
+                    }
+                }
+            }
+        }
         fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
             match self {
                 Superstate::Nested(::sotu::SubmachineNode::Mount) => {
@@ -1753,6 +1785,38 @@ where
                     > as ::sotu::blocking::Superstate<
                         outer::Outer,
                     >>::call_exit_action(state, submachine, context);
+                }
+            }
+        }
+    }
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Nest,
+        context: &mut (),
+    ) {
+        match self {
+            Superstate::Holding(::sotu::SubmachineNode::Mount) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    outer::Outer,
+                >::get_mut(&mut shared_storage.outer) {
+                    if let ::core::option::Option::Some(effect) = <outer::Outer as ::sotu::Machine>::initial_effect() {
+                        <outer::Outer as ::sotu::blocking::IntoStateMachine>::call_effect(
+                            submachine,
+                            &effect,
+                            context,
+                        );
+                    }
+                }
+            }
+            _ => {
+                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
+                    Nest,
+                >>::initial_effect(self) {
+                    <Nest as ::sotu::blocking::IntoStateMachine>::call_effect(
+                        shared_storage,
+                        &effect,
+                        context,
+                    );
                 }
             }
         }
