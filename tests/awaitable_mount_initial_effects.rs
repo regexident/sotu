@@ -125,6 +125,67 @@ mod lamp {
     }
 }
 
+// MARK: Pendant
+
+mod pendant {
+    use sotu::prelude::*;
+
+    use super::{bulb, pending_once, trace};
+
+    /// A parent that mounts a bulb inside a superstate whose initial transition
+    /// names the state of the bulb.
+    #[derive(Default)]
+    pub struct Pendant {
+        pub bulb: Option<bulb::Bulb>,
+    }
+
+    pub enum Event {
+        On,
+    }
+
+    pub enum PendantEffect {
+        Switched,
+        Powered,
+    }
+
+    #[state_machine(initial = State::off(), awaitable, effect = PendantEffect)]
+    impl Pendant {
+        #[state]
+        fn off(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::On => Transition(Superstate::powered().into(), PendantEffect::Switched),
+            }
+        }
+
+        #[initial]
+        fn powered_initial() -> (StateTarget<Self>, PendantEffect) {
+            (
+                State::socket(bulb::State::glow()).into(),
+                PendantEffect::Powered,
+            )
+        }
+
+        #[superstate(initial = powered_initial)]
+        fn powered() -> Outcome<Self> {
+            Super
+        }
+
+        #[submachine(machine = bulb::Bulb, field = bulb, superstate = powered)]
+        fn socket() -> Outcome<Self> {
+            Super
+        }
+
+        #[effect_handler]
+        async fn apply(effect: &PendantEffect) {
+            trace::record(match effect {
+                PendantEffect::Switched => "switched effect",
+                PendantEffect::Powered => "powered effect",
+            });
+            pending_once().await;
+        }
+    }
+}
+
 // MARK: Blocking Mounts
 
 mod blocking_bulb {
@@ -324,6 +385,31 @@ fn dropped_child_initial_effect_resumes_without_second_instance() {
             "bulb created",
             "enter socket",
             "bulb boot",
+            "bulb boot",
+            "enter lit",
+            "bulb lit",
+            "enter glow"
+        ]
+    );
+}
+
+#[test]
+fn superstate_initial_target_inside_mount_runs_child_initial_effects() {
+    block_on(async {
+        let mut machine = pendant::Pendant::default()
+            .uninitialized_state_machine()
+            .init(&mut ())
+            .await;
+
+        machine.handle(pendant::Event::On, &mut ()).await;
+    });
+
+    assert_eq!(
+        trace::take(),
+        [
+            "switched effect",
+            "powered effect",
+            "bulb created",
             "bulb boot",
             "enter lit",
             "bulb lit",
