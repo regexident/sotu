@@ -2082,6 +2082,10 @@ fn superstate_dispatch_impl(
         (!mounts.is_empty()).then(|| superstate_boundary_methods(superstate, mounts, mode));
 
     let initial_effect = superstate_initial_effect_method(superstate, mounts);
+
+    let run_initial_effect = (mode == Mode::Blocking && !mounts.is_empty())
+        .then(|| superstate_run_initial_effect_method(superstate, mounts, mode));
+
     let module = mode_module(mode);
     let output = method_output(mode, Some(&quote!(::sotu::Outcome<#shared_storage>)));
 
@@ -2112,6 +2116,8 @@ fn superstate_dispatch_impl(
             #exit_action
 
             #initial_effect
+
+            #run_initial_effect
 
             #parents
 
@@ -2175,6 +2181,75 @@ fn superstate_initial_effect_method(
             }
         }
     })
+}
+
+/// Generate `Superstate::__run_initial_effect` of a superstate enum with
+/// mounts.
+///
+/// Entering a mount node through its initial transition takes the initial
+/// transition of the child machine. It runs through the child's effect handler
+/// with the child's storage, and is skipped if user code emptied the instance
+/// field. Every other node runs the effect of `initial_effect` through this
+/// machine's effect handler.
+fn superstate_run_initial_effect_method(
+    superstate: &SuperstateIr,
+    mounts: &[MountIr],
+    mode: Mode,
+) -> TokenStream {
+    let name = &superstate.ty.name;
+    let shared_storage = &superstate.shared_storage;
+    let context_type = &superstate.context_type;
+    let shared_storage_parameter = generated_ident("shared_storage");
+    let context_parameter = generated_ident("context");
+    let module = mode_module(mode);
+    let awaited = awaited(mode);
+
+    let arms = mounts.iter().map(|mount| {
+        let variant = &mount.variant;
+        let machine_effect = child_machine_initial_effect(mount, mode);
+
+        quote! {
+            #name::#variant(::sotu::SubmachineNode::Mount) => #machine_effect,
+        }
+    });
+
+    let effect = generated_ident("effect");
+
+    let other_nodes = quote! {
+        _ => {
+            if let ::core::option::Option::Some(#effect) =
+                <Self as #module::Superstate<#shared_storage>>::initial_effect(self)
+            {
+                <#shared_storage as #module::IntoStateMachine>::call_effect(
+                    #shared_storage_parameter,
+                    &#effect,
+                    #context_parameter,
+                )#awaited;
+            }
+        }
+    };
+
+    let output = method_output(mode, None);
+
+    let body = method_body(
+        mode,
+        quote! {
+            match self {
+                #(#arms)*
+                #other_nodes
+            }
+        },
+    );
+
+    quote! {
+        fn __run_initial_effect<'ctx, 'data: 'ctx>(
+            &mut self,
+            #shared_storage_parameter: &mut #shared_storage,
+            #context_parameter: &mut #context_type,
+        ) #output {
+            #body
+        }
+    }
 }
 
 /// Generate `Superstate::__leave_silently` of the superstate enum.
@@ -2789,6 +2864,27 @@ fn child_action(mount: &MountIr, action: ChildCall, mode: Mode) -> TokenStream {
     quote! {
         if let ::core::option::Option::Some(#submachine) = #storage {
             #call;
+        }
+    }
+}
+
+/// Generate the run of the machine-level initial effect of the child of
+/// `mount`, with the child's storage and context.
+///
+/// The storage is absent only when user code emptied an active instance
+/// field, and the effect is then skipped. A blocking parent evaluates the
+/// effect and calls the child's effect handler itself.
+fn child_machine_initial_effect(mount: &MountIr, mode: Mode) -> TokenStream {
+    let submachine = generated_ident("submachine");
+    let storage = field_call(mount, "MountField", "get_mut");
+
+    let call = child_context_call(mount, |context| {
+        machine_initial_effect_run(&mount.machine, mode, &quote!(#submachine), context)
+    });
+
+    quote! {
+        if let ::core::option::Option::Some(#submachine) = #storage {
+            #call
         }
     }
 }
