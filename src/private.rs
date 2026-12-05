@@ -4,7 +4,7 @@
 
 mod mounts;
 
-pub use mounts::{ExitProgress, Mounts};
+pub use mounts::{EntryStep, ExitProgress, Mounts};
 
 use core::fmt;
 

@@ -34,12 +34,14 @@ pub(crate) struct Ir {
     pub(crate) superstate: Option<SuperstateIr>,
     /// The mounted submachines in declaration order.
     pub(crate) mounts: Vec<MountIr>,
-    /// The hidden types that carry the exit-side effects of the machine, or
-    /// `None` if it has no mounts and `()` serves as its mount set.
+    /// The hidden types that carry the effects of the transitions of the
+    /// machine, or `None` if it has no mounts and `()` serves as its mount
+    /// set.
     pub(crate) exit_records: Option<ExitRecordIr>,
 }
 
-/// The hidden types that carry the exit-side effects of a machine with mounts.
+/// The hidden types that carry the effects of the transitions of a machine with
+/// mounts.
 pub(crate) struct ExitRecordIr {
     /// The visibility of the types, which is that of the state enum.
     pub(crate) visibility: Visibility,
@@ -47,7 +49,8 @@ pub(crate) struct ExitRecordIr {
     pub(crate) names: ExitRecordNames,
 }
 
-/// The names of the types that carry the exit-side effects of a machine.
+/// The names of the types that carry the effects of the transitions of a
+/// machine.
 pub(crate) struct ExitRecordNames {
     /// The mount set, which implements `sotu::private::Mounts`.
     pub(crate) mounts: Ident,
@@ -55,6 +58,8 @@ pub(crate) struct ExitRecordNames {
     pub(crate) exits: Ident,
     /// The enum of the records of the mounted machines.
     pub(crate) inner_exits: Ident,
+    /// The record of the entry effects that a target carries.
+    pub(crate) entries: Ident,
 }
 
 /// A submachine mounted as a composite node.
@@ -511,6 +516,7 @@ impl ExitRecordNames {
             mounts: format_ident!("__{name}Mounts"),
             exits: format_ident!("__{name}Exits"),
             inner_exits: format_ident!("__{name}InnerExits"),
+            entries: format_ident!("__{name}Entries"),
         }
     }
 }

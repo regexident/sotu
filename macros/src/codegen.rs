@@ -795,6 +795,7 @@ fn exit_record_items(
     let shared_storage = &machine.shared_storage;
     let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
     let ExitRecordIr { visibility, names } = records;
+    let (entry_record, entry_items) = entry_record_items(machine, mounts, &names.entries);
     let mount_set = &names.mounts;
     let exits_type = &names.exits;
     let inner_type = &names.inner_exits;
@@ -847,6 +848,8 @@ fn exit_record_items(
             #(#variants(#variants),)*
         }
 
+        #entry_record
+
         impl #impl_generics ::sotu::private::Mounts<#shared_storage> for #mount_set
         #where_clause
         {
@@ -885,8 +888,133 @@ fn exit_record_items(
 
                 inner_is_due || (#exits.own.is_some() && #progress.own_effect_is_due())
             }
+
+            #entry_items
         }
     }
+}
+
+/// Generate the entry record of a machine with mounts, and the items of its
+/// `Mounts` impl that concern the record.
+///
+/// The record takes the effects and the records of the mounted machines as type
+/// parameters, so each derived trait applies exactly when those implement it.
+///
+/// A mount variant holds the entry effect of its mounted machine, an optional
+/// depth counted in that machine, and the record of that machine. The mounted
+/// machine's composite nodes at or below the depth are entered through their
+/// initial transitions. Without a depth, the vertex of the whole target applies
+/// inside the mounted machine as well.
+///
+/// The name of the empty variant starts with two underscores, so that no mount
+/// variant can collide with it.
+fn entry_record_items(
+    machine: &MachineIr,
+    mounts: &[MountIr],
+    entries_type: &Ident,
+) -> (TokenStream, TokenStream) {
+    let shared_storage = &machine.shared_storage;
+    let entries = generated_ident("entries");
+    let depth = generated_ident("depth");
+    let vertex_depth = generated_ident("vertex_depth");
+    let leaf_depth = generated_ident("leaf_depth");
+    let child_vertex = generated_ident("child_vertex");
+    let inner = generated_ident("inner");
+
+    let parameters = mounts.iter().map(|mount| {
+        let effect = format_ident!("{}Effect", mount.variant);
+        let inner = format_ident!("{}Entries", mount.variant);
+
+        quote!(#effect, #inner)
+    });
+
+    let variants = mounts.iter().map(|mount| {
+        let variant = &mount.variant;
+        let effect = format_ident!("{}Effect", variant);
+        let inner = format_ident!("{}Entries", variant);
+
+        quote! {
+            #variant {
+                effect: ::core::option::Option<#effect>,
+                vertex: ::core::option::Option<::core::primitive::usize>,
+                inner: #inner,
+            }
+        }
+    });
+
+    let child_types = mounts.iter().map(|mount| {
+        let machine = &mount.machine;
+        let mount_set = child_mount_set(machine);
+
+        quote!(<#machine as ::sotu::Machine>::Effect, #mount_set::Entries)
+    });
+
+    let step_arms = mounts.iter().map(|mount| {
+        let MountIr {
+            variant,
+            machine,
+            depth: mount_depth,
+            ..
+        } = mount;
+
+        let mount_set = child_mount_set(machine);
+
+        quote! {
+            #entries_type::#variant { effect: ::core::option::Option::Some(_), .. }
+                if #depth == #mount_depth =>
+            {
+                ::sotu::private::EntryStep::EntryEffect
+            }
+            #entries_type::#variant { vertex: #child_vertex, inner: #inner, .. }
+                if #depth > #mount_depth =>
+            {
+                #mount_set::entry_step(
+                    #inner,
+                    #depth - #mount_depth,
+                    #child_vertex.unwrap_or(#vertex_depth.saturating_sub(#mount_depth)),
+                    #leaf_depth - #mount_depth,
+                )
+            }
+        }
+    });
+
+    let record = quote! {
+        #[doc(hidden)]
+        #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+        pub enum #entries_type<#(#parameters),*> {
+            __Empty,
+            #(#variants,)*
+        }
+    };
+
+    // The levels that the record says nothing about are entered as those of a
+    // machine without mounts.
+    let items = quote! {
+        type Entries = #entries_type<#(#child_types),*>;
+
+        fn no_entries() -> Self::Entries {
+            #entries_type::__Empty
+        }
+
+        fn entry_step(
+            #entries: &Self::Entries,
+            #depth: usize,
+            #vertex_depth: usize,
+            #leaf_depth: usize,
+        ) -> ::sotu::private::EntryStep {
+            match #entries {
+                #(#step_arms)*
+                _ => <() as ::sotu::private::Mounts<#shared_storage>>::entry_step(
+                    &(),
+                    #depth,
+                    #vertex_depth,
+                    #leaf_depth,
+                ),
+            }
+        }
+    };
+
+    (record, items)
 }
 
 /// Generate the `__run_next_due_exit` override of a machine with mounts, which
