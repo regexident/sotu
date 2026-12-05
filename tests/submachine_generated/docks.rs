@@ -1,0 +1,203 @@
+//! The machines of the suite that need a child with a composite state and
+//! history, and a parent with a composite state around a submachine state.
+//!
+//! A bay runs a pump in its submachine state `DockA`, which is in the composite
+//! state `Group`.
+//!
+//! ```plain
+//! Bay                                    Pump
+//!   Idle                                   initial: history of Region,
+//!   Group (shallow history)                         effect "child.initial"
+//!     Held (initial)                       Region (shallow history)
+//!     DockA: submachine state of Pump        Leaf (initial)
+//! ```
+//!
+//! The machines have the structure of the hand-written machines of the suite
+//! `submachine`, and each behavior writes the same name to the context. The
+//! macro `docks!` writes the machines of one combination of modes, in the same
+//! way as the macro `machines!`.
+
+macro_rules! docks {
+    ($($parent:ident)?; $($child:ident)?) => {
+        /// A child with a composite state that records shallow history.
+        pub(crate) mod pump {
+            use sotu::prelude::*;
+
+            use super::signal::Trace;
+
+            /// The events of a pump.
+            #[derive(Eq, PartialEq, Debug, Event)]
+            pub(crate) enum Input {}
+
+            /// A pump.
+            #[derive(Default, Debug)]
+            pub(crate) struct Pump;
+
+            #[state_machine(
+                initial = Target::history(CompositeState::Region).with("child.initial"),
+                event = event: Input,
+                context = trace: Trace,
+                effect = &'static str,
+                visibility = pub(crate),
+                derive(Copy, Clone, Eq, PartialEq, Debug),
+            )]
+            impl Pump {
+                #[composite_state(
+                    initial = State::Leaf,
+                    history = shallow,
+                    entry = region_entry,
+                    exit = region_exit,
+                )]
+                $($child)? fn region(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("region.event");
+
+                    Unhandled
+                }
+
+                #[state(parent = region, entry = leaf_entry, exit = leaf_exit)]
+                $($child)? fn leaf(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("leaf.event");
+
+                    Unhandled
+                }
+
+                fn region_entry(trace: &mut Trace) {
+                    trace.push("region.entry");
+                }
+
+                fn region_exit(trace: &mut Trace) {
+                    trace.push("region.exit");
+                }
+
+                fn leaf_entry(trace: &mut Trace) {
+                    trace.push("leaf.entry");
+                }
+
+                fn leaf_exit(trace: &mut Trace) {
+                    trace.push("leaf.exit");
+                }
+
+                #[effect]
+                fn apply(trace: &mut Trace, effect: &'static str) {
+                    trace.push(effect);
+                }
+            }
+        }
+
+        /// A parent that runs a pump in a submachine state inside a composite
+        /// state.
+        pub(crate) mod bay {
+            use sotu::prelude::*;
+
+            use super::pump::Pump;
+            use super::signal::Trace;
+
+            /// The commands of a bay.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Command {
+                /// Enters `DockA` with the target of its function.
+                EnterA,
+                /// Leaves `Group`.
+                Leave,
+            }
+
+            /// The events of a bay.
+            #[derive(Eq, PartialEq, Debug, Event)]
+            pub(crate) enum Input {
+                Command(Command),
+            }
+
+            /// A bay that owns one pump for its submachine state.
+            #[derive(Default, Debug)]
+            pub(crate) struct Bay {
+                pub(crate) dock_a: Pump,
+            }
+
+            #[state_machine(
+                initial = State::Idle,
+                event = event: Input,
+                context = trace: Trace,
+                effect = &'static str,
+                visibility = pub(crate),
+                derive(Clone, Eq, PartialEq, Debug),
+            )]
+            impl Bay {
+                #[state(entry = idle_entry, exit = idle_exit)]
+                $($parent)? fn idle(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("idle.event");
+
+                    match event {
+                        Input::Command(Command::EnterA) => {
+                            Transition(State::dock_a()).with("entry_a")
+                        }
+                        Input::Command(Command::Leave) => Unhandled,
+                    }
+                }
+
+                #[composite_state(
+                    initial = State::Held,
+                    history = shallow,
+                    entry = group_entry,
+                    exit = group_exit,
+                )]
+                $($parent)? fn group(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("group.event");
+
+                    match event {
+                        Input::Command(Command::Leave) => {
+                            Transition(State::Idle.into()).with("leave")
+                        }
+                        Input::Command(Command::EnterA) => Unhandled,
+                    }
+                }
+
+                #[state(parent = group)]
+                fn held() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[submachine_state(
+                    machine = Pump,
+                    field = dock_a,
+                    parent = group,
+                    entry = dock_a_entry,
+                    exit = dock_a_exit,
+                )]
+                $($parent)? fn dock_a(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("a.event");
+
+                    Unhandled
+                }
+
+                fn idle_entry(trace: &mut Trace) {
+                    trace.push("idle.entry");
+                }
+
+                fn idle_exit(trace: &mut Trace) {
+                    trace.push("idle.exit");
+                }
+
+                fn group_entry(trace: &mut Trace) {
+                    trace.push("group.entry");
+                }
+
+                fn group_exit(trace: &mut Trace) {
+                    trace.push("group.exit");
+                }
+
+                fn dock_a_entry(trace: &mut Trace) {
+                    trace.push("a.entry");
+                }
+
+                fn dock_a_exit(trace: &mut Trace) {
+                    trace.push("a.exit");
+                }
+
+                #[effect]
+                fn apply(trace: &mut Trace, effect: &'static str) {
+                    trace.push(effect);
+                }
+            }
+        }
+    };
+}

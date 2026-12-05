@@ -18,6 +18,8 @@
 #![deny(warnings, missing_docs, clippy::all)]
 
 #[macro_use]
+mod docks;
+#[macro_use]
 mod machines;
 
 /// Includes the machines and the scenario files of one combination in the
@@ -30,7 +32,10 @@ macro_rules! combination {
         mod rig;
 
         machines!($($parent)?; $($child)?);
+        docks!($($parent)?; $($child)?);
 
+        #[path = "composite.rs"]
+        mod composite;
         #[path = "entry.rs"]
         mod entry;
         #[path = "failures.rs"]
