@@ -12,8 +12,8 @@ use syn::{
 };
 
 use crate::analyze::{
-    ActionModel, DefaultValue, EffectHandlerModel, FieldModel, HooksModel, InputKind, Mode, Model,
-    MountModel, StateModel, SuperstateModel,
+    ActionModel, DefaultValue, EffectHandlerModel, FieldModel, HooksModel, InitialSource,
+    InputKind, Mode, Model, MountModel, StateModel, SuperstateModel,
 };
 
 // MARK: Intermediate Representation
@@ -177,8 +177,8 @@ pub(crate) struct MachineIr {
     pub(crate) state: NodeTypeIr,
     /// The superstate enum, or `None` if the associated type is `()`.
     pub(crate) superstate: Option<NodeTypeIr>,
-    /// The expression that builds the initial state.
-    pub(crate) initial: Expr,
+    /// The initial transition of the machine.
+    pub(crate) initial: InitialSource,
     /// The hook functions, which only `IntoStateMachine` declares.
     pub(crate) hooks: HooksModel,
 }

@@ -129,7 +129,8 @@ fn unknown_argument(key: &Ident, expected: &[&str]) -> String {
 
 /// The arguments of `#[state_machine]`.
 pub(crate) struct MachineArgs {
-    /// The expression that builds the initial state.
+    /// The value of the `initial` key, which names an `#[initial]` function or
+    /// is an expression for the target of a transition without effect.
     pub(crate) initial: Option<Expr>,
     /// The context type, which may use the lifetimes `'ctx` and `'data`.
     pub(crate) context: Option<Type>,
