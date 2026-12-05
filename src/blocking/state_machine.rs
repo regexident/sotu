@@ -86,8 +86,10 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
     ///
     /// Initial effects run as part of this entry: the one of
     /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
-    /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
-    /// between the entry actions. A deserialized machine runs none.
+    /// between the entry actions those of
+    /// [`Superstate::initial_effect`](super::Superstate::initial_effect) and of
+    /// each mounted machine that is entered through its initial transition. A
+    /// deserialized machine runs none.
     ///
     /// No transition hook fires, because no source state exists.
     pub fn init(mut self, context: &mut M::Context<'_, '_>) -> InitializedStateMachine<M> {
@@ -219,12 +221,14 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// `after_transition` hook. A superstate that is entered through its initial
     /// transition runs its
     /// [`initial_effect`](super::Superstate::initial_effect) right after its
-    /// entry action. A root exit point runs the exit actions of every
-    /// level of the active leaf, innermost first, then the effect, and fires no
-    /// transition hook. [`Target::Terminate`](crate::Target::Terminate) runs the
-    /// effect, but no exit action, exit point handler or transition hook. As an
-    /// exception, an exit point handler that returns it first runs the exit
-    /// actions of the levels below its mount node.
+    /// entry action. A mount that is entered by default runs the initial effect
+    /// of the machine it mounts right after the mount's entry action. A root
+    /// exit point runs the exit actions of every level of the active leaf,
+    /// innermost first, then the effect, and fires no transition hook.
+    /// [`Target::Terminate`](crate::Target::Terminate) runs the effect, but no
+    /// exit action, exit point handler or transition hook. As an exception, an
+    /// exit point handler that returns it first runs the exit actions of the
+    /// levels below its mount node.
     ///
     /// # Examples
     ///
@@ -560,8 +564,10 @@ impl<M: IntoStateMachine> StateMachine<M> {
     ///
     /// Initial effects run as part of this entry: the one of
     /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
-    /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
-    /// between the entry actions. A deserialized machine runs none.
+    /// between the entry actions those of
+    /// [`Superstate::initial_effect`](super::Superstate::initial_effect) and of
+    /// each mounted machine that is entered through its initial transition. A
+    /// deserialized machine runs none.
     ///
     /// No transition hook fires, because no source state exists.
     pub fn init(&mut self, context: &mut M::Context<'_, '_>) {
