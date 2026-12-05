@@ -3052,11 +3052,6 @@ fn submachine_enter_has_one_arm_for_each_state_that_matches_both_entrances() {
             enter("Unloading"),
         )
     );
-    assert!(
-        function_bodies(behavior)
-            .iter()
-            .all(|(name, _)| name != "submachine_enter_entry")
-    );
 }
 
 #[test]

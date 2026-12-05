@@ -809,7 +809,7 @@ async fn enter_state<M: Behavior>(
 /// entry of the composite states between `boundary` and the submachine state.
 ///
 /// The composite states are the ones that contain the state of
-/// [`Entrance::State`], or the ones that [`Machine::submachine_parent`] gives
+/// [`Entrance::State`], or the ones that [`crate::Machine::submachine_parent`] gives
 /// for [`Entrance::Entry`]. [`Behavior::submachine_enter`] enters the child.
 ///
 /// The variant that holds the active leaf of the child exists only after the
