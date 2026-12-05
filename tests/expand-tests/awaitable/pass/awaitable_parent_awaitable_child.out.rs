@@ -1383,6 +1383,51 @@ where
             }
         }
     }
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Hall,
+        context: &mut (),
+    ) -> impl ::core::future::Future<Output = ()> {
+        async move {
+            match self {
+                Superstate::Loading(::sotu::SubmachineNode::Mount) => {
+                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                        door::Door,
+                    >::get_mut(&mut shared_storage.door) {
+                        <door::Door as ::sotu::private::AwaitableSubmachine>::run_initial_effect(
+                                submachine,
+                                context,
+                            )
+                            .await
+                    }
+                }
+                Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
+                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                        door::Door,
+                    >::get_mut(&mut shared_storage.door) {
+                        <door::Door as ::sotu::private::AwaitableSubmachine>::run_superstate_initial_effect(
+                                state,
+                                submachine,
+                                context,
+                            )
+                            .await;
+                    }
+                }
+                _ => {
+                    if let ::core::option::Option::Some(effect) = <Self as ::sotu::awaitable::Superstate<
+                        Hall,
+                    >>::initial_effect(self) {
+                        <Hall as ::sotu::awaitable::IntoStateMachine>::call_effect(
+                                shared_storage,
+                                &effect,
+                                context,
+                            )
+                            .await;
+                    }
+                }
+            }
+        }
+    }
     fn superstate(self) -> ::core::option::Option<Self> {
         match self {
             Superstate::Region {} => ::core::option::Option::None,
