@@ -463,6 +463,13 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         .initial
         .map(|expression| initial_source(expression, &initial_functions));
 
+    check_initial_function_uses(
+        &initial_functions,
+        initial.as_ref(),
+        &superstates,
+        &mut errors,
+    );
+
     let Some(initial) = initial else {
         let mut error = syn::Error::new(
             Span::call_site(),
@@ -971,6 +978,56 @@ fn check_initial_functions(functions: &[InitialFunctionModel], errors: &mut Opti
                 errors,
                 syn::Error::new_spanned(&function.name, "initial functions can not be `async`"),
             );
+        }
+    }
+}
+
+/// Report every `#[initial]` function that no `initial` key names, and every one
+/// that the keys of several composites name.
+///
+/// An initial transition leaves the initial pseudostate of one composite, so a
+/// function describes the transition of exactly one. `machine` is what the key
+/// of `#[state_machine]` names, which counts before the keys of `superstates`.
+fn check_initial_function_uses(
+    functions: &[InitialFunctionModel],
+    machine: Option<&InitialSource>,
+    superstates: &[SuperstateModel],
+    errors: &mut Option<syn::Error>,
+) {
+    let sources: Vec<&InitialSource> = machine
+        .into_iter()
+        .chain(
+            superstates
+                .iter()
+                .filter_map(|superstate| superstate.initial.as_ref()),
+        )
+        .collect();
+
+    for function in functions {
+        let mut uses = sources.iter().filter_map(|source| match source {
+            InitialSource::Function(name) if *name == function.name => Some(name),
+            InitialSource::Function(_) | InitialSource::Expression(_) => None,
+        });
+
+        match (uses.next(), uses.next()) {
+            (None, _) => push_error(
+                errors,
+                syn::Error::new_spanned(
+                    &function.name,
+                    "unused initial function; name it with `initial = ...` on its composite",
+                ),
+            ),
+            (Some(_), Some(second)) => push_error(
+                errors,
+                syn::Error::new_spanned(
+                    second,
+                    format!(
+                        "initial function `{}` is used by more than one composite",
+                        function.name
+                    ),
+                ),
+            ),
+            (Some(_), None) => {}
         }
     }
 }
@@ -4069,6 +4126,51 @@ mod tests {
 
             assert_eq!(model.initial, InitialSource::Expression(expression));
         }
+    }
+
+    #[test]
+    fn initial_functions_not_used_exactly_once_are_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[superstate(initial = shared)]
+                fn first() -> Outcome<State> {
+                    Super
+                }
+
+                #[superstate(initial = shared)]
+                fn second() -> Outcome<State> {
+                    Super
+                }
+
+                #[superstate(initial = shared)]
+                fn third() -> Outcome<State> {
+                    Super
+                }
+
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[initial]
+                fn shared() -> (StateTarget<Self>, ()) {
+                    (State::on().into(), ())
+                }
+
+                #[initial]
+                fn forgotten() -> (StateTarget<Self>, ()) {
+                    (State::on().into(), ())
+                }
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(syn::parse_str("initial = shared").unwrap(), item),
+            [
+                "initial function `shared` is used by more than one composite",
+                "unused initial function; name it with `initial = ...` on its composite",
+            ]
+        );
     }
 
     #[test]
