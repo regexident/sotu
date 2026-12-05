@@ -42,6 +42,8 @@ macro_rules! combination {
         mod entry;
         #[path = "failures.rs"]
         mod failures;
+        #[path = "lifecycle.rs"]
+        mod lifecycle;
     };
 }
 

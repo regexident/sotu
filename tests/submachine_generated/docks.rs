@@ -30,9 +30,14 @@ macro_rules! docks {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Wait(pub(crate) u32);
 
+            /// Makes a leaf go to its sibling.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) struct Step;
+
             /// The events of a pump.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
+                Step(Step),
                 Wait(Wait),
             }
 
@@ -66,8 +71,16 @@ macro_rules! docks {
                     trace.push("leaf.event");
 
                     match event {
+                        Input::Step(_) => Transition(State::Side.into()).with("child.step"),
                         Input::Wait(_) => Defer,
                     }
+                }
+
+                #[state(parent = region, entry = side_entry, exit = side_exit)]
+                $($child)? fn side(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("side.event");
+
+                    Unhandled
                 }
 
                 fn region_entry(trace: &mut Trace) {
@@ -86,6 +99,14 @@ macro_rules! docks {
                     trace.push("leaf.exit");
                 }
 
+                fn side_entry(trace: &mut Trace) {
+                    trace.push("side.entry");
+                }
+
+                fn side_exit(trace: &mut Trace) {
+                    trace.push("side.exit");
+                }
+
                 #[effect]
                 fn apply(trace: &mut Trace, effect: &'static str) {
                     trace.push(effect);
@@ -98,7 +119,7 @@ macro_rules! docks {
         pub(crate) mod bay {
             use sotu::prelude::*;
 
-            use super::pump::{Pump, Wait};
+            use super::pump::{Pump, Step, Wait};
             use super::signal::Trace;
 
             /// The commands of a bay.
@@ -108,12 +129,15 @@ macro_rules! docks {
                 EnterA,
                 /// Leaves `Group`.
                 Leave,
+                /// Enters the history of `Group`.
+                ToGroupHistory,
             }
 
             /// The events of a bay.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Command(Command),
+                Step(Step),
                 Wait(Wait),
             }
 
@@ -139,6 +163,9 @@ macro_rules! docks {
                     match event {
                         Input::Command(Command::EnterA) => {
                             Transition(State::dock_a()).with("entry_a")
+                        }
+                        Input::Command(Command::ToGroupHistory) => {
+                            Transition(Target::history(CompositeState::Group)).with("to_group")
                         }
                         _ => Unhandled,
                     }
