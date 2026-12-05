@@ -1830,6 +1830,8 @@ enum ChildCall {
     StateExit,
     SuperstateEntry,
     SuperstateExit,
+    /// Running the initial effect of a child superstate.
+    SuperstateInitialEffect,
     /// Leaving a child superstate without its exit action, which releases
     /// the instance of a mount node.
     SuperstateLeaveSilently,
@@ -1886,6 +1888,10 @@ fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
         ChildCall::SuperstateExit => (
             quote!(#superstate_trait::call_exit_action),
             "exit_superstate",
+        ),
+        ChildCall::SuperstateInitialEffect => (
+            quote!(#superstate_trait::__run_initial_effect),
+            "run_superstate_initial_effect",
         ),
         ChildCall::SuperstateLeaveSilently => (
             quote!(#superstate_trait::__leave_silently),
@@ -2187,10 +2193,11 @@ fn superstate_initial_effect_method(
 /// mounts.
 ///
 /// Entering a mount node through its initial transition takes the initial
-/// transition of the child machine. It runs through the child's effect handler
-/// with the child's storage, and is skipped if user code emptied the instance
-/// field. Every other node runs the effect of `initial_effect` through this
-/// machine's effect handler.
+/// transition of the child machine, and a superstate of the child takes its
+/// own. Both run through the child's effect handler with the child's storage,
+/// and are skipped if user code emptied the instance field. A superstate of
+/// this machine runs its effect through this machine's effect handler, and the
+/// wildcard arm that covers them is emitted only if there are any.
 fn superstate_run_initial_effect_method(
     superstate: &SuperstateIr,
     mounts: &[MountIr],
@@ -2207,27 +2214,31 @@ fn superstate_run_initial_effect_method(
     let arms = mounts.iter().map(|mount| {
         let variant = &mount.variant;
         let machine_effect = child_machine_initial_effect(mount, mode);
+        let superstate_effect = child_action(mount, ChildCall::SuperstateInitialEffect, mode);
 
         quote! {
             #name::#variant(::sotu::SubmachineNode::Mount) => #machine_effect,
+            #name::#variant(::sotu::SubmachineNode::Inner(state)) => #superstate_effect,
         }
     });
 
-    let effect = generated_ident("effect");
+    let own_superstates = (!superstate.variants.is_empty()).then(|| {
+        let effect = generated_ident("effect");
 
-    let other_nodes = quote! {
-        _ => {
-            if let ::core::option::Option::Some(#effect) =
-                <Self as #module::Superstate<#shared_storage>>::initial_effect(self)
-            {
-                <#shared_storage as #module::IntoStateMachine>::call_effect(
-                    #shared_storage_parameter,
-                    &#effect,
-                    #context_parameter,
-                )#awaited;
+        quote! {
+            _ => {
+                if let ::core::option::Option::Some(#effect) =
+                    <Self as #module::Superstate<#shared_storage>>::initial_effect(self)
+                {
+                    <#shared_storage as #module::IntoStateMachine>::call_effect(
+                        #shared_storage_parameter,
+                        &#effect,
+                        #context_parameter,
+                    )#awaited;
+                }
             }
         }
-    };
+    });
 
     let output = method_output(mode, None);
 
@@ -2236,7 +2247,7 @@ fn superstate_run_initial_effect_method(
         quote! {
             match self {
                 #(#arms)*
-                #other_nodes
+                #own_superstates
             }
         },
     );
@@ -2845,11 +2856,12 @@ fn factory_path(shared_storage: &Type, factory: &Path) -> TokenStream {
     }
 }
 
-/// Generate the call of the child's entry or exit action `action` on the node
-/// bound as `state`, with the child's storage and context.
+/// Generate the call into the child of `mount` that `action` selects, which
+/// runs an entry action, an exit action or a superstate's initial effect on the
+/// node bound as `state`, with the child's storage and context.
 ///
 /// The storage is absent only when user code emptied an active instance
-/// field, and the action is then skipped.
+/// field, and the call is then skipped.
 fn child_action(mount: &MountIr, action: ChildCall, mode: Mode) -> TokenStream {
     let submachine = generated_ident("submachine");
     let storage = field_call(mount, "MountField", "get_mut");
