@@ -3148,6 +3148,7 @@ fn submachine_key_with_a_value_that_is_not_valid_is_not_reported_again_as_missin
 }
 
 // uml[verify sm.meta.submachine-no-regions]
+// sotu[verify am.submachine-regions]
 #[test]
 fn parent_that_names_a_submachine_state_is_reported_at_the_value_and_gives_no_region() {
     let analysis = analyze_source(

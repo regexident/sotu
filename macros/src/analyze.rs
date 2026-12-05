@@ -760,6 +760,7 @@ fn duplicate_name(name: &Ident, noun: &str) -> Error {
 }
 
 // uml[impl sm.meta.submachine-no-regions]
+// sotu[impl am.submachine-regions]
 /// Returns the variant name of the composite state that the key `parent`
 /// names, or `None` if the key is absent or names no composite state.
 ///
