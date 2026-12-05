@@ -936,15 +936,15 @@ where
                     }
                 }
             }
-            _ => {
-                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
-                    House,
-                >>::initial_effect(self) {
-                    <House as ::sotu::blocking::IntoStateMachine>::call_effect(
-                        shared_storage,
-                        &effect,
-                        context,
-                    );
+            Superstate::Ringing(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    bell::Bell,
+                >::get_mut(&mut shared_storage.bell) {
+                    <<bell::Bell as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        bell::Bell,
+                    >>::__run_initial_effect(state, submachine, context);
                 }
             }
         }

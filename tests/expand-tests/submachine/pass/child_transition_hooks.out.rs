@@ -869,15 +869,15 @@ where
                     }
                 }
             }
-            _ => {
-                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
-                    Station,
-                >>::initial_effect(self) {
-                    <Station as ::sotu::blocking::IntoStateMachine>::call_effect(
-                        shared_storage,
-                        &effect,
-                        context,
-                    );
+            Superstate::Pumping(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    pump::Pump,
+                >::get_mut(&mut shared_storage.pump) {
+                    <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        pump::Pump,
+                    >>::__run_initial_effect(state, submachine, context);
                 }
             }
         }

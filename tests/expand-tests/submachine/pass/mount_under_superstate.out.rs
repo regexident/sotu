@@ -872,6 +872,17 @@ where
                     }
                 }
             }
+            Superstate::Cooling(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    fan::Fan,
+                >::get_mut(&mut shared_storage.fan) {
+                    <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<
+                        fan::Fan,
+                    >>::__run_initial_effect(state, submachine, context);
+                }
+            }
             _ => {
                 if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
                     Room,

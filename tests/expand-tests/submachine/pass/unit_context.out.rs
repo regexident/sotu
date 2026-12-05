@@ -847,15 +847,18 @@ where
                     }
                 }
             }
-            _ => {
-                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
-                    Room,
-                >>::initial_effect(self) {
-                    <Room as ::sotu::blocking::IntoStateMachine>::call_effect(
-                        shared_storage,
-                        &effect,
-                        context,
-                    );
+            Superstate::Lit(::sotu::SubmachineNode::Inner(state)) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    lamp::Lamp,
+                >::get_mut(&mut shared_storage.lamp) {
+                    {
+                        let mut child_context = (sotu::event::unit_context)(context);
+                        <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
+                            '_,
+                        > as ::sotu::blocking::Superstate<
+                            lamp::Lamp,
+                        >>::__run_initial_effect(state, submachine, &mut child_context)
+                    };
                 }
             }
         }
