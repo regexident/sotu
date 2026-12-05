@@ -25,9 +25,16 @@ macro_rules! docks {
 
             use super::signal::Trace;
 
+            /// Makes a leaf defer the event. It carries a number, so that a
+            /// test can tell the event from a copy that lost its payload.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) struct Wait(pub(crate) u32);
+
             /// The events of a pump.
             #[derive(Eq, PartialEq, Debug, Event)]
-            pub(crate) enum Input {}
+            pub(crate) enum Input {
+                Wait(Wait),
+            }
 
             /// A pump.
             #[derive(Default, Debug)]
@@ -55,10 +62,12 @@ macro_rules! docks {
                 }
 
                 #[state(parent = region, entry = leaf_entry, exit = leaf_exit)]
-                $($child)? fn leaf(trace: &mut Trace) -> Outcome<Self> {
+                $($child)? fn leaf(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("leaf.event");
 
-                    Unhandled
+                    match event {
+                        Input::Wait(_) => Defer,
+                    }
                 }
 
                 fn region_entry(trace: &mut Trace) {
@@ -89,7 +98,7 @@ macro_rules! docks {
         pub(crate) mod bay {
             use sotu::prelude::*;
 
-            use super::pump::Pump;
+            use super::pump::{Pump, Wait};
             use super::signal::Trace;
 
             /// The commands of a bay.
@@ -105,6 +114,7 @@ macro_rules! docks {
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Command(Command),
+                Wait(Wait),
             }
 
             /// A bay that owns one pump for its submachine state.
@@ -130,7 +140,7 @@ macro_rules! docks {
                         Input::Command(Command::EnterA) => {
                             Transition(State::dock_a()).with("entry_a")
                         }
-                        Input::Command(Command::Leave) => Unhandled,
+                        _ => Unhandled,
                     }
                 }
 
@@ -147,7 +157,7 @@ macro_rules! docks {
                         Input::Command(Command::Leave) => {
                             Transition(State::Idle.into()).with("leave")
                         }
-                        Input::Command(Command::EnterA) => Unhandled,
+                        _ => Unhandled,
                     }
                 }
 
