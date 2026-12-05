@@ -81,8 +81,10 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
     ///
     /// Initial effects are awaited as part of this entry: the one of
     /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
-    /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
-    /// between the entry actions. A deserialized machine runs none.
+    /// between the entry actions those of
+    /// [`Superstate::initial_effect`](super::Superstate::initial_effect) and of
+    /// each mounted machine that is entered through its initial transition. A
+    /// deserialized machine runs none.
     ///
     /// No transition hook fires, because no source state exists. Dropping the
     /// returned future drops the machine with it.
@@ -235,9 +237,11 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// state and the root's `after_transition` hook. A superstate that is
     /// entered through its initial transition has its
     /// [`initial_effect`](super::Superstate::initial_effect) awaited right
-    /// after its entry action. A root exit point awaits the exit actions of
-    /// every level of the active leaf, innermost first, then the effect, and
-    /// fires no transition hook. Reaching
+    /// after its entry action. A mount that is entered by default has the
+    /// initial effect of the machine it mounts awaited right after the mount's
+    /// entry action. A root exit point awaits the exit actions of every level
+    /// of the active leaf, innermost first, then the effect, and fires no
+    /// transition hook. Reaching
     /// [`Target::Terminate`](crate::Target::Terminate) awaits the effect and
     /// runs no exit action, exit point handler or transition hook. As an
     /// exception, an exit point handler that returns it first awaits the exit
@@ -610,8 +614,10 @@ impl<M: IntoStateMachine> StateMachine<M> {
     ///
     /// Initial effects are awaited as part of this entry: the one of
     /// [`Machine::initial_effect`](crate::Machine::initial_effect) first, and
-    /// those of [`Superstate::initial_effect`](super::Superstate::initial_effect)
-    /// between the entry actions. A deserialized machine runs none.
+    /// between the entry actions those of
+    /// [`Superstate::initial_effect`](super::Superstate::initial_effect) and of
+    /// each mounted machine that is entered through its initial transition. A
+    /// deserialized machine runs none.
     ///
     /// On an initialized machine this only completes any interrupted
     /// initialization, transition or termination, and never restarts a

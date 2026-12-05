@@ -211,6 +211,22 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// transition names or lies below that node, and the level below it is entered
 /// too. Initializing a deserialized machine runs no initial effect.
 ///
+/// A mount is entered by default when the node that the target of a transition
+/// names is the mount node, as with its constructor `Superstate::name()`, or a
+/// superstate enclosing it. Entering such a mount takes the initial transition
+/// of the mounted machine, whose effect runs right after the mount's entry
+/// action and before the first entry action of the mounted machine. Every
+/// superstate of the mounted machine on the way to the entered state then runs
+/// its initial effect too, even if the initial target of that machine names a
+/// state below it. These effects run through the effect handler of the mounted
+/// machine with its storage and context.
+///
+/// A transition whose target is `State::name(child_state)` enters the mounted
+/// machine directly and runs none of them. The initial target of a superstate
+/// enclosing the mount may be `State::name(child_state)` as well, but entering
+/// that superstate through its initial transition enters the mount by default
+/// and runs them.
+///
 /// The target that a superstate's initial function returns must name a node
 /// inside the superstate, not the superstate itself. The superstate's
 /// constructor rejects a target whose leaf lies outside the superstate, and a

@@ -103,6 +103,11 @@ pub trait Machine: Sized {
     /// The machine runs the effect through its `call_effect` on every
     /// initialization and restart, before the first entry action. Initializing
     /// a deserialized machine restores a configuration and does not run it.
+    /// A machine that mounts this one takes the same initial transition when it
+    /// enters the mount by default, that is, when the node that the target of a
+    /// transition names is the mount node or a superstate enclosing it. It runs
+    /// the effect through this machine's `call_effect` after the mount's entry
+    /// action.
     ///
     /// The effect is never stored: it is evaluated each time it runs, also
     /// when an interrupted run starts over. The effect and the target that
