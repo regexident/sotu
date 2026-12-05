@@ -1230,6 +1230,24 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
         #machine_trait::after_transition(shared_storage, source, target, context)
     });
 
+    let run_machine_initial_effect =
+        machine_initial_effect_run(machine, mode, &quote!(shared_storage), &quote!(context));
+
+    // The blocking statement runs while the method is called, so only the
+    // result is left to await.
+    let run_initial_effect = match mode {
+        Mode::Blocking => quote! {
+            #run_machine_initial_effect
+
+            ::core::future::ready(())
+        },
+        Mode::Awaitable => method_body(mode, run_machine_initial_effect),
+    };
+
+    let run_superstate_initial_effect = ready(quote! {
+        #superstate_trait::__run_initial_effect(superstate, shared_storage, context)
+    });
+
     let run_next_due_exit = ready(quote! {
         #machine_trait::__run_next_due_exit(shared_storage, exits, progress, context)
     });
@@ -1361,6 +1379,24 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
             #exit_superstate
         }
 
+        fn run_initial_effect<'ctx, 'data: 'ctx>(
+            shared_storage: &mut Self,
+            context: &mut #context,
+        ) -> #unit_future {
+            #run_initial_effect
+        }
+
+        fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
+            superstate: &mut #superstate_sub,
+            shared_storage: &mut Self,
+            context: &mut #context,
+        ) -> #unit_future
+        where
+            Self: 'sub,
+        {
+            #run_superstate_initial_effect
+        }
+
         fn run_next_due_exit<'ctx, 'data: 'ctx>(
             shared_storage: &mut Self,
             exits: &mut <<Self as ::sotu::Machine>::Mounts
@@ -1451,6 +1487,32 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
             context: &mut #context,
         ) -> #unit_future {
             #after_internal_transition
+        }
+    }
+}
+
+/// Generate the statement that evaluates the initial effect of `machine` and,
+/// if there is one, runs it through the effect handler of `machine`, which
+/// runs in `mode`, with the `storage` and `context` expressions.
+fn machine_initial_effect_run(
+    machine: &Type,
+    mode: Mode,
+    storage: &TokenStream,
+    context: &TokenStream,
+) -> TokenStream {
+    let module = mode_module(mode);
+    let effect = generated_ident("effect");
+    let awaited = awaited(mode);
+
+    quote! {
+        if let ::core::option::Option::Some(#effect) =
+            <#machine as ::sotu::Machine>::initial_effect()
+        {
+            <#machine as #module::IntoStateMachine>::call_effect(
+                #storage,
+                &#effect,
+                #context,
+            )#awaited;
         }
     }
 }
