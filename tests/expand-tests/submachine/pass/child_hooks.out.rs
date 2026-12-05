@@ -853,6 +853,38 @@ where
             }
         }
     }
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Desk,
+        context: &mut (),
+    ) {
+        match self {
+            Superstate::Lighting(::sotu::SubmachineNode::Mount) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    lamp::Lamp,
+                >::get_mut(&mut shared_storage.lamp) {
+                    if let ::core::option::Option::Some(effect) = <lamp::Lamp as ::sotu::Machine>::initial_effect() {
+                        <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::call_effect(
+                            submachine,
+                            &effect,
+                            context,
+                        );
+                    }
+                }
+            }
+            _ => {
+                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
+                    Desk,
+                >>::initial_effect(self) {
+                    <Desk as ::sotu::blocking::IntoStateMachine>::call_effect(
+                        shared_storage,
+                        &effect,
+                        context,
+                    );
+                }
+            }
+        }
+    }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
         match self {
             Superstate::Lighting(::sotu::SubmachineNode::Mount) => {

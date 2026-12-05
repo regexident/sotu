@@ -934,6 +934,41 @@ where
             }
         }
     }
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Office,
+        context: &mut Writer<'ctx, 'data>,
+    ) {
+        match self {
+            Superstate::Printing(::sotu::SubmachineNode::Mount) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    printer::Printer,
+                >::get_mut(&mut shared_storage.printer) {
+                    {
+                        let mut child_context = (map_context)(context);
+                        if let ::core::option::Option::Some(effect) = <printer::Printer as ::sotu::Machine>::initial_effect() {
+                            <printer::Printer as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                submachine,
+                                &effect,
+                                &mut child_context,
+                            );
+                        }
+                    }
+                }
+            }
+            _ => {
+                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
+                    Office,
+                >>::initial_effect(self) {
+                    <Office as ::sotu::blocking::IntoStateMachine>::call_effect(
+                        shared_storage,
+                        &effect,
+                        context,
+                    );
+                }
+            }
+        }
+    }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
         match self {
             Superstate::Printing(::sotu::SubmachineNode::Mount) => {

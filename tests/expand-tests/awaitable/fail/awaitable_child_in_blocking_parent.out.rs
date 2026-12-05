@@ -1134,6 +1134,38 @@ where
             }
         }
     }
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Hall,
+        context: &mut (),
+    ) {
+        match self {
+            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    door::Door,
+                >::get_mut(&mut shared_storage.door) {
+                    if let ::core::option::Option::Some(effect) = <door::Door as ::sotu::Machine>::initial_effect() {
+                        <door::Door as ::sotu::blocking::IntoStateMachine>::call_effect(
+                            submachine,
+                            &effect,
+                            context,
+                        );
+                    }
+                }
+            }
+            _ => {
+                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
+                    Hall,
+                >>::initial_effect(self) {
+                    <Hall as ::sotu::blocking::IntoStateMachine>::call_effect(
+                        shared_storage,
+                        &effect,
+                        context,
+                    );
+                }
+            }
+        }
+    }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
         match self {
             Superstate::Loading(::sotu::SubmachineNode::Mount) => {

@@ -853,6 +853,38 @@ where
             }
         }
     }
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Room,
+        context: &mut (),
+    ) {
+        match self {
+            Superstate::Cooling(::sotu::SubmachineNode::Mount) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    fan::Fan,
+                >::get_mut(&mut shared_storage.fan) {
+                    if let ::core::option::Option::Some(effect) = <fan::Fan as ::sotu::Machine>::initial_effect() {
+                        <fan::Fan as ::sotu::blocking::IntoStateMachine>::call_effect(
+                            submachine,
+                            &effect,
+                            context,
+                        );
+                    }
+                }
+            }
+            _ => {
+                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
+                    Room,
+                >>::initial_effect(self) {
+                    <Room as ::sotu::blocking::IntoStateMachine>::call_effect(
+                        shared_storage,
+                        &effect,
+                        context,
+                    );
+                }
+            }
+        }
+    }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
         match self {
             Superstate::Powered {} => ::core::option::Option::None,

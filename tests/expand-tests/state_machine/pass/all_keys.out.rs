@@ -1189,6 +1189,41 @@ where
             }
         }
     }
+    fn __run_initial_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Washer,
+        context: &mut Sink<'ctx, 'data>,
+    ) {
+        match self {
+            Group::Loading(::sotu::SubmachineNode::Mount) => {
+                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
+                    door::Door,
+                >::get_mut(&mut shared_storage.door) {
+                    {
+                        let mut child_context = (sotu::event::unit_context)(context);
+                        if let ::core::option::Option::Some(effect) = <door::Door as ::sotu::Machine>::initial_effect() {
+                            <door::Door as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                submachine,
+                                &effect,
+                                &mut child_context,
+                            );
+                        }
+                    }
+                }
+            }
+            _ => {
+                if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
+                    Washer,
+                >>::initial_effect(self) {
+                    <Washer as ::sotu::blocking::IntoStateMachine>::call_effect(
+                        shared_storage,
+                        &effect,
+                        context,
+                    );
+                }
+            }
+        }
+    }
     fn superstate(&mut self) -> ::core::option::Option<Group<'_>> {
         match self {
             Group::Loading(::sotu::SubmachineNode::Mount) => ::core::option::Option::None,
