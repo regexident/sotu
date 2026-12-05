@@ -438,7 +438,7 @@ note: expected `&mut ...`, found `&mut ()`
 note: method defined here
    --> /src/blocking/superstate.rs:<ROW>:<COL>
     |
-111 |     fn __run_initial_effect<'ctx, 'data: 'ctx>(
+122 |     fn __run_initial_effect<'ctx, 'data: 'ctx>(
     |        ^^^^^^^^^^^^^^^^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
