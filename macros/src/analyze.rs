@@ -165,8 +165,9 @@ pub(crate) struct SuperstateModel {
     pub(crate) entry_action: Option<Ident>,
     /// The action to run when the superstate is exited.
     pub(crate) exit_action: Option<Ident>,
-    /// The state expression that the generated `initial` constructor returns.
-    pub(crate) initial: Option<Expr>,
+    /// The initial transition of the superstate, for which the generated
+    /// `initial` constructor exists.
+    pub(crate) initial: Option<InitialSource>,
     /// The doc comments of the handler.
     pub(crate) docs: Vec<Attribute>,
     /// Whether the handler is an `async fn`.
@@ -579,6 +580,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                 superstates.push(analyze_superstate(
                     function,
                     superstate_arguments,
+                    &initial_functions,
                     names,
                     &mut event_type,
                     &mut errors,
@@ -1412,6 +1414,7 @@ fn handler_inputs(
 fn analyze_superstate(
     function: &mut ImplItemFn,
     arguments: SuperstateArgs,
+    initial_functions: &[InitialFunctionModel],
     names: &InputNames,
     event_type: &mut Option<Type>,
     errors: &mut Option<syn::Error>,
@@ -1445,7 +1448,9 @@ fn analyze_superstate(
         fields,
         entry_action: arguments.entry_action,
         exit_action: arguments.exit_action,
-        initial: arguments.initial,
+        initial: arguments
+            .initial
+            .map(|expression| initial_source(expression, initial_functions)),
         docs,
         is_async: function.sig.asyncness.is_some(),
     }

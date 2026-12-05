@@ -277,8 +277,8 @@ pub(crate) struct SuperstateVariantIr {
     pub(crate) name: Ident,
     /// The name of the `initial` constructor.
     pub(crate) constructor: Ident,
-    /// The expression the `initial` constructor returns, if the superstate has one.
-    pub(crate) initial: Option<Expr>,
+    /// The initial transition of the superstate, if it has one.
+    pub(crate) initial: Option<InitialSource>,
     /// The borrowed fields in declaration order.
     pub(crate) fields: Vec<FieldIr>,
     /// The depth of the superstate, counting itself, where a top-level
