@@ -120,6 +120,103 @@ mod lamp {
     }
 }
 
+// MARK: Nested Mounts
+
+mod holder {
+    use sotu::prelude::*;
+
+    use super::{bulb, trace};
+
+    /// A child that mounts a bulb through its machine-level initial transition
+    /// and maps its context to the one of the bulb.
+    pub struct Holder {
+        pub bulb: Option<bulb::Bulb>,
+    }
+
+    impl Default for Holder {
+        fn default() -> Self {
+            trace::record("holder created");
+
+            Holder { bulb: None }
+        }
+    }
+
+    pub struct Press;
+
+    #[derive(Event)]
+    pub enum Event {
+        Press(Press),
+    }
+
+    pub enum HolderEffect {
+        Boot,
+    }
+
+    #[state_machine(
+        initial = start,
+        context = &'ctx mut u32,
+        effect = HolderEffect
+    )]
+    impl Holder {
+        #[initial]
+        fn start() -> (StateTarget<Self>, HolderEffect) {
+            (Superstate::socket(), HolderEffect::Boot)
+        }
+
+        #[submachine(
+            machine = bulb::Bulb,
+            field = bulb,
+            context = sotu::event::unit_context
+        )]
+        fn socket(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Press(_) => Super,
+            }
+        }
+
+        #[effect_handler]
+        fn apply(effect: &HolderEffect, context: &mut &mut u32) {
+            match effect {
+                HolderEffect::Boot => {
+                    **context += 1;
+                    trace::record("holder boot");
+                }
+            }
+        }
+    }
+}
+
+mod chandelier {
+    use sotu::prelude::*;
+
+    use super::holder;
+
+    #[derive(Default)]
+    pub struct Chandelier {
+        pub arm: Option<holder::Holder>,
+    }
+
+    #[derive(Event)]
+    pub enum Event {
+        Press(holder::Press),
+    }
+
+    #[state_machine(initial = State::off(), context = &'ctx mut u32)]
+    impl Chandelier {
+        #[state]
+        fn off(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Press(_) => Transition(Superstate::arm().into(), ()),
+            }
+        }
+
+        #[submachine(machine = holder::Holder, field = arm)]
+        fn arm() -> Outcome<Self> {
+            Super
+        }
+    }
+}
+
 // MARK: Tests
 
 #[test]
@@ -139,6 +236,7 @@ fn default_mount_entry_runs_child_initial_effects() {
             "enter socket",
             "bulb boot",
             "enter lit",
+            "bulb lit",
             "enter glow"
         ]
     );
@@ -180,4 +278,28 @@ fn emptied_instance_field_skips_child_initial_effects() {
         trace::take(),
         ["before transition", "bulb created", "enter socket"]
     );
+}
+
+#[test]
+fn nested_mount_entry_runs_each_machine_initial_effect() {
+    let mut boots = 0;
+    let mut machine = chandelier::Chandelier::default()
+        .uninitialized_state_machine()
+        .init(&mut &mut boots);
+
+    machine.handle(chandelier::Event::Press(holder::Press), &mut &mut boots);
+
+    assert_eq!(
+        trace::take(),
+        [
+            "holder created",
+            "holder boot",
+            "bulb created",
+            "bulb boot",
+            "enter lit",
+            "bulb lit",
+            "enter glow"
+        ]
+    );
+    assert_eq!(boots, 1);
 }
