@@ -75,7 +75,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// | Key | Value | Default | Effect |
 /// |-----|-------|---------|--------|
-/// | `initial` | expression | none, required | Builds the vertex the machine starts in, such as `State::idle()` or `Superstate::powered()`. Any value that implements `Into<StateTarget<Self>>` is accepted, and only its leaf and the superstates above it are entered. |
+/// | `initial` | function name or expression | none, required | The initial transition of the machine. The name of an `#[initial]` function takes the target and the effect from that function. Any other expression builds the target of a transition without effect, such as `State::idle()` or `Superstate::powered()`, and any value that implements `Into<StateTarget<Self>>` is accepted. Only the leaf of the target and the superstates above it are entered. |
 /// | `context` | type | `()` | The context handed to every handler, action and hook, which becomes `type Context<'ctx, 'data: 'ctx> = Type`. The type may use `'ctx`, `'data` and any lifetime of the impl block. |
 /// | `exit_point` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type ExitPoint = Type`. A handler leaves through one with `Target::ExitPoint`. |
 /// | `effect` | type | `()` | The effects of the machine's transitions, which becomes `type Effect = Type`. The machine then declares exactly one `#[effect_handler]`. |
@@ -198,6 +198,21 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// reference, named by `effect_identifier`, and may take the receiver and the
 /// context.
 ///
+/// [`#[initial]`](macro@initial) declares a function that describes an initial
+/// transition. It takes no inputs and returns the target of the transition
+/// together with its effect, as `(StateTarget<Self>, Effect)`, where `Effect`
+/// is `()` unless the machine declares `effect = Type`. `initial = start` on
+/// `#[state_machine]` names the function `start`. The machine runs the effect
+/// through its effect handler on every initialization and restart, before the
+/// first entry action. Initializing a deserialized machine runs no initial
+/// effect.
+///
+/// `sotu` calls an initial function whenever it needs either half of its
+/// result, so the function must have no side effects and must return the same
+/// target and effect each time. Violating this is a logic error: the machine
+/// stays memory-safe and does not panic, but the state entered and the effect
+/// run may come from different calls.
+///
 /// The keys of the item attributes are:
 ///
 /// | Attribute | Key | Default | Effect |
@@ -214,7 +229,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[submachine]` | `factory = path` | `Default::default()` | A function `fn(&mut self, &mut Context) -> Machine` that creates the machine. Only valid for an `Option<Machine>` field. |
 /// | `#[submachine]` | `context = path` | the parent's context unchanged | A function from the parent's context to the child's, called for each call into the child. `sotu::event::unit_context` maps any context to `()`. |
 /// | `#[submachine]` | `exit_point_handler = handler` | none | The `#[exit_point_handler]` that receives the child's exit values. Required when the child declares an exit point type. |
-/// | `#[action]`, `#[exit_point_handler]`, `#[effect_handler]` | none | | These attributes take no arguments. |
+/// | `#[action]`, `#[exit_point_handler]`, `#[effect_handler]`, `#[initial]` | none | | These attributes take no arguments. |
 ///
 /// A mount's entry action runs after the child is created and its exit action
 /// runs before the child is released. The type of the `field` decides how the
@@ -590,9 +605,11 @@ pub fn effect_handler(
 ///
 /// An initial function describes an initial transition, the transition into the
 /// first state of a composite: it returns the target of the transition together
-/// with its effect. It takes no inputs, because an initial transition has no
-/// trigger and no guard, it can not be an `async fn`, and it can not define
-/// generics of its own. The attribute takes no arguments.
+/// with its effect. `initial = name` on [`state_machine`](macro@state_machine)
+/// names it. It takes no inputs, because an initial transition has no trigger
+/// and no guard, it can not be an `async fn`, and it can not define generics of
+/// its own. The attribute takes no arguments. How often the function is called
+/// is described in the documentation of [`state_machine`](macro@state_machine).
 ///
 /// The enclosing `#[state_machine]` attribute interprets the arguments and
 /// removes this attribute from its output. Outside such a block this attribute

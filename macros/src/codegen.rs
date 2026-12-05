@@ -8,7 +8,7 @@ use syn::{
     parse_quote_spanned,
 };
 
-use crate::analyze::{HooksModel, Mode};
+use crate::analyze::{HooksModel, InitialSource, Mode};
 use crate::lower::{
     ActionArmIr, ActionDispatchIr, ArmIr, CallIr, DispatchIr, ExitRecordIr, ExitRecordNames,
     FieldIr, Ir, MachineIr, MountActionIr, MountIr, NodeTypeIr, ParentArmIr, ParentDispatchIr,
@@ -385,6 +385,22 @@ fn machine_impl(machine: &MachineIr, exit_records: Option<&ExitRecordIr>) -> Tok
         None => quote!(()),
     };
 
+    // Without a function there is no effect, which keeps the `None` default of
+    // the trait.
+    let (initial, initial_effect) = match initial {
+        InitialSource::Function(function) => (
+            quote!(Self::#function().0),
+            Some(quote! {
+                fn initial_effect() -> ::core::option::Option<Self::Effect> {
+                    ::core::option::Option::Some(Self::#function().1)
+                }
+            }),
+        ),
+        InitialSource::Expression(expression) => {
+            (quote!(::core::convert::Into::into(#expression)), None)
+        }
+    };
+
     quote! {
         impl #impl_generics ::sotu::Machine for #shared_storage #where_clause {
             type State = #state;
@@ -393,8 +409,10 @@ fn machine_impl(machine: &MachineIr, exit_records: Option<&ExitRecordIr>) -> Tok
             type Mounts = #mounts;
 
             fn initial() -> ::sotu::StateTarget<Self> {
-                ::core::convert::Into::into(#initial)
+                #initial
             }
+
+            #initial_effect
         }
 
         impl #impl_generics ::core::convert::From<#state>

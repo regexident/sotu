@@ -20,8 +20,8 @@ use crate::parse::{
 pub(crate) struct Model {
     /// The type the impl block belongs to.
     pub(crate) shared_storage: Type,
-    /// The expression that builds the initial state.
-    pub(crate) initial: Expr,
+    /// The initial transition of the machine.
+    pub(crate) initial: InitialSource,
     /// The event type of the machine.
     pub(crate) event_type: Type,
     /// The context type of the machine, which may use the lifetimes `'ctx` and `'data`.
@@ -245,6 +245,16 @@ pub(crate) struct ExitPointHandlerModel {
     pub(crate) is_async: bool,
 }
 
+/// What the `initial` key of a composite names as its initial transition.
+#[derive(Clone, Eq, PartialEq, Debug)]
+pub(crate) enum InitialSource {
+    /// An `#[initial]` function of the impl block, which yields the target and
+    /// the effect of the transition.
+    Function(Ident),
+    /// An expression for the target of an initial transition without effect.
+    Expression(Expr),
+}
+
 /// An `#[initial]` function, which yields the target and the effect of an
 /// initial transition.
 pub(crate) struct InitialFunctionModel {
@@ -448,7 +458,11 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
     check_context_declared(&context_inputs, arguments.context.is_some(), &mut errors);
     check_custom_with_derives(&arguments.state, &mut errors);
 
-    let Some(initial) = arguments.initial else {
+    let initial = arguments
+        .initial
+        .map(|expression| initial_source(expression, &initial_functions));
+
+    let Some(initial) = initial else {
         let mut error = syn::Error::new(
             Span::call_site(),
             "no initial state defined; add `initial = State::name()` to `#[state_machine]`",
@@ -736,6 +750,25 @@ fn initial_functions(
             _ => None,
         })
         .collect()
+}
+
+/// Return what the value `expression` of an `initial` key names.
+///
+/// A single identifier naming one of `functions` names that initial function.
+/// Every other expression, also a path such as `State::idle`, is evaluated as
+/// the target itself.
+fn initial_source(expression: Expr, functions: &[InitialFunctionModel]) -> InitialSource {
+    let name = match &expression {
+        Expr::Path(path) if path.qself.is_none() => path.path.get_ident(),
+        _ => None,
+    };
+
+    let function = name.filter(|name| functions.iter().any(|function| function.name == **name));
+
+    match function {
+        Some(name) => InitialSource::Function(name.clone()),
+        None => InitialSource::Expression(expression),
+    }
 }
 
 /// Remove the attributes of `sotu` from `item`, returning the one it carried
@@ -3972,6 +4005,65 @@ mod tests {
             analysis_messages(arguments(), item),
             ["`#[effect_handler]` can only be applied to functions"]
         );
+    }
+
+    #[test]
+    fn initial_key_naming_an_initial_function_resolves_to_it() {
+        let model = analyze(
+            syn::parse_str("initial = start").unwrap(),
+            parse_quote! {
+                impl Lamp {
+                    #[state]
+                    fn on() -> Outcome<State> {
+                        Handled
+                    }
+
+                    #[initial]
+                    fn start() -> (StateTarget<Self>, ()) {
+                        (State::on().into(), ())
+                    }
+                }
+            },
+        )
+        .unwrap_or_else(|error| panic!("analysis failed: {error}"));
+
+        assert_eq!(model.initial, InitialSource::Function(ident("start")));
+    }
+
+    #[test]
+    fn initial_key_with_other_expression_is_the_shorthand() {
+        // `start` is a plain function here, and the paths share their last
+        // segment with the initial function `on`.
+        for value in ["State::on()", "start", "State::on", "Self::on"] {
+            let model = analyze(
+                syn::parse_str(&format!("initial = {value}")).unwrap(),
+                parse_quote! {
+                    impl Lamp {
+                        #[state]
+                        fn off() -> Outcome<State> {
+                            Handled
+                        }
+
+                        fn start() {}
+
+                        #[superstate(initial = on)]
+                        fn powered() -> Outcome<State> {
+                            Super
+                        }
+
+                        #[initial]
+                        fn on() -> (StateTarget<Self>, ()) {
+                            (State::off().into(), ())
+                        }
+                    }
+                },
+            )
+            .unwrap_or_else(|error| panic!("analysis failed: {error}"));
+
+            let expression: Expr = syn::parse_str(value).unwrap();
+
+            assert_eq!(model.initial, InitialSource::Expression(expression));
+        }
     }
 
     #[test]
