@@ -257,6 +257,26 @@ mod ill_formed {
             Handled
         }
 
+        #[superstate(initial = State::deep())]
+        fn outer() -> Outcome<Self> {
+            Super
+        }
+
+        #[initial]
+        fn inner_initial() -> (StateTarget<Self>, Effect) {
+            (Superstate::outer(), Effect::Moved)
+        }
+
+        #[superstate(superstate = outer, initial = inner_initial)]
+        fn inner() -> Outcome<Self> {
+            Super
+        }
+
+        #[state(superstate = inner)]
+        fn deep() -> Outcome<Self> {
+            Handled
+        }
+
         #[effect_handler]
         fn apply() {}
     }
@@ -271,6 +291,15 @@ mod ill_formed {
 #[should_panic(expected = "initial transition to a target outside its composite")]
 fn initial_target_outside_its_superstate_panics() {
     let _ = ill_formed::Superstate::broken();
+}
+
+// The leaf of this target lies inside the superstate, but the node the target
+// names encloses it.
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "initial transition to a target outside its composite")]
+fn initial_target_naming_an_enclosing_superstate_panics() {
+    let _ = ill_formed::Superstate::inner();
 }
 
 #[cfg(not(debug_assertions))]

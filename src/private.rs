@@ -37,6 +37,15 @@ pub fn composite_target<M: crate::Machine>(leaf: M::State, depth: usize) -> Stat
     StateTarget::with_vertex(leaf, Vertex::Composite { depth })
 }
 
+/// Return whether the node that `target` names lies deeper than `depth`.
+///
+/// A target that names its leaf counts as deeper than every depth, so a caller
+/// that asks whether a target stays inside a composite node also checks that
+/// the leaf lies inside that node.
+pub fn names_node_below<M: crate::Machine>(target: &StateTarget<M>, depth: usize) -> bool {
+    target.vertex_depth(usize::MAX) > depth
+}
+
 /// Return `target` as seen from a machine that mounts the target's machine at
 /// `mount_depth`.
 ///

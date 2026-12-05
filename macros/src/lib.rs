@@ -210,10 +210,12 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// transition names or lies below that node, and the level below it is entered
 /// too. Initializing a deserialized machine runs no initial effect.
 ///
-/// The leaf of the target that a superstate's initial function returns must lie
-/// inside the superstate. Otherwise the superstate's constructor panics in debug builds with `initial
-/// transition to a target outside its composite`, and in release builds returns
-/// a target that names the leaf, which enters it directly.
+/// The target that a superstate's initial function returns must name a node
+/// inside the superstate, not the superstate itself. The superstate's
+/// constructor rejects a target whose leaf lies outside the superstate, and a
+/// target that names an enclosing superstate: it panics in debug builds with
+/// `initial transition to a target outside its composite`, and in release
+/// builds returns a target that names the leaf, which enters it directly.
 ///
 /// An initial function that calls the constructor of its own superstate,
 /// directly or through other initial functions or `initial` expressions,
