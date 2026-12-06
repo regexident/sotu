@@ -39,7 +39,7 @@ note: required for `House` to implement `IntoStateMachine`
 note: required by a bound in `BlockingSubmachine`
    --> /src/private.rs:<ROW>:<COL>
     |
-346 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
+387 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
     |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 

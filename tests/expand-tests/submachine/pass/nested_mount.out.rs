@@ -252,6 +252,143 @@ mod outer {
             }
         }
     }
+    #[doc(hidden)]
+    pub enum __OuterEntries<NestedEffect, NestedEntries> {
+        __Empty,
+        Nested {
+            effect: ::core::option::Option<NestedEffect>,
+            vertex: ::core::option::Option<::core::primitive::usize>,
+            inner: NestedEntries,
+        },
+    }
+    #[automatically_derived]
+    impl<
+        NestedEffect: ::core::marker::Copy,
+        NestedEntries: ::core::marker::Copy,
+    > ::core::marker::Copy for __OuterEntries<NestedEffect, NestedEntries> {}
+    #[automatically_derived]
+    impl<
+        NestedEffect: ::core::clone::Clone,
+        NestedEntries: ::core::clone::Clone,
+    > ::core::clone::Clone for __OuterEntries<NestedEffect, NestedEntries> {
+        #[inline]
+        fn clone(&self) -> __OuterEntries<NestedEffect, NestedEntries> {
+            match self {
+                __OuterEntries::__Empty => __OuterEntries::__Empty,
+                __OuterEntries::Nested {
+                    effect: __self_0,
+                    vertex: __self_1,
+                    inner: __self_2,
+                } => {
+                    __OuterEntries::Nested {
+                        effect: ::core::clone::Clone::clone(__self_0),
+                        vertex: ::core::clone::Clone::clone(__self_1),
+                        inner: ::core::clone::Clone::clone(__self_2),
+                    }
+                }
+            }
+        }
+    }
+    #[automatically_derived]
+    impl<NestedEffect: ::core::cmp::Eq, NestedEntries: ::core::cmp::Eq> ::core::cmp::Eq
+    for __OuterEntries<NestedEffect, NestedEntries> {
+        #[inline]
+        #[doc(hidden)]
+        #[coverage(off)]
+        fn assert_receiver_is_total_eq(&self) -> () {
+            let _: ::core::cmp::AssertParamIsEq<::core::option::Option<NestedEffect>>;
+            let _: ::core::cmp::AssertParamIsEq<
+                ::core::option::Option<::core::primitive::usize>,
+            >;
+            let _: ::core::cmp::AssertParamIsEq<NestedEntries>;
+        }
+    }
+    #[automatically_derived]
+    impl<NestedEffect, NestedEntries> ::core::marker::StructuralPartialEq
+    for __OuterEntries<NestedEffect, NestedEntries> {}
+    #[automatically_derived]
+    impl<
+        NestedEffect: ::core::cmp::PartialEq,
+        NestedEntries: ::core::cmp::PartialEq,
+    > ::core::cmp::PartialEq for __OuterEntries<NestedEffect, NestedEntries> {
+        #[inline]
+        fn eq(&self, other: &__OuterEntries<NestedEffect, NestedEntries>) -> bool {
+            let __self_discr = ::core::intrinsics::discriminant_value(self);
+            let __arg1_discr = ::core::intrinsics::discriminant_value(other);
+            __self_discr == __arg1_discr
+                && match (self, other) {
+                    (
+                        __OuterEntries::Nested {
+                            effect: __self_0,
+                            vertex: __self_1,
+                            inner: __self_2,
+                        },
+                        __OuterEntries::Nested {
+                            effect: __arg1_0,
+                            vertex: __arg1_1,
+                            inner: __arg1_2,
+                        },
+                    ) => {
+                        __self_0 == __arg1_0 && __self_1 == __arg1_1
+                            && __self_2 == __arg1_2
+                    }
+                    _ => true,
+                }
+        }
+    }
+    #[automatically_derived]
+    impl<
+        NestedEffect: ::core::hash::Hash,
+        NestedEntries: ::core::hash::Hash,
+    > ::core::hash::Hash for __OuterEntries<NestedEffect, NestedEntries> {
+        #[inline]
+        fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+            let __self_discr = ::core::intrinsics::discriminant_value(self);
+            ::core::hash::Hash::hash(&__self_discr, state);
+            match self {
+                __OuterEntries::Nested {
+                    effect: __self_0,
+                    vertex: __self_1,
+                    inner: __self_2,
+                } => {
+                    ::core::hash::Hash::hash(__self_0, state);
+                    ::core::hash::Hash::hash(__self_1, state);
+                    ::core::hash::Hash::hash(__self_2, state)
+                }
+                _ => {}
+            }
+        }
+    }
+    #[automatically_derived]
+    impl<
+        NestedEffect: ::core::fmt::Debug,
+        NestedEntries: ::core::fmt::Debug,
+    > ::core::fmt::Debug for __OuterEntries<NestedEffect, NestedEntries> {
+        #[inline]
+        fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+            match self {
+                __OuterEntries::__Empty => {
+                    ::core::fmt::Formatter::write_str(f, "__Empty")
+                }
+                __OuterEntries::Nested {
+                    effect: __self_0,
+                    vertex: __self_1,
+                    inner: __self_2,
+                } => {
+                    ::core::fmt::Formatter::debug_struct_field3_finish(
+                        f,
+                        "Nested",
+                        "effect",
+                        __self_0,
+                        "vertex",
+                        __self_1,
+                        "inner",
+                        &__self_2,
+                    )
+                }
+            }
+        }
+    }
     impl ::sotu::private::Mounts<Outer> for __OuterMounts {
         type Exits = __OuterExits<
             <Outer as ::sotu::Machine>::Effect,
@@ -304,6 +441,54 @@ mod outer {
                 ::core::option::Option::None => false,
             };
             inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+        }
+        type Entries = __OuterEntries<
+            <inner::Inner as ::sotu::Machine>::Effect,
+            <<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                inner::Inner,
+            >>::Entries,
+        >;
+        fn no_entries() -> Self::Entries {
+            __OuterEntries::__Empty
+        }
+        fn has_no_entries(entries: &Self::Entries) -> bool {
+            #[allow(non_exhaustive_omitted_patterns)]
+            match entries {
+                __OuterEntries::__Empty => true,
+                _ => false,
+            }
+        }
+        fn entry_step(
+            entries: &Self::Entries,
+            depth: usize,
+            vertex_depth: usize,
+            leaf_depth: usize,
+        ) -> ::sotu::private::EntryStep {
+            match entries {
+                __OuterEntries::Nested {
+                    effect: ::core::option::Option::Some(_),
+                    ..
+                } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
+                __OuterEntries::Nested {
+                    vertex: child_vertex,
+                    inner: inner,
+                    ..
+                } if depth > 1usize => {
+                    <<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        inner::Inner,
+                    >>::entry_step(
+                        inner,
+                        depth - 1usize,
+                        child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
+                        leaf_depth - 1usize,
+                    )
+                }
+                _ => {
+                    <() as ::sotu::private::Mounts<
+                        Outer,
+                    >>::entry_step(&(), depth, vertex_depth, leaf_depth)
+                }
+            }
         }
     }
     impl ::sotu::Machine for Outer {
@@ -395,6 +580,52 @@ mod outer {
                     );
                     exits.own = ::core::option::Option::None;
                 }
+            }
+        }
+        #[doc(hidden)]
+        fn __run_entry_effect<'ctx, 'data: 'ctx>(
+            &mut self,
+            entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                Self,
+            >>::Entries,
+            depth: usize,
+            context: &mut (),
+        ) {
+            match entries {
+                __OuterEntries::Nested { effect: effect_slot, inner: inner, .. } => {
+                    if depth == 1usize {
+                        if let ::core::option::Option::Some(effect) = effect_slot {
+                            match ::sotu::private::MountField::<
+                                inner::Inner,
+                            >::get_mut(&mut self.inner) {
+                                ::core::option::Option::Some(submachine) => {
+                                    <inner::Inner as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                        submachine,
+                                        effect,
+                                        context,
+                                    )
+                                }
+                                ::core::option::Option::None => {}
+                            };
+                            *effect_slot = ::core::option::Option::None;
+                        }
+                    } else if depth > 1usize {
+                        match ::sotu::private::MountField::<
+                            inner::Inner,
+                        >::get_mut(&mut self.inner) {
+                            ::core::option::Option::Some(submachine) => {
+                                <inner::Inner as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                                    submachine,
+                                    inner,
+                                    depth - 1usize,
+                                    context,
+                                )
+                            }
+                            ::core::option::Option::None => {}
+                        };
+                    }
+                }
+                __OuterEntries::__Empty => {}
             }
         }
     }
@@ -556,7 +787,16 @@ mod outer {
                                             target: ::sotu::private::lift_target::<
                                                 inner::Inner,
                                                 Outer,
-                                            >(target, State::Nested, 1usize),
+                                            >(
+                                                target,
+                                                State::Nested,
+                                                1usize,
+                                                |child_entries| __OuterEntries::Nested {
+                                                    effect: ::core::option::Option::None,
+                                                    vertex: ::core::option::Option::None,
+                                                    inner: child_entries,
+                                                },
+                                            ),
                                             kind,
                                             handler_offset,
                                             exits: __OuterExits {
@@ -977,7 +1217,16 @@ mod outer {
                                             target: ::sotu::private::lift_target::<
                                                 inner::Inner,
                                                 Outer,
-                                            >(target, State::Nested, 1usize),
+                                            >(
+                                                target,
+                                                State::Nested,
+                                                1usize,
+                                                |child_entries| __OuterEntries::Nested {
+                                                    effect: ::core::option::Option::None,
+                                                    vertex: ::core::option::Option::None,
+                                                    inner: child_entries,
+                                                },
+                                            ),
                                             kind,
                                             handler_offset,
                                             exits: __OuterExits {
@@ -1255,6 +1504,138 @@ impl<Holding: ::core::fmt::Debug> ::core::fmt::Debug for __NestInnerExits<Holdin
         }
     }
 }
+#[doc(hidden)]
+pub enum __NestEntries<HoldingEffect, HoldingEntries> {
+    __Empty,
+    Holding {
+        effect: ::core::option::Option<HoldingEffect>,
+        vertex: ::core::option::Option<::core::primitive::usize>,
+        inner: HoldingEntries,
+    },
+}
+#[automatically_derived]
+impl<
+    HoldingEffect: ::core::marker::Copy,
+    HoldingEntries: ::core::marker::Copy,
+> ::core::marker::Copy for __NestEntries<HoldingEffect, HoldingEntries> {}
+#[automatically_derived]
+impl<
+    HoldingEffect: ::core::clone::Clone,
+    HoldingEntries: ::core::clone::Clone,
+> ::core::clone::Clone for __NestEntries<HoldingEffect, HoldingEntries> {
+    #[inline]
+    fn clone(&self) -> __NestEntries<HoldingEffect, HoldingEntries> {
+        match self {
+            __NestEntries::__Empty => __NestEntries::__Empty,
+            __NestEntries::Holding {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                __NestEntries::Holding {
+                    effect: ::core::clone::Clone::clone(__self_0),
+                    vertex: ::core::clone::Clone::clone(__self_1),
+                    inner: ::core::clone::Clone::clone(__self_2),
+                }
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<HoldingEffect: ::core::cmp::Eq, HoldingEntries: ::core::cmp::Eq> ::core::cmp::Eq
+for __NestEntries<HoldingEffect, HoldingEntries> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<HoldingEffect>>;
+        let _: ::core::cmp::AssertParamIsEq<
+            ::core::option::Option<::core::primitive::usize>,
+        >;
+        let _: ::core::cmp::AssertParamIsEq<HoldingEntries>;
+    }
+}
+#[automatically_derived]
+impl<HoldingEffect, HoldingEntries> ::core::marker::StructuralPartialEq
+for __NestEntries<HoldingEffect, HoldingEntries> {}
+#[automatically_derived]
+impl<
+    HoldingEffect: ::core::cmp::PartialEq,
+    HoldingEntries: ::core::cmp::PartialEq,
+> ::core::cmp::PartialEq for __NestEntries<HoldingEffect, HoldingEntries> {
+    #[inline]
+    fn eq(&self, other: &__NestEntries<HoldingEffect, HoldingEntries>) -> bool {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
+        __self_discr == __arg1_discr
+            && match (self, other) {
+                (
+                    __NestEntries::Holding {
+                        effect: __self_0,
+                        vertex: __self_1,
+                        inner: __self_2,
+                    },
+                    __NestEntries::Holding {
+                        effect: __arg1_0,
+                        vertex: __arg1_1,
+                        inner: __arg1_2,
+                    },
+                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
+                _ => true,
+            }
+    }
+}
+#[automatically_derived]
+impl<
+    HoldingEffect: ::core::hash::Hash,
+    HoldingEntries: ::core::hash::Hash,
+> ::core::hash::Hash for __NestEntries<HoldingEffect, HoldingEntries> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        ::core::hash::Hash::hash(&__self_discr, state);
+        match self {
+            __NestEntries::Holding {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::hash::Hash::hash(__self_0, state);
+                ::core::hash::Hash::hash(__self_1, state);
+                ::core::hash::Hash::hash(__self_2, state)
+            }
+            _ => {}
+        }
+    }
+}
+#[automatically_derived]
+impl<
+    HoldingEffect: ::core::fmt::Debug,
+    HoldingEntries: ::core::fmt::Debug,
+> ::core::fmt::Debug for __NestEntries<HoldingEffect, HoldingEntries> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __NestEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
+            __NestEntries::Holding {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::fmt::Formatter::debug_struct_field3_finish(
+                    f,
+                    "Holding",
+                    "effect",
+                    __self_0,
+                    "vertex",
+                    __self_1,
+                    "inner",
+                    &__self_2,
+                )
+            }
+        }
+    }
+}
 impl ::sotu::private::Mounts<Nest> for __NestMounts {
     type Exits = __NestExits<
         <Nest as ::sotu::Machine>::Effect,
@@ -1307,6 +1688,54 @@ impl ::sotu::private::Mounts<Nest> for __NestMounts {
             ::core::option::Option::None => false,
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+    type Entries = __NestEntries<
+        <outer::Outer as ::sotu::Machine>::Effect,
+        <<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            outer::Outer,
+        >>::Entries,
+    >;
+    fn no_entries() -> Self::Entries {
+        __NestEntries::__Empty
+    }
+    fn has_no_entries(entries: &Self::Entries) -> bool {
+        #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __NestEntries::__Empty => true,
+            _ => false,
+        }
+    }
+    fn entry_step(
+        entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> ::sotu::private::EntryStep {
+        match entries {
+            __NestEntries::Holding {
+                effect: ::core::option::Option::Some(_),
+                ..
+            } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
+            __NestEntries::Holding {
+                vertex: child_vertex,
+                inner: inner,
+                ..
+            } if depth > 1usize => {
+                <<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                    outer::Outer,
+                >>::entry_step(
+                    inner,
+                    depth - 1usize,
+                    child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
+                    leaf_depth - 1usize,
+                )
+            }
+            _ => {
+                <() as ::sotu::private::Mounts<
+                    Nest,
+                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
+            }
+        }
     }
 }
 impl ::sotu::Machine for Nest {
@@ -1394,6 +1823,52 @@ where
                 ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
                 exits.own = ::core::option::Option::None;
             }
+        }
+    }
+    #[doc(hidden)]
+    fn __run_entry_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut (),
+    ) {
+        match entries {
+            __NestEntries::Holding { effect: effect_slot, inner: inner, .. } => {
+                if depth == 1usize {
+                    if let ::core::option::Option::Some(effect) = effect_slot {
+                        match ::sotu::private::MountField::<
+                            outer::Outer,
+                        >::get_mut(&mut self.outer) {
+                            ::core::option::Option::Some(submachine) => {
+                                <outer::Outer as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                    submachine,
+                                    effect,
+                                    context,
+                                )
+                            }
+                            ::core::option::Option::None => {}
+                        };
+                        *effect_slot = ::core::option::Option::None;
+                    }
+                } else if depth > 1usize {
+                    match ::sotu::private::MountField::<
+                        outer::Outer,
+                    >::get_mut(&mut self.outer) {
+                        ::core::option::Option::Some(submachine) => {
+                            <outer::Outer as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                                submachine,
+                                inner,
+                                depth - 1usize,
+                                context,
+                            )
+                        }
+                        ::core::option::Option::None => {}
+                    };
+                }
+            }
+            __NestEntries::__Empty => {}
         }
     }
 }
@@ -1553,7 +2028,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             outer::Outer,
                                             Nest,
-                                        >(target, State::Holding, 1usize),
+                                        >(
+                                            target,
+                                            State::Holding,
+                                            1usize,
+                                            |child_entries| __NestEntries::Holding {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __NestExits {
@@ -1968,7 +2452,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             outer::Outer,
                                             Nest,
-                                        >(target, State::Holding, 1usize),
+                                        >(
+                                            target,
+                                            State::Holding,
+                                            1usize,
+                                            |child_entries| __NestEntries::Holding {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __NestExits {

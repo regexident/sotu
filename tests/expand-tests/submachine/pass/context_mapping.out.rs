@@ -364,6 +364,138 @@ impl<Printing: ::core::fmt::Debug> ::core::fmt::Debug for __OfficeInnerExits<Pri
         }
     }
 }
+#[doc(hidden)]
+pub enum __OfficeEntries<PrintingEffect, PrintingEntries> {
+    __Empty,
+    Printing {
+        effect: ::core::option::Option<PrintingEffect>,
+        vertex: ::core::option::Option<::core::primitive::usize>,
+        inner: PrintingEntries,
+    },
+}
+#[automatically_derived]
+impl<
+    PrintingEffect: ::core::marker::Copy,
+    PrintingEntries: ::core::marker::Copy,
+> ::core::marker::Copy for __OfficeEntries<PrintingEffect, PrintingEntries> {}
+#[automatically_derived]
+impl<
+    PrintingEffect: ::core::clone::Clone,
+    PrintingEntries: ::core::clone::Clone,
+> ::core::clone::Clone for __OfficeEntries<PrintingEffect, PrintingEntries> {
+    #[inline]
+    fn clone(&self) -> __OfficeEntries<PrintingEffect, PrintingEntries> {
+        match self {
+            __OfficeEntries::__Empty => __OfficeEntries::__Empty,
+            __OfficeEntries::Printing {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                __OfficeEntries::Printing {
+                    effect: ::core::clone::Clone::clone(__self_0),
+                    vertex: ::core::clone::Clone::clone(__self_1),
+                    inner: ::core::clone::Clone::clone(__self_2),
+                }
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<PrintingEffect: ::core::cmp::Eq, PrintingEntries: ::core::cmp::Eq> ::core::cmp::Eq
+for __OfficeEntries<PrintingEffect, PrintingEntries> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<PrintingEffect>>;
+        let _: ::core::cmp::AssertParamIsEq<
+            ::core::option::Option<::core::primitive::usize>,
+        >;
+        let _: ::core::cmp::AssertParamIsEq<PrintingEntries>;
+    }
+}
+#[automatically_derived]
+impl<PrintingEffect, PrintingEntries> ::core::marker::StructuralPartialEq
+for __OfficeEntries<PrintingEffect, PrintingEntries> {}
+#[automatically_derived]
+impl<
+    PrintingEffect: ::core::cmp::PartialEq,
+    PrintingEntries: ::core::cmp::PartialEq,
+> ::core::cmp::PartialEq for __OfficeEntries<PrintingEffect, PrintingEntries> {
+    #[inline]
+    fn eq(&self, other: &__OfficeEntries<PrintingEffect, PrintingEntries>) -> bool {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
+        __self_discr == __arg1_discr
+            && match (self, other) {
+                (
+                    __OfficeEntries::Printing {
+                        effect: __self_0,
+                        vertex: __self_1,
+                        inner: __self_2,
+                    },
+                    __OfficeEntries::Printing {
+                        effect: __arg1_0,
+                        vertex: __arg1_1,
+                        inner: __arg1_2,
+                    },
+                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
+                _ => true,
+            }
+    }
+}
+#[automatically_derived]
+impl<
+    PrintingEffect: ::core::hash::Hash,
+    PrintingEntries: ::core::hash::Hash,
+> ::core::hash::Hash for __OfficeEntries<PrintingEffect, PrintingEntries> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        ::core::hash::Hash::hash(&__self_discr, state);
+        match self {
+            __OfficeEntries::Printing {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::hash::Hash::hash(__self_0, state);
+                ::core::hash::Hash::hash(__self_1, state);
+                ::core::hash::Hash::hash(__self_2, state)
+            }
+            _ => {}
+        }
+    }
+}
+#[automatically_derived]
+impl<
+    PrintingEffect: ::core::fmt::Debug,
+    PrintingEntries: ::core::fmt::Debug,
+> ::core::fmt::Debug for __OfficeEntries<PrintingEffect, PrintingEntries> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __OfficeEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
+            __OfficeEntries::Printing {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::fmt::Formatter::debug_struct_field3_finish(
+                    f,
+                    "Printing",
+                    "effect",
+                    __self_0,
+                    "vertex",
+                    __self_1,
+                    "inner",
+                    &__self_2,
+                )
+            }
+        }
+    }
+}
 impl ::sotu::private::Mounts<Office> for __OfficeMounts {
     type Exits = __OfficeExits<
         <Office as ::sotu::Machine>::Effect,
@@ -416,6 +548,54 @@ impl ::sotu::private::Mounts<Office> for __OfficeMounts {
             ::core::option::Option::None => false,
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+    type Entries = __OfficeEntries<
+        <printer::Printer as ::sotu::Machine>::Effect,
+        <<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            printer::Printer,
+        >>::Entries,
+    >;
+    fn no_entries() -> Self::Entries {
+        __OfficeEntries::__Empty
+    }
+    fn has_no_entries(entries: &Self::Entries) -> bool {
+        #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __OfficeEntries::__Empty => true,
+            _ => false,
+        }
+    }
+    fn entry_step(
+        entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> ::sotu::private::EntryStep {
+        match entries {
+            __OfficeEntries::Printing {
+                effect: ::core::option::Option::Some(_),
+                ..
+            } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
+            __OfficeEntries::Printing {
+                vertex: child_vertex,
+                inner: inner,
+                ..
+            } if depth > 1usize => {
+                <<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                    printer::Printer,
+                >>::entry_step(
+                    inner,
+                    depth - 1usize,
+                    child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
+                    leaf_depth - 1usize,
+                )
+            }
+            _ => {
+                <() as ::sotu::private::Mounts<
+                    Office,
+                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
+            }
+        }
     }
 }
 impl ::sotu::Machine for Office {
@@ -506,6 +686,54 @@ where
                 ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
                 exits.own = ::core::option::Option::None;
             }
+        }
+    }
+    #[doc(hidden)]
+    fn __run_entry_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut Writer<'ctx, 'data>,
+    ) {
+        match entries {
+            __OfficeEntries::Printing { effect: effect_slot, inner: inner, .. } => {
+                if depth == 1usize {
+                    if let ::core::option::Option::Some(effect) = effect_slot {
+                        match ::sotu::private::MountField::<
+                            printer::Printer,
+                        >::get_mut(&mut self.printer) {
+                            ::core::option::Option::Some(submachine) => {
+                                let mut child_context = (map_context)(context);
+                                <printer::Printer as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                    submachine,
+                                    effect,
+                                    &mut child_context,
+                                )
+                            }
+                            ::core::option::Option::None => {}
+                        };
+                        *effect_slot = ::core::option::Option::None;
+                    }
+                } else if depth > 1usize {
+                    match ::sotu::private::MountField::<
+                        printer::Printer,
+                    >::get_mut(&mut self.printer) {
+                        ::core::option::Option::Some(submachine) => {
+                            let mut child_context = (map_context)(context);
+                            <printer::Printer as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                                submachine,
+                                inner,
+                                depth - 1usize,
+                                &mut child_context,
+                            )
+                        }
+                        ::core::option::Option::None => {}
+                    };
+                }
+            }
+            __OfficeEntries::__Empty => {}
         }
     }
 }
@@ -680,7 +908,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             printer::Printer,
                                             Office,
-                                        >(target, State::Printing, 1usize),
+                                        >(
+                                            target,
+                                            State::Printing,
+                                            1usize,
+                                            |child_entries| __OfficeEntries::Printing {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __OfficeExits {
@@ -1128,7 +1365,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             printer::Printer,
                                             Office,
-                                        >(target, State::Printing, 1usize),
+                                        >(
+                                            target,
+                                            State::Printing,
+                                            1usize,
+                                            |child_entries| __OfficeEntries::Printing {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __OfficeExits {

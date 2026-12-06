@@ -297,6 +297,138 @@ impl<Pumping: ::core::fmt::Debug> ::core::fmt::Debug for __StationInnerExits<Pum
         }
     }
 }
+#[doc(hidden)]
+pub enum __StationEntries<PumpingEffect, PumpingEntries> {
+    __Empty,
+    Pumping {
+        effect: ::core::option::Option<PumpingEffect>,
+        vertex: ::core::option::Option<::core::primitive::usize>,
+        inner: PumpingEntries,
+    },
+}
+#[automatically_derived]
+impl<
+    PumpingEffect: ::core::marker::Copy,
+    PumpingEntries: ::core::marker::Copy,
+> ::core::marker::Copy for __StationEntries<PumpingEffect, PumpingEntries> {}
+#[automatically_derived]
+impl<
+    PumpingEffect: ::core::clone::Clone,
+    PumpingEntries: ::core::clone::Clone,
+> ::core::clone::Clone for __StationEntries<PumpingEffect, PumpingEntries> {
+    #[inline]
+    fn clone(&self) -> __StationEntries<PumpingEffect, PumpingEntries> {
+        match self {
+            __StationEntries::__Empty => __StationEntries::__Empty,
+            __StationEntries::Pumping {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                __StationEntries::Pumping {
+                    effect: ::core::clone::Clone::clone(__self_0),
+                    vertex: ::core::clone::Clone::clone(__self_1),
+                    inner: ::core::clone::Clone::clone(__self_2),
+                }
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<PumpingEffect: ::core::cmp::Eq, PumpingEntries: ::core::cmp::Eq> ::core::cmp::Eq
+for __StationEntries<PumpingEffect, PumpingEntries> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<PumpingEffect>>;
+        let _: ::core::cmp::AssertParamIsEq<
+            ::core::option::Option<::core::primitive::usize>,
+        >;
+        let _: ::core::cmp::AssertParamIsEq<PumpingEntries>;
+    }
+}
+#[automatically_derived]
+impl<PumpingEffect, PumpingEntries> ::core::marker::StructuralPartialEq
+for __StationEntries<PumpingEffect, PumpingEntries> {}
+#[automatically_derived]
+impl<
+    PumpingEffect: ::core::cmp::PartialEq,
+    PumpingEntries: ::core::cmp::PartialEq,
+> ::core::cmp::PartialEq for __StationEntries<PumpingEffect, PumpingEntries> {
+    #[inline]
+    fn eq(&self, other: &__StationEntries<PumpingEffect, PumpingEntries>) -> bool {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
+        __self_discr == __arg1_discr
+            && match (self, other) {
+                (
+                    __StationEntries::Pumping {
+                        effect: __self_0,
+                        vertex: __self_1,
+                        inner: __self_2,
+                    },
+                    __StationEntries::Pumping {
+                        effect: __arg1_0,
+                        vertex: __arg1_1,
+                        inner: __arg1_2,
+                    },
+                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
+                _ => true,
+            }
+    }
+}
+#[automatically_derived]
+impl<
+    PumpingEffect: ::core::hash::Hash,
+    PumpingEntries: ::core::hash::Hash,
+> ::core::hash::Hash for __StationEntries<PumpingEffect, PumpingEntries> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        ::core::hash::Hash::hash(&__self_discr, state);
+        match self {
+            __StationEntries::Pumping {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::hash::Hash::hash(__self_0, state);
+                ::core::hash::Hash::hash(__self_1, state);
+                ::core::hash::Hash::hash(__self_2, state)
+            }
+            _ => {}
+        }
+    }
+}
+#[automatically_derived]
+impl<
+    PumpingEffect: ::core::fmt::Debug,
+    PumpingEntries: ::core::fmt::Debug,
+> ::core::fmt::Debug for __StationEntries<PumpingEffect, PumpingEntries> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __StationEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
+            __StationEntries::Pumping {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::fmt::Formatter::debug_struct_field3_finish(
+                    f,
+                    "Pumping",
+                    "effect",
+                    __self_0,
+                    "vertex",
+                    __self_1,
+                    "inner",
+                    &__self_2,
+                )
+            }
+        }
+    }
+}
 impl ::sotu::private::Mounts<Station> for __StationMounts {
     type Exits = __StationExits<
         <Station as ::sotu::Machine>::Effect,
@@ -349,6 +481,54 @@ impl ::sotu::private::Mounts<Station> for __StationMounts {
             ::core::option::Option::None => false,
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+    type Entries = __StationEntries<
+        <pump::Pump as ::sotu::Machine>::Effect,
+        <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            pump::Pump,
+        >>::Entries,
+    >;
+    fn no_entries() -> Self::Entries {
+        __StationEntries::__Empty
+    }
+    fn has_no_entries(entries: &Self::Entries) -> bool {
+        #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __StationEntries::__Empty => true,
+            _ => false,
+        }
+    }
+    fn entry_step(
+        entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> ::sotu::private::EntryStep {
+        match entries {
+            __StationEntries::Pumping {
+                effect: ::core::option::Option::Some(_),
+                ..
+            } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
+            __StationEntries::Pumping {
+                vertex: child_vertex,
+                inner: inner,
+                ..
+            } if depth > 1usize => {
+                <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                    pump::Pump,
+                >>::entry_step(
+                    inner,
+                    depth - 1usize,
+                    child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
+                    leaf_depth - 1usize,
+                )
+            }
+            _ => {
+                <() as ::sotu::private::Mounts<
+                    Station,
+                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
+            }
+        }
     }
 }
 impl ::sotu::Machine for Station {
@@ -436,6 +616,52 @@ where
                 ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
                 exits.own = ::core::option::Option::None;
             }
+        }
+    }
+    #[doc(hidden)]
+    fn __run_entry_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut (),
+    ) {
+        match entries {
+            __StationEntries::Pumping { effect: effect_slot, inner: inner, .. } => {
+                if depth == 1usize {
+                    if let ::core::option::Option::Some(effect) = effect_slot {
+                        match ::sotu::private::MountField::<
+                            pump::Pump,
+                        >::get_mut(&mut self.pump) {
+                            ::core::option::Option::Some(submachine) => {
+                                <pump::Pump as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                    submachine,
+                                    effect,
+                                    context,
+                                )
+                            }
+                            ::core::option::Option::None => {}
+                        };
+                        *effect_slot = ::core::option::Option::None;
+                    }
+                } else if depth > 1usize {
+                    match ::sotu::private::MountField::<
+                        pump::Pump,
+                    >::get_mut(&mut self.pump) {
+                        ::core::option::Option::Some(submachine) => {
+                            <pump::Pump as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                                submachine,
+                                inner,
+                                depth - 1usize,
+                                context,
+                            )
+                        }
+                        ::core::option::Option::None => {}
+                    };
+                }
+            }
+            __StationEntries::__Empty => {}
         }
     }
 }
@@ -602,7 +828,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             pump::Pump,
                                             Station,
-                                        >(target, State::Pumping, 1usize),
+                                        >(
+                                            target,
+                                            State::Pumping,
+                                            1usize,
+                                            |child_entries| __StationEntries::Pumping {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __StationExits {
@@ -1027,7 +1262,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             pump::Pump,
                                             Station,
-                                        >(target, State::Pumping, 1usize),
+                                        >(
+                                            target,
+                                            State::Pumping,
+                                            1usize,
+                                            |child_entries| __StationEntries::Pumping {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __StationExits {

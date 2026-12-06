@@ -319,6 +319,138 @@ impl<Lighting: ::core::fmt::Debug> ::core::fmt::Debug for __DeskInnerExits<Light
         }
     }
 }
+#[doc(hidden)]
+pub enum __DeskEntries<LightingEffect, LightingEntries> {
+    __Empty,
+    Lighting {
+        effect: ::core::option::Option<LightingEffect>,
+        vertex: ::core::option::Option<::core::primitive::usize>,
+        inner: LightingEntries,
+    },
+}
+#[automatically_derived]
+impl<
+    LightingEffect: ::core::marker::Copy,
+    LightingEntries: ::core::marker::Copy,
+> ::core::marker::Copy for __DeskEntries<LightingEffect, LightingEntries> {}
+#[automatically_derived]
+impl<
+    LightingEffect: ::core::clone::Clone,
+    LightingEntries: ::core::clone::Clone,
+> ::core::clone::Clone for __DeskEntries<LightingEffect, LightingEntries> {
+    #[inline]
+    fn clone(&self) -> __DeskEntries<LightingEffect, LightingEntries> {
+        match self {
+            __DeskEntries::__Empty => __DeskEntries::__Empty,
+            __DeskEntries::Lighting {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                __DeskEntries::Lighting {
+                    effect: ::core::clone::Clone::clone(__self_0),
+                    vertex: ::core::clone::Clone::clone(__self_1),
+                    inner: ::core::clone::Clone::clone(__self_2),
+                }
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<LightingEffect: ::core::cmp::Eq, LightingEntries: ::core::cmp::Eq> ::core::cmp::Eq
+for __DeskEntries<LightingEffect, LightingEntries> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<LightingEffect>>;
+        let _: ::core::cmp::AssertParamIsEq<
+            ::core::option::Option<::core::primitive::usize>,
+        >;
+        let _: ::core::cmp::AssertParamIsEq<LightingEntries>;
+    }
+}
+#[automatically_derived]
+impl<LightingEffect, LightingEntries> ::core::marker::StructuralPartialEq
+for __DeskEntries<LightingEffect, LightingEntries> {}
+#[automatically_derived]
+impl<
+    LightingEffect: ::core::cmp::PartialEq,
+    LightingEntries: ::core::cmp::PartialEq,
+> ::core::cmp::PartialEq for __DeskEntries<LightingEffect, LightingEntries> {
+    #[inline]
+    fn eq(&self, other: &__DeskEntries<LightingEffect, LightingEntries>) -> bool {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
+        __self_discr == __arg1_discr
+            && match (self, other) {
+                (
+                    __DeskEntries::Lighting {
+                        effect: __self_0,
+                        vertex: __self_1,
+                        inner: __self_2,
+                    },
+                    __DeskEntries::Lighting {
+                        effect: __arg1_0,
+                        vertex: __arg1_1,
+                        inner: __arg1_2,
+                    },
+                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
+                _ => true,
+            }
+    }
+}
+#[automatically_derived]
+impl<
+    LightingEffect: ::core::hash::Hash,
+    LightingEntries: ::core::hash::Hash,
+> ::core::hash::Hash for __DeskEntries<LightingEffect, LightingEntries> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        ::core::hash::Hash::hash(&__self_discr, state);
+        match self {
+            __DeskEntries::Lighting {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::hash::Hash::hash(__self_0, state);
+                ::core::hash::Hash::hash(__self_1, state);
+                ::core::hash::Hash::hash(__self_2, state)
+            }
+            _ => {}
+        }
+    }
+}
+#[automatically_derived]
+impl<
+    LightingEffect: ::core::fmt::Debug,
+    LightingEntries: ::core::fmt::Debug,
+> ::core::fmt::Debug for __DeskEntries<LightingEffect, LightingEntries> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __DeskEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
+            __DeskEntries::Lighting {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::fmt::Formatter::debug_struct_field3_finish(
+                    f,
+                    "Lighting",
+                    "effect",
+                    __self_0,
+                    "vertex",
+                    __self_1,
+                    "inner",
+                    &__self_2,
+                )
+            }
+        }
+    }
+}
 impl ::sotu::private::Mounts<Desk> for __DeskMounts {
     type Exits = __DeskExits<
         <Desk as ::sotu::Machine>::Effect,
@@ -371,6 +503,54 @@ impl ::sotu::private::Mounts<Desk> for __DeskMounts {
             ::core::option::Option::None => false,
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+    type Entries = __DeskEntries<
+        <lamp::Lamp as ::sotu::Machine>::Effect,
+        <<lamp::Lamp as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            lamp::Lamp,
+        >>::Entries,
+    >;
+    fn no_entries() -> Self::Entries {
+        __DeskEntries::__Empty
+    }
+    fn has_no_entries(entries: &Self::Entries) -> bool {
+        #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __DeskEntries::__Empty => true,
+            _ => false,
+        }
+    }
+    fn entry_step(
+        entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> ::sotu::private::EntryStep {
+        match entries {
+            __DeskEntries::Lighting {
+                effect: ::core::option::Option::Some(_),
+                ..
+            } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
+            __DeskEntries::Lighting {
+                vertex: child_vertex,
+                inner: inner,
+                ..
+            } if depth > 1usize => {
+                <<lamp::Lamp as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                    lamp::Lamp,
+                >>::entry_step(
+                    inner,
+                    depth - 1usize,
+                    child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
+                    leaf_depth - 1usize,
+                )
+            }
+            _ => {
+                <() as ::sotu::private::Mounts<
+                    Desk,
+                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
+            }
+        }
     }
 }
 impl ::sotu::Machine for Desk {
@@ -458,6 +638,52 @@ where
                 ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
                 exits.own = ::core::option::Option::None;
             }
+        }
+    }
+    #[doc(hidden)]
+    fn __run_entry_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut (),
+    ) {
+        match entries {
+            __DeskEntries::Lighting { effect: effect_slot, inner: inner, .. } => {
+                if depth == 1usize {
+                    if let ::core::option::Option::Some(effect) = effect_slot {
+                        match ::sotu::private::MountField::<
+                            lamp::Lamp,
+                        >::get_mut(&mut self.lamp) {
+                            ::core::option::Option::Some(submachine) => {
+                                <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                    submachine,
+                                    effect,
+                                    context,
+                                )
+                            }
+                            ::core::option::Option::None => {}
+                        };
+                        *effect_slot = ::core::option::Option::None;
+                    }
+                } else if depth > 1usize {
+                    match ::sotu::private::MountField::<
+                        lamp::Lamp,
+                    >::get_mut(&mut self.lamp) {
+                        ::core::option::Option::Some(submachine) => {
+                            <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                                submachine,
+                                inner,
+                                depth - 1usize,
+                                context,
+                            )
+                        }
+                        ::core::option::Option::None => {}
+                    };
+                }
+            }
+            __DeskEntries::__Empty => {}
         }
     }
 }
@@ -617,7 +843,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             lamp::Lamp,
                                             Desk,
-                                        >(target, State::Lighting, 1usize),
+                                        >(
+                                            target,
+                                            State::Lighting,
+                                            1usize,
+                                            |child_entries| __DeskEntries::Lighting {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __DeskExits {
@@ -1030,7 +1265,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             lamp::Lamp,
                                             Desk,
-                                        >(target, State::Lighting, 1usize),
+                                        >(
+                                            target,
+                                            State::Lighting,
+                                            1usize,
+                                            |child_entries| __DeskEntries::Lighting {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __DeskExits {

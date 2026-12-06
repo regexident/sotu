@@ -299,6 +299,138 @@ impl<Cooling: ::core::fmt::Debug> ::core::fmt::Debug for __RoomInnerExits<Coolin
         }
     }
 }
+#[doc(hidden)]
+pub enum __RoomEntries<CoolingEffect, CoolingEntries> {
+    __Empty,
+    Cooling {
+        effect: ::core::option::Option<CoolingEffect>,
+        vertex: ::core::option::Option<::core::primitive::usize>,
+        inner: CoolingEntries,
+    },
+}
+#[automatically_derived]
+impl<
+    CoolingEffect: ::core::marker::Copy,
+    CoolingEntries: ::core::marker::Copy,
+> ::core::marker::Copy for __RoomEntries<CoolingEffect, CoolingEntries> {}
+#[automatically_derived]
+impl<
+    CoolingEffect: ::core::clone::Clone,
+    CoolingEntries: ::core::clone::Clone,
+> ::core::clone::Clone for __RoomEntries<CoolingEffect, CoolingEntries> {
+    #[inline]
+    fn clone(&self) -> __RoomEntries<CoolingEffect, CoolingEntries> {
+        match self {
+            __RoomEntries::__Empty => __RoomEntries::__Empty,
+            __RoomEntries::Cooling {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                __RoomEntries::Cooling {
+                    effect: ::core::clone::Clone::clone(__self_0),
+                    vertex: ::core::clone::Clone::clone(__self_1),
+                    inner: ::core::clone::Clone::clone(__self_2),
+                }
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<CoolingEffect: ::core::cmp::Eq, CoolingEntries: ::core::cmp::Eq> ::core::cmp::Eq
+for __RoomEntries<CoolingEffect, CoolingEntries> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<CoolingEffect>>;
+        let _: ::core::cmp::AssertParamIsEq<
+            ::core::option::Option<::core::primitive::usize>,
+        >;
+        let _: ::core::cmp::AssertParamIsEq<CoolingEntries>;
+    }
+}
+#[automatically_derived]
+impl<CoolingEffect, CoolingEntries> ::core::marker::StructuralPartialEq
+for __RoomEntries<CoolingEffect, CoolingEntries> {}
+#[automatically_derived]
+impl<
+    CoolingEffect: ::core::cmp::PartialEq,
+    CoolingEntries: ::core::cmp::PartialEq,
+> ::core::cmp::PartialEq for __RoomEntries<CoolingEffect, CoolingEntries> {
+    #[inline]
+    fn eq(&self, other: &__RoomEntries<CoolingEffect, CoolingEntries>) -> bool {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
+        __self_discr == __arg1_discr
+            && match (self, other) {
+                (
+                    __RoomEntries::Cooling {
+                        effect: __self_0,
+                        vertex: __self_1,
+                        inner: __self_2,
+                    },
+                    __RoomEntries::Cooling {
+                        effect: __arg1_0,
+                        vertex: __arg1_1,
+                        inner: __arg1_2,
+                    },
+                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
+                _ => true,
+            }
+    }
+}
+#[automatically_derived]
+impl<
+    CoolingEffect: ::core::hash::Hash,
+    CoolingEntries: ::core::hash::Hash,
+> ::core::hash::Hash for __RoomEntries<CoolingEffect, CoolingEntries> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        ::core::hash::Hash::hash(&__self_discr, state);
+        match self {
+            __RoomEntries::Cooling {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::hash::Hash::hash(__self_0, state);
+                ::core::hash::Hash::hash(__self_1, state);
+                ::core::hash::Hash::hash(__self_2, state)
+            }
+            _ => {}
+        }
+    }
+}
+#[automatically_derived]
+impl<
+    CoolingEffect: ::core::fmt::Debug,
+    CoolingEntries: ::core::fmt::Debug,
+> ::core::fmt::Debug for __RoomEntries<CoolingEffect, CoolingEntries> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __RoomEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
+            __RoomEntries::Cooling {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::fmt::Formatter::debug_struct_field3_finish(
+                    f,
+                    "Cooling",
+                    "effect",
+                    __self_0,
+                    "vertex",
+                    __self_1,
+                    "inner",
+                    &__self_2,
+                )
+            }
+        }
+    }
+}
 impl ::sotu::private::Mounts<Room> for __RoomMounts {
     type Exits = __RoomExits<
         <Room as ::sotu::Machine>::Effect,
@@ -351,6 +483,54 @@ impl ::sotu::private::Mounts<Room> for __RoomMounts {
             ::core::option::Option::None => false,
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+    type Entries = __RoomEntries<
+        <fan::Fan as ::sotu::Machine>::Effect,
+        <<fan::Fan as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            fan::Fan,
+        >>::Entries,
+    >;
+    fn no_entries() -> Self::Entries {
+        __RoomEntries::__Empty
+    }
+    fn has_no_entries(entries: &Self::Entries) -> bool {
+        #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __RoomEntries::__Empty => true,
+            _ => false,
+        }
+    }
+    fn entry_step(
+        entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> ::sotu::private::EntryStep {
+        match entries {
+            __RoomEntries::Cooling {
+                effect: ::core::option::Option::Some(_),
+                ..
+            } if depth == 2usize => ::sotu::private::EntryStep::EntryEffect,
+            __RoomEntries::Cooling {
+                vertex: child_vertex,
+                inner: inner,
+                ..
+            } if depth > 2usize => {
+                <<fan::Fan as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                    fan::Fan,
+                >>::entry_step(
+                    inner,
+                    depth - 2usize,
+                    child_vertex.unwrap_or(vertex_depth.saturating_sub(2usize)),
+                    leaf_depth - 2usize,
+                )
+            }
+            _ => {
+                <() as ::sotu::private::Mounts<
+                    Room,
+                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
+            }
+        }
     }
 }
 impl ::sotu::Machine for Room {
@@ -438,6 +618,52 @@ where
                 ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
                 exits.own = ::core::option::Option::None;
             }
+        }
+    }
+    #[doc(hidden)]
+    fn __run_entry_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut (),
+    ) {
+        match entries {
+            __RoomEntries::Cooling { effect: effect_slot, inner: inner, .. } => {
+                if depth == 2usize {
+                    if let ::core::option::Option::Some(effect) = effect_slot {
+                        match ::sotu::private::MountField::<
+                            fan::Fan,
+                        >::get_mut(&mut self.fan) {
+                            ::core::option::Option::Some(submachine) => {
+                                <fan::Fan as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                    submachine,
+                                    effect,
+                                    context,
+                                )
+                            }
+                            ::core::option::Option::None => {}
+                        };
+                        *effect_slot = ::core::option::Option::None;
+                    }
+                } else if depth > 2usize {
+                    match ::sotu::private::MountField::<
+                        fan::Fan,
+                    >::get_mut(&mut self.fan) {
+                        ::core::option::Option::Some(submachine) => {
+                            <fan::Fan as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                                submachine,
+                                inner,
+                                depth - 2usize,
+                                context,
+                            )
+                        }
+                        ::core::option::Option::None => {}
+                    };
+                }
+            }
+            __RoomEntries::__Empty => {}
         }
     }
 }
@@ -604,7 +830,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             fan::Fan,
                                             Room,
-                                        >(target, State::Cooling, 2usize),
+                                        >(
+                                            target,
+                                            State::Cooling,
+                                            2usize,
+                                            |child_entries| __RoomEntries::Cooling {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __RoomExits {
@@ -1042,7 +1277,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             fan::Fan,
                                             Room,
-                                        >(target, State::Cooling, 2usize),
+                                        >(
+                                            target,
+                                            State::Cooling,
+                                            2usize,
+                                            |child_entries| __RoomEntries::Cooling {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __RoomExits {

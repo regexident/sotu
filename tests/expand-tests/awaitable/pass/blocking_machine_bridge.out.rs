@@ -310,6 +310,36 @@ mod door {
                 >>::__run_initial_effect(superstate, shared_storage, context),
             )
         }
+        fn call_effect<'ctx, 'data: 'ctx>(
+            shared_storage: &mut Self,
+            effect: &<Self as ::sotu::Machine>::Effect,
+            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        ) -> impl ::core::future::Future<Output = ()> {
+            ::core::future::ready(
+                <Door as ::sotu::blocking::IntoStateMachine>::call_effect(
+                    shared_storage,
+                    effect,
+                    context,
+                ),
+            )
+        }
+        fn run_entry_effect<'ctx, 'data: 'ctx>(
+            shared_storage: &mut Self,
+            entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                Self,
+            >>::Entries,
+            depth: usize,
+            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        ) -> impl ::core::future::Future<Output = ()> {
+            ::core::future::ready(
+                <Door as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                    shared_storage,
+                    entries,
+                    depth,
+                    context,
+                ),
+            )
+        }
         fn run_next_due_exit<'ctx, 'data: 'ctx>(
             shared_storage: &mut Self,
             exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
@@ -671,6 +701,138 @@ impl<Loading: ::core::fmt::Debug> ::core::fmt::Debug for __HallInnerExits<Loadin
         }
     }
 }
+#[doc(hidden)]
+pub enum __HallEntries<LoadingEffect, LoadingEntries> {
+    __Empty,
+    Loading {
+        effect: ::core::option::Option<LoadingEffect>,
+        vertex: ::core::option::Option<::core::primitive::usize>,
+        inner: LoadingEntries,
+    },
+}
+#[automatically_derived]
+impl<
+    LoadingEffect: ::core::marker::Copy,
+    LoadingEntries: ::core::marker::Copy,
+> ::core::marker::Copy for __HallEntries<LoadingEffect, LoadingEntries> {}
+#[automatically_derived]
+impl<
+    LoadingEffect: ::core::clone::Clone,
+    LoadingEntries: ::core::clone::Clone,
+> ::core::clone::Clone for __HallEntries<LoadingEffect, LoadingEntries> {
+    #[inline]
+    fn clone(&self) -> __HallEntries<LoadingEffect, LoadingEntries> {
+        match self {
+            __HallEntries::__Empty => __HallEntries::__Empty,
+            __HallEntries::Loading {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                __HallEntries::Loading {
+                    effect: ::core::clone::Clone::clone(__self_0),
+                    vertex: ::core::clone::Clone::clone(__self_1),
+                    inner: ::core::clone::Clone::clone(__self_2),
+                }
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<LoadingEffect: ::core::cmp::Eq, LoadingEntries: ::core::cmp::Eq> ::core::cmp::Eq
+for __HallEntries<LoadingEffect, LoadingEntries> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<LoadingEffect>>;
+        let _: ::core::cmp::AssertParamIsEq<
+            ::core::option::Option<::core::primitive::usize>,
+        >;
+        let _: ::core::cmp::AssertParamIsEq<LoadingEntries>;
+    }
+}
+#[automatically_derived]
+impl<LoadingEffect, LoadingEntries> ::core::marker::StructuralPartialEq
+for __HallEntries<LoadingEffect, LoadingEntries> {}
+#[automatically_derived]
+impl<
+    LoadingEffect: ::core::cmp::PartialEq,
+    LoadingEntries: ::core::cmp::PartialEq,
+> ::core::cmp::PartialEq for __HallEntries<LoadingEffect, LoadingEntries> {
+    #[inline]
+    fn eq(&self, other: &__HallEntries<LoadingEffect, LoadingEntries>) -> bool {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
+        __self_discr == __arg1_discr
+            && match (self, other) {
+                (
+                    __HallEntries::Loading {
+                        effect: __self_0,
+                        vertex: __self_1,
+                        inner: __self_2,
+                    },
+                    __HallEntries::Loading {
+                        effect: __arg1_0,
+                        vertex: __arg1_1,
+                        inner: __arg1_2,
+                    },
+                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
+                _ => true,
+            }
+    }
+}
+#[automatically_derived]
+impl<
+    LoadingEffect: ::core::hash::Hash,
+    LoadingEntries: ::core::hash::Hash,
+> ::core::hash::Hash for __HallEntries<LoadingEffect, LoadingEntries> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        ::core::hash::Hash::hash(&__self_discr, state);
+        match self {
+            __HallEntries::Loading {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::hash::Hash::hash(__self_0, state);
+                ::core::hash::Hash::hash(__self_1, state);
+                ::core::hash::Hash::hash(__self_2, state)
+            }
+            _ => {}
+        }
+    }
+}
+#[automatically_derived]
+impl<
+    LoadingEffect: ::core::fmt::Debug,
+    LoadingEntries: ::core::fmt::Debug,
+> ::core::fmt::Debug for __HallEntries<LoadingEffect, LoadingEntries> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __HallEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
+            __HallEntries::Loading {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::fmt::Formatter::debug_struct_field3_finish(
+                    f,
+                    "Loading",
+                    "effect",
+                    __self_0,
+                    "vertex",
+                    __self_1,
+                    "inner",
+                    &__self_2,
+                )
+            }
+        }
+    }
+}
 impl ::sotu::private::Mounts<Hall> for __HallMounts {
     type Exits = __HallExits<
         <Hall as ::sotu::Machine>::Effect,
@@ -723,6 +885,54 @@ impl ::sotu::private::Mounts<Hall> for __HallMounts {
             ::core::option::Option::None => false,
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+    type Entries = __HallEntries<
+        <door::Door as ::sotu::Machine>::Effect,
+        <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            door::Door,
+        >>::Entries,
+    >;
+    fn no_entries() -> Self::Entries {
+        __HallEntries::__Empty
+    }
+    fn has_no_entries(entries: &Self::Entries) -> bool {
+        #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __HallEntries::__Empty => true,
+            _ => false,
+        }
+    }
+    fn entry_step(
+        entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> ::sotu::private::EntryStep {
+        match entries {
+            __HallEntries::Loading {
+                effect: ::core::option::Option::Some(_),
+                ..
+            } if depth == 2usize => ::sotu::private::EntryStep::EntryEffect,
+            __HallEntries::Loading {
+                vertex: child_vertex,
+                inner: inner,
+                ..
+            } if depth > 2usize => {
+                <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                    door::Door,
+                >>::entry_step(
+                    inner,
+                    depth - 2usize,
+                    child_vertex.unwrap_or(vertex_depth.saturating_sub(2usize)),
+                    leaf_depth - 2usize,
+                )
+            }
+            _ => {
+                <() as ::sotu::private::Mounts<
+                    Hall,
+                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
+            }
+        }
     }
 }
 impl ::sotu::Machine for Hall {
@@ -810,6 +1020,52 @@ where
                 ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
                 exits.own = ::core::option::Option::None;
             }
+        }
+    }
+    #[doc(hidden)]
+    fn __run_entry_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut (),
+    ) {
+        match entries {
+            __HallEntries::Loading { effect: effect_slot, inner: inner, .. } => {
+                if depth == 2usize {
+                    if let ::core::option::Option::Some(effect) = effect_slot {
+                        match ::sotu::private::MountField::<
+                            door::Door,
+                        >::get_mut(&mut self.door) {
+                            ::core::option::Option::Some(submachine) => {
+                                <door::Door as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                    submachine,
+                                    effect,
+                                    context,
+                                )
+                            }
+                            ::core::option::Option::None => {}
+                        };
+                        *effect_slot = ::core::option::Option::None;
+                    }
+                } else if depth > 2usize {
+                    match ::sotu::private::MountField::<
+                        door::Door,
+                    >::get_mut(&mut self.door) {
+                        ::core::option::Option::Some(submachine) => {
+                            <door::Door as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                                submachine,
+                                inner,
+                                depth - 2usize,
+                                context,
+                            )
+                        }
+                        ::core::option::Option::None => {}
+                    };
+                }
+            }
+            __HallEntries::__Empty => {}
         }
     }
 }
@@ -978,7 +1234,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             door::Door,
                                             Hall,
-                                        >(target, State::Loading, 2usize),
+                                        >(
+                                            target,
+                                            State::Loading,
+                                            2usize,
+                                            |child_entries| __HallEntries::Loading {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __HallExits {
@@ -1427,7 +1692,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             door::Door,
                                             Hall,
-                                        >(target, State::Loading, 2usize),
+                                        >(
+                                            target,
+                                            State::Loading,
+                                            2usize,
+                                            |child_entries| __HallEntries::Loading {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __HallExits {
@@ -1712,6 +1986,36 @@ where
             > as ::sotu::blocking::Superstate<
                 Hall,
             >>::__run_initial_effect(superstate, shared_storage, context),
+        )
+    }
+    fn call_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        effect: &<Self as ::sotu::Machine>::Effect,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        ::core::future::ready(
+            <Hall as ::sotu::blocking::IntoStateMachine>::call_effect(
+                shared_storage,
+                effect,
+                context,
+            ),
+        )
+    }
+    fn run_entry_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        ::core::future::ready(
+            <Hall as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                shared_storage,
+                entries,
+                depth,
+                context,
+            ),
         )
     }
     fn run_next_due_exit<'ctx, 'data: 'ctx>(

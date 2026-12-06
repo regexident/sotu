@@ -12,6 +12,55 @@ note: required by a bound in `sotu::Machine::Mounts`
    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Machine::Mounts`
 
 error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mounts = ();`
+   --> /tests/expand-tests/api/fail/invalid_mounts.rs:<ROW>:<COL>
+    |
+ 28 |     fn initial() -> StateTarget<Self> {
+    |                     ^^^^^^^^^^^^^^^^^ within `StateTarget<Blinky>`, the trait `Mounts<Blinky>` is not implemented for `u8`
+    |
+    = help: the trait `Mounts<M>` is implemented for `()`
+note: required because it appears within the type `StateTarget<Blinky>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+220 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: the return type of a function must have a statically known size
+
+error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mounts = ();`
+   --> /tests/expand-tests/api/fail/invalid_mounts.rs:<ROW>:<COL>
+    |
+ 29 |         StateTarget::new(State::On)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ within `StateTarget<Blinky>`, the trait `Mounts<Blinky>` is not implemented for `u8`
+    |
+    = help: the trait `Mounts<M>` is implemented for `()`
+note: required because it appears within the type `StateTarget<Blinky>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+220 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: the return type of a function must have a statically known size
+
+error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mounts = ();`
+   --> /tests/expand-tests/api/fail/invalid_mounts.rs:<ROW>:<COL>
+    |
+ 57 |         Outcome::Transition(StateTarget::new(target).into(), Log::Toggled)
+    |                                                      ^^^^ within `StateTarget<Blinky>`, the trait `Mounts<Blinky>` is not implemented for `u8`
+    |
+    = help: the trait `Mounts<M>` is implemented for `()`
+note: required because it appears within the type `StateTarget<Blinky>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+220 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+note: required by a bound in `into`
+   --> /Users/vincent/.rustup/toolchains/1.91.0-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
+    |
+451 | pub const trait Into<T>: Sized {
+    |                          ^^^^^ required by this bound in `Into::into`
+...
+455 |     fn into(self) -> T;
+    |        ---- required by a bound in this associated function
+
+error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mounts = ();`
   --> /tests/expand-tests/api/fail/invalid_mounts.rs:<ROW>:<COL>
    |
 71 |     let decision =
