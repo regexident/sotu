@@ -41,9 +41,11 @@ macro_rules! docks {
                 Wait(Wait),
             }
 
-            /// A pump.
+            /// A pump that counts the entries of its leaf.
             #[derive(Default, Debug)]
-            pub(crate) struct Pump;
+            pub(crate) struct Pump {
+                pub(crate) entered: u32,
+            }
 
             #[state_machine(
                 initial = Target::history(CompositeState::Region).with("child.initial"),
@@ -91,8 +93,9 @@ macro_rules! docks {
                     trace.push("region.exit");
                 }
 
-                fn leaf_entry(trace: &mut Trace) {
+                fn leaf_entry(&mut self, trace: &mut Trace) {
                     trace.push("leaf.entry");
+                    self.entered += 1;
                 }
 
                 fn leaf_exit(trace: &mut Trace) {
@@ -127,6 +130,8 @@ macro_rules! docks {
             pub(crate) enum Command {
                 /// Enters `DockA` with the target of its function.
                 EnterA,
+                /// Enters `DockB` with the target of its function.
+                EnterB,
                 /// Leaves `Group`.
                 Leave,
                 /// Enters the history of `Group`.
@@ -141,10 +146,11 @@ macro_rules! docks {
                 Wait(Wait),
             }
 
-            /// A bay that owns one pump for its submachine state.
+            /// A bay that owns one pump for each of its submachine states.
             #[derive(Default, Debug)]
             pub(crate) struct Bay {
                 pub(crate) dock_a: Pump,
+                pub(crate) dock_b: Pump,
             }
 
             #[state_machine(
@@ -200,10 +206,32 @@ macro_rules! docks {
                     entry = dock_a_entry,
                     exit = dock_a_exit,
                 )]
-                $($parent)? fn dock_a(trace: &mut Trace) -> Outcome<Self> {
+                $($parent)? fn dock_a(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("a.event");
 
-                    Unhandled
+                    match event {
+                        Input::Command(Command::EnterB) => {
+                            Transition(State::dock_b()).with("to_b")
+                        }
+                        _ => Unhandled,
+                    }
+                }
+
+                #[submachine_state(
+                    machine = Pump,
+                    field = dock_b,
+                    entry = dock_b_entry,
+                    exit = dock_b_exit,
+                )]
+                $($parent)? fn dock_b(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("b.event");
+
+                    match event {
+                        Input::Command(Command::EnterA) => {
+                            Transition(State::dock_a()).with("to_a")
+                        }
+                        _ => Unhandled,
+                    }
                 }
 
                 fn idle_entry(trace: &mut Trace) {
@@ -228,6 +256,14 @@ macro_rules! docks {
 
                 fn dock_a_exit(trace: &mut Trace) {
                     trace.push("a.exit");
+                }
+
+                fn dock_b_entry(trace: &mut Trace) {
+                    trace.push("b.entry");
+                }
+
+                fn dock_b_exit(trace: &mut Trace) {
+                    trace.push("b.exit");
                 }
 
                 #[effect]

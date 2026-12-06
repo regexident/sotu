@@ -1,5 +1,6 @@
-//! Tests of the history of a generated child, which the parent keeps in its
-//! generated history.
+//! Tests of what a generated parent keeps for its children between the
+//! activations of its submachine states: the history of a child, which the
+//! parent keeps in its generated history, and the data of a child.
 //!
 //! The scenarios run in each combination of modes, with the same steps and the
 //! same expected traces.
@@ -76,4 +77,64 @@ fn a_history_target_of_the_parent_that_restores_a_submachine_state_enters_its_ch
         ]
     );
     assert_eq!(machine.state(), Some(&State::DockA(pump::State::Side)));
+}
+
+// uml[verify sm.sub.distinct-instantiation]
+// sotu[verify submachine.field]
+#[test]
+fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
+    let (mut machine, _) = init_bay(Default::default());
+
+    run_bay(&mut machine, Input::Command(Command::EnterA));
+    run_bay(&mut machine, Input::Step(Step));
+    let to_b = run_bay(&mut machine, Input::Command(Command::EnterB));
+
+    // The history of `DockA` holds `Side`. `DockB` has no history, so that its
+    // pump starts in `Leaf`.
+    assert_eq!(
+        to_b,
+        [
+            "a.event",
+            "side.exit",
+            "region.exit",
+            "a.exit",
+            "group.exit",
+            "to_b",
+            "b.entry",
+            "child.initial",
+            "region.entry",
+            "leaf.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::DockB(pump::State::Leaf)));
+    assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 1));
+
+    let to_a = run_bay(&mut machine, Input::Command(Command::EnterA));
+
+    // `DockA` resumes in `Side` and does not enter `Leaf`. The history of
+    // `DockB` now holds `Leaf`.
+    assert_eq!(
+        to_a,
+        [
+            "b.event",
+            "leaf.exit",
+            "region.exit",
+            "b.exit",
+            "to_a",
+            "group.entry",
+            "a.entry",
+            "child.initial",
+            "region.entry",
+            "side.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Side)));
+    assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 1));
+
+    run_bay(&mut machine, Input::Command(Command::EnterB));
+
+    // `DockB` resumes in `Leaf` and counts its second entry. `DockA` stays at
+    // one.
+    assert_eq!(machine.state(), Some(&State::DockB(pump::State::Leaf)));
+    assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 2));
 }
