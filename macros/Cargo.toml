@@ -15,7 +15,7 @@ async = []
 [dependencies]
 proc-macro2 = "1"
 quote = "1"
-syn = { version = "2", features = ["full", "visit", "visit-mut", "extra-traits"] }
+syn = { version = "3", features = ["full", "visit", "visit-mut", "extra-traits"] }
 
 [dev-dependencies]
 proptest = "1.12"
