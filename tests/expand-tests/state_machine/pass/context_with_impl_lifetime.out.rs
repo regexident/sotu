@@ -62,6 +62,12 @@ impl<'a> ::sotu::private::Submachine for Tagger<'a> {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = Tagged<'ctx, 'data, 'a>;
     type Superstate<'sub> = () where Self: 'sub;
+    type EntryPoint = ::core::convert::Infallible;
+    fn __enter(
+        entry_point: Self::EntryPoint,
+    ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+        match entry_point {}
+    }
 }
 impl<'a> ::sotu::private::BlockingSubmachine for Tagger<'a> {}
 impl<'a> ::sotu::private::ExitPointlessSubmachine for Tagger<'a> {}

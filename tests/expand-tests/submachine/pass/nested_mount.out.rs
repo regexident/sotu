@@ -62,6 +62,12 @@ mod inner {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
+        type EntryPoint = ::core::convert::Infallible;
+        fn __enter(
+            entry_point: Self::EntryPoint,
+        ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+            match entry_point {}
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Inner {}
     impl ::sotu::private::ExitPointlessSubmachine for Inner {}
@@ -90,6 +96,13 @@ mod outer {
         Nested(<inner::Inner as ::sotu::Machine>::State),
     }
     impl State {
+        ///
+        /// Return the state that enters the mounted machine at the arbitrary leaf
+        /// `state`, bypassing its initial transition and its entry points.
+        ///
+        /// This extends UML and weakens the encapsulation of the mounted machine,
+        /// whose parent names one of its leaves. It exists so that history kept by
+        /// the parent can restore the configuration of the mounted machine.
         pub fn nested(state: <inner::Inner as ::sotu::Machine>::State) -> Self {
             Self::Nested(state)
         }
@@ -112,6 +125,40 @@ mod outer {
                     ),
                 ),
                 1usize,
+            )
+        }
+        /// Return a target that enters the mounted machine through `entry_point`.
+        ///
+        /// The target names the mount node, so a transition to it exits and re-enters
+        /// that node. After the entry action of the mount, the entry effect of the entry
+        /// point runs through the effect handler of the mounted machine, which is then
+        /// entered down to the target of its entry point handler instead of through its
+        /// initial transition. A mounted machine without entry points has the
+        /// uninhabited entry point type `Infallible`, so the function can not be called.
+        pub fn nested_via(
+            entry_point: <inner::Inner as ::sotu::private::Submachine>::EntryPoint,
+        ) -> ::sotu::StateTarget<Outer> {
+            let (target, effect) = <inner::Inner as ::sotu::private::Submachine>::__enter(
+                entry_point,
+            );
+            let (leaf, vertex, inner) = ::sotu::private::target_parts::<
+                inner::Inner,
+            >(target);
+            ::sotu::private::entry_target::<
+                Outer,
+            >(
+                State::Nested(leaf),
+                1usize,
+                __OuterEntries::Nested {
+                    effect: ::core::option::Option::Some(effect),
+                    vertex: ::core::option::Option::Some(
+                        ::core::option::Option::unwrap_or(
+                            vertex,
+                            ::core::primitive::usize::MAX,
+                        ),
+                    ),
+                    inner: inner,
+                },
             )
         }
     }
@@ -1291,6 +1338,12 @@ mod outer {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+        type EntryPoint = ::core::convert::Infallible;
+        fn __enter(
+            entry_point: Self::EntryPoint,
+        ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+            match entry_point {}
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Outer {}
     impl ::sotu::private::ExitPointlessSubmachine for Outer {}
@@ -1346,6 +1399,13 @@ pub enum State {
     Holding(<outer::Outer as ::sotu::Machine>::State),
 }
 impl State {
+    ///
+    /// Return the state that enters the mounted machine at the arbitrary leaf
+    /// `state`, bypassing its initial transition and its entry points.
+    ///
+    /// This extends UML and weakens the encapsulation of the mounted machine,
+    /// whose parent names one of its leaves. It exists so that history kept by
+    /// the parent can restore the configuration of the mounted machine.
     pub fn holding(state: <outer::Outer as ::sotu::Machine>::State) -> Self {
         Self::Holding(state)
     }
@@ -1368,6 +1428,40 @@ impl Superstate<'_> {
                 ),
             ),
             1usize,
+        )
+    }
+    /// Return a target that enters the mounted machine through `entry_point`.
+    ///
+    /// The target names the mount node, so a transition to it exits and re-enters
+    /// that node. After the entry action of the mount, the entry effect of the entry
+    /// point runs through the effect handler of the mounted machine, which is then
+    /// entered down to the target of its entry point handler instead of through its
+    /// initial transition. A mounted machine without entry points has the
+    /// uninhabited entry point type `Infallible`, so the function can not be called.
+    pub fn holding_via(
+        entry_point: <outer::Outer as ::sotu::private::Submachine>::EntryPoint,
+    ) -> ::sotu::StateTarget<Nest> {
+        let (target, effect) = <outer::Outer as ::sotu::private::Submachine>::__enter(
+            entry_point,
+        );
+        let (leaf, vertex, inner) = ::sotu::private::target_parts::<
+            outer::Outer,
+        >(target);
+        ::sotu::private::entry_target::<
+            Nest,
+        >(
+            State::Holding(leaf),
+            1usize,
+            __NestEntries::Holding {
+                effect: ::core::option::Option::Some(effect),
+                vertex: ::core::option::Option::Some(
+                    ::core::option::Option::unwrap_or(
+                        vertex,
+                        ::core::primitive::usize::MAX,
+                    ),
+                ),
+                inner: inner,
+            },
         )
     }
 }
@@ -2526,6 +2620,12 @@ impl ::sotu::private::Submachine for Nest {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    type EntryPoint = ::core::convert::Infallible;
+    fn __enter(
+        entry_point: Self::EntryPoint,
+    ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+        match entry_point {}
+    }
 }
 impl ::sotu::private::BlockingSubmachine for Nest {}
 impl ::sotu::private::ExitPointlessSubmachine for Nest {}

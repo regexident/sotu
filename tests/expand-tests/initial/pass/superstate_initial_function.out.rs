@@ -174,6 +174,12 @@ impl<const WATTS: u32> ::sotu::private::Submachine for Lamp<WATTS> {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate where Self: 'sub;
+    type EntryPoint = ::core::convert::Infallible;
+    fn __enter(
+        entry_point: Self::EntryPoint,
+    ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+        match entry_point {}
+    }
 }
 impl<const WATTS: u32> ::sotu::private::BlockingSubmachine for Lamp<WATTS> {}
 impl<const WATTS: u32> ::sotu::private::ExitPointlessSubmachine for Lamp<WATTS> {}

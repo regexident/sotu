@@ -1,0 +1,6 @@
+error: entry point handlers can not define their generics themselves
+  --> /tests/expand-tests/entry_point/fail/entry_point_handler_generics.rs:<ROW>:<COL>
+   |
+15 |     fn enter<T>(entry_point: Entry) -> (StateTarget<Self>, ()) {
+   |             ^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

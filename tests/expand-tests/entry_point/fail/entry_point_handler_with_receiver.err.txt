@@ -1,0 +1,6 @@
+error: entry point handlers take only `entry_point`; they run before the instance exists
+  --> /tests/expand-tests/entry_point/fail/entry_point_handler_with_receiver.rs:<ROW>:<COL>
+   |
+15 |     fn enter(&self, entry_point: Entry) -> (StateTarget<Self>, ()) {
+   |              ^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
