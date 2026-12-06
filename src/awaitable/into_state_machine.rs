@@ -105,6 +105,21 @@ pub trait IntoStateMachine: Machine<State: State<Self>> {
         core::future::ready(())
     }
 
+    /// Run the entry effect that `entries` carries for the level at `depth` and
+    /// remove it from the record once its handler completed.
+    ///
+    /// The default does nothing, because the record of a machine without mounts
+    /// carries no entry effect.
+    #[doc(hidden)]
+    fn __run_entry_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        _entries: &mut <Self::Mounts as private::Mounts<Self>>::Entries,
+        _depth: usize,
+        _context: &mut Self::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()> {
+        core::future::ready(())
+    }
+
     /// Run the innermost effect of `exits` that is due at `progress` and remove
     /// it from the record once it completed.
     #[doc(hidden)]

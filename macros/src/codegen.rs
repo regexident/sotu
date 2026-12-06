@@ -508,7 +508,7 @@ fn into_state_machine_impl(ir: &Ir) -> TokenStream {
     let mode = ir.mode;
     let machine = &ir.machine;
     let shared_storage = &machine.shared_storage;
-    // The exit runner calls into the mounted machines, which takes the same
+    // The effect runners call into the mounted machines, which takes the same
     // bounds as the dispatch into them.
     let generics = with_mount_bounds(&machine.generics, &ir.mounts, mode);
     let (impl_generics, _, where_clause) = generics.split_for_impl();
@@ -522,6 +522,11 @@ fn into_state_machine_impl(ir: &Ir) -> TokenStream {
         .as_ref()
         .map(|records| exit_runner_method(machine, &ir.mounts, records, mode));
 
+    let entry_runner = ir
+        .exit_records
+        .as_ref()
+        .map(|records| entry_runner_method(machine, &ir.mounts, records, mode));
+
     quote! {
         impl #impl_generics #module::IntoStateMachine for #shared_storage #where_clause {
             #items
@@ -531,6 +536,8 @@ fn into_state_machine_impl(ir: &Ir) -> TokenStream {
             #effect
 
             #exit_runner
+
+            #entry_runner
         }
     }
 }
@@ -1017,6 +1024,95 @@ fn entry_record_items(
     (record, items)
 }
 
+/// Generate the `__run_entry_effect` override of a machine with mounts, which
+/// runs the entry effect that the record carries for a mount node, or hands a
+/// level inside a mounted machine to that machine.
+///
+/// An effect runs through the effect handler of the mounted machine with its
+/// storage and context. The effect of an absent instance, which only user code
+/// can cause, is dropped.
+fn entry_runner_method(
+    machine: &MachineIr,
+    mounts: &[MountIr],
+    records: &ExitRecordIr,
+    mode: Mode,
+) -> TokenStream {
+    let context_type = &machine.context_type;
+    let entries_type = &records.names.entries;
+    let awaited = awaited(mode);
+    let receiver = Ident::new("self", Span::call_site());
+    let entries = generated_ident("entries");
+    let depth = generated_ident("depth");
+    let context = generated_ident("context");
+    let effect = generated_ident("effect");
+    let effect_slot = generated_ident("effect_slot");
+    let submachine = generated_ident("submachine");
+    let inner = generated_ident("inner");
+
+    let arms = mounts.iter().map(|mount| {
+        let MountIr {
+            variant,
+            machine,
+            depth: mount_depth,
+            ..
+        } = mount;
+
+        let call_effect = child_call(machine, mode, ChildCall::Effect);
+        let run_deeper = child_call(machine, mode, ChildCall::EntryEffect);
+
+        let run = child_context_call(
+            mount,
+            |context| quote!(#call_effect(#submachine, #effect, #context)#awaited),
+        );
+
+        let delegate = child_context_call(mount, |context| {
+            quote!(#run_deeper(#submachine, #inner, #depth - #mount_depth, #context)#awaited)
+        });
+
+        let run = instance_call(mount, &receiver, &run, &quote!(()));
+        let delegate = instance_call(mount, &receiver, &delegate, &quote!(()));
+
+        // The effect leaves the record only after its call completed.
+        quote! {
+            #entries_type::#variant { effect: #effect_slot, inner: #inner, .. } => {
+                if #depth == #mount_depth {
+                    if let ::core::option::Option::Some(#effect) = #effect_slot {
+                        #run;
+                        *#effect_slot = ::core::option::Option::None;
+                    }
+                } else if #depth > #mount_depth {
+                    #delegate;
+                }
+            }
+        }
+    });
+
+    let body = method_body(
+        mode,
+        quote! {
+            match #entries {
+                #(#arms)*
+                #entries_type::__Empty => {}
+            }
+        },
+    );
+
+    let output = method_output(mode, None);
+
+    quote! {
+        #[doc(hidden)]
+        fn __run_entry_effect<'ctx, 'data: 'ctx>(
+            &mut self,
+            #entries: &mut <<Self as ::sotu::Machine>::Mounts
+                as ::sotu::private::Mounts<Self>>::Entries,
+            #depth: usize,
+            #context: &mut #context_type,
+        ) #output {
+            #body
+        }
+    }
+}
+
 /// Generate the `__run_next_due_exit` override of a machine with mounts, which
 /// runs the innermost due effect of the record of the active mount before the
 /// machine's own.
@@ -1376,6 +1472,14 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
         #superstate_trait::__run_initial_effect(superstate, shared_storage, context)
     });
 
+    let call_effect = ready(quote! {
+        #machine_trait::call_effect(shared_storage, effect, context)
+    });
+
+    let run_entry_effect = ready(quote! {
+        #machine_trait::__run_entry_effect(shared_storage, entries, depth, context)
+    });
+
     let run_next_due_exit = ready(quote! {
         #machine_trait::__run_next_due_exit(shared_storage, exits, progress, context)
     });
@@ -1523,6 +1627,24 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
             Self: 'sub,
         {
             #run_superstate_initial_effect
+        }
+
+        fn call_effect<'ctx, 'data: 'ctx>(
+            shared_storage: &mut Self,
+            effect: &<Self as ::sotu::Machine>::Effect,
+            context: &mut #context,
+        ) -> #unit_future {
+            #call_effect
+        }
+
+        fn run_entry_effect<'ctx, 'data: 'ctx>(
+            shared_storage: &mut Self,
+            entries: &mut <<Self as ::sotu::Machine>::Mounts
+                as ::sotu::private::Mounts<Self>>::Entries,
+            depth: usize,
+            context: &mut #context,
+        ) -> #unit_future {
+            #run_entry_effect
         }
 
         fn run_next_due_exit<'ctx, 'data: 'ctx>(
@@ -1970,6 +2092,10 @@ enum ChildCall {
     InternalTransitionNesting,
     BeforeInternalTransition,
     AfterInternalTransition,
+    /// Running an effect through the effect handler of the child.
+    Effect,
+    /// Running the entry effect that a record of the child carries.
+    EntryEffect,
     /// Running the next due exit effect of a record of the child.
     NextDueExit,
 }
@@ -2045,6 +2171,11 @@ fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
         ChildCall::AfterInternalTransition => (
             quote!(#state_trait::__after_internal_transition),
             "after_internal_transition",
+        ),
+        ChildCall::Effect => (quote!(#machine_trait::call_effect), "call_effect"),
+        ChildCall::EntryEffect => (
+            quote!(#machine_trait::__run_entry_effect),
+            "run_entry_effect",
         ),
         ChildCall::NextDueExit => (
             quote!(#machine_trait::__run_next_due_exit),

@@ -518,6 +518,28 @@ pub trait AwaitableSubmachine: Submachine {
     where
         Self: 'sub;
 
+    /// Run `effect` through the effect handler of the machine.
+    ///
+    /// A parent calls it with an entry effect of this machine.
+    fn call_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        effect: &<Self as crate::Machine>::Effect,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()>;
+
+    /// Run the entry effect that `entries` carries for the level at `depth` and
+    /// remove it from the record once it completed.
+    ///
+    /// `depth` counts the levels of this machine. If the returned future is
+    /// dropped before it completed, the effect stays in `entries` and the next
+    /// call runs it again from its start.
+    fn run_entry_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        entries: &mut <<Self as crate::Machine>::Mounts as Mounts<Self>>::Entries,
+        depth: usize,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()>;
+
     /// Run the innermost effect of `exits` that is due at `progress` and remove
     /// it from the record once it completed.
     ///
