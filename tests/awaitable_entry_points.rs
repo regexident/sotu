@@ -137,6 +137,131 @@ mod hall {
     }
 }
 
+// MARK: Vault
+
+mod vault {
+    use sotu::prelude::*;
+
+    use super::{pending_once, trace};
+
+    /// A child whose entry points target a superstate with an initial effect,
+    /// or a leaf inside it.
+    #[derive(Default)]
+    pub struct Vault;
+
+    #[derive(Event)]
+    pub enum Event {}
+
+    pub enum VaultEffect {
+        Reach,
+        Unpack,
+    }
+
+    pub enum VaultEntry {
+        Upper,
+        Shelf,
+    }
+
+    #[state_machine(
+        initial = State::lower(),
+        entry_point = VaultEntry,
+        effect = VaultEffect
+    )]
+    impl Vault {
+        #[entry_point_handler]
+        fn enter(entry_point: VaultEntry) -> (StateTarget<Self>, VaultEffect) {
+            match entry_point {
+                VaultEntry::Upper => (State::upper().into(), VaultEffect::Reach),
+                VaultEntry::Shelf => (Superstate::shelf(), VaultEffect::Reach),
+            }
+        }
+
+        #[initial]
+        fn shelf_initial() -> (StateTarget<Self>, VaultEffect) {
+            (State::lower().into(), VaultEffect::Unpack)
+        }
+
+        #[superstate(initial = shelf_initial, entry_action = enter_shelf)]
+        fn shelf() -> Outcome<Self> {
+            Super
+        }
+
+        #[state(superstate = shelf, entry_action = enter_lower)]
+        fn lower(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[state(superstate = shelf, entry_action = enter_upper)]
+        fn upper(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[action]
+        fn enter_shelf() {
+            trace::record("enter shelf");
+        }
+
+        #[action]
+        fn enter_lower() {
+            trace::record("enter lower");
+        }
+
+        #[action]
+        fn enter_upper() {
+            trace::record("enter upper");
+        }
+
+        #[effect_handler]
+        async fn apply(effect: &VaultEffect) {
+            trace::record(match effect {
+                VaultEffect::Reach => "vault entry effect",
+                VaultEffect::Unpack => "shelf initial effect",
+            });
+            pending_once().await;
+        }
+    }
+}
+
+// MARK: Bank
+
+mod bank {
+    use sotu::prelude::*;
+
+    use super::vault;
+
+    #[derive(Default)]
+    pub struct Bank {
+        pub vault: Option<vault::Vault>,
+    }
+
+    pub enum Event {
+        ToLeaf,
+        ToShelf,
+    }
+
+    #[state_machine(initial = State::lobby(), awaitable)]
+    impl Bank {
+        #[state]
+        fn lobby(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::ToLeaf => Transition(
+                    Superstate::strongroom_via(vault::VaultEntry::Upper).into(),
+                    (),
+                ),
+                Event::ToShelf => Transition(
+                    Superstate::strongroom_via(vault::VaultEntry::Shelf).into(),
+                    (),
+                ),
+            }
+        }
+
+        #[submachine(machine = vault::Vault, field = vault)]
+        fn strongroom() -> Outcome<Self> {
+            Super
+        }
+    }
+}
+
 // MARK: Tests
 
 #[test]
@@ -185,6 +310,43 @@ fn direct_entry_runs_no_child_initial_or_entry_effect() {
             "door created",
             "doorway enter",
             "door enter ajar"
+        ]
+    );
+}
+
+#[test]
+fn entry_point_into_a_nested_leaf_runs_no_enclosing_initial_effect() {
+    block_on(async {
+        let mut machine = bank::Bank::default().state_machine();
+        machine.init(&mut ()).await;
+        trace::take();
+
+        machine.handle(bank::Event::ToLeaf, &mut ()).await;
+    });
+
+    assert_eq!(
+        trace::take(),
+        ["vault entry effect", "enter shelf", "enter upper"]
+    );
+}
+
+#[test]
+fn entry_point_into_a_composite_runs_its_initial_effect() {
+    block_on(async {
+        let mut machine = bank::Bank::default().state_machine();
+        machine.init(&mut ()).await;
+        trace::take();
+
+        machine.handle(bank::Event::ToShelf, &mut ()).await;
+    });
+
+    assert_eq!(
+        trace::take(),
+        [
+            "vault entry effect",
+            "enter shelf",
+            "shelf initial effect",
+            "enter lower"
         ]
     );
 }
