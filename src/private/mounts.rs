@@ -13,6 +13,13 @@
 /// the innermost due effect and removes it from the record once its handler
 /// completed. An engine that calls it while `has_due_exit` holds therefore
 /// terminates.
+///
+/// A record of type [`Mounts::Entries`] holds the entry effects that a target
+/// carries and that have not completed yet. The engine of a machine asks
+/// [`entry_step`](Mounts::entry_step) after each level it entered. When it
+/// answers [`EntryStep::EntryEffect`], the machine's hidden
+/// `__run_entry_effect`, in either mode, runs the carried effect of that level
+/// and removes it from the record once its handler completed.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a mount set; hand-written machines declare `type Mounts = ();`"
 )]
