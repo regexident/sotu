@@ -10,6 +10,10 @@
 //! [`Door`] records its dispatch and transition hooks in [`Door::trace`],
 //! naming states in the door's own types, which shows what the child observes
 //! while it is mounted.
+//!
+//! A mounting machine can also enter the door through a [`DoorEntry`]. The
+//! effect of that entry and the entry action of `ajar` record into
+//! [`Door::entries`].
 
 use sotu::prelude::*;
 
@@ -43,6 +47,22 @@ pub enum DoorExit {
     Closed,
 }
 
+// MARK: Entry
+
+/// The entry points at which a mounting machine can enter the door.
+pub enum DoorEntry {
+    /// Enter the door ajar.
+    Ajar,
+}
+
+/// The effects of the transitions of the door machine.
+pub enum DoorEffect {
+    /// Change nothing.
+    Quiet,
+    /// Record the creak of a door that is entered ajar.
+    Creak,
+}
+
 // MARK: Machine
 
 /// A door that counts how often it was opened and records its hooks.
@@ -52,6 +72,9 @@ pub struct Door {
     pub openings: u32,
     /// The entries that the door's hooks record, oldest first.
     pub trace: Vec<&'static str>,
+    /// The records of the effect handler and of the entry action of `ajar`,
+    /// oldest first.
+    pub entries: Vec<&'static str>,
 }
 
 /// Return the entries that the dispatch hooks record before and after
@@ -87,12 +110,29 @@ fn transition_entries(source: &State, target: &State) -> (&'static str, &'static
 #[state_machine(
     initial = State::opened(),
     exit_point = DoorExit,
+    entry_point = DoorEntry,
+    effect = DoorEffect,
     before_dispatch = Self::before,
     after_dispatch = Self::after,
     before_transition = Self::enter_transition,
     after_transition = Self::leave_transition
 )]
 impl Door {
+    #[entry_point_handler]
+    fn enter(entry_point: DoorEntry) -> (StateTarget<Self>, DoorEffect) {
+        match entry_point {
+            DoorEntry::Ajar => (State::ajar().into(), DoorEffect::Creak),
+        }
+    }
+
+    #[effect_handler]
+    fn apply(&mut self, effect: &DoorEffect) {
+        match effect {
+            DoorEffect::Quiet => {}
+            DoorEffect::Creak => self.entries.push("door entry effect ajar"),
+        }
+    }
+
     fn before(&mut self, node: StateOrSuperstate<'_, State, ()>, _event: &Event) {
         self.trace.push(node_entries(node).0);
     }
@@ -114,17 +154,17 @@ impl Door {
     #[state(entry_action = count_opening)]
     fn opened(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), ()),
+            Event::Close(_) => Transition(Target::ExitPoint(DoorExit::Closed), DoorEffect::Quiet),
             Event::Open(_) => Handled,
             Event::Tick(_) => Super,
         }
     }
 
     /// The door is ajar; opening it fully enters `opened`.
-    #[state]
+    #[state(entry_action = enter_ajar)]
     fn ajar(event: &Event) -> Outcome<Self> {
         match event {
-            Event::Open(_) => Transition(State::opened().into(), ()),
+            Event::Open(_) => Transition(State::opened().into(), DoorEffect::Quiet),
             Event::Close(_) | Event::Tick(_) => Super,
         }
     }
@@ -132,5 +172,10 @@ impl Door {
     #[action]
     fn count_opening(&mut self) {
         self.openings += 1;
+    }
+
+    #[action]
+    fn enter_ajar(&mut self) {
+        self.entries.push("door enter ajar");
     }
 }
