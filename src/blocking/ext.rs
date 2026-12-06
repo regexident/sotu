@@ -2,7 +2,7 @@ use core::ops::ControlFlow;
 
 #[cfg(doc)]
 use crate::Outcome;
-use crate::private::{Dispatched, NodeOutcome, TransitionKind};
+use crate::private::{Dispatched, Mounts, NodeOutcome, TransitionKind};
 use crate::{Decision, StateOrSuperstate, StateTarget, Target};
 
 use super::{IntoStateMachine, State, Superstate};
@@ -476,6 +476,35 @@ pub(crate) fn run_initial_effect_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
             context,
             level - 1,
         );
+    }
+}
+
+/// Merge the entry effects that the initial target of the superstate `level`
+/// levels above `state` carries into `entries`.
+///
+/// `level` must be at least 1. Does nothing if `level` is not smaller than the
+/// depth of `state`.
+pub(crate) fn merge_initial_entries_level<M: IntoStateMachine>(
+    state: &mut M::State,
+    entries: &mut <M::Mounts as Mounts<M>>::Entries,
+    level: usize,
+) {
+    if let Some(mut superstate) = state.superstate() {
+        merge_superstate_initial_entries_level::<M>(&mut superstate, entries, level - 1);
+    }
+}
+
+/// Merge the entry effects that the initial target of the superstate `level`
+/// levels above `superstate` carries into `entries`.
+fn merge_superstate_initial_entries_level<M: IntoStateMachine>(
+    superstate: &mut M::Superstate<'_>,
+    entries: &mut <M::Mounts as Mounts<M>>::Entries,
+    level: usize,
+) {
+    if level == 0 {
+        <M::Mounts as Mounts<M>>::merge_entries(entries, superstate.__initial_entries());
+    } else if let Some(mut parent) = superstate.superstate() {
+        merge_superstate_initial_entries_level::<M>(&mut parent, entries, level - 1);
     }
 }
 

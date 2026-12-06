@@ -4,7 +4,7 @@ use crate::decision::Decided;
 use crate::private::{EntryStep, ExitProgress, Mounts};
 use crate::{StateTarget, Target, Termination};
 
-use super::ext::{leave_silently, run_initial_effect_level};
+use super::ext::{leave_silently, merge_initial_entries_level, run_initial_effect_level};
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the machine wrappers.
@@ -222,12 +222,15 @@ impl<M: IntoStateMachine> Inner<M> {
 
             match <M::Mounts as Mounts<M>>::entry_step(&entries, depth, vertex_depth, leaf_depth) {
                 EntryStep::Nothing => {}
-                EntryStep::InitialEffect => run_initial_effect_level::<M>(
-                    &mut self.state,
-                    &mut self.shared_storage,
-                    context,
-                    level,
-                ),
+                EntryStep::InitialEffect => {
+                    merge_initial_entries_level::<M>(&mut self.state, &mut entries, level);
+                    run_initial_effect_level::<M>(
+                        &mut self.state,
+                        &mut self.shared_storage,
+                        context,
+                        level,
+                    );
+                }
                 EntryStep::EntryEffect => {
                     self.shared_storage
                         .__run_entry_effect(&mut entries, depth, context);

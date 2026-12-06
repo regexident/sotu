@@ -20,6 +20,11 @@
 /// answers [`EntryStep::EntryEffect`], the machine's hidden
 /// `__run_entry_effect`, in either mode, runs the carried effect of that level
 /// and removes it from the record once its handler completed.
+///
+/// A node that is entered through its initial transition may carry entry
+/// effects in its initial target. The engine then merges them into the record
+/// with [`merge_entries`](Mounts::merge_entries) right after the node's entry
+/// action, so that the levels below find them through `entry_step`.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a mount set; hand-written machines declare `type Mounts = ();`"
 )]
@@ -55,6 +60,19 @@ pub trait Mounts<M: crate::Machine> {
     /// record of it.
     #[doc(hidden)]
     fn has_no_entries(entries: &Self::Entries) -> bool;
+
+    /// Add the entry effects of `added` to `entries`.
+    ///
+    /// `added` holds the effects that the initial target of a node carries. An
+    /// effect that `entries` already holds for the same mount stays as it is,
+    /// and only the records of the mounted machines merge.
+    ///
+    /// The default implementation adds nothing, which suits a mount set whose
+    /// initial targets carry no entry effects.
+    #[doc(hidden)]
+    fn merge_entries(entries: &mut Self::Entries, added: Self::Entries) {
+        let _ = (entries, added);
+    }
 
     /// Return what runs after the level at `depth` was entered, before the
     /// level below it is entered.
