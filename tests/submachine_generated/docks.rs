@@ -37,10 +37,17 @@ macro_rules! docks {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Step;
 
+            /// Makes a transition in the leaf of a pump, in its composite
+            /// state, in a submachine state that runs it and in a composite
+            /// state that contains this submachine state.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) struct Conflict;
+
             /// The events of a pump.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Step(Step),
+                Conflict(Conflict),
                 Wait(Wait),
             }
 
@@ -76,10 +83,15 @@ macro_rules! docks {
                     entry = region_entry,
                     exit = region_exit,
                 )]
-                $($child)? fn region(trace: &mut Trace) -> Outcome<Self> {
+                $($child)? fn region(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("region.event");
 
-                    Unhandled
+                    match event {
+                        Input::Conflict(_) => {
+                            Transition(State::Idle.into()).with("region.conflict")
+                        }
+                        _ => Unhandled,
+                    }
                 }
 
                 #[state(parent = region, entry = leaf_entry, exit = leaf_exit)]
@@ -88,6 +100,9 @@ macro_rules! docks {
 
                     match event {
                         Input::Step(_) => Transition(State::Side.into()).with("child.step"),
+                        Input::Conflict(_) => {
+                            Transition(State::Side.into()).with("child.conflict")
+                        }
                         Input::Wait(_) => Defer,
                     }
                 }
@@ -99,7 +114,7 @@ macro_rules! docks {
                     Unhandled
                 }
 
-                #[state(entry = idle_entry)]
+                #[state(entry = idle_entry, exit = idle_exit)]
                 $($child)? fn idle(trace: &mut Trace) -> Outcome<Self> {
                     trace.push("idle.event");
 
@@ -140,6 +155,10 @@ macro_rules! docks {
                     trace.push("idle.entry");
                 }
 
+                fn idle_exit(trace: &mut Trace) {
+                    trace.push("idle.exit");
+                }
+
                 #[effect]
                 fn apply(trace: &mut Trace, effect: &'static str) {
                     trace.push(effect);
@@ -158,7 +177,7 @@ macro_rules! docks {
         pub(crate) mod bay {
             use sotu::prelude::*;
 
-            use super::pump::{self, Pump, Step, Wait};
+            use super::pump::{self, Conflict, Pump, Step, Wait};
             use super::signal::Trace;
 
             /// The commands of a bay.
@@ -179,6 +198,7 @@ macro_rules! docks {
             pub(crate) enum Input {
                 Command(Command),
                 Step(Step),
+                Conflict(Conflict),
                 Wait(Wait),
             }
 
@@ -243,6 +263,9 @@ macro_rules! docks {
                         Input::Command(Command::Leave) => {
                             Transition(State::Idle.into()).with("leave")
                         }
+                        Input::Conflict(_) => {
+                            Transition(State::Idle.into()).with("group.conflict")
+                        }
                         _ => Unhandled,
                     }
                 }
@@ -265,6 +288,9 @@ macro_rules! docks {
                     match event {
                         Input::Command(Command::EnterB) => {
                             Transition(State::dock_b()).with("to_b")
+                        }
+                        Input::Conflict(_) => {
+                            Transition(State::Idle.into()).with("a.conflict")
                         }
                         _ => Unhandled,
                     }
