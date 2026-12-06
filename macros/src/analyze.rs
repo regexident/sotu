@@ -481,6 +481,11 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
     check_exit_point_handler_references(&mounts, &exit_point_handlers, &mut errors);
     check_unused_exit_point_handlers(&mounts, &exit_point_handlers, &mut errors);
     check_effect_handler(arguments.effect.as_ref(), &effect_handlers, &mut errors);
+    check_entry_point_handler(
+        arguments.entry_point.as_ref(),
+        &entry_point_handlers,
+        &mut errors,
+    );
     check_initial_functions(&initial_functions, &mut errors);
     check_context_declared(&context_inputs, arguments.context.is_some(), &mut errors);
     check_custom_with_derives(&arguments.state, &mut errors);
@@ -995,6 +1000,49 @@ fn check_effect_handler(
         push_error(
             errors,
             syn::Error::new_spanned(&effect_handler.name, "duplicate effect handler"),
+        );
+    }
+}
+
+/// Report an entry point type without an entry point handler, an entry point
+/// handler without an entry point type, and every entry point handler after the
+/// first.
+///
+/// The generated machine turns every entry point of its one entry point type
+/// into a target through one function, so the type and the handler only make
+/// sense together.
+fn check_entry_point_handler(
+    entry_point_type: Option<&Type>,
+    entry_point_handlers: &[EntryPointHandlerModel],
+    errors: &mut Option<syn::Error>,
+) {
+    match (entry_point_type, entry_point_handlers.first()) {
+        (Some(entry_point_type), None) => push_error(
+            errors,
+            syn::Error::new_spanned(
+                entry_point_type,
+                format!(
+                    "missing entry point handler; add an `#[entry_point_handler]` for entry \
+                     point type `{}`",
+                    type_display(entry_point_type)
+                ),
+            ),
+        ),
+        (None, Some(entry_point_handler)) => push_error(
+            errors,
+            syn::Error::new_spanned(
+                &entry_point_handler.name,
+                "entry point handler without an entry point type; declare `entry_point = ...` \
+                 on `#[state_machine]`",
+            ),
+        ),
+        (Some(_), Some(_)) | (None, None) => {}
+    }
+
+    for entry_point_handler in entry_point_handlers.iter().skip(1) {
+        push_error(
+            errors,
+            syn::Error::new_spanned(&entry_point_handler.name, "duplicate entry point handler"),
         );
     }
 }
@@ -4137,6 +4185,10 @@ mod tests {
         );
     }
 
+    fn entry_point_arguments() -> MachineArgs {
+        syn::parse_str("initial = State::on(), entry_point = Entry").unwrap()
+    }
+
     #[test]
     fn entry_point_handler_input_is_classified() {
         let arguments: MachineArgs = syn::parse_str(
@@ -4171,6 +4223,92 @@ mod tests {
 
         assert_eq!(handler.name, ident("enter"));
         assert_eq!(handler.inputs, [InputKind::EntryPoint]);
+    }
+
+    #[test]
+    fn missing_entry_point_handler_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(entry_point_arguments(), item),
+            [
+                "missing entry point handler; add an `#[entry_point_handler]` for entry point \
+                 type `Entry`"
+            ]
+        );
+    }
+
+    #[test]
+    fn entry_point_handler_without_entry_point_type_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[entry_point_handler]
+                fn enter(entry_point: Entry) {}
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(arguments(), item),
+            [
+                "entry point handler without an entry point type; declare `entry_point = ...` \
+                 on `#[state_machine]`"
+            ]
+        );
+    }
+
+    #[test]
+    fn duplicate_entry_point_handler_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[entry_point_handler]
+                fn enter(entry_point: Entry) {}
+
+                #[entry_point_handler]
+                fn again(entry_point: Entry) {}
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(entry_point_arguments(), item),
+            ["duplicate entry point handler"]
+        );
+    }
+
+    #[test]
+    fn entry_point_handler_on_non_function_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[entry_point_handler]
+                const LIMIT: u32 = 1;
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(arguments(), item),
+            ["`#[entry_point_handler]` can only be applied to functions"]
+        );
     }
 
     #[test]
