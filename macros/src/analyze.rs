@@ -409,6 +409,8 @@ enum Role {
     ExitPointHandler,
     /// An `#[effect_handler]`.
     EffectHandler,
+    /// An `#[entry_point_handler]`.
+    EntryPointHandler,
     /// An `#[initial]` function.
     Initial,
 }
@@ -684,6 +686,11 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                 effect_handlers.push(analyze_effect_handler(function, names));
             }
             (ItemAttribute::EntryPointHandler, ImplItem::Fn(function)) => {
+                check_generics(function, Role::EntryPointHandler, &mut errors);
+                check_default_attributes(function, Role::EntryPointHandler, names, &mut errors);
+                check_input_patterns(function, &mut errors);
+                check_entry_point_handler_inputs(function, names, &mut errors);
+                check_entry_point_handler_is_synchronous(function, &mut errors);
                 entry_point_handlers.push(analyze_entry_point_handler(function, names));
             }
             (ItemAttribute::Initial, ImplItem::Fn(function)) => {
@@ -1209,6 +1216,7 @@ fn check_generics(function: &ImplItemFn, role: Role, errors: &mut Option<syn::Er
         Role::Action => "actions",
         Role::ExitPointHandler => "exit point handlers",
         Role::EffectHandler => "effect handlers",
+        Role::EntryPointHandler => "entry point handlers",
         Role::Initial => "initial functions",
     };
 
@@ -1494,6 +1502,58 @@ fn check_effect_handler_inputs(
                 syn::Error::new_spanned(&typed.ty, "input must be passed as a reference"),
             );
         }
+    }
+}
+
+/// Report every input of the entry point handler `function` other than the
+/// entry point.
+///
+/// The handler runs when a parent builds a target, possibly before the instance
+/// of the machine exists, so no storage, event or context is there to lend.
+/// Inputs whose pattern is not an identifier are left to
+/// [`check_input_patterns`].
+fn check_entry_point_handler_inputs(
+    function: &ImplItemFn,
+    names: &InputNames,
+    errors: &mut Option<syn::Error>,
+) {
+    for input in &function.sig.inputs {
+        let is_rejected = match input {
+            FnArg::Receiver(_) => true,
+            FnArg::Typed(typed) => {
+                matches!(&*typed.pat, Pat::Ident(_)) && !is_named(typed, &names.entry)
+            }
+        };
+
+        if is_rejected {
+            push_error(
+                errors,
+                syn::Error::new_spanned(
+                    input,
+                    "entry point handlers take only `entry_point`; they run before the instance \
+                     exists",
+                ),
+            );
+        }
+    }
+}
+
+/// Report an `async` entry point handler.
+///
+/// A parent calls the handler while it builds a target, where nothing can be
+/// awaited.
+fn check_entry_point_handler_is_synchronous(
+    function: &ImplItemFn,
+    errors: &mut Option<syn::Error>,
+) {
+    if function.sig.asyncness.is_some() {
+        push_error(
+            errors,
+            syn::Error::new_spanned(
+                &function.sig.ident,
+                "entry point handlers can not be `async`",
+            ),
+        );
     }
 }
 
@@ -1850,7 +1910,9 @@ fn analyze_effect_handler(function: &ImplItemFn, names: &InputNames) -> EffectHa
 
 /// Classify the inputs of the entry point handler `function`.
 ///
-/// Inputs other than the entry point are skipped.
+/// Inputs other than the entry point are skipped, since
+/// [`check_entry_point_handler_inputs`] and [`check_input_patterns`] report
+/// them.
 fn analyze_entry_point_handler(
     function: &ImplItemFn,
     names: &InputNames,
@@ -4308,6 +4370,76 @@ mod tests {
         assert_eq!(
             analysis_messages(arguments(), item),
             ["`#[entry_point_handler]` can only be applied to functions"]
+        );
+    }
+
+    #[test]
+    fn entry_point_handler_inputs_are_restricted() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[entry_point_handler]
+                fn enter(
+                    &self,
+                    event: &Event,
+                    context: &mut u32,
+                    entry_point: Entry,
+                    count: &mut u32,
+                ) {
+                }
+            }
+        };
+
+        let message =
+            "entry point handlers take only `entry_point`; they run before the instance exists";
+
+        assert_eq!(
+            analysis_messages(entry_point_arguments(), item),
+            [message; 4]
+        );
+    }
+
+    #[test]
+    fn async_entry_point_handler_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[entry_point_handler]
+                async fn enter(entry_point: Entry) {}
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(entry_point_arguments(), item),
+            ["entry point handlers can not be `async`"]
+        );
+    }
+
+    #[test]
+    fn entry_point_handler_generics_are_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[entry_point_handler]
+                fn enter<T>(entry_point: Entry) {}
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(entry_point_arguments(), item),
+            ["entry point handlers can not define their generics themselves"]
         );
     }
 
