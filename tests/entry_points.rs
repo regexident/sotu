@@ -1,0 +1,177 @@
+mod common;
+
+use common::trace;
+use sotu::prelude::*;
+
+// MARK: Door
+
+mod door {
+    use sotu::prelude::*;
+
+    use super::trace;
+
+    pub struct Door;
+
+    impl Default for Door {
+        fn default() -> Self {
+            trace::record("door created");
+
+            Door
+        }
+    }
+
+    #[derive(Event)]
+    pub enum Event {}
+
+    pub enum DoorEffect {
+        Creak,
+    }
+
+    pub enum DoorEntry {
+        Ajar,
+    }
+
+    #[state_machine(initial = State::opened(), entry_point = DoorEntry, effect = DoorEffect)]
+    impl Door {
+        #[entry_point_handler]
+        fn enter(entry_point: DoorEntry) -> (StateTarget<Self>, DoorEffect) {
+            match entry_point {
+                DoorEntry::Ajar => (State::ajar().into(), DoorEffect::Creak),
+            }
+        }
+
+        #[state(entry_action = enter_opened)]
+        fn opened(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[state(entry_action = enter_ajar)]
+        fn ajar(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[action]
+        fn enter_opened() {
+            trace::record("door enter opened");
+        }
+
+        #[action]
+        fn enter_ajar() {
+            trace::record("door enter ajar");
+        }
+
+        #[effect_handler]
+        fn apply(effect: &DoorEffect) {
+            trace::record(match effect {
+                DoorEffect::Creak => "door entry effect ajar",
+            });
+        }
+    }
+}
+
+// MARK: Hall
+
+mod hall {
+    use sotu::prelude::*;
+
+    use super::{door, trace};
+
+    #[derive(Default)]
+    pub struct Hall {
+        pub door: Option<door::Door>,
+    }
+
+    pub enum Event {
+        Via,
+        Direct,
+    }
+
+    pub enum Effect {
+        Moved,
+    }
+
+    #[state_machine(initial = State::outside(), effect = Effect)]
+    impl Hall {
+        #[effect_handler]
+        fn apply(effect: &Effect) {
+            trace::record(match effect {
+                Effect::Moved => "effect moved",
+            });
+        }
+
+        #[state(exit_action = exit_outside)]
+        fn outside(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Via => Transition(
+                    Superstate::doorway_via(door::DoorEntry::Ajar).into(),
+                    Effect::Moved,
+                ),
+                Event::Direct => {
+                    Transition(State::doorway(door::State::ajar()).into(), Effect::Moved)
+                }
+            }
+        }
+
+        #[submachine(machine = door::Door, field = door, entry_action = enter_doorway)]
+        fn doorway() -> Outcome<Self> {
+            Super
+        }
+
+        #[action]
+        fn exit_outside() {
+            trace::record("exit outside");
+        }
+
+        #[action]
+        fn enter_doorway() {
+            trace::record("doorway enter");
+        }
+    }
+}
+
+// MARK: Tests
+
+#[test]
+fn entry_point_runs_entry_effect_after_mount_entry() {
+    let mut machine = hall::Hall::default().state_machine();
+    machine.init(&mut ());
+    trace::take();
+
+    machine.handle(hall::Event::Via, &mut ());
+
+    assert_eq!(
+        trace::take(),
+        [
+            "exit outside",
+            "effect moved",
+            "door created",
+            "doorway enter",
+            "door entry effect ajar",
+            "door enter ajar"
+        ]
+    );
+    assert!(matches!(
+        machine.state(),
+        hall::State::Doorway(door::State::Ajar {})
+    ));
+}
+
+#[test]
+fn direct_entry_runs_no_child_initial_or_entry_effect() {
+    let mut machine = hall::Hall::default().state_machine();
+    machine.init(&mut ());
+    trace::take();
+
+    machine.handle(hall::Event::Direct, &mut ());
+
+    assert_eq!(
+        trace::take(),
+        [
+            "exit outside",
+            "effect moved",
+            "door created",
+            "doorway enter",
+            "door enter ajar"
+        ]
+    );
+}
