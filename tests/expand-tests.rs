@@ -144,6 +144,21 @@ mod effect {
     }
 }
 
+mod entry_point {
+    #[test]
+    pub fn pass() {
+        tryexpand::expand(["tests/expand-tests/entry_point/pass/**/*.rs"]).and_check();
+    }
+
+    #[test]
+    pub fn fail() {
+        apply_filters_stderr!(
+            tryexpand::expand(["tests/expand-tests/entry_point/fail/**/*.rs"]).and_check()
+        )
+        .expect_fail();
+    }
+}
+
 mod initial {
     #[test]
     pub fn pass() {
