@@ -218,6 +218,161 @@ mod porch {
     }
 }
 
+// MARK: Latch
+
+mod latch {
+    use sotu::prelude::*;
+
+    use super::{pending_once, trace};
+
+    #[derive(Event)]
+    pub enum Event {}
+
+    pub struct Latch {
+        pub clicks: u32,
+    }
+
+    impl Default for Latch {
+        fn default() -> Self {
+            trace::record("latch created");
+
+            Self { clicks: 0 }
+        }
+    }
+
+    pub enum LatchEffect {
+        Click,
+    }
+
+    pub enum LatchEntry {
+        Open,
+    }
+
+    #[state_machine(initial = State::free(), entry_point = LatchEntry, effect = LatchEffect)]
+    impl Latch {
+        #[entry_point_handler]
+        fn enter(entry_point: LatchEntry) -> (StateTarget<Self>, LatchEffect) {
+            match entry_point {
+                LatchEntry::Open => (State::free().into(), LatchEffect::Click),
+            }
+        }
+
+        #[state(entry_action = enter_free)]
+        fn free(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[action]
+        fn enter_free() {
+            trace::record("latch enter free");
+        }
+
+        #[effect_handler]
+        async fn apply(&mut self, effect: &LatchEffect) {
+            match effect {
+                LatchEffect::Click => {
+                    self.clicks += 1;
+                    trace::record("latch entry effect");
+                }
+            }
+            pending_once().await;
+        }
+    }
+}
+
+// MARK: Gate
+
+mod gate {
+    use sotu::prelude::*;
+
+    use super::{latch, trace};
+
+    /// A child whose machine-level initial transition enters its latch at an
+    /// entry point.
+    pub struct Gate {
+        pub bolt: Option<latch::Latch>,
+    }
+
+    impl Default for Gate {
+        fn default() -> Self {
+            trace::record("gate created");
+
+            Self { bolt: None }
+        }
+    }
+
+    pub struct Nudge;
+
+    #[derive(Event)]
+    pub enum Event {
+        Nudge(Nudge),
+    }
+
+    #[state_machine(initial = Superstate::bolt_via(latch::LatchEntry::Open), awaitable)]
+    impl Gate {
+        #[submachine(machine = latch::Latch, field = bolt, entry_action = enter_bolt)]
+        fn bolt(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Nudge(_) => Super,
+            }
+        }
+
+        #[action]
+        fn enter_bolt() {
+            trace::record("bolt enter");
+        }
+    }
+}
+
+// MARK: Court
+
+mod court {
+    use sotu::prelude::*;
+
+    use super::{gate, trace};
+
+    #[derive(Default)]
+    pub struct Court {
+        pub gate: Option<gate::Gate>,
+    }
+
+    pub struct Enter;
+
+    #[derive(Event)]
+    pub enum Event {
+        Enter(Enter),
+        Nudge(gate::Nudge),
+    }
+
+    #[state_machine(initial = State::street(), awaitable, before_transition = Self::before_transition)]
+    impl Court {
+        async fn before_transition(&mut self, _source: &State, _target: &State) {
+            trace::record("before transition");
+        }
+
+        #[state]
+        fn street(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Enter(_) => Transition(Superstate::entrance().into(), ()),
+                Event::Nudge(_) => Handled,
+            }
+        }
+
+        #[submachine(machine = gate::Gate, field = gate, entry_action = enter_entrance)]
+        fn entrance(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Nudge(_) => Super,
+                _ => Handled,
+            }
+        }
+
+        #[action]
+        fn enter_entrance() {
+            trace::record("entrance enter");
+        }
+    }
+}
+
 // MARK: Tests
 
 #[test]
@@ -271,4 +426,31 @@ fn superstate_initial_expression_into_entry_point_runs_the_entry_effect() {
             "door enter ajar"
         ]
     );
+}
+
+#[test]
+fn default_mount_entry_runs_the_child_initial_entry_point_effect() {
+    let mut machine = court::Court::default().state_machine();
+
+    block_on(async {
+        machine.init(&mut ()).await;
+        trace::take();
+
+        machine.handle(court::Enter, &mut ()).await;
+    });
+
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "gate created",
+            "entrance enter",
+            "latch created",
+            "bolt enter",
+            "latch entry effect",
+            "latch enter free"
+        ]
+    );
+    let latch = machine.gate.as_ref().unwrap().bolt.as_ref().unwrap();
+    assert_eq!(latch.clicks, 1);
 }
