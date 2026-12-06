@@ -78,13 +78,17 @@ pub fn names_node_below<M: crate::Machine>(target: &StateTarget<M>, depth: usize
 /// `mount_depth`.
 ///
 /// The leaf is wrapped with `wrap`. A composite vertex moves down by
-/// `mount_depth` levels, and a leaf vertex stays a leaf vertex.
+/// `mount_depth` levels, and a leaf vertex stays a leaf vertex. A non-empty
+/// entry record is wrapped with `wrap_entries`. An empty one becomes the empty
+/// record of `P`, so that the returned target equals the one `P` builds itself
+/// for the same leaf and vertex.
 pub fn lift_target<C: crate::Machine, P: crate::Machine>(
     target: StateTarget<C>,
     wrap: impl FnOnce(C::State) -> P::State,
     mount_depth: usize,
+    wrap_entries: impl FnOnce(<C::Mounts as Mounts<C>>::Entries) -> <P::Mounts as Mounts<P>>::Entries,
 ) -> StateTarget<P> {
-    let (leaf, vertex, _) = target.into_parts();
+    let (leaf, vertex, entries) = target.into_parts();
     let vertex = match vertex {
         Vertex::Leaf => Vertex::Leaf,
         Vertex::Composite { depth } => Vertex::Composite {
@@ -92,7 +96,13 @@ pub fn lift_target<C: crate::Machine, P: crate::Machine>(
         },
     };
 
-    StateTarget::with_vertex(wrap(leaf), vertex)
+    let entries = if <C::Mounts as Mounts<C>>::has_no_entries(&entries) {
+        <P::Mounts as Mounts<P>>::no_entries()
+    } else {
+        wrap_entries(entries)
+    };
+
+    StateTarget::with_entries(wrap(leaf), vertex, entries)
 }
 
 /// Whether a transition leaves and re-enters the node it is handled at.
