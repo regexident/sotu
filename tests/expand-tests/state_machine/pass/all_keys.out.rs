@@ -139,6 +139,16 @@ mod door {
         ) -> (::sotu::StateTarget<Self>, Self::Effect) {
             match entry_point {}
         }
+        fn __superstate_initial_entries<'sub>(
+            superstate: &Self::Superstate<'sub>,
+        ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+        where
+            Self: 'sub,
+        {
+            <Self::Superstate<
+                'sub,
+            > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
 }
@@ -742,6 +752,27 @@ impl ::sotu::private::Mounts<Washer> for __WasherMounts {
         match entries {
             __WasherEntries::__Empty => true,
             _ => false,
+        }
+    }
+    fn merge_entries(entries: &mut Self::Entries, added: Self::Entries) {
+        if #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __WasherEntries::__Empty => true,
+            _ => false,
+        } {
+            *entries = added;
+        } else {
+            match (entries, added) {
+                (
+                    __WasherEntries::Loading { inner: current, .. },
+                    __WasherEntries::Loading { inner: added_inner, .. },
+                ) => {
+                    <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        door::Door,
+                    >>::merge_entries(current, added_inner)
+                }
+                _ => {}
+            }
         }
     }
     fn entry_step(
@@ -1511,6 +1542,46 @@ where
             }
         }
     }
+    fn __initial_entries(
+        &self,
+    ) -> <<Washer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+        Washer,
+    >>::Entries {
+        match self {
+            Group::Loading(::sotu::SubmachineNode::Mount) => {
+                let (_, _, child_entries) = ::sotu::private::target_parts::<
+                    door::Door,
+                >(<door::Door as ::sotu::Machine>::initial());
+                ::sotu::private::lift_entries::<
+                    door::Door,
+                    Washer,
+                >(
+                    child_entries,
+                    |inner| __WasherEntries::Loading {
+                        effect: ::core::option::Option::None,
+                        vertex: ::core::option::Option::None,
+                        inner: inner,
+                    },
+                )
+            }
+            Group::Loading(::sotu::SubmachineNode::Inner(state)) => {
+                let child_entries = <door::Door as ::sotu::private::Submachine>::__superstate_initial_entries(
+                    state,
+                );
+                ::sotu::private::lift_entries::<
+                    door::Door,
+                    Washer,
+                >(
+                    child_entries,
+                    |inner| __WasherEntries::Loading {
+                        effect: ::core::option::Option::None,
+                        vertex: ::core::option::Option::None,
+                        inner: inner,
+                    },
+                )
+            }
+        }
+    }
     fn superstate(&mut self) -> ::core::option::Option<Group<'_>> {
         match self {
             Group::Loading(::sotu::SubmachineNode::Mount) => ::core::option::Option::None,
@@ -1782,6 +1853,16 @@ impl ::sotu::private::Submachine for Washer {
         entry_point: Self::EntryPoint,
     ) -> (::sotu::StateTarget<Self>, Self::Effect) {
         match entry_point {}
+    }
+    fn __superstate_initial_entries<'sub>(
+        superstate: &Self::Superstate<'sub>,
+    ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+    where
+        Self: 'sub,
+    {
+        <Self::Superstate<
+            'sub,
+        > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
     }
 }
 impl ::sotu::private::BlockingSubmachine for Washer {}

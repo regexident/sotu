@@ -68,6 +68,16 @@ impl<'a> ::sotu::private::Submachine for Tagger<'a> {
     ) -> (::sotu::StateTarget<Self>, Self::Effect) {
         match entry_point {}
     }
+    fn __superstate_initial_entries<'sub>(
+        superstate: &Self::Superstate<'sub>,
+    ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+    where
+        Self: 'sub,
+    {
+        <Self::Superstate<
+            'sub,
+        > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
+    }
 }
 impl<'a> ::sotu::private::BlockingSubmachine for Tagger<'a> {}
 impl<'a> ::sotu::private::ExitPointlessSubmachine for Tagger<'a> {}

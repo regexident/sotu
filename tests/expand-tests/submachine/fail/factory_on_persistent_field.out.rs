@@ -61,6 +61,16 @@ mod door {
         ) -> (::sotu::StateTarget<Self>, Self::Effect) {
             match entry_point {}
         }
+        fn __superstate_initial_entries<'sub>(
+            superstate: &Self::Superstate<'sub>,
+        ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+        where
+            Self: 'sub,
+        {
+            <Self::Superstate<
+                'sub,
+            > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
     impl ::sotu::private::ExitPointlessSubmachine for Door {}
@@ -483,6 +493,27 @@ impl ::sotu::private::Mounts<House> for __HouseMounts {
         match entries {
             __HouseEntries::__Empty => true,
             _ => false,
+        }
+    }
+    fn merge_entries(entries: &mut Self::Entries, added: Self::Entries) {
+        if #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __HouseEntries::__Empty => true,
+            _ => false,
+        } {
+            *entries = added;
+        } else {
+            match (entries, added) {
+                (
+                    __HouseEntries::Loading { inner: current, .. },
+                    __HouseEntries::Loading { inner: added_inner, .. },
+                ) => {
+                    <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        door::Door,
+                    >>::merge_entries(current, added_inner)
+                }
+                _ => {}
+            }
         }
     }
     fn entry_step(
@@ -1109,6 +1140,46 @@ where
             }
         }
     }
+    fn __initial_entries(
+        &self,
+    ) -> <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+        House,
+    >>::Entries {
+        match self {
+            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
+                let (_, _, child_entries) = ::sotu::private::target_parts::<
+                    door::Door,
+                >(<door::Door as ::sotu::Machine>::initial());
+                ::sotu::private::lift_entries::<
+                    door::Door,
+                    House,
+                >(
+                    child_entries,
+                    |inner| __HouseEntries::Loading {
+                        effect: ::core::option::Option::None,
+                        vertex: ::core::option::Option::None,
+                        inner: inner,
+                    },
+                )
+            }
+            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
+                let child_entries = <door::Door as ::sotu::private::Submachine>::__superstate_initial_entries(
+                    state,
+                );
+                ::sotu::private::lift_entries::<
+                    door::Door,
+                    House,
+                >(
+                    child_entries,
+                    |inner| __HouseEntries::Loading {
+                        effect: ::core::option::Option::None,
+                        vertex: ::core::option::Option::None,
+                        inner: inner,
+                    },
+                )
+            }
+        }
+    }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
         match self {
             Superstate::Loading(::sotu::SubmachineNode::Mount) => {
@@ -1333,6 +1404,16 @@ impl ::sotu::private::Submachine for House {
         entry_point: Self::EntryPoint,
     ) -> (::sotu::StateTarget<Self>, Self::Effect) {
         match entry_point {}
+    }
+    fn __superstate_initial_entries<'sub>(
+        superstate: &Self::Superstate<'sub>,
+    ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+    where
+        Self: 'sub,
+    {
+        <Self::Superstate<
+            'sub,
+        > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
     }
 }
 impl ::sotu::private::BlockingSubmachine for House {}

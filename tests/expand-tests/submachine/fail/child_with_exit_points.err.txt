@@ -39,8 +39,41 @@ note: required for `House` to implement `IntoStateMachine`
 note: required by a bound in `BlockingSubmachine`
    --> /src/private.rs:<ROW>:<COL>
     |
-401 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
+424 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
     |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: submachine `Door` has exit points
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 11 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: declare `exit_point_handler = …` on `#[submachine]`
+    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `House` to implement `IntoStateMachine`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 28 | impl House {
+    |      ^^^^^
+...
+ 34 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required by a bound in `__initial_entries`
+   --> /src/blocking/superstate.rs:<ROW>:<COL>
+    |
+ 19 | pub trait Superstate<M: IntoStateMachine> {
+    |                         ^^^^^^^^^^^^^^^^ required by this bound in `Superstate::__initial_entries`
+...
+137 |     fn __initial_entries(&self) -> <M::Mounts as Mounts<M>>::Entries {
+    |        ----------------- required by a bound in this associated function
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 For more information about this error, try `rustc --explain E0277`.
