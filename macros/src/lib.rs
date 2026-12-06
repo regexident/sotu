@@ -84,6 +84,8 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `submachine_identifier` | identifier | `submachine` | The name of the input that borrows a mounted machine's storage. |
 /// | `exit_point_identifier` | identifier | `exit_point` | The name of the input of an exit point handler that receives the mounted machine's exit value. |
 /// | `effect_identifier` | identifier | `effect` | The name of the input of the effect handler that receives an effect. |
+/// | `entry_point` | type | `::core::convert::Infallible` | The entry points at which a parent can enter the machine. The machine then declares exactly one `#[entry_point_handler]`. |
+/// | `entry_point_identifier` | identifier | `entry_point` | The name of the input of the entry point handler that receives an entry point. |
 /// | `before_dispatch` | path | no hook | A function called just before each node handles an event. |
 /// | `after_dispatch` | path | no hook | A function called just after each node handled an event. |
 /// | `before_transition` | path | no hook | A function called just before the first exit action of a transition. |
@@ -143,10 +145,10 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// A handler may declare generics only through the impl block. Inputs are
 /// plain identifiers. The event input must be a shared reference, and every
-/// input other than the receiver, the event, the context and the exit value of
-/// an exit point handler must be a reference. A handler's
-/// attributes other than the ones of `sotu` stay on the function, and its doc
-/// comments are copied to its variant.
+/// input other than the receiver, the event, the context, the exit value of an
+/// exit point handler and the entry point of an entry point handler must be a
+/// reference. A handler's attributes other than the ones of `sotu` stay on the
+/// function, and its doc comments are copied to its variant.
 ///
 /// A handler returns `sotu::Outcome<Self>`. `Transition(target, ())` and
 /// `LocalTransition(target, ())` take a `sotu::Target` and the effect of the
@@ -198,6 +200,14 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// reference, named by `effect_identifier`, and may take the receiver and the
 /// context.
 ///
+/// [`#[entry_point_handler]`](macro@entry_point_handler) declares the one
+/// function that turns an entry point of a machine with `entry_point = Type`
+/// into the target and the effect of the transition from it, as
+/// `(StateTarget<Self>, Effect)`. It takes only the entry point by value, named
+/// by `entry_point_identifier`, and is not an `async fn`. The target may name
+/// an entry point of one of the machine's own mounts, which is then entered the
+/// same way one level deeper.
+///
 /// [`#[initial]`](macro@initial) declares a function that describes an initial
 /// transition. Exactly one `initial` key names it. It takes no inputs and
 /// returns the target of the transition together with its effect, as
@@ -221,11 +231,27 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// state below it. These effects run through the effect handler of the mounted
 /// machine with its storage and context.
 ///
+/// A transition into an entry point, whose target is
+/// `Superstate::name_via(entry_point)`, names the mount node without entering
+/// it by default. It exits as any transition to the mount node does, then
+/// enters down to and including the mount, which creates the instance and runs
+/// the mount's entry action. The effect of the entry point handler of the
+/// mounted machine then runs through its effect handler with its storage and
+/// context, in place of its initial transition, and the mounted machine is
+/// entered down to the target of that handler. Composite nodes of the mounted
+/// machine at or below the node that this target names are entered through
+/// their initial transitions. A mounted machine without entry points has the
+/// constructor too, but `Infallible` as its argument type, so it can not be
+/// called.
+///
 /// A transition whose target is `State::name(child_state)` enters the mounted
-/// machine directly and runs none of them. The initial target of a superstate
-/// enclosing the mount may be `State::name(child_state)` as well, but entering
-/// that superstate through its initial transition enters the mount by default
-/// and runs them.
+/// machine directly and runs no initial effect and no entry effect. This
+/// extends UML and weakens the encapsulation of the mounted machine, and exists
+/// so that history kept by the parent can restore its configuration. The
+/// initial target of a superstate enclosing the mount may be
+/// `State::name(child_state)` as well, but entering that superstate through its
+/// initial transition enters the mount by default and runs the initial effects
+/// of the mounted machine.
 ///
 /// The target that a superstate's initial function returns must name a node
 /// inside the superstate, not the superstate itself. The superstate's
@@ -260,7 +286,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[submachine]` | `factory = path` | `Default::default()` | A function `fn(&mut self, &mut Context) -> Machine` that creates the machine. Only valid for an `Option<Machine>` field. |
 /// | `#[submachine]` | `context = path` | the parent's context unchanged | A function from the parent's context to the child's, called for each call into the child. `sotu::event::unit_context` maps any context to `()`. |
 /// | `#[submachine]` | `exit_point_handler = handler` | none | The `#[exit_point_handler]` that receives the child's exit values. Required when the child declares an exit point type. |
-/// | `#[action]`, `#[exit_point_handler]`, `#[effect_handler]`, `#[initial]` | none | | These attributes take no arguments. |
+/// | `#[action]`, `#[exit_point_handler]`, `#[effect_handler]`, `#[entry_point_handler]`, `#[initial]` | none | | These attributes take no arguments. |
 ///
 /// A mount's entry action runs after the child is created and its exit action
 /// runs before the child is released. The type of the `field` decides how the
@@ -289,6 +315,8 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///   so that a transition to it exits and re-enters the node. The target
 ///   enters a superstate at the leaf of its initial transition, and a mount at
 ///   the child's initial state.
+/// - For each mount, a constructor `Superstate::name_via(entry_point)` that
+///   returns a `StateTarget` entering the mounted machine at that entry point.
 /// - `From<State>` for `StateTarget<Self>` and for `Target<Self>`, also for a
 ///   `custom` state enum. Both build a target that names the leaf itself.
 /// - The trait implementations named above, and the implementations that let
