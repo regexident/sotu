@@ -8,6 +8,12 @@
 /// number of errors that cargo reports for awaitable and submachine bounds
 /// includes duplicates that rustc suppresses, and how many of those it counts
 /// differs between host platforms, so it is replaced with a placeholder as well.
+/// Diagnostics that point into the standard library name the toolchain's host
+/// directory together with its absolute location on disk, so both are dropped
+/// to keep snapshots identical across hosts.
+///
+/// The host path is matched in a single pass because a later filter would
+/// otherwise rewrite the replacement produced by an earlier one.
 ///
 /// This is a macro rather than a function because the suite builder types are
 /// private to `tryexpand`, so no function signature can name them.
@@ -16,6 +22,10 @@ macro_rules! apply_filters_stderr {
         $suite
             .filter_stderr(r"\.rs:\d+:\d+", ".rs:<ROW>:<COL>")
             .filter_stderr(r"due to \d+ previous errors", "due to <N> previous errors")
+            .filter_stderr(
+                r"/[^ \n]*/toolchains/[^/]+/lib/rustlib/",
+                "/toolchain/lib/rustlib/",
+            )
     };
 }
 

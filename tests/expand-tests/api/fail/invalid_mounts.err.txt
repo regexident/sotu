@@ -52,7 +52,7 @@ note: required because it appears within the type `StateTarget<Blinky>`
 220 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
 note: required by a bound in `into`
-   --> /Users/vincent/.rustup/toolchains/1.91.0-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
+   --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
     |
 451 | pub const trait Into<T>: Sized {
     |                          ^^^^^ required by this bound in `Into::into`
