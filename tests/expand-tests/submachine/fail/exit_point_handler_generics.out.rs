@@ -71,6 +71,16 @@ mod door {
         ) -> (::sotu::StateTarget<Self>, Self::Effect) {
             match entry_point {}
         }
+        fn __superstate_initial_entries<'sub>(
+            superstate: &Self::Superstate<'sub>,
+        ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+        where
+            Self: 'sub,
+        {
+            <Self::Superstate<
+                'sub,
+            > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
 }

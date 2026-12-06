@@ -154,6 +154,16 @@ impl ::sotu::private::Submachine for Blinker {
     ) -> (::sotu::StateTarget<Self>, Self::Effect) {
         match entry_point {}
     }
+    fn __superstate_initial_entries<'sub>(
+        superstate: &Self::Superstate<'sub>,
+    ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+    where
+        Self: 'sub,
+    {
+        <Self::Superstate<
+            'sub,
+        > as ::sotu::awaitable::Superstate<Self>>::__initial_entries(superstate)
+    }
 }
 impl ::sotu::private::ExitPointlessSubmachine for Blinker {}
 impl ::sotu::private::AwaitableSubmachine for Blinker {

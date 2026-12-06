@@ -68,6 +68,16 @@ mod inner {
         ) -> (::sotu::StateTarget<Self>, Self::Effect) {
             match entry_point {}
         }
+        fn __superstate_initial_entries<'sub>(
+            superstate: &Self::Superstate<'sub>,
+        ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+        where
+            Self: 'sub,
+        {
+            <Self::Superstate<
+                'sub,
+            > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Inner {}
     impl ::sotu::private::ExitPointlessSubmachine for Inner {}
@@ -503,6 +513,27 @@ mod outer {
             match entries {
                 __OuterEntries::__Empty => true,
                 _ => false,
+            }
+        }
+        fn merge_entries(entries: &mut Self::Entries, added: Self::Entries) {
+            if #[allow(non_exhaustive_omitted_patterns)]
+            match entries {
+                __OuterEntries::__Empty => true,
+                _ => false,
+            } {
+                *entries = added;
+            } else {
+                match (entries, added) {
+                    (
+                        __OuterEntries::Nested { inner: current, .. },
+                        __OuterEntries::Nested { inner: added_inner, .. },
+                    ) => {
+                        <<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                            inner::Inner,
+                        >>::merge_entries(current, added_inner)
+                    }
+                    _ => {}
+                }
             }
         }
         fn entry_step(
@@ -1115,6 +1146,46 @@ mod outer {
                 }
             }
         }
+        fn __initial_entries(
+            &self,
+        ) -> <<Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Outer,
+        >>::Entries {
+            match self {
+                Superstate::Nested(::sotu::SubmachineNode::Mount) => {
+                    let (_, _, child_entries) = ::sotu::private::target_parts::<
+                        inner::Inner,
+                    >(<inner::Inner as ::sotu::Machine>::initial());
+                    ::sotu::private::lift_entries::<
+                        inner::Inner,
+                        Outer,
+                    >(
+                        child_entries,
+                        |inner| __OuterEntries::Nested {
+                            effect: ::core::option::Option::None,
+                            vertex: ::core::option::Option::None,
+                            inner: inner,
+                        },
+                    )
+                }
+                Superstate::Nested(::sotu::SubmachineNode::Inner(state)) => {
+                    let child_entries = <inner::Inner as ::sotu::private::Submachine>::__superstate_initial_entries(
+                        state,
+                    );
+                    ::sotu::private::lift_entries::<
+                        inner::Inner,
+                        Outer,
+                    >(
+                        child_entries,
+                        |inner| __OuterEntries::Nested {
+                            effect: ::core::option::Option::None,
+                            vertex: ::core::option::Option::None,
+                            inner: inner,
+                        },
+                    )
+                }
+            }
+        }
         fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
             match self {
                 Superstate::Nested(::sotu::SubmachineNode::Mount) => {
@@ -1343,6 +1414,16 @@ mod outer {
             entry_point: Self::EntryPoint,
         ) -> (::sotu::StateTarget<Self>, Self::Effect) {
             match entry_point {}
+        }
+        fn __superstate_initial_entries<'sub>(
+            superstate: &Self::Superstate<'sub>,
+        ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+        where
+            Self: 'sub,
+        {
+            <Self::Superstate<
+                'sub,
+            > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
         }
     }
     impl ::sotu::private::BlockingSubmachine for Outer {}
@@ -1797,6 +1878,27 @@ impl ::sotu::private::Mounts<Nest> for __NestMounts {
         match entries {
             __NestEntries::__Empty => true,
             _ => false,
+        }
+    }
+    fn merge_entries(entries: &mut Self::Entries, added: Self::Entries) {
+        if #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __NestEntries::__Empty => true,
+            _ => false,
+        } {
+            *entries = added;
+        } else {
+            match (entries, added) {
+                (
+                    __NestEntries::Holding { inner: current, .. },
+                    __NestEntries::Holding { inner: added_inner, .. },
+                ) => {
+                    <<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        outer::Outer,
+                    >>::merge_entries(current, added_inner)
+                }
+                _ => {}
+            }
         }
     }
     fn entry_step(
@@ -2399,6 +2501,44 @@ where
             }
         }
     }
+    fn __initial_entries(
+        &self,
+    ) -> <<Nest as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<Nest>>::Entries {
+        match self {
+            Superstate::Holding(::sotu::SubmachineNode::Mount) => {
+                let (_, _, child_entries) = ::sotu::private::target_parts::<
+                    outer::Outer,
+                >(<outer::Outer as ::sotu::Machine>::initial());
+                ::sotu::private::lift_entries::<
+                    outer::Outer,
+                    Nest,
+                >(
+                    child_entries,
+                    |inner| __NestEntries::Holding {
+                        effect: ::core::option::Option::None,
+                        vertex: ::core::option::Option::None,
+                        inner: inner,
+                    },
+                )
+            }
+            Superstate::Holding(::sotu::SubmachineNode::Inner(state)) => {
+                let child_entries = <outer::Outer as ::sotu::private::Submachine>::__superstate_initial_entries(
+                    state,
+                );
+                ::sotu::private::lift_entries::<
+                    outer::Outer,
+                    Nest,
+                >(
+                    child_entries,
+                    |inner| __NestEntries::Holding {
+                        effect: ::core::option::Option::None,
+                        vertex: ::core::option::Option::None,
+                        inner: inner,
+                    },
+                )
+            }
+        }
+    }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
         match self {
             Superstate::Holding(::sotu::SubmachineNode::Mount) => {
@@ -2625,6 +2765,16 @@ impl ::sotu::private::Submachine for Nest {
         entry_point: Self::EntryPoint,
     ) -> (::sotu::StateTarget<Self>, Self::Effect) {
         match entry_point {}
+    }
+    fn __superstate_initial_entries<'sub>(
+        superstate: &Self::Superstate<'sub>,
+    ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+    where
+        Self: 'sub,
+    {
+        <Self::Superstate<
+            'sub,
+        > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
     }
 }
 impl ::sotu::private::BlockingSubmachine for Nest {}

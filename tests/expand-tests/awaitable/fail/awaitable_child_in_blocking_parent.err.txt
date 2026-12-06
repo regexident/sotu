@@ -54,7 +54,7 @@ note: required for `Hall` to implement `sotu::blocking::IntoStateMachine`
 note: required by a bound in `BlockingSubmachine`
    --> /src/private.rs:<ROW>:<COL>
     |
-401 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
+424 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
     |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -626,6 +626,39 @@ note: method defined here
 74 |     fn __dispatch<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+  7 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: add `awaitable` to the parent's `#[state_machine]`
+    = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `Hall` to implement `sotu::blocking::IntoStateMachine`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 24 | impl Hall {
+    |      ^^^^
+...
+ 30 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required by a bound in `sotu::blocking::Superstate::__initial_entries`
+   --> /src/blocking/superstate.rs:<ROW>:<COL>
+    |
+ 19 | pub trait Superstate<M: IntoStateMachine> {
+    |                         ^^^^^^^^^^^^^^^^ required by this bound in `Superstate::__initial_entries`
+...
+137 |     fn __initial_entries(&self) -> <M::Mounts as Mounts<M>>::Entries {
+    |        ----------------- required by a bound in this associated function
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 Some errors have detailed explanations: E0277, E0308.
 For more information about an error, try `rustc --explain E0277`.
