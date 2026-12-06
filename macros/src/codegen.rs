@@ -456,6 +456,34 @@ fn entry_point_constructor(superstate: &SuperstateIr, mount: &MountIr) -> TokenS
     }
 }
 
+/// Generate the condition that the target `target`, which the `#[initial]`
+/// function of `variant` returned, lies inside the composite.
+///
+/// A superstate without any state below it has no target inside it, and
+/// `matches!` takes at least one pattern.
+fn initial_target_is_inside(
+    state_name: &Ident,
+    variant: &SuperstateVariantIr,
+    target: &Ident,
+) -> TokenStream {
+    let depth = variant.depth;
+
+    let leaf_is_inside = if variant.state_variants.is_empty() {
+        quote!(false)
+    } else {
+        let variants = &variant.state_variants;
+
+        quote! {
+            ::core::matches!(
+                ::sotu::StateTarget::leaf(&#target),
+                #(#state_name::#variants { .. })|*
+            )
+        }
+    };
+
+    quote!(::sotu::private::names_node_below(&#target, #depth) && #leaf_is_inside)
+}
+
 /// Generate the body of the constructor of `variant`, whose initial transition
 /// the `#[initial]` function `function` describes.
 ///
@@ -475,25 +503,11 @@ fn initial_function_target(
     let target = generated_ident("target");
     let is_inside = generated_ident("is_inside");
 
-    // A superstate without any state below it has no target inside it, and
-    // `matches!` takes at least one pattern.
-    let leaf_is_inside = if variant.state_variants.is_empty() {
-        quote!(false)
-    } else {
-        let variants = &variant.state_variants;
-
-        quote! {
-            ::core::matches!(
-                ::sotu::StateTarget::leaf(&#target),
-                #(#state_name::#variants { .. })|*
-            )
-        }
-    };
+    let inside = initial_target_is_inside(state_name, variant, &target);
 
     quote! {
         let #target = #path::#function().0;
-        let #is_inside =
-            ::sotu::private::names_node_below(&#target, #depth) && #leaf_is_inside;
+        let #is_inside = #inside;
 
         ::core::debug_assert!(
             #is_inside,
@@ -783,6 +797,7 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
     let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
     let items = machine_items(machine);
     let entry_point_items = entry_point_items(machine);
+    let module = mode_module(mode);
 
     // A blocking parent requires this marker of every child, so only blocking
     // machines can be mounted in blocking ones.
@@ -809,6 +824,17 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
             #items
 
             #entry_point_items
+
+            fn __superstate_initial_entries<'sub>(
+                superstate: &Self::Superstate<'sub>,
+            ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
+            where
+                Self: 'sub,
+            {
+                <Self::Superstate<'sub> as #module::Superstate<Self>>::__initial_entries(
+                    superstate,
+                )
+            }
         }
 
         #blocking
@@ -1056,6 +1082,9 @@ fn entry_record_items(
     let leaf_depth = generated_ident("leaf_depth");
     let child_vertex = generated_ident("child_vertex");
     let inner = generated_ident("inner");
+    let added = generated_ident("added");
+    let current = generated_ident("current");
+    let added_inner = generated_ident("added_inner");
 
     let parameters = mounts.iter().map(|mount| {
         let effect = format_ident!("{}Effect", mount.variant);
@@ -1114,6 +1143,18 @@ fn entry_record_items(
         }
     });
 
+    let merge_arms = mounts.iter().map(|mount| {
+        let variant = &mount.variant;
+        let mount_set = child_mount_set(&mount.machine);
+
+        quote! {
+            (
+                #entries_type::#variant { inner: #current, .. },
+                #entries_type::#variant { inner: #added_inner, .. },
+            ) => #mount_set::merge_entries(#current, #added_inner),
+        }
+    });
+
     let record = quote! {
         #[doc(hidden)]
         #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
@@ -1134,6 +1175,17 @@ fn entry_record_items(
 
         fn has_no_entries(#entries: &Self::Entries) -> bool {
             ::core::matches!(#entries, #entries_type::__Empty)
+        }
+
+        fn merge_entries(#entries: &mut Self::Entries, #added: Self::Entries) {
+            if ::core::matches!(#entries, #entries_type::__Empty) {
+                *#entries = #added;
+            } else {
+                match (#entries, #added) {
+                    #(#merge_arms)*
+                    _ => {}
+                }
+            }
         }
 
         fn entry_step(
@@ -2484,6 +2536,9 @@ fn superstate_dispatch_impl(
     let run_initial_effect = (!mounts.is_empty())
         .then(|| superstate_run_initial_effect_method(superstate, mounts, mode));
 
+    let initial_entries =
+        (!mounts.is_empty()).then(|| superstate_initial_entries_method(superstate, mounts));
+
     let module = mode_module(mode);
     let output = method_output(mode, Some(&quote!(::sotu::Outcome<#shared_storage>)));
 
@@ -2516,6 +2571,8 @@ fn superstate_dispatch_impl(
             #initial_effect
 
             #run_initial_effect
+
+            #initial_entries
 
             #parents
 
@@ -2651,6 +2708,114 @@ fn superstate_run_initial_effect_method(
             #context_parameter: &mut #context_type,
         ) #output {
             #body
+        }
+    }
+}
+
+/// Generate `Superstate::__initial_entries` of a superstate enum with mounts.
+///
+/// The initial target of a superstate of this machine carries the entry
+/// effects that its expression or function builds. Entering a mount node
+/// through its initial transition takes the initial target of the child machine,
+/// and a superstate of the child takes its own. The record of a child is
+/// wrapped into one of this machine unless it is empty. The target of a
+/// function that lies outside its composite is entered directly, so it carries
+/// nothing. The wildcard arm that covers the superstates without an initial
+/// transition is emitted only if there are any.
+fn superstate_initial_entries_method(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream {
+    let name = &superstate.ty.name;
+    let shared_storage = &superstate.shared_storage;
+    let state_name = &superstate.state.name;
+    let path = expression_path(shared_storage);
+    let entries_type = ExitRecordNames::of(shared_storage).entries;
+    let target = generated_ident("target");
+    let child_entries = generated_ident("child_entries");
+    let inner = generated_ident("inner");
+
+    let own_arms = superstate.variants.iter().filter_map(|variant| {
+        let variant_name = &variant.name;
+
+        let body = match variant.initial.as_ref()? {
+            InitialSource::Function(function) => {
+                let inside = initial_target_is_inside(state_name, variant, &target);
+
+                quote! {
+                    let #target = #path::#function().0;
+
+                    if #inside {
+                        ::sotu::private::target_parts::<#shared_storage>(#target).2
+                    } else {
+                        <<#shared_storage as ::sotu::Machine>::Mounts
+                            as ::sotu::private::Mounts<#shared_storage>>::no_entries()
+                    }
+                }
+            }
+            InitialSource::Expression(expression) => quote! {
+                ::sotu::private::target_parts::<#shared_storage>(
+                    ::core::convert::Into::<::sotu::StateTarget<#shared_storage>>::into(
+                        #expression
+                    )
+                ).2
+            },
+        };
+
+        Some(quote!(#name::#variant_name { .. } => { #body }))
+    });
+
+    let own_arms: Vec<TokenStream> = own_arms.collect();
+
+    let has_other_variants = own_arms.len() < superstate.variants.len();
+    let other_variants = has_other_variants.then(|| {
+        quote! {
+            _ => <<#shared_storage as ::sotu::Machine>::Mounts
+                as ::sotu::private::Mounts<#shared_storage>>::no_entries(),
+        }
+    });
+
+    let mount_arms = mounts.iter().map(|mount| {
+        let MountIr {
+            variant, machine, ..
+        } = mount;
+
+        let lift = quote! {
+            ::sotu::private::lift_entries::<#machine, #shared_storage>(
+                #child_entries,
+                |#inner| #entries_type::#variant {
+                    effect: ::core::option::Option::None,
+                    vertex: ::core::option::Option::None,
+                    inner: #inner,
+                },
+            )
+        };
+
+        quote! {
+            #name::#variant(::sotu::SubmachineNode::Mount) => {
+                let (_, _, #child_entries) = ::sotu::private::target_parts::<#machine>(
+                    <#machine as ::sotu::Machine>::initial()
+                );
+
+                #lift
+            }
+            #name::#variant(::sotu::SubmachineNode::Inner(state)) => {
+                let #child_entries =
+                    <#machine as ::sotu::private::Submachine>::__superstate_initial_entries(state);
+
+                #lift
+            }
+        }
+    });
+
+    quote! {
+        fn __initial_entries(
+            &self,
+        ) -> <<#shared_storage as ::sotu::Machine>::Mounts
+            as ::sotu::private::Mounts<#shared_storage>>::Entries
+        {
+            match self {
+                #(#own_arms)*
+                #(#mount_arms)*
+                #other_variants
+            }
         }
     }
 }
