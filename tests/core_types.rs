@@ -1,8 +1,8 @@
 mod common;
 
 use common::bytes::{Bytes, Words};
-use sotu::private::{composite_target, lift_target};
-use sotu::{Outcome, StateOrSuperstate, StateTarget, SubmachineNode, Target};
+use sotu::private::{EntryStep, ExitProgress, Mounts, composite_target, entry_target, lift_target};
+use sotu::{Machine, Outcome, StateOrSuperstate, StateTarget, SubmachineNode, Target};
 use test_strategy::proptest;
 
 #[test]
@@ -174,5 +174,76 @@ fn lift_target_shifts_composite_vertices_by_mount_depth() {
     assert_eq!(
         lift_target::<Bytes, Words>(StateTarget::new(3), u16::from, 3),
         StateTarget::<Words>::new(3)
+    );
+}
+
+/// A machine whose targets carry a number as their entry record.
+struct Tagged;
+
+struct TaggedMounts;
+
+impl Machine for Tagged {
+    type State = u8;
+    type ExitPoint = u8;
+    type Effect = ();
+    type Mounts = TaggedMounts;
+
+    fn initial() -> StateTarget<Self> {
+        StateTarget::new(0)
+    }
+}
+
+impl Mounts<Tagged> for TaggedMounts {
+    type Exits = ();
+    type Entries = u8;
+
+    fn exits(_effect: ()) {}
+
+    fn empty_exits() {}
+
+    fn own_effect(_exits: &()) -> Option<&()> {
+        None
+    }
+
+    fn clear_own_effect(_exits: &mut ()) {}
+
+    fn has_due_exit(_exits: &(), _progress: ExitProgress) -> bool {
+        false
+    }
+
+    fn no_entries() -> u8 {
+        0
+    }
+
+    fn has_no_entries(entries: &u8) -> bool {
+        *entries == 0
+    }
+
+    fn entry_step(_entries: &u8, _depth: usize, _vertex: usize, _leaf: usize) -> EntryStep {
+        EntryStep::Nothing
+    }
+}
+
+#[test]
+fn state_targets_carrying_different_entry_records_differ() {
+    assert_ne!(
+        entry_target::<Tagged>(3, 1, 7),
+        entry_target::<Tagged>(3, 1, 8)
+    );
+    assert_eq!(
+        entry_target::<Tagged>(3, 1, 7),
+        entry_target::<Tagged>(3, 1, 7).clone()
+    );
+    assert_eq!(
+        composite_target::<Tagged>(3, 1),
+        entry_target::<Tagged>(3, 1, 0)
+    );
+    assert_eq!(
+        format!("{:?}", entry_target::<Tagged>(3, 1, 7)),
+        "StateTarget { leaf: 3, vertex: Composite { depth: 1 }, entries: 7 }"
+    );
+    assert_eq!(
+        format!("{:?}", composite_target::<Tagged>(3, 1)),
+        "StateTarget { leaf: 3, vertex: Composite { depth: 1 } }"
     );
 }

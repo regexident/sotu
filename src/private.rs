@@ -37,6 +37,34 @@ pub fn composite_target<M: crate::Machine>(leaf: M::State, depth: usize) -> Stat
     StateTarget::with_vertex(leaf, Vertex::Composite { depth })
 }
 
+/// Return a target that names the composite node at `depth`, is entered at
+/// `leaf` and carries the entry effects of `entries`.
+///
+/// `depth` is counted as in [`composite_target`].
+pub fn entry_target<M: crate::Machine>(
+    leaf: M::State,
+    depth: usize,
+    entries: <M::Mounts as Mounts<M>>::Entries,
+) -> StateTarget<M> {
+    StateTarget::with_entries(leaf, Vertex::Composite { depth }, entries)
+}
+
+/// Split `target` into its leaf, the depth of the composite node it names and
+/// the entry effects it carries.
+///
+/// The depth is `None` for a target that names its leaf.
+pub fn target_parts<M: crate::Machine>(
+    target: StateTarget<M>,
+) -> (M::State, Option<usize>, <M::Mounts as Mounts<M>>::Entries) {
+    let (leaf, vertex, entries) = target.into_parts();
+    let depth = match vertex {
+        Vertex::Leaf => None,
+        Vertex::Composite { depth } => Some(depth),
+    };
+
+    (leaf, depth, entries)
+}
+
 /// Return whether the node that `target` names lies deeper than `depth`.
 ///
 /// A target that names its leaf counts as deeper than every depth, so a caller
@@ -56,7 +84,7 @@ pub fn lift_target<C: crate::Machine, P: crate::Machine>(
     wrap: impl FnOnce(C::State) -> P::State,
     mount_depth: usize,
 ) -> StateTarget<P> {
-    let (leaf, vertex) = target.into_parts();
+    let (leaf, vertex, _) = target.into_parts();
     let vertex = match vertex {
         Vertex::Leaf => Vertex::Leaf,
         Vertex::Composite { depth } => Vertex::Composite {
@@ -127,6 +155,7 @@ where
     M::State: fmt::Debug,
     M::ExitPoint: fmt::Debug,
     <M::Mounts as Mounts<M>>::Exits: fmt::Debug,
+    <M::Mounts as Mounts<M>>::Entries: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -170,6 +199,7 @@ where
     M::State: PartialEq,
     M::ExitPoint: PartialEq,
     <M::Mounts as Mounts<M>>::Exits: PartialEq,
+    <M::Mounts as Mounts<M>>::Entries: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -222,6 +252,7 @@ where
     M::State: Eq,
     M::ExitPoint: Eq,
     <M::Mounts as Mounts<M>>::Exits: Eq,
+    <M::Mounts as Mounts<M>>::Entries: Eq,
 {
 }
 
@@ -659,6 +690,7 @@ where
     M::State: fmt::Debug,
     M::ExitPoint: fmt::Debug,
     <M::Mounts as Mounts<M>>::Exits: fmt::Debug,
+    <M::Mounts as Mounts<M>>::Entries: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Dispatched")
@@ -673,6 +705,7 @@ where
     M::State: PartialEq,
     M::ExitPoint: PartialEq,
     <M::Mounts as Mounts<M>>::Exits: PartialEq,
+    <M::Mounts as Mounts<M>>::Entries: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         self.outcome == other.outcome && self.event == other.event
@@ -684,6 +717,7 @@ where
     M::State: Eq,
     M::ExitPoint: Eq,
     <M::Mounts as Mounts<M>>::Exits: Eq,
+    <M::Mounts as Mounts<M>>::Entries: Eq,
 {
 }
 

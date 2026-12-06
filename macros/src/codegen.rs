@@ -1003,6 +1003,10 @@ fn entry_record_items(
             #entries_type::__Empty
         }
 
+        fn has_no_entries(#entries: &Self::Entries) -> bool {
+            ::core::matches!(#entries, #entries_type::__Empty)
+        }
+
         fn entry_step(
             #entries: &Self::Entries,
             #depth: usize,
