@@ -332,6 +332,32 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
             Blinker,
         >>::__run_initial_effect(superstate, shared_storage, context)
     }
+    fn call_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        effect: &<Self as ::sotu::Machine>::Effect,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <Blinker as ::sotu::awaitable::IntoStateMachine>::call_effect(
+            shared_storage,
+            effect,
+            context,
+        )
+    }
+    fn run_entry_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+    ) -> impl ::core::future::Future<Output = ()> {
+        <Blinker as ::sotu::awaitable::IntoStateMachine>::__run_entry_effect(
+            shared_storage,
+            entries,
+            depth,
+            context,
+        )
+    }
     fn run_next_due_exit<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
         exits: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<

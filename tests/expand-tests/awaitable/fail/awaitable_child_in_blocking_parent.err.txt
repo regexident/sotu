@@ -54,8 +54,28 @@ note: required for `Hall` to implement `sotu::blocking::IntoStateMachine`
 note: required by a bound in `BlockingSubmachine`
    --> /src/private.rs:<ROW>:<COL>
     |
-346 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
+387 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
     |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0308]: mismatched types
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | expected `&mut ...`, found `&mut ()`
+    | arguments to this function are incorrect
+    |
+    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
+               found mutable reference `&mut ()`
+    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
+    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
+note: method defined here
+   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
+    |
+111 |     fn __run_next_due_exit<'ctx, 'data: 'ctx>(
+    |        ^^^^^^^^^^^^^^^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
@@ -74,9 +94,29 @@ error[E0308]: mismatched types
 note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
-97 |     fn __run_next_due_exit<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^^^^^^^^^^
+87 |     fn call_effect<'ctx, 'data: 'ctx>(
+   |        ^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0308]: mismatched types
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | expected `&mut ...`, found `&mut ()`
+    | arguments to this function are incorrect
+    |
+    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
+               found mutable reference `&mut ()`
+    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
+    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
+note: method defined here
+   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
+    |
+100 |     fn __run_entry_effect<'ctx, 'data: 'ctx>(
+    |        ^^^^^^^^^^^^^^^^^^
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
@@ -394,26 +434,6 @@ note: method defined here
    |
 37 |     fn call_exit_action<'ctx, 'data: 'ctx>(
    |        ^^^^^^^^^^^^^^^^
-   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
-   |
-23 | #[state_machine(initial = State::idle())]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   | |
-   | expected `&mut ...`, found `&mut ()`
-   | arguments to this function are incorrect
-   |
-   = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-              found mutable reference `&mut ()`
-   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-   |
-87 |     fn call_effect<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect

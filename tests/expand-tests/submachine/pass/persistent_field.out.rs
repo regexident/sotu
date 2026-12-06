@@ -274,6 +274,138 @@ impl<Logging: ::core::fmt::Debug> ::core::fmt::Debug for __HouseInnerExits<Loggi
         }
     }
 }
+#[doc(hidden)]
+pub enum __HouseEntries<LoggingEffect, LoggingEntries> {
+    __Empty,
+    Logging {
+        effect: ::core::option::Option<LoggingEffect>,
+        vertex: ::core::option::Option<::core::primitive::usize>,
+        inner: LoggingEntries,
+    },
+}
+#[automatically_derived]
+impl<
+    LoggingEffect: ::core::marker::Copy,
+    LoggingEntries: ::core::marker::Copy,
+> ::core::marker::Copy for __HouseEntries<LoggingEffect, LoggingEntries> {}
+#[automatically_derived]
+impl<
+    LoggingEffect: ::core::clone::Clone,
+    LoggingEntries: ::core::clone::Clone,
+> ::core::clone::Clone for __HouseEntries<LoggingEffect, LoggingEntries> {
+    #[inline]
+    fn clone(&self) -> __HouseEntries<LoggingEffect, LoggingEntries> {
+        match self {
+            __HouseEntries::__Empty => __HouseEntries::__Empty,
+            __HouseEntries::Logging {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                __HouseEntries::Logging {
+                    effect: ::core::clone::Clone::clone(__self_0),
+                    vertex: ::core::clone::Clone::clone(__self_1),
+                    inner: ::core::clone::Clone::clone(__self_2),
+                }
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<LoggingEffect: ::core::cmp::Eq, LoggingEntries: ::core::cmp::Eq> ::core::cmp::Eq
+for __HouseEntries<LoggingEffect, LoggingEntries> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<LoggingEffect>>;
+        let _: ::core::cmp::AssertParamIsEq<
+            ::core::option::Option<::core::primitive::usize>,
+        >;
+        let _: ::core::cmp::AssertParamIsEq<LoggingEntries>;
+    }
+}
+#[automatically_derived]
+impl<LoggingEffect, LoggingEntries> ::core::marker::StructuralPartialEq
+for __HouseEntries<LoggingEffect, LoggingEntries> {}
+#[automatically_derived]
+impl<
+    LoggingEffect: ::core::cmp::PartialEq,
+    LoggingEntries: ::core::cmp::PartialEq,
+> ::core::cmp::PartialEq for __HouseEntries<LoggingEffect, LoggingEntries> {
+    #[inline]
+    fn eq(&self, other: &__HouseEntries<LoggingEffect, LoggingEntries>) -> bool {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
+        __self_discr == __arg1_discr
+            && match (self, other) {
+                (
+                    __HouseEntries::Logging {
+                        effect: __self_0,
+                        vertex: __self_1,
+                        inner: __self_2,
+                    },
+                    __HouseEntries::Logging {
+                        effect: __arg1_0,
+                        vertex: __arg1_1,
+                        inner: __arg1_2,
+                    },
+                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
+                _ => true,
+            }
+    }
+}
+#[automatically_derived]
+impl<
+    LoggingEffect: ::core::hash::Hash,
+    LoggingEntries: ::core::hash::Hash,
+> ::core::hash::Hash for __HouseEntries<LoggingEffect, LoggingEntries> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        ::core::hash::Hash::hash(&__self_discr, state);
+        match self {
+            __HouseEntries::Logging {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::hash::Hash::hash(__self_0, state);
+                ::core::hash::Hash::hash(__self_1, state);
+                ::core::hash::Hash::hash(__self_2, state)
+            }
+            _ => {}
+        }
+    }
+}
+#[automatically_derived]
+impl<
+    LoggingEffect: ::core::fmt::Debug,
+    LoggingEntries: ::core::fmt::Debug,
+> ::core::fmt::Debug for __HouseEntries<LoggingEffect, LoggingEntries> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __HouseEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
+            __HouseEntries::Logging {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::fmt::Formatter::debug_struct_field3_finish(
+                    f,
+                    "Logging",
+                    "effect",
+                    __self_0,
+                    "vertex",
+                    __self_1,
+                    "inner",
+                    &__self_2,
+                )
+            }
+        }
+    }
+}
 impl ::sotu::private::Mounts<House> for __HouseMounts {
     type Exits = __HouseExits<
         <House as ::sotu::Machine>::Effect,
@@ -326,6 +458,54 @@ impl ::sotu::private::Mounts<House> for __HouseMounts {
             ::core::option::Option::None => false,
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+    type Entries = __HouseEntries<
+        <log::Log as ::sotu::Machine>::Effect,
+        <<log::Log as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            log::Log,
+        >>::Entries,
+    >;
+    fn no_entries() -> Self::Entries {
+        __HouseEntries::__Empty
+    }
+    fn has_no_entries(entries: &Self::Entries) -> bool {
+        #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __HouseEntries::__Empty => true,
+            _ => false,
+        }
+    }
+    fn entry_step(
+        entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> ::sotu::private::EntryStep {
+        match entries {
+            __HouseEntries::Logging {
+                effect: ::core::option::Option::Some(_),
+                ..
+            } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
+            __HouseEntries::Logging {
+                vertex: child_vertex,
+                inner: inner,
+                ..
+            } if depth > 1usize => {
+                <<log::Log as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                    log::Log,
+                >>::entry_step(
+                    inner,
+                    depth - 1usize,
+                    child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
+                    leaf_depth - 1usize,
+                )
+            }
+            _ => {
+                <() as ::sotu::private::Mounts<
+                    House,
+                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
+            }
+        }
     }
 }
 impl ::sotu::Machine for House {
@@ -413,6 +593,52 @@ where
                 ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
                 exits.own = ::core::option::Option::None;
             }
+        }
+    }
+    #[doc(hidden)]
+    fn __run_entry_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut (),
+    ) {
+        match entries {
+            __HouseEntries::Logging { effect: effect_slot, inner: inner, .. } => {
+                if depth == 1usize {
+                    if let ::core::option::Option::Some(effect) = effect_slot {
+                        match ::sotu::private::MountField::<
+                            log::Log,
+                        >::get_mut(&mut self.log) {
+                            ::core::option::Option::Some(submachine) => {
+                                <log::Log as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                    submachine,
+                                    effect,
+                                    context,
+                                )
+                            }
+                            ::core::option::Option::None => {}
+                        };
+                        *effect_slot = ::core::option::Option::None;
+                    }
+                } else if depth > 1usize {
+                    match ::sotu::private::MountField::<
+                        log::Log,
+                    >::get_mut(&mut self.log) {
+                        ::core::option::Option::Some(submachine) => {
+                            <log::Log as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                                submachine,
+                                inner,
+                                depth - 1usize,
+                                context,
+                            )
+                        }
+                        ::core::option::Option::None => {}
+                    };
+                }
+            }
+            __HouseEntries::__Empty => {}
         }
     }
 }
@@ -579,7 +805,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             log::Log,
                                             House,
-                                        >(target, State::Logging, 1usize),
+                                        >(
+                                            target,
+                                            State::Logging,
+                                            1usize,
+                                            |child_entries| __HouseEntries::Logging {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __HouseExits {
@@ -1000,7 +1235,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             log::Log,
                                             House,
-                                        >(target, State::Logging, 1usize),
+                                        >(
+                                            target,
+                                            State::Logging,
+                                            1usize,
+                                            |child_entries| __HouseEntries::Logging {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __HouseExits {

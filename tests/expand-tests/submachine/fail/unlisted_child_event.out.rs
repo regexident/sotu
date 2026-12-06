@@ -364,6 +364,138 @@ impl<Ringing: ::core::fmt::Debug> ::core::fmt::Debug for __HouseInnerExits<Ringi
         }
     }
 }
+#[doc(hidden)]
+pub enum __HouseEntries<RingingEffect, RingingEntries> {
+    __Empty,
+    Ringing {
+        effect: ::core::option::Option<RingingEffect>,
+        vertex: ::core::option::Option<::core::primitive::usize>,
+        inner: RingingEntries,
+    },
+}
+#[automatically_derived]
+impl<
+    RingingEffect: ::core::marker::Copy,
+    RingingEntries: ::core::marker::Copy,
+> ::core::marker::Copy for __HouseEntries<RingingEffect, RingingEntries> {}
+#[automatically_derived]
+impl<
+    RingingEffect: ::core::clone::Clone,
+    RingingEntries: ::core::clone::Clone,
+> ::core::clone::Clone for __HouseEntries<RingingEffect, RingingEntries> {
+    #[inline]
+    fn clone(&self) -> __HouseEntries<RingingEffect, RingingEntries> {
+        match self {
+            __HouseEntries::__Empty => __HouseEntries::__Empty,
+            __HouseEntries::Ringing {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                __HouseEntries::Ringing {
+                    effect: ::core::clone::Clone::clone(__self_0),
+                    vertex: ::core::clone::Clone::clone(__self_1),
+                    inner: ::core::clone::Clone::clone(__self_2),
+                }
+            }
+        }
+    }
+}
+#[automatically_derived]
+impl<RingingEffect: ::core::cmp::Eq, RingingEntries: ::core::cmp::Eq> ::core::cmp::Eq
+for __HouseEntries<RingingEffect, RingingEntries> {
+    #[inline]
+    #[doc(hidden)]
+    #[coverage(off)]
+    fn assert_receiver_is_total_eq(&self) -> () {
+        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<RingingEffect>>;
+        let _: ::core::cmp::AssertParamIsEq<
+            ::core::option::Option<::core::primitive::usize>,
+        >;
+        let _: ::core::cmp::AssertParamIsEq<RingingEntries>;
+    }
+}
+#[automatically_derived]
+impl<RingingEffect, RingingEntries> ::core::marker::StructuralPartialEq
+for __HouseEntries<RingingEffect, RingingEntries> {}
+#[automatically_derived]
+impl<
+    RingingEffect: ::core::cmp::PartialEq,
+    RingingEntries: ::core::cmp::PartialEq,
+> ::core::cmp::PartialEq for __HouseEntries<RingingEffect, RingingEntries> {
+    #[inline]
+    fn eq(&self, other: &__HouseEntries<RingingEffect, RingingEntries>) -> bool {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
+        __self_discr == __arg1_discr
+            && match (self, other) {
+                (
+                    __HouseEntries::Ringing {
+                        effect: __self_0,
+                        vertex: __self_1,
+                        inner: __self_2,
+                    },
+                    __HouseEntries::Ringing {
+                        effect: __arg1_0,
+                        vertex: __arg1_1,
+                        inner: __arg1_2,
+                    },
+                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
+                _ => true,
+            }
+    }
+}
+#[automatically_derived]
+impl<
+    RingingEffect: ::core::hash::Hash,
+    RingingEntries: ::core::hash::Hash,
+> ::core::hash::Hash for __HouseEntries<RingingEffect, RingingEntries> {
+    #[inline]
+    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
+        let __self_discr = ::core::intrinsics::discriminant_value(self);
+        ::core::hash::Hash::hash(&__self_discr, state);
+        match self {
+            __HouseEntries::Ringing {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::hash::Hash::hash(__self_0, state);
+                ::core::hash::Hash::hash(__self_1, state);
+                ::core::hash::Hash::hash(__self_2, state)
+            }
+            _ => {}
+        }
+    }
+}
+#[automatically_derived]
+impl<
+    RingingEffect: ::core::fmt::Debug,
+    RingingEntries: ::core::fmt::Debug,
+> ::core::fmt::Debug for __HouseEntries<RingingEffect, RingingEntries> {
+    #[inline]
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        match self {
+            __HouseEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
+            __HouseEntries::Ringing {
+                effect: __self_0,
+                vertex: __self_1,
+                inner: __self_2,
+            } => {
+                ::core::fmt::Formatter::debug_struct_field3_finish(
+                    f,
+                    "Ringing",
+                    "effect",
+                    __self_0,
+                    "vertex",
+                    __self_1,
+                    "inner",
+                    &__self_2,
+                )
+            }
+        }
+    }
+}
 impl ::sotu::private::Mounts<House> for __HouseMounts {
     type Exits = __HouseExits<
         <House as ::sotu::Machine>::Effect,
@@ -416,6 +548,54 @@ impl ::sotu::private::Mounts<House> for __HouseMounts {
             ::core::option::Option::None => false,
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
+    }
+    type Entries = __HouseEntries<
+        <bell::Bell as ::sotu::Machine>::Effect,
+        <<bell::Bell as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            bell::Bell,
+        >>::Entries,
+    >;
+    fn no_entries() -> Self::Entries {
+        __HouseEntries::__Empty
+    }
+    fn has_no_entries(entries: &Self::Entries) -> bool {
+        #[allow(non_exhaustive_omitted_patterns)]
+        match entries {
+            __HouseEntries::__Empty => true,
+            _ => false,
+        }
+    }
+    fn entry_step(
+        entries: &Self::Entries,
+        depth: usize,
+        vertex_depth: usize,
+        leaf_depth: usize,
+    ) -> ::sotu::private::EntryStep {
+        match entries {
+            __HouseEntries::Ringing {
+                effect: ::core::option::Option::Some(_),
+                ..
+            } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
+            __HouseEntries::Ringing {
+                vertex: child_vertex,
+                inner: inner,
+                ..
+            } if depth > 1usize => {
+                <<bell::Bell as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                    bell::Bell,
+                >>::entry_step(
+                    inner,
+                    depth - 1usize,
+                    child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
+                    leaf_depth - 1usize,
+                )
+            }
+            _ => {
+                <() as ::sotu::private::Mounts<
+                    House,
+                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
+            }
+        }
     }
 }
 impl ::sotu::Machine for House {
@@ -503,6 +683,52 @@ where
                 ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
                 exits.own = ::core::option::Option::None;
             }
+        }
+    }
+    #[doc(hidden)]
+    fn __run_entry_effect<'ctx, 'data: 'ctx>(
+        &mut self,
+        entries: &mut <<Self as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+            Self,
+        >>::Entries,
+        depth: usize,
+        context: &mut (),
+    ) {
+        match entries {
+            __HouseEntries::Ringing { effect: effect_slot, inner: inner, .. } => {
+                if depth == 1usize {
+                    if let ::core::option::Option::Some(effect) = effect_slot {
+                        match ::sotu::private::MountField::<
+                            bell::Bell,
+                        >::get_mut(&mut self.bell) {
+                            ::core::option::Option::Some(submachine) => {
+                                <bell::Bell as ::sotu::blocking::IntoStateMachine>::call_effect(
+                                    submachine,
+                                    effect,
+                                    context,
+                                )
+                            }
+                            ::core::option::Option::None => {}
+                        };
+                        *effect_slot = ::core::option::Option::None;
+                    }
+                } else if depth > 1usize {
+                    match ::sotu::private::MountField::<
+                        bell::Bell,
+                    >::get_mut(&mut self.bell) {
+                        ::core::option::Option::Some(submachine) => {
+                            <bell::Bell as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
+                                submachine,
+                                inner,
+                                depth - 1usize,
+                                context,
+                            )
+                        }
+                        ::core::option::Option::None => {}
+                    };
+                }
+            }
+            __HouseEntries::__Empty => {}
         }
     }
 }
@@ -669,7 +895,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             bell::Bell,
                                             House,
-                                        >(target, State::Ringing, 1usize),
+                                        >(
+                                            target,
+                                            State::Ringing,
+                                            1usize,
+                                            |child_entries| __HouseEntries::Ringing {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __HouseExits {
@@ -1094,7 +1329,16 @@ where
                                         target: ::sotu::private::lift_target::<
                                             bell::Bell,
                                             House,
-                                        >(target, State::Ringing, 1usize),
+                                        >(
+                                            target,
+                                            State::Ringing,
+                                            1usize,
+                                            |child_entries| __HouseEntries::Ringing {
+                                                effect: ::core::option::Option::None,
+                                                vertex: ::core::option::Option::None,
+                                                inner: child_entries,
+                                            },
+                                        ),
                                         kind,
                                         handler_offset,
                                         exits: __HouseExits {
