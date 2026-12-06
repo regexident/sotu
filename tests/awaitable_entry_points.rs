@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::interrupt::poll_then_drop;
 use common::pending_once::pending_once;
 use common::trace;
 use futures::executor::block_on;
@@ -569,4 +570,32 @@ fn entry_point_chain_runs_both_entry_effects_with_their_storage() {
     let gate = machine.gate.as_ref().unwrap();
     assert_eq!(gate.swings, 1);
     assert_eq!(gate.bolt.as_ref().unwrap().clicks, 1);
+}
+
+#[test]
+fn dropped_entry_effect_resumes_without_second_instance() {
+    let mut machine = yard::Yard::default().state_machine();
+    block_on(machine.init(&mut ()));
+    trace::take();
+
+    assert!(!poll_then_drop(machine.handle(yard::Enter, &mut ()), 2));
+    block_on(machine.handle(yard::Ignore, &mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "gate created",
+            "entrance enter",
+            "gate entry effect",
+            "latch created",
+            "bolt enter",
+            "latch entry effect",
+            "latch entry effect",
+            "latch enter free"
+        ]
+    );
+    let gate = machine.gate.as_ref().unwrap();
+    assert_eq!(gate.swings, 1);
+    assert_eq!(gate.bolt.as_ref().unwrap().clicks, 2);
 }
