@@ -75,7 +75,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// | Key | Value | Default | Effect |
 /// |-----|-------|---------|--------|
-/// | `initial` | function name or expression | none, required | The initial transition of the machine. The name of an `#[initial]` function takes the target and the effect from that function. Any other expression builds the target of a transition without effect, such as `State::idle()` or `Superstate::powered()`, and any value that implements `Into<StateTarget<Self>>` is accepted. Only the leaf of the target and the superstates above it are entered. |
+/// | `initial` | function name or expression | none, required | The initial transition of the machine. The name of an `#[initial]` function takes the target and the effect from that function. Any other expression builds the target of a transition without effect, such as `State::idle()` or `Superstate::powered()`, and any value that implements `Into<StateTarget<Self>>` is accepted. Only the leaf of the target and the superstates above it are entered, and a target built with `Superstate::name_via(entry_point)` also runs that entry point's effect. |
 /// | `context` | type | `()` | The context handed to every handler, action and hook, which becomes `type Context<'ctx, 'data: 'ctx> = Type`. The type may use `'ctx`, `'data` and any lifetime of the impl block. |
 /// | `exit_point` | type | `::core::convert::Infallible` | The exit points through which the machine can be left, which becomes `type ExitPoint = Type`. A handler leaves through one with `Target::ExitPoint`. |
 /// | `effect` | type | `()` | The effects of the machine's transitions, which becomes `type Effect = Type`. The machine then declares exactly one `#[effect_handler]`. |
@@ -244,6 +244,17 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// constructor too, but `Infallible` as its argument type, so it can not be
 /// called.
 ///
+/// The target of an initial transition may be such a constructor call as well.
+/// Entering the node of a superstate through its initial transition, whether
+/// that is an `#[initial]` function or an `initial` expression, then runs the
+/// entry effect of the entry point it names in the same order as a transition
+/// into that entry point: after the mount's entry action, in place of the
+/// initial transition of the mounted machine. The same holds for the initial
+/// target of a mounted machine, which a parent takes when it enters the mount
+/// by default. The constructors of the superstate and of the mount themselves
+/// still return targets that name their leaf, so that a transition to them
+/// carries no entry effect of its own.
+///
 /// A transition whose target is `State::name(child_state)` enters the mounted
 /// machine directly and runs no initial effect and no entry effect. This
 /// extends UML and weakens the encapsulation of the mounted machine, and exists
@@ -279,7 +290,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `entry_action = action` | none | The `#[action]` that runs when the node is entered. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `exit_action = action` | none | The `#[action]` that runs when the node is left. |
 /// | `#[state]`, `#[superstate]` | `local_storage(field: Type, ...)` | none | Extra fields of the variant that no handler input declares. A `#[superstate]` uses the listed type as written, so it must be the reference that the superstate borrows from the leaf, such as `unit: &'sub mut char` or `unit: &'sub char`. The leaf declares the plain `unit: char` field. |
-/// | `#[superstate]` | `initial = function name or expression` | none | The initial transition of the superstate, named or written as for `#[state_machine]`. The generated constructor `Superstate::name()` enters the superstate at the leaf of its target. The target of an `#[initial]` function must lie inside the superstate. |
+/// | `#[superstate]` | `initial = function name or expression` | none | The initial transition of the superstate, named or written as for `#[state_machine]`. The generated constructor `Superstate::name()` enters the superstate at the leaf of its target. The target of an `#[initial]` function must lie inside the superstate, and may enter a mount with `Superstate::name_via(entry_point)`. |
 /// | `#[superstate]`, `#[submachine]` | `name = Name` | PascalCase of the function name | The name of the variant. |
 /// | `#[submachine]` | `machine = Type` | none, required | The type of the mounted machine. |
 /// | `#[submachine]` | `field = ident` | none, required | The field of the storage that holds the mounted machine. |

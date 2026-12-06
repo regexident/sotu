@@ -399,6 +399,18 @@ pub trait Submachine: crate::Machine {
     /// instance of the machine exists.
     #[doc(hidden)]
     fn __enter(entry_point: Self::EntryPoint) -> (crate::StateTarget<Self>, Self::Effect);
+
+    /// Evaluate the entry effects that the initial target of `superstate`
+    /// carries.
+    ///
+    /// A parent calls it when it enters a superstate of this machine through
+    /// its initial transition, in either mode of the parent.
+    #[doc(hidden)]
+    fn __superstate_initial_entries<'sub>(
+        superstate: &Self::Superstate<'sub>,
+    ) -> <Self::Mounts as Mounts<Self>>::Entries
+    where
+        Self: 'sub;
 }
 
 /// Marker for generated machines that run in blocking mode.
