@@ -38,6 +38,8 @@ macro_rules! combination {
         mod composite;
         #[path = "deferral.rs"]
         mod deferral;
+        #[path = "dock_failures.rs"]
+        mod dock_failures;
         #[path = "entry.rs"]
         mod entry;
         #[path = "failures.rs"]

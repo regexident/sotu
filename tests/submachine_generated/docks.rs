@@ -2,14 +2,17 @@
 //! history, and a parent with a composite state around a submachine state.
 //!
 //! A bay runs a pump in its submachine state `DockA`, which is in the composite
-//! state `Group`.
+//! state `Group`, and a pump in its submachine state `DockB`. Both the bay and
+//! the pump have a recovery function.
 //!
 //! ```plain
-//! Bay                                    Pump
+//! Bay (recovery)                         Pump (recovery)
 //!   Idle                                   initial: history of Region,
 //!   Group (shallow history)                         effect "child.initial"
 //!     Held (initial)                       Region (shallow history)
 //!     DockA: submachine state of Pump        Leaf (initial)
+//!   DockB: submachine state of Pump          Side
+//!                                        Idle
 //! ```
 //!
 //! The machines have the structure of the hand-written machines of the suite
@@ -41,9 +44,18 @@ macro_rules! docks {
                 Wait(Wait),
             }
 
-            /// A pump that counts the entries of its leaf.
+            /// The error of a pump.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Fault {
+                Exit,
+            }
+
+            /// A pump that counts the entries of its leaf and has a recovery
+            /// function. The exit behavior of its leaf fails when a flag says
+            /// so.
             #[derive(Default, Debug)]
             pub(crate) struct Pump {
+                pub(crate) fail_exit: bool,
                 pub(crate) entered: u32,
             }
 
@@ -52,6 +64,8 @@ macro_rules! docks {
                 event = event: Input,
                 context = trace: Trace,
                 effect = &'static str,
+                error = Fault,
+                recovery = recover,
                 visibility = pub(crate),
                 derive(Copy, Clone, Eq, PartialEq, Debug),
             )]
@@ -85,6 +99,13 @@ macro_rules! docks {
                     Unhandled
                 }
 
+                #[state(entry = idle_entry)]
+                $($child)? fn idle(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("idle.event");
+
+                    Unhandled
+                }
+
                 fn region_entry(trace: &mut Trace) {
                     trace.push("region.entry");
                 }
@@ -98,8 +119,13 @@ macro_rules! docks {
                     self.entered += 1;
                 }
 
-                fn leaf_exit(trace: &mut Trace) {
+                fn leaf_exit(&self, trace: &mut Trace) -> Result<(), Fault> {
                     trace.push("leaf.exit");
+
+                    match self.fail_exit {
+                        true => Err(Fault::Exit),
+                        false => Ok(()),
+                    }
                 }
 
                 fn side_entry(trace: &mut Trace) {
@@ -110,9 +136,19 @@ macro_rules! docks {
                     trace.push("side.exit");
                 }
 
+                fn idle_entry(trace: &mut Trace) {
+                    trace.push("idle.entry");
+                }
+
                 #[effect]
                 fn apply(trace: &mut Trace, effect: &'static str) {
                     trace.push(effect);
+                }
+
+                fn recover(trace: &mut Trace, _fault: &Fault) -> Target<Self> {
+                    trace.push("child.recovery");
+
+                    State::Idle.into()
                 }
             }
         }
@@ -122,7 +158,7 @@ macro_rules! docks {
         pub(crate) mod bay {
             use sotu::prelude::*;
 
-            use super::pump::{Pump, Step, Wait};
+            use super::pump::{self, Pump, Step, Wait};
             use super::signal::Trace;
 
             /// The commands of a bay.
@@ -146,11 +182,26 @@ macro_rules! docks {
                 Wait(Wait),
             }
 
-            /// A bay that owns one pump for each of its submachine states.
+            /// The error of a bay. It holds the error of a pump.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Error {
+                Pump(pump::Fault),
+            }
+
+            impl From<pump::Fault> for Error {
+                fn from(fault: pump::Fault) -> Self {
+                    Self::Pump(fault)
+                }
+            }
+
+            /// A bay that owns one pump for each of its submachine states and
+            /// has a recovery function.
             #[derive(Default, Debug)]
             pub(crate) struct Bay {
                 pub(crate) dock_a: Pump,
                 pub(crate) dock_b: Pump,
+                /// The error that the recovery function received last.
+                pub(crate) seen: Option<Error>,
             }
 
             #[state_machine(
@@ -158,6 +209,8 @@ macro_rules! docks {
                 event = event: Input,
                 context = trace: Trace,
                 effect = &'static str,
+                error = Error,
+                recovery = recover,
                 visibility = pub(crate),
                 derive(Clone, Eq, PartialEq, Debug),
             )]
@@ -269,6 +322,13 @@ macro_rules! docks {
                 #[effect]
                 fn apply(trace: &mut Trace, effect: &'static str) {
                     trace.push(effect);
+                }
+
+                fn recover(&mut self, trace: &mut Trace, error: &Error) -> Target<Self> {
+                    trace.push("parent.recovery");
+                    self.seen = Some(*error);
+
+                    State::Idle.into()
                 }
             }
         }
