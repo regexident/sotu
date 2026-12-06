@@ -374,6 +374,20 @@ pub trait Submachine: crate::Machine {
     type Superstate<'sub>
     where
         Self: 'sub;
+
+    /// The values through which a parent can enter the machine at an entry
+    /// point, or [`core::convert::Infallible`] for a machine without entry
+    /// points.
+    type EntryPoint;
+
+    /// Call the entry point handler of the machine, which returns the target
+    /// of the single transition from `entry_point` into the machine together
+    /// with its effect.
+    ///
+    /// The handler sees no storage, so a parent can call it before the
+    /// instance of the machine exists.
+    #[doc(hidden)]
+    fn __enter(entry_point: Self::EntryPoint) -> (crate::StateTarget<Self>, Self::Effect);
 }
 
 /// Marker for generated machines that run in blocking mode.

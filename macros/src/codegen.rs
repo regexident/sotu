@@ -141,6 +141,7 @@ fn state_enum(state_enum: &StateEnumIr, mounts: &[MountIr]) -> TokenStream {
 
     let mount_constructors = mounts.iter().map(|mount| {
         let MountIr {
+            docs,
             variant,
             constructor,
             state_type,
@@ -148,6 +149,14 @@ fn state_enum(state_enum: &StateEnumIr, mounts: &[MountIr]) -> TokenStream {
         } = mount;
 
         quote! {
+            #(#docs)*
+            #[doc = ""]
+            #[doc = " Return the state that enters the mounted machine at the arbitrary leaf"]
+            #[doc = " `state`, bypassing its initial transition and its entry points."]
+            #[doc = ""]
+            #[doc = " This extends UML and weakens the encapsulation of the mounted machine,"]
+            #[doc = " whose parent names one of its leaves. It exists so that history kept by"]
+            #[doc = " the parent can restore the configuration of the mounted machine."]
             #visibility fn #constructor(state: #state_type) -> Self {
                 Self::#variant(state)
             }
@@ -334,6 +343,10 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
         (constructor, body)
     });
 
+    let entry_constructors = mounts
+        .iter()
+        .map(|mount| entry_point_constructor(superstate, mount));
+
     let constructors: Vec<TokenStream> = initial_states
         .chain(mount_states)
         .map(|(constructor, body)| {
@@ -346,6 +359,7 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
                 }
             }
         })
+        .chain(entry_constructors)
         .collect();
 
     let constructor_impl = (!constructors.is_empty()).then(|| {
@@ -372,6 +386,73 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
         }
 
         #constructor_impl
+    }
+}
+
+/// Generate the constructor of the target that enters `mount` through an entry
+/// point of the mounted machine.
+///
+/// The target names the mount node and has the leaf that the entry point handler
+/// of the mounted machine chose. Its record holds the effect of the handler and
+/// the depth of the node that the handler's target names, so that only the
+/// composite nodes at or below that node are entered through their initial
+/// transitions. A target that names its leaf records a depth beyond every node,
+/// because without a depth the vertex of the whole target would apply inside the
+/// mounted machine, which is the mount node.
+fn entry_point_constructor(superstate: &SuperstateIr, mount: &MountIr) -> TokenStream {
+    let MountIr {
+        variant,
+        constructor,
+        machine,
+        depth,
+        ..
+    } = mount;
+
+    let shared_storage = &superstate.shared_storage;
+    let state_name = &superstate.state.name;
+    let constructor_generics = &superstate.constructor_generics;
+    let constructor_where_clause = &constructor_generics.where_clause;
+    let visibility = &superstate.visibility;
+    let entries_type = ExitRecordNames::of(shared_storage).entries;
+    let name = format_ident!("{}_via", constructor);
+    let entry_point = generated_ident("entry_point");
+    let target = generated_ident("target");
+    let effect = generated_ident("effect");
+    let leaf = generated_ident("leaf");
+    let vertex = generated_ident("vertex");
+    let inner = generated_ident("inner");
+
+    quote! {
+        #[doc = " Return a target that enters the mounted machine through `entry_point`."]
+        #[doc = ""]
+        #[doc = " The target names the mount node, so a transition to it exits and re-enters"]
+        #[doc = " that node. After the entry action of the mount, the entry effect of the entry"]
+        #[doc = " point runs through the effect handler of the mounted machine, which is then"]
+        #[doc = " entered down to the target of its entry point handler instead of through its"]
+        #[doc = " initial transition. A mounted machine without entry points has the"]
+        #[doc = " uninhabited entry point type `Infallible`, so the function can not be called."]
+        #visibility fn #name #constructor_generics(
+            #entry_point: <#machine as ::sotu::private::Submachine>::EntryPoint,
+        ) -> ::sotu::StateTarget<#shared_storage>
+        #constructor_where_clause
+        {
+            let (#target, #effect) =
+                <#machine as ::sotu::private::Submachine>::__enter(#entry_point);
+            let (#leaf, #vertex, #inner) = ::sotu::private::target_parts::<#machine>(#target);
+
+            ::sotu::private::entry_target::<#shared_storage>(
+                #state_name::#variant(#leaf),
+                #depth,
+                #entries_type::#variant {
+                    effect: ::core::option::Option::Some(#effect),
+                    vertex: ::core::option::Option::Some(::core::option::Option::unwrap_or(
+                        #vertex,
+                        ::core::primitive::usize::MAX,
+                    )),
+                    inner: #inner,
+                },
+            )
+        }
     }
 }
 
@@ -701,6 +782,7 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
     let shared_storage = &machine.shared_storage;
     let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
     let items = machine_items(machine);
+    let entry_point = generated_ident("entry_point");
 
     // A blocking parent requires this marker of every child, so only blocking
     // machines can be mounted in blocking ones.
@@ -725,6 +807,14 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
     quote! {
         impl #impl_generics ::sotu::private::Submachine for #shared_storage #where_clause {
             #items
+
+            type EntryPoint = ::core::convert::Infallible;
+
+            fn __enter(
+                #entry_point: Self::EntryPoint,
+            ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+                match #entry_point {}
+            }
         }
 
         #blocking
