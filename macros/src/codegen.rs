@@ -782,7 +782,7 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
     let shared_storage = &machine.shared_storage;
     let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
     let items = machine_items(machine);
-    let entry_point = generated_ident("entry_point");
+    let entry_point_items = entry_point_items(machine);
 
     // A blocking parent requires this marker of every child, so only blocking
     // machines can be mounted in blocking ones.
@@ -808,18 +808,55 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
         impl #impl_generics ::sotu::private::Submachine for #shared_storage #where_clause {
             #items
 
-            type EntryPoint = ::core::convert::Infallible;
-
-            fn __enter(
-                #entry_point: Self::EntryPoint,
-            ) -> (::sotu::StateTarget<Self>, Self::Effect) {
-                match #entry_point {}
-            }
+            #entry_point_items
         }
 
         #blocking
 
         #exitless
+    }
+}
+
+/// Generate the entry point type of the machine and `__enter`, which calls its
+/// entry point handler.
+///
+/// A machine without entry points has an uninhabited entry point type, so
+/// `__enter` has no way to be called. A handler that ignores the entry point
+/// gets an underscored parameter, which is not reported as unused in the user's
+/// crate.
+fn entry_point_items(machine: &MachineIr) -> TokenStream {
+    let MachineIr {
+        shared_storage,
+        entry_point_type,
+        entry_point_handler,
+        ..
+    } = machine;
+
+    let (parameter, body) = match entry_point_handler {
+        Some(handler) if handler.arguments.is_empty() => (
+            generated_ident("_entry_point"),
+            call(shared_storage, handler),
+        ),
+        Some(handler) => (
+            generated_ident("entry_point"),
+            call(shared_storage, handler),
+        ),
+        None => {
+            let entry_point = generated_ident("entry_point");
+            let body = quote!(match #entry_point {});
+
+            (entry_point, body)
+        }
+    };
+
+    quote! {
+        type EntryPoint = #entry_point_type;
+
+        fn __enter(
+            #parameter: Self::EntryPoint,
+        ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+            #body
+        }
     }
 }
 
@@ -834,6 +871,8 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
         declares_exit_point: _,
         effect_type: _,
         effect_handler: _,
+        entry_point_type: _,
+        entry_point_handler: _,
         state: _,
         superstate,
         initial: _,

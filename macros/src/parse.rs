@@ -150,6 +150,11 @@ pub(crate) struct MachineArgs {
     /// The name of the effect handler input that receives an effect, replacing
     /// `effect`.
     pub(crate) effect_identifier: Option<Ident>,
+    /// The type of the entry points through which a parent can enter the machine.
+    pub(crate) entry_point: Option<Type>,
+    /// The name of the entry point handler input that receives an entry point,
+    /// replacing `entry_point`.
+    pub(crate) entry_point_identifier: Option<Ident>,
     /// The function called just before a node handles an event.
     pub(crate) before_dispatch: Option<Path>,
     /// The function called just after a node handled an event.
@@ -212,6 +217,8 @@ impl MachineArgs {
         "exit_point",
         "effect",
         "effect_identifier",
+        "entry_point",
+        "entry_point_identifier",
         "before_dispatch",
         "after_dispatch",
         "before_transition",
@@ -222,7 +229,7 @@ impl MachineArgs {
     ];
 
     /// The keys of `#[state_machine]` whose value is a type.
-    const TYPE_KEYS: &[&str] = &["context", "exit_point", "effect"];
+    const TYPE_KEYS: &[&str] = &["context", "exit_point", "effect", "entry_point"];
 
     /// Store the `key = Type` argument `key`, reporting a duplicate.
     fn set_type(&mut self, key: &Ident, ty: Type) -> syn::Result<()> {
@@ -230,6 +237,8 @@ impl MachineArgs {
             &mut self.context
         } else if key == "effect" {
             &mut self.effect
+        } else if key == "entry_point" {
+            &mut self.entry_point
         } else {
             &mut self.exit_point
         };
@@ -320,6 +329,8 @@ impl MachineArgs {
             self.exit_point_identifier = Some(ident);
         } else if key == "effect_identifier" {
             self.effect_identifier = Some(ident);
+        } else if key == "entry_point_identifier" {
+            self.entry_point_identifier = Some(ident);
         } else {
             self.context_identifier = Some(ident);
         }
@@ -340,6 +351,8 @@ impl Parse for MachineArgs {
             exit_point: None,
             effect: None,
             effect_identifier: None,
+            entry_point: None,
+            entry_point_identifier: None,
             before_dispatch: None,
             after_dispatch: None,
             before_transition: None,
@@ -633,6 +646,8 @@ pub(crate) enum ItemAttribute {
     ExitPointHandler,
     /// The item is the effect handler of the machine.
     EffectHandler,
+    /// The item is the entry point handler of the machine.
+    EntryPointHandler,
     /// The item is an initial function.
     Initial,
 }
@@ -1013,7 +1028,7 @@ fn parse_local_storage_field(input: ParseStream<'_>) -> syn::Result<(Ident, Type
 ///
 /// Returns `Ok(None)` for any attribute whose last path segment is not one of
 /// `state`, `superstate`, `submachine`, `action`, `exit_point_handler`,
-/// `effect_handler` or `initial`.
+/// `effect_handler`, `entry_point_handler` or `initial`.
 pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<ItemAttribute>> {
     let Some(segment) = attribute.path().segments.last() else {
         return Ok(None);
@@ -1035,6 +1050,9 @@ pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<
         }
         "effect_handler" => {
             parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::EffectHandler))
+        }
+        "entry_point_handler" => {
+            parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::EntryPointHandler))
         }
         "initial" => parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::Initial)),
         _ => Ok(None),
@@ -1518,6 +1536,23 @@ mod tests {
         };
 
         assert_eq!(message, "duplicate `effect` item");
+    }
+
+    #[test]
+    fn machine_arguments_read_entry_point_and_identifier() {
+        let arguments: MachineArgs = syn::parse_str(
+            "initial = State::a(), entry_point = Entry, entry_point_identifier = gate",
+        )
+        .unwrap();
+
+        assert_eq!(arguments.entry_point, Some(parse_quote!(Entry)));
+        assert!(
+            arguments
+                .entry_point_identifier
+                .is_some_and(|name| name == "gate")
+        );
+        assert!(arguments.exit_point.is_none());
+        assert!(arguments.exit_point_identifier.is_none());
     }
 
     #[test]
