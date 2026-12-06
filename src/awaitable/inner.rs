@@ -4,7 +4,7 @@ use crate::decision::Decided;
 use crate::private::{EntryStep, ExitProgress, Mounts};
 use crate::{StateTarget, Target, Termination};
 
-use super::ext::{leave_silently, run_initial_effect_level};
+use super::ext::{leave_silently, merge_initial_entries_level, run_initial_effect_level};
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the awaitable machine wrappers.
@@ -153,6 +153,14 @@ impl<M: IntoStateMachine> Entry<M> {
                     self.vertex_depth,
                     self.leaf_depth,
                 );
+
+                // The entry effects that the initial target of the node
+                // carries join the record in the same step that records the
+                // entry action, so an interrupted effect resumes from the
+                // record and never evaluates the target a second time.
+                if self.due == EntryStep::InitialEffect {
+                    merge_initial_entries_level::<M>(state, &mut self.entries, level);
+                }
             }
             EntryStep::InitialEffect => {
                 let level = self.levels - self.entered;

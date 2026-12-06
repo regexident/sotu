@@ -2,7 +2,7 @@ use core::ops::ControlFlow;
 
 #[cfg(doc)]
 use crate::Outcome;
-use crate::private::{Dispatched, NodeOutcome, TransitionKind};
+use crate::private::{Dispatched, Mounts, NodeOutcome, TransitionKind};
 use crate::{Decision, StateOrSuperstate, StateTarget, Target};
 
 use super::{IntoStateMachine, State, Superstate};
@@ -370,6 +370,21 @@ pub(crate) async fn run_initial_effect_level<'ctx, 'data: 'ctx, M: IntoStateMach
         superstate
             .__run_initial_effect(shared_storage, context)
             .await;
+    }
+}
+
+/// Merge the entry effects that the initial target of the superstate `level`
+/// levels above `state` carries into `entries`.
+///
+/// `level` must be at least 1. Does nothing if `level` is not smaller than the
+/// depth of `state`.
+pub(crate) fn merge_initial_entries_level<M: IntoStateMachine>(
+    state: &mut M::State,
+    entries: &mut <M::Mounts as Mounts<M>>::Entries,
+    level: usize,
+) {
+    if let Some(superstate) = superstate_at_level::<M>(state, level) {
+        <M::Mounts as Mounts<M>>::merge_entries(entries, superstate.__initial_entries());
     }
 }
 

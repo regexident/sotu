@@ -1,5 +1,5 @@
 use crate::Outcome;
-use crate::private::{Dispatched, NodeOutcome};
+use crate::private::{Dispatched, Mounts, NodeOutcome};
 
 use super::IntoStateMachine;
 
@@ -127,6 +127,15 @@ pub trait Superstate<M: IntoStateMachine> {
         if let Some(effect) = self.initial_effect() {
             shared_storage.call_effect(&effect, context);
         }
+    }
+
+    /// Evaluate the entry effects that the initial target of this node carries.
+    ///
+    /// The machine merges them into the record of the entry that runs through
+    /// the initial transition of this node.
+    #[doc(hidden)]
+    fn __initial_entries(&self) -> <M::Mounts as Mounts<M>>::Entries {
+        <M::Mounts as Mounts<M>>::no_entries()
     }
 }
 

@@ -96,13 +96,24 @@ pub fn lift_target<C: crate::Machine, P: crate::Machine>(
         },
     };
 
-    let entries = if <C::Mounts as Mounts<C>>::has_no_entries(&entries) {
+    let entries = lift_entries::<C, P>(entries, wrap_entries);
+
+    StateTarget::with_entries(wrap(leaf), vertex, entries)
+}
+
+/// Return `entries` as seen from a machine that mounts the machine `C`.
+///
+/// A non-empty record is wrapped with `wrap_entries`. An empty one becomes the
+/// empty record of `P`.
+pub fn lift_entries<C: crate::Machine, P: crate::Machine>(
+    entries: <C::Mounts as Mounts<C>>::Entries,
+    wrap_entries: impl FnOnce(<C::Mounts as Mounts<C>>::Entries) -> <P::Mounts as Mounts<P>>::Entries,
+) -> <P::Mounts as Mounts<P>>::Entries {
+    if <C::Mounts as Mounts<C>>::has_no_entries(&entries) {
         <P::Mounts as Mounts<P>>::no_entries()
     } else {
         wrap_entries(entries)
-    };
-
-    StateTarget::with_entries(wrap(leaf), vertex, entries)
+    }
 }
 
 /// Whether a transition leaves and re-enters the node it is handled at.
