@@ -289,16 +289,20 @@ pub trait Behavior: Machine {
     /// state. `entrance` has the case [`Entrance::State`] if the target names
     /// the state with a value of `State`, also if a history restores the state.
     /// It has the case [`Entrance::Entry`] if the target was made with
-    /// [`Target::submachine`]. In each case the child is entered by default, and
-    /// the configuration in a [`Entrance::State`] value is not used. The engine
-    /// enters the composite states that contain the submachine state first. For
-    /// [`Entrance::Entry`], it finds them with [`Machine::submachine_parent`].
+    /// [`Target::submachine`]. The child is entered by default for the first
+    /// case, and the configuration in a [`Entrance::State`] value is not used.
+    /// The second case holds the entry point of the child to enter through, or
+    /// no entry point for default entry. The engine enters the composite states
+    /// that contain the submachine state first. For [`Entrance::Entry`], it
+    /// finds them with [`Machine::submachine_parent`].
     ///
     /// The function of a submachine state calls
     /// [`enter`](crate::submachine::awaitable::enter) with the binding of the
-    /// state, for both cases. The engine makes the returned value the active
-    /// leaf. It does not call [`Behavior::state_entry`] for it, because the
-    /// binding holds the entry behavior of the submachine state.
+    /// state, for both cases. It gives `None` as entry point for the first case
+    /// and the entry point of the value for the second. The engine makes the
+    /// returned value the active leaf. It does not call
+    /// [`Behavior::state_entry`] for it, because the binding holds the entry
+    /// behavior of the submachine state.
     ///
     /// A machine without submachine states uses the default function, which
     /// the engine never calls. A debug build asserts if the engine calls it. A
