@@ -3320,8 +3320,11 @@ fn projection_impl(machine: &MachineIr, mounts: &[MountIr], mode: Mode) -> Optio
 /// is uninhabited. The terminate pseudostate passes the mount boundary without
 /// calling the exit point handler, and keeps its handler offset.
 ///
-/// The child's record is wrapped into the parent's, which holds no own effect
-/// until an exit point handler answers with one.
+/// The child's exit record is wrapped into the parent's, which holds no own
+/// effect until an exit point handler answers with one. A non-empty entry record
+/// of a child's target is wrapped into the mount's variant of the parent's,
+/// which adds no entry effect of its own. An empty one leaves the parent's
+/// target with an empty record.
 fn lifted_outcome(
     state_name: &Ident,
     shared_storage: &Type,
@@ -3332,8 +3335,11 @@ fn lifted_outcome(
     let machine = &mount.machine;
     let mount_depth = mount.depth;
     let child_exits = generated_ident("child_exits");
+    let child_entries = generated_ident("child_entries");
     let ExitRecordNames {
-        exits: exits_type, ..
+        exits: exits_type,
+        entries: entries_type,
+        ..
     } = &ExitRecordNames::of(shared_storage);
     let inner = wrapped_child_exits(shared_storage, mount, &child_exits);
     let exits = quote! {
@@ -3372,6 +3378,11 @@ fn lifted_outcome(
                     target,
                     #state_name::#variant,
                     #mount_depth,
+                    |#child_entries| #entries_type::#variant {
+                        effect: ::core::option::Option::None,
+                        vertex: ::core::option::Option::None,
+                        inner: #child_entries,
+                    },
                 ),
                 kind,
                 handler_offset,

@@ -1,7 +1,9 @@
 mod common;
 
 use common::bytes::{Bytes, Words};
-use sotu::private::{EntryStep, ExitProgress, Mounts, composite_target, entry_target, lift_target};
+use sotu::private::{
+    EntryStep, ExitProgress, Mounts, composite_target, entry_target, lift_target, target_parts,
+};
 use sotu::{Machine, Outcome, StateOrSuperstate, StateTarget, SubmachineNode, Target};
 use test_strategy::proptest;
 
@@ -168,11 +170,11 @@ fn state_targets_naming_different_vertices_differ() {
 #[test]
 fn lift_target_shifts_composite_vertices_by_mount_depth() {
     assert_eq!(
-        lift_target::<Bytes, Words>(composite_target::<Bytes>(3, 2), u16::from, 3),
+        lift_target::<Bytes, Words>(composite_target::<Bytes>(3, 2), u16::from, 3, |()| ()),
         composite_target::<Words>(3, 5)
     );
     assert_eq!(
-        lift_target::<Bytes, Words>(StateTarget::new(3), u16::from, 3),
+        lift_target::<Bytes, Words>(StateTarget::new(3), u16::from, 3, |()| ()),
         StateTarget::<Words>::new(3)
     );
 }
@@ -222,6 +224,36 @@ impl Mounts<Tagged> for TaggedMounts {
     fn entry_step(_entries: &u8, _depth: usize, _vertex: usize, _leaf: usize) -> EntryStep {
         EntryStep::Nothing
     }
+}
+
+#[test]
+fn lift_target_wraps_a_non_empty_entry_record_of_the_child() {
+    assert_eq!(
+        target_parts(lift_target::<Tagged, Tagged>(
+            entry_target::<Tagged>(3, 2, 7),
+            |leaf| leaf + 1,
+            3,
+            |entries| entries + 10,
+        )),
+        (4, Some(5), 17)
+    );
+}
+
+#[test]
+fn lift_target_leaves_an_empty_entry_record_unwrapped() {
+    assert_eq!(
+        lift_target::<Tagged, Tagged>(
+            composite_target::<Tagged>(3, 2),
+            |leaf| leaf,
+            3,
+            |entries| entries + 10,
+        ),
+        composite_target::<Tagged>(3, 5)
+    );
+    assert_eq!(
+        lift_target::<Tagged, Tagged>(StateTarget::new(3), |leaf| leaf, 3, |entries| entries + 10),
+        StateTarget::<Tagged>::new(3)
+    );
 }
 
 #[test]
