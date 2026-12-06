@@ -178,6 +178,12 @@ pub(crate) struct MachineIr {
     /// The call to the effect handler inside `call_effect`, or `None` if the
     /// machine declares no effects.
     pub(crate) effect_handler: Option<CallIr>,
+    /// The entry point type of the machine, which is `Infallible` without
+    /// `entry_point = Type`.
+    pub(crate) entry_point_type: Type,
+    /// The call to the entry point handler inside `__enter`, or `None` if the
+    /// machine declares no entry points.
+    pub(crate) entry_point_handler: Option<CallIr>,
     /// The type of the state enum.
     pub(crate) state: NodeTypeIr,
     /// The superstate enum, or `None` if the associated type is `()`.
@@ -401,6 +407,7 @@ const CONTEXT: &str = "context";
 const SUBMACHINE: &str = "submachine";
 const EXIT_POINT: &str = "exit_point";
 const EFFECT: &str = "effect";
+const ENTRY_POINT: &str = "entry_point";
 
 /// Resolve `model` into the [`Ir`] that code generation reads.
 pub(crate) fn lower(model: &Model) -> Ir {
@@ -432,6 +439,14 @@ pub(crate) fn lower(model: &Model) -> Ir {
                 .clone()
                 .unwrap_or_else(|| parse_quote!(())),
             effect_handler: model.effect_handler.as_ref().map(lower_effect_handler),
+            entry_point_type: model
+                .entry_point_type
+                .clone()
+                .unwrap_or_else(|| parse_quote!(::core::convert::Infallible)),
+            entry_point_handler: model
+                .entry_point_handler
+                .as_ref()
+                .map(|handler| lower_call(&handler.name, &handler.inputs, false)),
             state: state.clone(),
             superstate: superstate_type.clone(),
             initial: model.initial.clone(),
@@ -1263,7 +1278,8 @@ fn lower_pattern(variant: &Ident, fields: &[FieldModel], inputs: &[InputKind]) -
             | InputKind::Context
             | InputKind::Submachine
             | InputKind::ExitPoint
-            | InputKind::Effect => None,
+            | InputKind::Effect
+            | InputKind::EntryPoint => None,
         })
         .collect();
 
@@ -1311,6 +1327,7 @@ fn argument(input: &InputKind) -> Ident {
         InputKind::Submachine => generated_ident(SUBMACHINE),
         InputKind::ExitPoint => generated_ident(EXIT_POINT),
         InputKind::Effect => generated_ident(EFFECT),
+        InputKind::EntryPoint => generated_ident(ENTRY_POINT),
         InputKind::LocalStorage { name, .. } => name.clone(),
     }
 }

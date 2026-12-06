@@ -72,6 +72,12 @@ pub(crate) struct Model {
     pub(crate) exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The effect handler, which is present exactly when `effect_type` is.
     pub(crate) effect_handler: Option<EffectHandlerModel>,
+    /// The entry point type declared with `entry_point = Type`, or `None` if the
+    /// machine has no entry points.
+    pub(crate) entry_point_type: Option<Type>,
+    /// The entry point handler, which is present exactly when
+    /// `entry_point_type` is.
+    pub(crate) entry_point_handler: Option<EntryPointHandlerModel>,
     /// The impl block with the attributes of `sotu` removed.
     pub(crate) item: ItemImpl,
     /// The generics and where-clause of the impl block, which every generated
@@ -277,6 +283,15 @@ pub(crate) struct EffectHandlerModel {
     pub(crate) is_async: bool,
 }
 
+/// The entry point handler of the machine, which turns an entry point into the
+/// target of the transition from it and the effect of that transition.
+pub(crate) struct EntryPointHandlerModel {
+    /// The name of the entry point handler function.
+    pub(crate) name: Ident,
+    /// The classified inputs of the entry point handler, in declaration order.
+    pub(crate) inputs: Vec<InputKind>,
+}
+
 /// What an input of a handler or action receives.
 // Inputs live in short vectors for the duration of one macro expansion, so the
 // size of the largest variant does not justify boxing the syntax trees.
@@ -299,6 +314,9 @@ pub(crate) enum InputKind {
     /// The effect that an effect handler runs, taken by reference. It is named
     /// `effect` unless `effect_identifier` renames it.
     Effect,
+    /// The entry point that an entry point handler takes by value. It is named
+    /// `entry_point` unless `entry_point_identifier` renames it.
+    EntryPoint,
     /// A reference to the local storage field called `name`.
     LocalStorage {
         /// The name of the field.
@@ -321,8 +339,8 @@ pub(crate) enum DefaultValue {
     Expr(Expr),
 }
 
-/// The names that classify the event, context, `submachine`, exit and effect
-/// inputs.
+/// The names that classify the event, context, `submachine`, exit, effect and
+/// entry point inputs.
 ///
 /// Classification is by name only, so a renamed input replaces the default
 /// name, which then classifies as local storage.
@@ -338,6 +356,8 @@ struct InputNames {
     exit: Ident,
     /// The name of the effect handler input that receives an effect.
     effect: Ident,
+    /// The name of the entry point handler input that receives an entry point.
+    entry: Ident,
 }
 
 /// A function that a mount calls with access to its instance: the mount
@@ -364,6 +384,8 @@ struct Nodes {
     exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The effect handlers, of which a valid machine has at most one.
     effect_handlers: Vec<EffectHandlerModel>,
+    /// The entry point handlers, of which a valid machine has at most one.
+    entry_point_handlers: Vec<EntryPointHandlerModel>,
     /// The initial functions.
     initial_functions: Vec<InitialFunctionModel>,
     /// The type behind the first event input.
@@ -415,6 +437,9 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         effect: arguments
             .effect_identifier
             .unwrap_or_else(|| Ident::new("effect", Span::call_site())),
+        entry: arguments
+            .entry_point_identifier
+            .unwrap_or_else(|| Ident::new("entry_point", Span::call_site())),
     };
 
     let (
@@ -425,6 +450,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
             actions,
             exit_point_handlers,
             effect_handlers,
+            entry_point_handlers,
             initial_functions,
             event_type,
             context_inputs,
@@ -508,6 +534,8 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         actions,
         exit_point_handlers,
         effect_handler: effect_handlers.into_iter().next(),
+        entry_point_type: arguments.entry_point,
+        entry_point_handler: entry_point_handlers.into_iter().next(),
         generics: item.generics.clone(),
         item,
         visibility: arguments.visibility.unwrap_or_else(|| parse_quote!(pub)),
@@ -543,6 +571,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
     let mut actions = Vec::new();
     let mut exit_point_handlers = Vec::new();
     let mut effect_handlers = Vec::new();
+    let mut entry_point_handlers = Vec::new();
     let mut event_type = None;
     let mut context_inputs = Vec::new();
 
@@ -563,10 +592,13 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
             continue;
         };
 
-        // Every input of an initial function is rejected as such, so its context
-        // input requires no context type.
+        // Initial functions and entry point handlers take no context, so a
+        // context input of theirs requires no context type.
         if let ImplItem::Fn(function) = &*impl_item
-            && !matches!(attribute, ItemAttribute::Initial)
+            && !matches!(
+                attribute,
+                ItemAttribute::Initial | ItemAttribute::EntryPointHandler
+            )
         {
             context_inputs.extend(context_input(function, names).cloned());
         }
@@ -646,6 +678,9 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                 check_effect_handler_inputs(function, names, &mut errors);
                 effect_handlers.push(analyze_effect_handler(function, names));
             }
+            (ItemAttribute::EntryPointHandler, ImplItem::Fn(function)) => {
+                entry_point_handlers.push(analyze_entry_point_handler(function, names));
+            }
             (ItemAttribute::Initial, ImplItem::Fn(function)) => {
                 check_generics(function, Role::Initial, &mut errors);
             }
@@ -688,6 +723,13 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                     "`#[effect_handler]` can only be applied to functions",
                 ),
             ),
+            (ItemAttribute::EntryPointHandler, _) => push_error(
+                &mut errors,
+                syn::Error::new_spanned(
+                    &*impl_item,
+                    "`#[entry_point_handler]` can only be applied to functions",
+                ),
+            ),
             (ItemAttribute::Initial, _) => push_error(
                 &mut errors,
                 syn::Error::new_spanned(
@@ -705,6 +747,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
         actions,
         exit_point_handlers,
         effect_handlers,
+        entry_point_handlers,
         initial_functions,
         event_type,
         context_inputs,
@@ -1757,6 +1800,29 @@ fn analyze_effect_handler(function: &ImplItemFn, names: &InputNames) -> EffectHa
     }
 }
 
+/// Classify the inputs of the entry point handler `function`.
+///
+/// Inputs other than the entry point are skipped.
+fn analyze_entry_point_handler(
+    function: &ImplItemFn,
+    names: &InputNames,
+) -> EntryPointHandlerModel {
+    let inputs = function
+        .sig
+        .inputs
+        .iter()
+        .filter_map(|input| match input {
+            FnArg::Typed(typed) if is_named(typed, &names.entry) => Some(InputKind::EntryPoint),
+            FnArg::Receiver(_) | FnArg::Typed(_) => None,
+        })
+        .collect();
+
+    EntryPointHandlerModel {
+        name: function.sig.ident.clone(),
+        inputs,
+    }
+}
+
 /// Return the field name, field type and mutability of the local storage input `typed`.
 ///
 /// Returns `None` unless `typed` is a plain identifier bound to a reference.
@@ -1820,7 +1886,8 @@ fn input_field(input: &InputKind) -> Option<FieldModel> {
         | InputKind::Context
         | InputKind::Submachine
         | InputKind::ExitPoint
-        | InputKind::Effect => None,
+        | InputKind::Effect
+        | InputKind::EntryPoint => None,
     }
 }
 
@@ -2257,6 +2324,7 @@ mod tests {
             submachine: ident("submachine"),
             exit: ident("exit_point"),
             effect: ident("effect"),
+            entry: ident("entry_point"),
         }
     }
 
@@ -4067,6 +4135,42 @@ mod tests {
             analysis_messages(arguments(), item),
             ["`#[effect_handler]` can only be applied to functions"]
         );
+    }
+
+    #[test]
+    fn entry_point_handler_input_is_classified() {
+        let arguments: MachineArgs = syn::parse_str(
+            "initial = State::on(), entry_point = Entry, entry_point_identifier = gate",
+        )
+        .unwrap();
+
+        let item: ItemImpl = parse_quote! {
+            impl Lamp {
+                #[state]
+                fn on() -> Outcome<State> {
+                    Handled
+                }
+
+                #[entry_point_handler]
+                fn enter(gate: Entry) -> (StateTarget<Self>, ()) {
+                    (State::on().into(), ())
+                }
+            }
+        };
+
+        let model = match analyze(arguments, item) {
+            Ok(model) => model,
+            Err(error) => panic!("analysis failed: {error}"),
+        };
+
+        assert_eq!(model.entry_point_type, Some(parse_quote!(Entry)));
+
+        let Some(handler) = model.entry_point_handler else {
+            panic!("the machine should have an entry point handler");
+        };
+
+        assert_eq!(handler.name, ident("enter"));
+        assert_eq!(handler.inputs, [InputKind::EntryPoint]);
     }
 
     #[test]
