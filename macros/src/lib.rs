@@ -5,8 +5,8 @@
 //!
 //! [`state_machine`] turns an impl block of handlers into a complete state
 //! machine, and the item attributes [`state`], [`superstate`], [`submachine`],
-//! [`action`], [`exit_point_handler`], [`effect_handler`] and [`initial`] mark
-//! the functions it consumes.
+//! [`action`], [`exit_point_handler`], [`effect_handler`],
+//! [`entry_point_handler`] and [`initial`] mark the functions it consumes.
 //! [`derive@Event`] builds the event enum that a machine and its parents share.
 
 mod analyze;
@@ -628,6 +628,42 @@ pub fn exit_point_handler(
 /// ```
 #[proc_macro_attribute]
 pub fn effect_handler(
+    _arguments: proc_macro::TokenStream,
+    item: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    item
+}
+
+/// Mark a function as the entry point handler inside a `#[state_machine]` impl
+/// block.
+///
+/// A machine that declares `entry_point = Type` on `#[state_machine]` declares
+/// exactly one entry point handler, which turns an entry point into the target
+/// of the transition from it together with the effect of that transition, as
+/// `(StateTarget<Self>, Effect)`. A machine that mounts it enters it there
+/// through the generated constructor `Superstate::name_via(entry_point)`, where
+/// `name` is the name of the mount. The attribute takes no arguments. The
+/// handler takes only the entry point by value, named `entry_point` unless
+/// `entry_point_identifier` renames it. It takes no receiver, context or event
+/// and is not an `async fn`, because it runs when the parent builds the target,
+/// possibly before the instance exists.
+///
+/// The enclosing `#[state_machine]` attribute interprets the arguments and
+/// removes this attribute from its output. Outside such a block this attribute
+/// has no effect: it ignores its arguments and returns the item unchanged.
+///
+/// # Examples
+///
+/// ```ignore
+/// #[entry_point_handler]
+/// fn enter(entry_point: DoorEntry) -> (StateTarget<Self>, DoorEffect) {
+///     match entry_point {
+///         DoorEntry::Ajar => (State::ajar().into(), DoorEffect::Creak),
+///     }
+/// }
+/// ```
+#[proc_macro_attribute]
+pub fn entry_point_handler(
     _arguments: proc_macro::TokenStream,
     item: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
