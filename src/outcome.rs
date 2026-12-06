@@ -3,6 +3,7 @@ use core::hash::{Hash, Hasher};
 use core::mem;
 
 use crate::Machine;
+use crate::private::Mounts;
 
 /// The result of a state, superstate or mount handler of the machine `M`.
 ///
@@ -16,8 +17,9 @@ use crate::Machine;
 ///
 /// `Outcome<M>` implements [`Debug`](fmt::Debug), [`Clone`], [`Copy`],
 /// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`],
-/// [`Machine::ExitPoint`] and [`Machine::Effect`] implement the trait, whether
-/// or not `M` does.
+/// [`Machine::ExitPoint`], [`Machine::Effect`] and the effect types of all
+/// machines mounted in `M`, directly or indirectly, implement the trait,
+/// whether or not `M` does.
 ///
 /// # Effects
 ///
@@ -128,8 +130,9 @@ pub enum Outcome<M: Machine> {
 /// none.
 ///
 /// `Target<M>` implements [`Debug`](fmt::Debug), [`Clone`], [`Copy`],
-/// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`] and
-/// [`Machine::ExitPoint`] implement the trait, whether or not `M` does.
+/// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`],
+/// [`Machine::ExitPoint`] and the effect types of all machines mounted in `M`,
+/// directly or indirectly, implement the trait, whether or not `M` does.
 ///
 /// # Examples
 ///
@@ -172,9 +175,11 @@ pub enum Target<M: Machine> {
 /// The target holds the leaf state the machine is in once the transition has
 /// completed, together with the vertex the transition names. The vertex is
 /// either the leaf itself or a composite node that the machine enters down to
-/// that leaf. Two state targets are equal exactly when both their leaves and
-/// their vertices are equal, so targets that reach the same leaf through
-/// different vertices are distinct.
+/// that leaf. A target of a machine with mounts can also carry entry effects
+/// that run while the machine enters it. Two state targets are equal exactly
+/// when their leaves, their vertices and the entry effects they carry are
+/// equal, so targets that reach the same leaf through different vertices are
+/// distinct.
 ///
 /// A target built with [`StateTarget::new`] names the leaf itself. The
 /// constructors that the macros generate for superstates and mounts return
@@ -185,8 +190,9 @@ pub enum Target<M: Machine> {
 /// its leaf states, which builds the same target as [`StateTarget::new`].
 ///
 /// `StateTarget<M>` implements [`Debug`](fmt::Debug), [`Clone`], [`Copy`],
-/// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`] implements
-/// the trait, whether or not `M` does.
+/// [`PartialEq`], [`Eq`] and [`Hash`] exactly when [`Machine::State`] and the
+/// effect types of all machines mounted in `M`, directly or indirectly,
+/// implement the trait, whether or not `M` does.
 ///
 /// # Examples
 ///
@@ -214,6 +220,7 @@ pub enum Target<M: Machine> {
 pub struct StateTarget<M: Machine> {
     leaf: M::State,
     vertex: Vertex,
+    entries: <M::Mounts as Mounts<M>>::Entries,
 }
 
 /// The node a [`StateTarget`] names.
@@ -238,12 +245,27 @@ impl<M: Machine> StateTarget<M> {
 
     /// Return a target that names `vertex` and is entered at `leaf`.
     pub(crate) fn with_vertex(leaf: M::State, vertex: Vertex) -> Self {
-        Self { leaf, vertex }
+        Self::with_entries(leaf, vertex, <M::Mounts as Mounts<M>>::no_entries())
     }
 
-    /// Split the target into its leaf and the vertex it names.
-    pub(crate) fn into_parts(self) -> (M::State, Vertex) {
-        (self.leaf, self.vertex)
+    /// Return a target that names `vertex`, is entered at `leaf` and carries
+    /// the entry effects of `entries`.
+    pub(crate) fn with_entries(
+        leaf: M::State,
+        vertex: Vertex,
+        entries: <M::Mounts as Mounts<M>>::Entries,
+    ) -> Self {
+        Self {
+            leaf,
+            vertex,
+            entries,
+        }
+    }
+
+    /// Split the target into its leaf, the vertex it names and the entry
+    /// effects it carries.
+    pub(crate) fn into_parts(self) -> (M::State, Vertex, <M::Mounts as Mounts<M>>::Entries) {
+        (self.leaf, self.vertex, self.entries)
     }
 
     /// Return a mutable reference to the leaf state the transition ends in.
@@ -290,6 +312,7 @@ where
     M::State: fmt::Debug,
     M::ExitPoint: fmt::Debug,
     M::Effect: fmt::Debug,
+    <M::Mounts as Mounts<M>>::Entries: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -314,6 +337,7 @@ where
     M::State: Clone,
     M::ExitPoint: Clone,
     M::Effect: Clone,
+    <M::Mounts as Mounts<M>>::Entries: Clone,
 {
     fn clone(&self) -> Self {
         match self {
@@ -332,6 +356,7 @@ where
     M::State: Copy,
     M::ExitPoint: Copy,
     M::Effect: Copy,
+    <M::Mounts as Mounts<M>>::Entries: Copy,
 {
 }
 
@@ -340,6 +365,7 @@ where
     M::State: PartialEq,
     M::ExitPoint: PartialEq,
     M::Effect: PartialEq,
+    <M::Mounts as Mounts<M>>::Entries: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -359,6 +385,7 @@ where
     M::State: Eq,
     M::ExitPoint: Eq,
     M::Effect: Eq,
+    <M::Mounts as Mounts<M>>::Entries: Eq,
 {
 }
 
@@ -367,6 +394,7 @@ where
     M::State: Hash,
     M::ExitPoint: Hash,
     M::Effect: Hash,
+    <M::Mounts as Mounts<M>>::Entries: Hash,
 {
     fn hash<H: Hasher>(&self, state: &mut H) {
         mem::discriminant(self).hash(state);
@@ -385,6 +413,7 @@ impl<M: Machine> fmt::Debug for Target<M>
 where
     M::State: fmt::Debug,
     M::ExitPoint: fmt::Debug,
+    <M::Mounts as Mounts<M>>::Entries: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -399,6 +428,7 @@ impl<M: Machine> Clone for Target<M>
 where
     M::State: Clone,
     M::ExitPoint: Clone,
+    <M::Mounts as Mounts<M>>::Entries: Clone,
 {
     fn clone(&self) -> Self {
         match self {
@@ -413,6 +443,7 @@ impl<M: Machine> Copy for Target<M>
 where
     M::State: Copy,
     M::ExitPoint: Copy,
+    <M::Mounts as Mounts<M>>::Entries: Copy,
 {
 }
 
@@ -420,6 +451,7 @@ impl<M: Machine> PartialEq for Target<M>
 where
     M::State: PartialEq,
     M::ExitPoint: PartialEq,
+    <M::Mounts as Mounts<M>>::Entries: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -435,6 +467,7 @@ impl<M: Machine> Eq for Target<M>
 where
     M::State: Eq,
     M::ExitPoint: Eq,
+    <M::Mounts as Mounts<M>>::Entries: Eq,
 {
 }
 
@@ -442,6 +475,7 @@ impl<M: Machine> Hash for Target<M>
 where
     M::State: Hash,
     M::ExitPoint: Hash,
+    <M::Mounts as Mounts<M>>::Entries: Hash,
 {
     fn hash<H: Hasher>(&self, state: &mut H) {
         mem::discriminant(self).hash(state);
@@ -457,43 +491,65 @@ where
 impl<M: Machine> fmt::Debug for StateTarget<M>
 where
     M::State: fmt::Debug,
+    <M::Mounts as Mounts<M>>::Entries: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("StateTarget")
+        let mut debug = f.debug_struct("StateTarget");
+
+        debug
             .field("leaf", &self.leaf)
-            .field("vertex", &self.vertex)
-            .finish()
+            .field("vertex", &self.vertex);
+
+        if !<M::Mounts as Mounts<M>>::has_no_entries(&self.entries) {
+            debug.field("entries", &self.entries);
+        }
+
+        debug.finish()
     }
 }
 
 impl<M: Machine> Clone for StateTarget<M>
 where
     M::State: Clone,
+    <M::Mounts as Mounts<M>>::Entries: Clone,
 {
     fn clone(&self) -> Self {
-        Self::with_vertex(self.leaf.clone(), self.vertex)
+        Self::with_entries(self.leaf.clone(), self.vertex, self.entries.clone())
     }
 }
 
-impl<M: Machine> Copy for StateTarget<M> where M::State: Copy {}
+impl<M: Machine> Copy for StateTarget<M>
+where
+    M::State: Copy,
+    <M::Mounts as Mounts<M>>::Entries: Copy,
+{
+}
 
 impl<M: Machine> PartialEq for StateTarget<M>
 where
     M::State: PartialEq,
+    <M::Mounts as Mounts<M>>::Entries: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
-        self.leaf == other.leaf && self.vertex == other.vertex
+        self.leaf == other.leaf && self.vertex == other.vertex && self.entries == other.entries
     }
 }
 
-impl<M: Machine> Eq for StateTarget<M> where M::State: Eq {}
+impl<M: Machine> Eq for StateTarget<M>
+where
+    M::State: Eq,
+    <M::Mounts as Mounts<M>>::Entries: Eq,
+{
+}
 
 impl<M: Machine> Hash for StateTarget<M>
 where
     M::State: Hash,
+    <M::Mounts as Mounts<M>>::Entries: Hash,
 {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.leaf.hash(state);
         self.vertex.hash(state);
+        self.entries.hash(state);
     }
 }

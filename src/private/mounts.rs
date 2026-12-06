@@ -41,6 +41,14 @@ pub trait Mounts<M: crate::Machine> {
     /// Return a record holding no entry effect.
     fn no_entries() -> Self::Entries;
 
+    /// Return whether `entries` is the record that
+    /// [`no_entries`](Mounts::no_entries) returns.
+    ///
+    /// Such a record carries nothing, so a machine that mounts `M` keeps no
+    /// record of it.
+    #[doc(hidden)]
+    fn has_no_entries(entries: &Self::Entries) -> bool;
+
     /// Return what runs after the level at `depth` was entered, before the
     /// level below it is entered.
     ///
@@ -122,6 +130,10 @@ impl<M: crate::Machine> Mounts<M> for () {
     }
 
     fn no_entries() -> Self::Entries {}
+
+    fn has_no_entries(_entries: &Self::Entries) -> bool {
+        true
+    }
 
     /// A composite node at or below the target's vertex is entered through its
     /// initial transition. The leaf has none.
