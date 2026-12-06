@@ -279,7 +279,7 @@ impl Behavior for Top {
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
             Entrance::State(State::Hosted(_)) => {
-                blocking::enter::<Hosted, _>(self, history, context)
+                blocking::enter::<Hosted, _>(self, None, history, context)
             }
             Entrance::State(state @ State::Idle) => Ok(Entered::State(state)),
         }

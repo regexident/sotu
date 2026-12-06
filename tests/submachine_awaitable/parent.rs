@@ -457,10 +457,10 @@ impl Behavior for Parent {
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
             Entrance::State(State::DockA(_)) | Entrance::Entry(Entry::DockA) => {
-                awaitable::enter::<DockA, _, _>(self, history, context).await
+                awaitable::enter::<DockA, _, _>(self, None, history, context).await
             }
             Entrance::State(State::DockB(_)) | Entrance::Entry(Entry::DockB) => {
-                awaitable::enter::<DockB, _, _>(self, history, context).await
+                awaitable::enter::<DockB, _, _>(self, None, history, context).await
             }
             Entrance::State(state @ (State::Idle | State::Held)) => Ok(Entered::State(state)),
         }

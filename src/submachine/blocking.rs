@@ -204,27 +204,48 @@ where
     report::dispatched::<P, B::Child>(stepped, embed::<B, P>)
 }
 
-/// Enters the child of a submachine state by default.
+// uml[impl sm.sub.entry-via-initial]
+// uml[impl sm.sub.entry-via-entry-point]
+// uml[impl sm.sub.entry-reference-target]
+// uml[impl sm.sub.entry-point-kind]
+// uml[impl sm.sub.connection-point-reference]
+// uml[impl sm.sub.connection-point-matching]
+// uml[impl sm.sub.entry-point-regions]
+// uml[impl sm.entry.entry-point-effect-after-entry]
+// uml[impl sm.entry.entry-point-behavior-sequence]
+// uml[impl sm.entry.entry-point-default-entry]
+// uml[impl sm.meta.reference-entry-point-kind]
+/// Enters the child of a submachine state, by default or through an entry
+/// point.
 ///
 /// The function runs the entry behavior of the submachine state. It then runs
-/// the initial compound transition of the child and raises the completion
-/// events of the child, as the initial transition of a root machine does. The
-/// function returns the variant of the submachine state that holds the active
-/// leaf of the child.
+/// a compound transition of the child and raises the completion events of the
+/// child, as the initial transition of a root machine does. The function
+/// returns the variant of the submachine state that holds the active leaf of
+/// the child.
+///
+/// If `entry_point` is `None`, the transition is the initial transition of the
+/// child. If it is `Some`, the transition is the one that
+/// [`Machine::entry_point`] returns for it, and the initial transition of the
+/// child does not run. The transition starts in the top region of the child.
+/// It runs the effect of its target, enters the composite states of the child
+/// down to the target, and resolves the target. A composite state as target
+/// enters by default. A choice or a history as target resolves inside the
+/// child. A submachine state of the child as target enters its own child in the
+/// same way, so entry points chain through each level.
 ///
 /// A child in a final state of its top region is active. The parent then raises
-/// the completion event of the submachine state. If the initial transition of
-/// the child goes to the terminate pseudostate, the function returns
+/// the completion event of the submachine state. If the transition of the child
+/// goes to the terminate pseudostate, the function returns
 /// [`Entered::Terminated`].
 ///
-/// The child enters by default each time. The data of the field stays as it
-/// was, and the history of the child is the history that earlier exits
-/// recorded.
+/// The data of the field stays as it was, and the history of the child is the
+/// history that earlier exits recorded.
 ///
 /// # Errors
 ///
 /// Returns [`EnterFailure::Execution`] if the entry behavior of the submachine
-/// state or a behavior of the initial transition fails. The child does not
+/// state or a behavior of the transition of the child fails. The child does not
 /// recover from this failure, also if it has a recovery function. The failure
 /// is a failure of the transition of the parent.
 ///
@@ -232,6 +253,7 @@ where
 /// fails. The error is in the error type of the parent.
 pub fn enter<B, P>(
     parent: &mut P,
+    entry_point: Option<<B::Child as Machine>::EntryPoint>,
     history: &mut P::History,
     context: &mut P::Context<'_, '_>,
 ) -> Result<Entered<P>, EnterFailure<P>>
@@ -247,8 +269,8 @@ where
     let child_history = B::history(history);
     let child_context = B::context(context);
 
-    let result =
-        driver::initialize(child, &mut leaf, child_history, child_context).and_then(|conclusion| {
+    let result = driver::initialize(child, &mut leaf, child_history, entry_point, child_context)
+        .and_then(|conclusion| {
             driver::settle(child, &mut leaf, child_history, conclusion, child_context)
         });
 

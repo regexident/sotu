@@ -604,18 +604,29 @@ async fn conclude<M: Behavior>(
 }
 
 // uml[impl sm.trans.initial-transition-root]
-/// Runs the initial compound transition of the machine.
+/// Runs the initial compound transition of the machine, or the transition of
+/// `entry_point`.
 ///
 /// The transition starts in the top region and leaves the active leaf in
 /// `leaf`. If it ends at an exit point or at the terminate pseudostate, `leaf` is
 /// `None`.
+///
+/// A parent that enters the machine as a submachine gives `entry_point`. The
+/// transition is then the one that [`crate::Machine::entry_point`] returns, and the
+/// initial transition of the machine does not run. A root machine gives `None`.
 pub(crate) async fn initialize<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
     history: &mut M::History,
+    entry_point: Option<M::EntryPoint>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    enter_segment(machine, leaf, history, None, M::initial(), context).await
+    let target = match entry_point {
+        Some(entry_point) => M::entry_point(entry_point),
+        None => M::initial(),
+    };
+
+    enter_segment(machine, leaf, history, None, target, context).await
 }
 
 // uml[impl sm.core.region-activation-time]

@@ -12,7 +12,7 @@
 //! - a hidden unit type that implements the `Binding` of the library for the
 //!   state
 //! - one arm in each function of `Behavior` that runs an operation on the
-//!   child
+//!   child, and two arms in the function that enters it
 //!
 //! A submachine state without a child has no `machine` or no `field`. The
 //! analysis reports it, and the generator writes only its variant of `State`.
@@ -442,7 +442,9 @@ fn behavior_functions(model: &Model, bound: &Bound<'_>) -> TokenStream {
 /// has no submachine state with a child.
 ///
 /// Each function has one arm for each submachine state, which is one call of an
-/// operation with the binding of the state. The other states get the answer of
+/// operation with the binding of the state. The function `submachine_enter` has
+/// one arm for each case of `Entrance`, so that an entry point reaches the
+/// operation. The other states get the answer of
 /// the default function: the event stays unhandled, the state enters as it is,
 /// nothing exits and the state is not complete. The arm `_` is left out if
 /// every state of the machine is a submachine state, because the compiler warns
@@ -472,6 +474,7 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
     let event_name = parameter("event", true);
     let state_name = parameter("state", true);
     let entrance_name = parameter("entrance", true);
+    let entry_point_name = parameter("entry_point", true);
 
     let dispatch_arms = bound.iter().map(|bound| {
         let variant = &bound.state.variant;
@@ -486,11 +489,22 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
     });
     let enter_arms = bound.iter().map(|bound| {
         let variant = &bound.state.variant;
-        let call = operation(model, bound, "enter", quote!(#history, #context_name));
+        let by_default = operation(
+            model,
+            bound,
+            "enter",
+            quote!(::core::option::Option::None, #history, #context_name),
+        );
+        let through = operation(
+            model,
+            bound,
+            "enter",
+            quote!(#entry_point_name, #history, #context_name),
+        );
 
         quote! {
-            #results::Entrance::State(State::#variant(_))
-                | #results::Entrance::Entry(SubmachineEntry::#variant(_)) => #call
+            #results::Entrance::State(State::#variant(_)) => #by_default,
+            #results::Entrance::Entry(SubmachineEntry::#variant(#entry_point_name)) => #through
         }
     });
     let exit_arms = bound.iter().map(|bound| {

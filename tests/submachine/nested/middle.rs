@@ -215,7 +215,7 @@ impl Behavior for Middle {
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
             Entrance::State(State::Nested(_)) => {
-                blocking::enter::<Nested, _>(self, history, context)
+                blocking::enter::<Nested, _>(self, None, history, context)
             }
             Entrance::State(state @ State::Resting) => Ok(Entered::State(state)),
         }
