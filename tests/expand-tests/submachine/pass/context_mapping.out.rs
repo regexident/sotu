@@ -168,6 +168,12 @@ mod printer {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
         type Superstate<'sub> = Superstate where Self: 'sub;
+        type EntryPoint = ::core::convert::Infallible;
+        fn __enter(
+            entry_point: Self::EntryPoint,
+        ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+            match entry_point {}
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Printer {}
     impl ::sotu::private::ExitPointlessSubmachine for Printer {}
@@ -204,6 +210,13 @@ pub enum State {
     Printing(<printer::Printer as ::sotu::Machine>::State),
 }
 impl State {
+    ///
+    /// Return the state that enters the mounted machine at the arbitrary leaf
+    /// `state`, bypassing its initial transition and its entry points.
+    ///
+    /// This extends UML and weakens the encapsulation of the mounted machine,
+    /// whose parent names one of its leaves. It exists so that history kept by
+    /// the parent can restore the configuration of the mounted machine.
     pub fn printing(state: <printer::Printer as ::sotu::Machine>::State) -> Self {
         Self::Printing(state)
     }
@@ -226,6 +239,40 @@ impl Superstate<'_> {
                 ),
             ),
             1usize,
+        )
+    }
+    /// Return a target that enters the mounted machine through `entry_point`.
+    ///
+    /// The target names the mount node, so a transition to it exits and re-enters
+    /// that node. After the entry action of the mount, the entry effect of the entry
+    /// point runs through the effect handler of the mounted machine, which is then
+    /// entered down to the target of its entry point handler instead of through its
+    /// initial transition. A mounted machine without entry points has the
+    /// uninhabited entry point type `Infallible`, so the function can not be called.
+    pub fn printing_via(
+        entry_point: <printer::Printer as ::sotu::private::Submachine>::EntryPoint,
+    ) -> ::sotu::StateTarget<Office> {
+        let (target, effect) = <printer::Printer as ::sotu::private::Submachine>::__enter(
+            entry_point,
+        );
+        let (leaf, vertex, inner) = ::sotu::private::target_parts::<
+            printer::Printer,
+        >(target);
+        ::sotu::private::entry_target::<
+            Office,
+        >(
+            State::Printing(leaf),
+            1usize,
+            __OfficeEntries::Printing {
+                effect: ::core::option::Option::Some(effect),
+                vertex: ::core::option::Option::Some(
+                    ::core::option::Option::unwrap_or(
+                        vertex,
+                        ::core::primitive::usize::MAX,
+                    ),
+                ),
+                inner: inner,
+            },
         )
     }
 }
@@ -1439,6 +1486,12 @@ impl ::sotu::private::Submachine for Office {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = Writer<'ctx, 'data>;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    type EntryPoint = ::core::convert::Infallible;
+    fn __enter(
+        entry_point: Self::EntryPoint,
+    ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+        match entry_point {}
+    }
 }
 impl ::sotu::private::BlockingSubmachine for Office {}
 impl ::sotu::private::ExitPointlessSubmachine for Office {}

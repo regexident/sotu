@@ -1,0 +1,6 @@
+error: missing entry point handler; add an `#[entry_point_handler]` for entry point type `Entry`
+ --> /tests/expand-tests/entry_point/fail/missing_entry_point_handler.rs:<ROW>:<COL>
+  |
+7 | #[state_machine(initial = State::a(), entry_point = Entry)]
+  |                                                     ^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

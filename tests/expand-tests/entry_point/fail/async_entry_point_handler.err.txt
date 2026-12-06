@@ -1,0 +1,6 @@
+error: entry point handlers can not be `async`
+  --> /tests/expand-tests/entry_point/fail/async_entry_point_handler.rs:<ROW>:<COL>
+   |
+15 |     async fn enter(entry_point: Entry) -> (StateTarget<Self>, ()) {
+   |              ^^^^^
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

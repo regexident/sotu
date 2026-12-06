@@ -89,6 +89,12 @@ impl ::sotu::private::Submachine for Finisher {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate where Self: 'sub;
+    type EntryPoint = ::core::convert::Infallible;
+    fn __enter(
+        entry_point: Self::EntryPoint,
+    ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+        match entry_point {}
+    }
 }
 impl ::sotu::private::BlockingSubmachine for Finisher {}
 fn main() {

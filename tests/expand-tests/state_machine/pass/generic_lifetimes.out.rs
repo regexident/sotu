@@ -171,6 +171,12 @@ impl<'a, 'b: 'a> ::sotu::private::Submachine for Reader<'a, 'b> {
     type Event = Input<'a>;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub, 'a> where Self: 'sub;
+    type EntryPoint = ::core::convert::Infallible;
+    fn __enter(
+        entry_point: Self::EntryPoint,
+    ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+        match entry_point {}
+    }
 }
 impl<'a, 'b: 'a> ::sotu::private::BlockingSubmachine for Reader<'a, 'b> {}
 impl<'a, 'b: 'a> ::sotu::private::ExitPointlessSubmachine for Reader<'a, 'b> {}

@@ -104,6 +104,12 @@ mod fan {
         type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate where Self: 'sub;
+        type EntryPoint = ::core::convert::Infallible;
+        fn __enter(
+            entry_point: Self::EntryPoint,
+        ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+            match entry_point {}
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Fan {}
     impl ::sotu::private::ExitPointlessSubmachine for Fan {}
@@ -141,6 +147,14 @@ impl State {
     pub fn lit() -> Self {
         Self::Lit {}
     }
+    /// The fan keeps its storage between activations.
+    ///
+    /// Return the state that enters the mounted machine at the arbitrary leaf
+    /// `state`, bypassing its initial transition and its entry points.
+    ///
+    /// This extends UML and weakens the encapsulation of the mounted machine,
+    /// whose parent names one of its leaves. It exists so that history kept by
+    /// the parent can restore the configuration of the mounted machine.
     pub fn cooling(state: <fan::Fan as ::sotu::Machine>::State) -> Self {
         Self::Cooling(state)
     }
@@ -163,6 +177,38 @@ impl Superstate<'_> {
                 ::sotu::StateTarget::into_leaf(<fan::Fan as ::sotu::Machine>::initial()),
             ),
             2usize,
+        )
+    }
+    /// Return a target that enters the mounted machine through `entry_point`.
+    ///
+    /// The target names the mount node, so a transition to it exits and re-enters
+    /// that node. After the entry action of the mount, the entry effect of the entry
+    /// point runs through the effect handler of the mounted machine, which is then
+    /// entered down to the target of its entry point handler instead of through its
+    /// initial transition. A mounted machine without entry points has the
+    /// uninhabited entry point type `Infallible`, so the function can not be called.
+    pub fn cooling_via(
+        entry_point: <fan::Fan as ::sotu::private::Submachine>::EntryPoint,
+    ) -> ::sotu::StateTarget<Room> {
+        let (target, effect) = <fan::Fan as ::sotu::private::Submachine>::__enter(
+            entry_point,
+        );
+        let (leaf, vertex, inner) = ::sotu::private::target_parts::<fan::Fan>(target);
+        ::sotu::private::entry_target::<
+            Room,
+        >(
+            State::Cooling(leaf),
+            2usize,
+            __RoomEntries::Cooling {
+                effect: ::core::option::Option::Some(effect),
+                vertex: ::core::option::Option::Some(
+                    ::core::option::Option::unwrap_or(
+                        vertex,
+                        ::core::primitive::usize::MAX,
+                    ),
+                ),
+                inner: inner,
+            },
         )
     }
 }
@@ -1351,6 +1397,12 @@ impl ::sotu::private::Submachine for Room {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    type EntryPoint = ::core::convert::Infallible;
+    fn __enter(
+        entry_point: Self::EntryPoint,
+    ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+        match entry_point {}
+    }
 }
 impl ::sotu::private::BlockingSubmachine for Room {}
 impl ::sotu::private::ExitPointlessSubmachine for Room {}

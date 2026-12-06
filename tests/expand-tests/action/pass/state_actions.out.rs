@@ -112,6 +112,12 @@ mod entry_only {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
+        type EntryPoint = ::core::convert::Infallible;
+        fn __enter(
+            entry_point: Self::EntryPoint,
+        ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+            match entry_point {}
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Lamp {}
     impl ::sotu::private::ExitPointlessSubmachine for Lamp {}
@@ -213,6 +219,12 @@ mod exit_only {
         type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
+        type EntryPoint = ::core::convert::Infallible;
+        fn __enter(
+            entry_point: Self::EntryPoint,
+        ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+            match entry_point {}
+        }
     }
     impl ::sotu::private::BlockingSubmachine for Latch {}
     impl ::sotu::private::ExitPointlessSubmachine for Latch {}

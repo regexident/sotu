@@ -69,6 +69,12 @@ impl ::sotu::private::Submachine for Writer {
     type Event = ();
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type Superstate<'sub> = () where Self: 'sub;
+    type EntryPoint = ::core::convert::Infallible;
+    fn __enter(
+        entry_point: Self::EntryPoint,
+    ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+        match entry_point {}
+    }
 }
 impl ::sotu::private::BlockingSubmachine for Writer {}
 impl ::sotu::private::ExitPointlessSubmachine for Writer {}

@@ -212,6 +212,12 @@ where
     type Event = Event<T>;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
+    type EntryPoint = ::core::convert::Infallible;
+    fn __enter(
+        entry_point: Self::EntryPoint,
+    ) -> (::sotu::StateTarget<Self>, Self::Effect) {
+        match entry_point {}
+    }
 }
 impl<T, U, const N: usize> ::sotu::private::BlockingSubmachine for Shelf<T, U, N>
 where
