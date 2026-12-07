@@ -44,12 +44,14 @@
 //! # Cancellation
 //!
 //! The wrappers record their progress after every completed action, effect and
-//! hook of an initialization, a transition or a termination. If the future of
-//! `init`, `handle`, `step` or `restart` is dropped while it awaits one of
-//! them, the next of these calls completes the interrupted work first. The
-//! interrupted action, effect or hook runs again from its start, and a
-//! completed one never runs twice. The effect of a transition runs again with
-//! the same value, and an initial effect is evaluated again. Dropping the
+//! hook of an initialization, a transition or a termination. Each of them is a
+//! resumable step. If the future of `init`, `handle`, `step` or `restart` is
+//! dropped while it awaits one of them, the next of these calls completes the
+//! interrupted work first. The interrupted action, effect or hook runs again
+//! from its start, and a completed one never runs twice, which includes the
+//! transition hooks that had already finished. The effect of a transition runs
+//! again with the same value, and an initial effect is evaluated again from its
+//! source instead of being replayed from a stored value. Dropping the
 //! future while a handler or a dispatch hook is awaited loses the event,
 //! because nothing is resumed for it. Progress is not part of the serialized
 //! form of a machine.
