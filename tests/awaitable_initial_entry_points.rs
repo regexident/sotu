@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::interrupt::poll_then_drop;
 use common::pending_once::pending_once;
 use common::trace;
 use futures::executor::block_on;
@@ -93,6 +94,7 @@ mod corridor {
 
     pub enum Event {
         Enter,
+        Ignore,
     }
 
     pub enum Effect {
@@ -115,6 +117,7 @@ mod corridor {
         fn outside(event: &Event) -> Outcome<Self> {
             match event {
                 Event::Enter => Transition(Superstate::hall().into(), Effect::Moved),
+                Event::Ignore => Handled,
             }
         }
 
@@ -711,6 +714,65 @@ fn initial_entry_point_target_composes_with_an_outer_transition() {
             "depot enter shelf",
             "cargo created",
             "enter cargo",
+            "cargo entry effect",
+            "cargo enter open"
+        ]
+    );
+}
+
+#[test]
+fn dropped_initial_entry_effect_resumes_without_repeating_entries() {
+    let mut machine = corridor::Corridor::default().state_machine();
+    block_on(machine.init(&mut ()));
+    trace::take();
+
+    assert!(!poll_then_drop(
+        machine.handle(corridor::Event::Enter, &mut ()),
+        1
+    ));
+    block_on(machine.handle(corridor::Event::Ignore, &mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "effect moved",
+            "enter hall",
+            "hall initial effect",
+            "door created",
+            "enter doorway",
+            "door entry effect ajar",
+            "door entry effect ajar",
+            "door enter ajar"
+        ]
+    );
+    assert!(matches!(
+        machine.state(),
+        corridor::State::Doorway(door::State::Ajar {})
+    ));
+}
+
+#[test]
+fn dropped_nested_initial_entry_effect_resumes_without_repeating_entries() {
+    let mut machine = warehouse::Warehouse::default().state_machine();
+    block_on(machine.init(&mut ()));
+    trace::take();
+
+    assert!(!poll_then_drop(machine.handle(warehouse::Load, &mut ()), 2));
+    block_on(machine.handle(warehouse::Load, &mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "effect moved",
+            "depot created",
+            "enter annex",
+            "depot entry effect",
+            "depot enter shelf",
+            "cargo created",
+            "enter cargo",
+            "cargo entry effect",
             "cargo entry effect",
             "cargo enter open"
         ]
