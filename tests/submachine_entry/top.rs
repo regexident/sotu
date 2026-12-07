@@ -8,8 +8,8 @@
 //! Idle
 //! ```
 //!
-//! `Idle` goes to `Dock` through an entry point of `Middle`. The transition
-//! carries the effect "top.incoming".
+//! `Idle` goes to `Dock` through an entry point of `Middle`, or by default. The
+//! transition carries the effect "top.incoming" in both cases.
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
@@ -23,6 +23,8 @@ use crate::{Log, middle};
 pub enum Input {
     /// `Idle` goes to `Dock` through this entry point of `Middle`.
     Via(middle::Point),
+    /// `Idle` goes to `Dock` by default.
+    Default,
 }
 
 /// The map of `Dock`. No event of the parent crosses into the child.
@@ -179,9 +181,12 @@ impl Behavior for Top {
             State::Idle => {
                 context.push("idle.event");
 
-                let Input::Via(point) = event;
+                let entry = match event {
+                    Input::Via(point) => Entry::Dock(Some(*point)),
+                    Input::Default => Entry::Dock(None),
+                };
 
-                Transition(Target::submachine(Entry::Dock(Some(*point))).with("top.incoming"))
+                Transition(Target::submachine(entry).with("top.incoming"))
             }
             State::Dock(_) => Unhandled,
         })

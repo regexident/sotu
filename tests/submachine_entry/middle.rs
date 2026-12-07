@@ -20,6 +20,8 @@ use crate::Log;
 pub enum Point {
     /// Goes to `Core` in `Shell`.
     Core,
+    /// Returns the initial target of the machine.
+    Initial,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -55,6 +57,7 @@ impl Machine for Middle {
     fn entry_point(entry_point: Point) -> Target<Self> {
         match entry_point {
             Point::Core => Target::state(State::Core).with("point.core"),
+            Point::Initial => Self::initial(),
         }
     }
 

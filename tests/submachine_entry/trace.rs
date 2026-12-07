@@ -37,3 +37,38 @@ fn an_entry_point_to_a_state_in_a_composite_state_skips_every_initial_transition
         Some(&State::Dock(Some(middle::State::Core)))
     );
 }
+
+// uml[verify sm.entry.entry-point-default-entry]
+// uml[verify sm.sub.entry-via-initial]
+#[test]
+fn an_entry_point_that_returns_the_initial_target_gives_the_default_entry() {
+    let (mut through, _) = init(Top::default());
+    let (mut by_default, _) = init(Top::default());
+
+    let (through_result, through_trace) = send(&mut through, Input::Via(Point::Initial));
+    let (default_result, default_trace) = send(&mut by_default, Input::Default);
+
+    let expected = [
+        "idle.event",
+        "idle.exit",
+        "top.incoming",
+        "frame.entry",
+        "dock.entry",
+        "middle.initial",
+        "shell.entry",
+        "shell.initial",
+        "core.entry",
+    ];
+
+    assert!(
+        matches!(through_result, Ok(Response::Transitioned)),
+        "{through_result:?}"
+    );
+    assert!(
+        matches!(default_result, Ok(Response::Transitioned)),
+        "{default_result:?}"
+    );
+    assert_eq!(through_trace, expected);
+    assert_eq!(default_trace, expected);
+    assert_eq!(through.state(), by_default.state());
+}
