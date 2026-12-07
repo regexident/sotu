@@ -221,6 +221,148 @@ mod porch {
     }
 }
 
+// MARK: Blocking Door
+
+mod blocking_door {
+    use sotu::prelude::*;
+
+    use super::trace;
+
+    /// The blocking counterpart of the door.
+    pub struct Door;
+
+    impl Default for Door {
+        fn default() -> Self {
+            trace::record("door created");
+
+            Door
+        }
+    }
+
+    #[derive(Event)]
+    pub enum Event {}
+
+    pub enum DoorEffect {
+        Creak,
+    }
+
+    pub enum DoorEntry {
+        Ajar,
+    }
+
+    #[state_machine(initial = State::opened(), entry_point = DoorEntry, effect = DoorEffect)]
+    impl Door {
+        #[entry_point_handler]
+        fn enter(entry_point: DoorEntry) -> (StateTarget<Self>, DoorEffect) {
+            match entry_point {
+                DoorEntry::Ajar => (State::ajar().into(), DoorEffect::Creak),
+            }
+        }
+
+        #[state(entry_action = enter_opened)]
+        fn opened(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[state(entry_action = enter_ajar)]
+        fn ajar(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[action]
+        fn enter_opened() {
+            trace::record("door enter opened");
+        }
+
+        #[action]
+        fn enter_ajar() {
+            trace::record("door enter ajar");
+        }
+
+        #[effect_handler]
+        fn apply(effect: &DoorEffect) {
+            trace::record(match effect {
+                DoorEffect::Creak => "door entry effect ajar",
+            });
+        }
+    }
+}
+
+// MARK: Foyer
+
+mod foyer {
+    use sotu::prelude::*;
+
+    use super::{blocking_door, trace};
+
+    /// An awaitable parent whose superstate has an initial function that
+    /// targets an entry point of a blocking child.
+    #[derive(Default)]
+    pub struct Foyer {
+        pub door: Option<blocking_door::Door>,
+    }
+
+    pub enum Event {
+        Enter,
+    }
+
+    pub enum Effect {
+        Moved,
+        Settled,
+    }
+
+    #[state_machine(initial = State::outside(), awaitable, effect = Effect)]
+    impl Foyer {
+        #[state]
+        fn outside(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Enter => Transition(Superstate::hall().into(), Effect::Moved),
+            }
+        }
+
+        #[initial]
+        fn hall_initial() -> (StateTarget<Self>, Effect) {
+            (
+                Superstate::doorway_via(blocking_door::DoorEntry::Ajar),
+                Effect::Settled,
+            )
+        }
+
+        #[superstate(initial = hall_initial, entry_action = enter_hall)]
+        fn hall() -> Outcome<Self> {
+            Super
+        }
+
+        #[submachine(
+            machine = blocking_door::Door,
+            field = door,
+            superstate = hall,
+            entry_action = enter_doorway
+        )]
+        fn doorway() -> Outcome<Self> {
+            Super
+        }
+
+        #[action]
+        fn enter_hall() {
+            trace::record("enter hall");
+        }
+
+        #[action]
+        fn enter_doorway() {
+            trace::record("enter doorway");
+        }
+
+        #[effect_handler]
+        async fn apply(effect: &Effect) {
+            trace::record(match effect {
+                Effect::Moved => "effect moved",
+                Effect::Settled => "hall initial effect",
+            });
+        }
+    }
+}
+
 // MARK: Latch
 
 mod latch {
@@ -775,6 +917,31 @@ fn dropped_nested_initial_entry_effect_resumes_without_repeating_entries() {
             "cargo entry effect",
             "cargo entry effect",
             "cargo enter open"
+        ]
+    );
+}
+
+#[test]
+fn blocking_child_initial_entry_point_runs_under_an_awaitable_parent() {
+    let mut machine = foyer::Foyer::default().state_machine();
+
+    block_on(async {
+        machine.init(&mut ()).await;
+        trace::take();
+
+        machine.handle(foyer::Event::Enter, &mut ()).await;
+    });
+
+    assert_eq!(
+        trace::take(),
+        [
+            "effect moved",
+            "enter hall",
+            "hall initial effect",
+            "door created",
+            "enter doorway",
+            "door entry effect ajar",
+            "door enter ajar"
         ]
     );
 }
