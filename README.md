@@ -233,6 +233,185 @@ machine.handle(Start, &mut ());
 assert_eq!(machine.log, ["exit idle", "fill", "enter washing"]);
 ```
 
+## Initial Transitions
+
+The transition that leaves the initial pseudostate of a machine or a superstate can carry an effect too. Name an `#[initial]` function with `initial = function` and return the target together with the effect. The effect of the machine's own initial transition runs through the effect handler on every initialization and restart, before the first entry action. A machine restored from serialized data runs no initial effect.
+
+```rust
+use sotu::prelude::*;
+
+#[derive(Default)]
+struct Lamp {
+    log: Vec<&'static str>,
+}
+
+enum Effect {
+    Boot,
+}
+
+#[state_machine(initial = start, effect = Effect)]
+impl Lamp {
+    #[initial]
+    fn start() -> (StateTarget<Self>, Effect) {
+        (Superstate::powered().into(), Effect::Boot)
+    }
+
+    #[superstate(initial = State::on(), entry_action = enter_powered)]
+    fn powered(event: &()) -> Outcome<Self> {
+        Super
+    }
+
+    #[state(superstate = powered, entry_action = enter_on)]
+    fn on(event: &()) -> Outcome<Self> {
+        Super
+    }
+
+    #[action]
+    fn enter_powered(&mut self) {
+        self.log.push("enter powered");
+    }
+
+    #[action]
+    fn enter_on(&mut self) {
+        self.log.push("enter on");
+    }
+
+    #[effect_handler]
+    fn apply(&mut self, effect: &Effect) {
+        match effect {
+            Effect::Boot => self.log.push("boot"),
+        }
+    }
+}
+
+let machine = Lamp::default().uninitialized_state_machine().init(&mut ());
+
+assert_eq!(machine.log, ["boot", "enter powered", "enter on"]);
+assert!(matches!(machine.state(), State::On {}));
+```
+
+## Entry Points
+
+A machine that is mounted by others can offer entry points, which are named ways in other than its initial state. The child declares them with `entry_point = Type` and one `#[entry_point_handler]` that returns the target inside the child and the effect of the transition. The parent enters through one with `Superstate::name_via(entry_point)`. The mount's entry action runs first, then the entry effect, and the child's initial state is skipped.
+
+```rust
+mod door {
+    use sotu::prelude::*;
+
+    #[derive(Event)]
+    pub enum Event {}
+
+    pub enum DoorEntry {
+        Ajar,
+    }
+
+    pub enum DoorEffect {
+        Creak,
+    }
+
+    #[derive(Default)]
+    pub struct Door;
+
+    #[state_machine(
+        initial = State::opened(),
+        entry_point = DoorEntry,
+        effect = DoorEffect,
+        context = Vec<&'static str>,
+    )]
+    impl Door {
+        #[entry_point_handler]
+        fn enter(entry_point: DoorEntry) -> (StateTarget<Self>, DoorEffect) {
+            match entry_point {
+                DoorEntry::Ajar => (State::ajar().into(), DoorEffect::Creak),
+            }
+        }
+
+        #[state(entry_action = enter_opened)]
+        fn opened(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[state(entry_action = enter_ajar)]
+        fn ajar(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[action]
+        fn enter_opened(context: &mut Vec<&'static str>) {
+            context.push("enter opened");
+        }
+
+        #[action]
+        fn enter_ajar(context: &mut Vec<&'static str>) {
+            context.push("enter ajar");
+        }
+
+        #[effect_handler]
+        fn apply(effect: &DoorEffect, context: &mut Vec<&'static str>) {
+            match effect {
+                DoorEffect::Creak => context.push("creak"),
+            }
+        }
+    }
+}
+
+mod hall {
+    use sotu::prelude::*;
+
+    use super::door;
+
+    pub struct Enter;
+
+    #[derive(Event)]
+    pub enum Event {
+        Enter(Enter),
+    }
+
+    #[derive(Default)]
+    pub struct Hall {
+        pub door: Option<door::Door>,
+    }
+
+    #[state_machine(initial = State::outside(), context = Vec<&'static str>)]
+    impl Hall {
+        #[state]
+        fn outside(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Enter(_) => Transition(
+                    Superstate::doorway_via(door::DoorEntry::Ajar).into(),
+                    (),
+                ),
+            }
+        }
+
+        #[submachine(machine = door::Door, field = door, entry_action = enter_doorway)]
+        fn doorway(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Enter(_) => Super,
+            }
+        }
+
+        #[action]
+        fn enter_doorway(context: &mut Vec<&'static str>) {
+            context.push("enter doorway");
+        }
+    }
+}
+
+use sotu::prelude::*;
+use hall::{Enter, Hall, State};
+
+fn main() {
+    let mut log = Vec::new();
+    let mut machine = Hall::default().state_machine();
+
+    machine.handle(Enter, &mut log);
+
+    assert_eq!(log, ["enter doorway", "creak", "enter ajar"]);
+    assert!(matches!(machine.state(), State::Doorway(door::State::Ajar {})));
+}
+```
+
 ## Termination
 
 A machine terminates either through an exit point at its root or through `Target::Terminate`. A root exit point runs the exit action of every active level. `Target::Terminate` can be returned by any handler or exit point handler at any depth. It runs the effect of the transition, terminates the whole root machine, runs no exit action, exit point handler or transition hook, and drops mounted `Option` instances innermost first. As an exception, an exit point handler that returns it first runs the exit actions of the levels below its mount node. The `handle` method returns the `Termination` record, either `Exited(x)` or `Terminated`, from the call that terminated the machine. A terminated machine ignores events until `restart` returns it to its initial state.
