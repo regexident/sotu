@@ -373,6 +373,240 @@ mod court {
     }
 }
 
+// MARK: Cargo
+
+mod cargo {
+    use sotu::prelude::*;
+
+    use super::{pending_once, trace};
+
+    pub struct Cargo;
+
+    impl Default for Cargo {
+        fn default() -> Self {
+            trace::record("cargo created");
+
+            Cargo
+        }
+    }
+
+    #[derive(Event)]
+    pub enum Event {}
+
+    pub enum CargoEffect {
+        Pop,
+    }
+
+    pub enum CargoEntry {
+        Open,
+    }
+
+    #[state_machine(initial = State::closed(), entry_point = CargoEntry, effect = CargoEffect)]
+    impl Cargo {
+        #[entry_point_handler]
+        fn enter(entry_point: CargoEntry) -> (StateTarget<Self>, CargoEffect) {
+            match entry_point {
+                CargoEntry::Open => (State::open().into(), CargoEffect::Pop),
+            }
+        }
+
+        #[state(entry_action = enter_closed)]
+        fn closed(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[state(entry_action = enter_open)]
+        fn open(event: &Event) -> Outcome<Self> {
+            match *event {}
+        }
+
+        #[action]
+        fn enter_closed() {
+            trace::record("cargo enter closed");
+        }
+
+        #[action]
+        fn enter_open() {
+            trace::record("cargo enter open");
+        }
+
+        #[effect_handler]
+        async fn apply(effect: &CargoEffect) {
+            trace::record(match effect {
+                CargoEffect::Pop => "cargo entry effect",
+            });
+            pending_once().await;
+        }
+    }
+}
+
+// MARK: Depot
+
+mod depot {
+    use sotu::prelude::*;
+
+    use super::{cargo, pending_once, trace};
+
+    /// A child whose entry point targets a superstate, which in turn has an
+    /// initial transition into an entry point of its own mount.
+    pub struct Depot {
+        pub cargo: Option<cargo::Cargo>,
+    }
+
+    impl Default for Depot {
+        fn default() -> Self {
+            trace::record("depot created");
+
+            Self { cargo: None }
+        }
+    }
+
+    pub struct Nudge;
+
+    #[derive(Event)]
+    pub enum Event {
+        Nudge(Nudge),
+    }
+
+    pub enum DepotEffect {
+        Reach,
+    }
+
+    pub enum DepotEntry {
+        Shelf,
+    }
+
+    #[state_machine(initial = State::floor(), entry_point = DepotEntry, effect = DepotEffect)]
+    impl Depot {
+        #[entry_point_handler]
+        fn enter(entry_point: DepotEntry) -> (StateTarget<Self>, DepotEffect) {
+            match entry_point {
+                DepotEntry::Shelf => (Superstate::shelf(), DepotEffect::Reach),
+            }
+        }
+
+        #[state(entry_action = enter_floor)]
+        fn floor(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Nudge(_) => Handled,
+            }
+        }
+
+        #[superstate(
+            initial = Superstate::cargo_via(cargo::CargoEntry::Open),
+            entry_action = enter_shelf
+        )]
+        fn shelf(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Nudge(_) => Super,
+            }
+        }
+
+        #[submachine(
+            machine = cargo::Cargo,
+            field = cargo,
+            superstate = shelf,
+            entry_action = enter_cargo
+        )]
+        fn cargo(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Nudge(_) => Super,
+            }
+        }
+
+        #[action]
+        fn enter_floor() {
+            trace::record("depot enter floor");
+        }
+
+        #[action]
+        fn enter_shelf() {
+            trace::record("depot enter shelf");
+        }
+
+        #[action]
+        fn enter_cargo() {
+            trace::record("enter cargo");
+        }
+
+        #[effect_handler]
+        async fn apply(effect: &DepotEffect) {
+            trace::record(match effect {
+                DepotEffect::Reach => "depot entry effect",
+            });
+            pending_once().await;
+        }
+    }
+}
+
+// MARK: Warehouse
+
+mod warehouse {
+    use sotu::prelude::*;
+
+    use super::{depot, trace};
+
+    #[derive(Default)]
+    pub struct Warehouse {
+        pub depot: Option<depot::Depot>,
+    }
+
+    pub struct Load;
+
+    #[derive(Event)]
+    pub enum Event {
+        Load(Load),
+        Nudge(depot::Nudge),
+    }
+
+    pub enum Effect {
+        Moved,
+    }
+
+    #[state_machine(
+        initial = State::dock(),
+        awaitable,
+        effect = Effect,
+        before_transition = Self::before_transition
+    )]
+    impl Warehouse {
+        async fn before_transition(&mut self, _source: &State, _target: &State) {
+            trace::record("before transition");
+        }
+
+        #[state]
+        fn dock(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Nudge(_) => Handled,
+                Event::Load(_) => Transition(
+                    Superstate::annex_via(depot::DepotEntry::Shelf).into(),
+                    Effect::Moved,
+                ),
+            }
+        }
+
+        #[submachine(machine = depot::Depot, field = depot, entry_action = enter_annex)]
+        fn annex(event: &Event) -> Outcome<Self> {
+            match event {
+                Event::Nudge(_) => Super,
+                Event::Load(_) => Handled,
+            }
+        }
+
+        #[action]
+        fn enter_annex() {
+            trace::record("enter annex");
+        }
+
+        #[effect_handler]
+        async fn apply(effect: &Effect) {
+            trace::record(match effect {
+                Effect::Moved => "effect moved",
+            });
+        }
+    }
+}
+
 // MARK: Tests
 
 #[test]
@@ -453,4 +687,32 @@ fn default_mount_entry_runs_the_child_initial_entry_point_effect() {
     );
     let latch = machine.gate.as_ref().unwrap().bolt.as_ref().unwrap();
     assert_eq!(latch.clicks, 1);
+}
+
+#[test]
+fn initial_entry_point_target_composes_with_an_outer_transition() {
+    let mut machine = warehouse::Warehouse::default().state_machine();
+
+    block_on(async {
+        machine.init(&mut ()).await;
+        trace::take();
+
+        machine.handle(warehouse::Load, &mut ()).await;
+    });
+
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "effect moved",
+            "depot created",
+            "enter annex",
+            "depot entry effect",
+            "depot enter shelf",
+            "cargo created",
+            "enter cargo",
+            "cargo entry effect",
+            "cargo enter open"
+        ]
+    );
 }
