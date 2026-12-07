@@ -53,21 +53,32 @@
 //! A transition runs the `before_transition` hook, the exit actions innermost
 //! first, then its effect, replaces the state, runs the entry actions outermost
 //! first, with any initial effects between them, and then runs the
-//! `after_transition` hook. Reaching an exit point runs the exit actions of
-//! every active level and then the effect, and terminates the machine, which
-//! then ignores events until it is restarted. A handler or an exit point handler at
-//! any depth can instead return [`Target::Terminate`](crate::Target::Terminate),
-//! which runs the effect and terminates the root machine without running any
-//! exit action, exit point handler or transition hook. As an exception, an exit
-//! point handler that does so first runs the exit actions of the levels below
-//! its mount node.
+//! `after_transition` hook. The crate documentation lists the steps in
+//! [Order of a transition](crate#order-of-a-transition).
+//!
+//! Reaching an exit point runs the exit actions of every active level and then
+//! the effect, and terminates the machine, which then ignores events until it
+//! is restarted. When a mounted machine reaches an exit point, its parent's
+//! exit point handler decides what follows. Once the parent accepts the
+//! crossing, the effect of each level except the outermost runs before the exit
+//! action of its mount node, innermost machine first. A crossing that the
+//! parent declines runs no effect.
+//!
+//! A handler or an exit point handler at any depth can instead return
+//! [`Target::Terminate`](crate::Target::Terminate), which runs the effect and
+//! terminates the root machine without running any exit action, exit point
+//! handler or transition hook. As an exception, an exit point handler that does
+//! so first runs the exit actions of the levels below its mount node, and the
+//! effects of the crossed levels run as for any other crossing.
 //!
 //! A machine without handlers that take an event has the event type `()`,
 //! which is the tick event, and is driven with `step` instead of `handle`.
 //!
 //! # Examples
 //!
-//! A countdown that arms itself on entry and terminates when it reaches zero:
+//! A countdown that arms itself on entry and terminates when it reaches zero.
+//! Its exit point transition carries an effect, which runs after the exit
+//! action of the state it leaves:
 //!
 //! ```
 //! use sotu::prelude::*;
@@ -75,19 +86,22 @@
 //! struct Countdown {
 //!     remaining: u32,
 //!     armed: bool,
+//!     log: Vec<&'static str>,
 //! }
 //!
 //! #[derive(PartialEq, Debug)]
 //! struct Liftoff;
 //!
-//! #[state_machine(initial = State::counting(), exit_point = Liftoff)]
+//! struct Ignition;
+//!
+//! #[state_machine(initial = State::counting(), exit_point = Liftoff, effect = Ignition)]
 //! impl Countdown {
-//!     #[state(entry_action = arm)]
+//!     #[state(entry_action = arm, exit_action = disarm)]
 //!     fn counting(&mut self) -> Outcome<Self> {
 //!         self.remaining = self.remaining.saturating_sub(1);
 //!
 //!         if self.remaining == 0 {
-//!             Transition(Target::ExitPoint(Liftoff), ())
+//!             Transition(Target::ExitPoint(Liftoff), Ignition)
 //!         } else {
 //!             Handled
 //!         }
@@ -96,12 +110,26 @@
 //!     #[action]
 //!     fn arm(&mut self) {
 //!         self.armed = true;
+//!         self.log.push("arm");
+//!     }
+//!
+//!     #[action]
+//!     fn disarm(&mut self) {
+//!         self.log.push("disarm");
+//!     }
+//!
+//!     #[effect_handler]
+//!     fn ignite(&mut self, effect: &Ignition) {
+//!         match effect {
+//!             Ignition => self.log.push("ignite"),
+//!         }
 //!     }
 //! }
 //!
 //! let machine = Countdown {
 //!     remaining: 2,
 //!     armed: false,
+//!     log: Vec::new(),
 //! }
 //! .uninitialized_state_machine();
 //!
@@ -113,6 +141,9 @@
 //! assert_eq!(machine.step(&mut ()), None);
 //! assert_eq!(machine.step(&mut ()), Some(&Termination::Exited(Liftoff)));
 //! assert!(machine.is_terminated());
+//!
+//! // The exit point runs the exit action first and then the effect.
+//! assert_eq!(machine.log, ["arm", "disarm", "ignite"]);
 //!
 //! // A terminated machine ignores events and keeps its storage.
 //! assert_eq!(machine.step(&mut ()), None);
