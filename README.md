@@ -169,6 +169,70 @@ While the door is mounted, the washer's state embeds the door's state.
 `Superstate::loading()` returns a target that names the mount itself, and the
 machine enters the mount at the door's initial state.
 
+## Transition Effects
+
+An effect is a value that a transition carries from its handler to the machine. The machine declares its type with `effect = Type` and interprets every effect in its single `#[effect_handler]`, which receives the storage like any other handler. A transition runs the exit actions of the states it leaves, then its effect, then the entry actions of the states it enters. In the sample below the effect lands between the two actions.
+
+```rust
+use sotu::prelude::*;
+
+#[derive(Default)]
+struct Washer {
+    log: Vec<&'static str>,
+}
+
+struct Start;
+
+#[derive(Event)]
+enum Event {
+    Start(Start),
+}
+
+enum Effect {
+    Fill,
+}
+
+#[state_machine(initial = State::idle(), effect = Effect)]
+impl Washer {
+    #[state(exit_action = exit_idle)]
+    fn idle(event: &Event) -> Outcome<Self> {
+        match event {
+            Event::Start(_) => Transition(State::washing().into(), Effect::Fill),
+        }
+    }
+
+    #[state(entry_action = enter_washing)]
+    fn washing(event: &Event) -> Outcome<Self> {
+        match event {
+            Event::Start(_) => Handled,
+        }
+    }
+
+    #[action]
+    fn exit_idle(&mut self) {
+        self.log.push("exit idle");
+    }
+
+    #[action]
+    fn enter_washing(&mut self) {
+        self.log.push("enter washing");
+    }
+
+    #[effect_handler]
+    fn apply(&mut self, effect: &Effect) {
+        match effect {
+            Effect::Fill => self.log.push("fill"),
+        }
+    }
+}
+
+let mut machine = Washer::default().state_machine();
+
+machine.handle(Start, &mut ());
+
+assert_eq!(machine.log, ["exit idle", "fill", "enter washing"]);
+```
+
 ## Termination
 
 A machine terminates either through an exit point at its root or through `Target::Terminate`. A root exit point runs the exit action of every active level. `Target::Terminate` can be returned by any handler or exit point handler at any depth. It runs the effect of the transition, terminates the whole root machine, runs no exit action, exit point handler or transition hook, and drops mounted `Option` instances innermost first. As an exception, an exit point handler that returns it first runs the exit actions of the levels below its mount node. The `handle` method returns the `Termination` record, either `Exited(x)` or `Terminated`, from the call that terminated the machine. A terminated machine ignores events until `restart` returns it to its initial state.
