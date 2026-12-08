@@ -314,3 +314,45 @@ fn dropped_terminate_effect_runs_again_before_termination() {
     assert!(machine.is_terminated());
     assert_eq!(trace::take(), ["effect stop", "effect stop"]);
 }
+
+#[test]
+fn resume_completes_interrupted_exit_point_termination() {
+    let mut machine = initialized_probe();
+
+    assert!(!poll_then_drop(machine.handle(Input::Leave, &mut ()), 1));
+    assert!(machine.is_pending());
+    assert!(!machine.is_terminated());
+    assert_eq!(machine.state(), &ProbeState::Left);
+
+    assert_eq!(
+        block_on(machine.resume(&mut ())),
+        Some(&Termination::Exited(Done::Finished))
+    );
+
+    assert!(!machine.is_pending());
+    assert_eq!(
+        machine.termination(),
+        Some(&Termination::Exited(Done::Finished))
+    );
+    assert_eq!(
+        trace::take(),
+        ["exit left", "exit group", "effect leave", "effect leave"]
+    );
+}
+
+#[test]
+fn resume_completes_interrupted_terminate() {
+    let mut machine = initialized_probe();
+
+    assert!(!poll_then_drop(machine.handle(Input::Stop, &mut ()), 1));
+    assert!(machine.is_pending());
+
+    assert_eq!(
+        block_on(machine.resume(&mut ())),
+        Some(&Termination::Terminated)
+    );
+
+    assert!(!machine.is_pending());
+    assert!(machine.is_terminated());
+    assert_eq!(trace::take(), ["effect stop", "effect stop"]);
+}

@@ -338,3 +338,31 @@ fn dropped_initialization_evaluates_initial_effects_again() {
         ]
     );
 }
+
+#[test]
+fn resume_completes_interrupted_restart() {
+    let mut machine = started();
+
+    block_on(machine.handle(Input::Stop, &mut ()));
+    trace::take();
+
+    // The first poll stops inside the initial effect of the machine.
+    assert!(!poll_then_drop(machine.restart(&mut ()), 1));
+    assert!(machine.is_pending());
+    assert!(!machine.is_terminated());
+    assert_eq!(machine.state(), &LampState::Start);
+
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+
+    assert!(!machine.is_pending());
+    assert!(!machine.is_terminated());
+    assert_eq!(
+        trace::take(),
+        [
+            "machine initial effect",
+            "machine initial effect",
+            "enter start"
+        ]
+    );
+    assert_eq!(machine.state(), &LampState::Start);
+}
