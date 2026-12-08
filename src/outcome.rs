@@ -29,7 +29,9 @@ use crate::private::Mounts;
 /// actions, and one to the terminate pseudostate runs the effect without any
 /// exit action, apart from the crossing described for [`Target`]. Code that a
 /// handler runs before it returns the outcome runs before any exit action. The
-/// effect of a machine without effects is `()`.
+/// effect of a machine without effects is `()`. The crate documentation lists
+/// every step of a transition in
+/// [Order of a transition](crate#order-of-a-transition).
 ///
 /// # Transition kinds
 ///
