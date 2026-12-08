@@ -12,25 +12,35 @@ use crate::StateTarget;
 ///
 /// # Examples
 ///
-/// A hand-written blocking machine with a single state:
+/// A hand-written blocking machine whose only transition carries an effect. The
+/// effect runs through `call_effect` of
+/// [`blocking::IntoStateMachine`](crate::blocking::IntoStateMachine) between the
+/// exit action of the state that is left and the entry action of the state that
+/// is entered. The `From<LampState>` impls are optional and let a handler write
+/// `LampState::On.into()` for a target:
 ///
 /// ```
 /// use core::convert::Infallible;
 ///
-/// use sotu::blocking::{IntoStateMachine, State};
+/// use sotu::blocking::{IntoStateMachine, IntoStateMachineExt, State};
 /// use sotu::{Machine, Outcome, StateTarget, Target};
 ///
-/// struct Lamp;
+/// struct Lamp {
+///     log: Vec<&'static str>,
+/// }
 ///
 /// #[derive(Eq, PartialEq, Debug)]
 /// enum LampState {
 ///     Off,
+///     On,
 /// }
+///
+/// struct Spark;
 ///
 /// impl Machine for Lamp {
 ///     type State = LampState;
 ///     type ExitPoint = Infallible;
-///     type Effect = ();
+///     type Effect = Spark;
 ///     type Mounts = ();
 ///
 ///     fn initial() -> StateTarget<Self> {
@@ -54,6 +64,10 @@ use crate::StateTarget;
 ///     type Event = ();
 ///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type Superstate<'sub> = ();
+///
+///     fn call_effect<'ctx, 'data: 'ctx>(&mut self, _effect: &Spark, _context: &mut ()) {
+///         self.log.push("spark");
+///     }
 /// }
 ///
 /// impl State<Lamp> for LampState {
@@ -63,11 +77,45 @@ use crate::StateTarget;
 ///         _event: &(),
 ///         _context: &mut (),
 ///     ) -> Outcome<Lamp> {
-///         Outcome::Handled
+///         match self {
+///             LampState::Off => Outcome::Transition(LampState::On.into(), Spark),
+///             LampState::On => Outcome::Handled,
+///         }
+///     }
+///
+///     fn call_entry_action<'ctx, 'data: 'ctx>(
+///         &mut self,
+///         shared_storage: &mut Lamp,
+///         _context: &mut (),
+///     ) {
+///         shared_storage.log.push(match self {
+///             LampState::Off => "enter off",
+///             LampState::On => "enter on",
+///         });
+///     }
+///
+///     fn call_exit_action<'ctx, 'data: 'ctx>(
+///         &mut self,
+///         shared_storage: &mut Lamp,
+///         _context: &mut (),
+///     ) {
+///         shared_storage.log.push(match self {
+///             LampState::Off => "exit off",
+///             LampState::On => "exit on",
+///         });
 ///     }
 /// }
 ///
 /// assert_eq!(Lamp::initial().into_leaf(), LampState::Off);
+///
+/// let mut machine = Lamp { log: Vec::new() }.uninitialized_state_machine().init(&mut ());
+///
+/// machine.step(&mut ());
+///
+/// assert_eq!(
+///     machine.inner().log,
+///     ["enter off", "exit off", "spark", "enter on"]
+/// );
 /// ```
 pub trait Machine: Sized {
     /// The leaf states of the machine.
