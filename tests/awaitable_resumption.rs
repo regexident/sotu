@@ -6,7 +6,7 @@ use core::mem;
 
 use common::async_tree::{AsyncTree, AsyncTreeState, reset_starts, starts};
 use common::interrupt::poll_then_drop;
-use common::tree::{Finished, Input, Leaf, Record};
+use common::tree::{Finished, Input, Leaf, Node, Record};
 use futures::executor::block_on;
 use proptest::prop_assert_eq;
 use proptest::test_runner::TestCaseError;
@@ -213,4 +213,122 @@ fn interrupted_dispatch_loses_event() {
     assert_eq!(starts(), ignore_starts);
     assert_eq!(machine.state(), &AsyncTreeState::A1);
     assert!(!machine.is_terminated());
+}
+
+// MARK: Resume
+
+#[test]
+fn resume_completes_transition_interrupted_in_exit_action() {
+    let mut machine = running_after(&[]);
+
+    // The fifth poll suspends inside the exit action of `A1`.
+    assert!(!poll_then_drop(
+        machine.handle(Input::Go(Leaf::B1), &mut ()),
+        5
+    ));
+    assert!(machine.is_pending());
+    assert_eq!(machine.state(), &AsyncTreeState::A1);
+    assert_eq!(
+        machine.trace,
+        [
+            Record::BeforeDispatch(Node::A1),
+            Record::Handler(Node::A1),
+            Record::AfterDispatch(Node::A1),
+            Record::BeforeTransition(Leaf::A1, Leaf::B1),
+        ]
+    );
+    assert_eq!(starts(), 5);
+
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+
+    assert!(!machine.is_pending());
+    assert_eq!(
+        machine.trace,
+        [
+            Record::BeforeDispatch(Node::A1),
+            Record::Handler(Node::A1),
+            Record::AfterDispatch(Node::A1),
+            Record::BeforeTransition(Leaf::A1, Leaf::B1),
+            Record::Exit(Node::A1),
+            Record::Entry(Node::B),
+            Record::Entry(Node::B1),
+            Record::AfterTransition(Leaf::A1, Leaf::B1),
+        ]
+    );
+    // Eight steps, plus the exit action of `A1` started a second time.
+    assert_eq!(starts(), 9);
+    assert_eq!(machine.state(), &AsyncTreeState::B1 { visits: 2 });
+}
+
+#[test]
+fn resume_without_pending_work_does_nothing() {
+    let mut machine = running_after(&[]);
+
+    assert!(!machine.is_pending());
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+    assert_eq!(machine.trace, []);
+    assert_eq!(starts(), 0);
+    assert_eq!(machine.state(), &AsyncTreeState::A1);
+    assert!(!machine.is_pending());
+}
+
+#[test]
+fn resume_on_terminated_machine_returns_none() {
+    let mut machine = running_after(&[Input::Go(Leaf::B1), Input::Finish]);
+
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+    assert_eq!(machine.trace, []);
+    assert_eq!(starts(), 0);
+    assert_eq!(
+        machine.termination(),
+        Some(&Termination::Exited(Finished::Done))
+    );
+    assert!(!machine.is_pending());
+}
+
+#[test]
+fn dropped_resume_stays_pending_and_resumes_again() {
+    let mut machine = running_after(&[]);
+
+    assert!(!poll_then_drop(
+        machine.handle(Input::Go(Leaf::B1), &mut ()),
+        5
+    ));
+
+    // The first poll runs the exit action of `A1` again, and the second
+    // completes it, swaps in the target and suspends inside the entry action
+    // of `B`.
+    assert!(!poll_then_drop(machine.resume(&mut ()), 2));
+    assert!(machine.is_pending());
+    assert_eq!(machine.state(), &AsyncTreeState::B1 { visits: 0 });
+    assert_eq!(
+        machine.trace,
+        [
+            Record::BeforeDispatch(Node::A1),
+            Record::Handler(Node::A1),
+            Record::AfterDispatch(Node::A1),
+            Record::BeforeTransition(Leaf::A1, Leaf::B1),
+            Record::Exit(Node::A1),
+        ]
+    );
+    assert_eq!(starts(), 7);
+
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+
+    assert!(!machine.is_pending());
+    assert_eq!(
+        machine.trace,
+        [
+            Record::BeforeDispatch(Node::A1),
+            Record::Handler(Node::A1),
+            Record::AfterDispatch(Node::A1),
+            Record::BeforeTransition(Leaf::A1, Leaf::B1),
+            Record::Exit(Node::A1),
+            Record::Entry(Node::B),
+            Record::Entry(Node::B1),
+            Record::AfterTransition(Leaf::A1, Leaf::B1),
+        ]
+    );
+    assert_eq!(starts(), 10);
+    assert_eq!(machine.state(), &AsyncTreeState::B1 { visits: 2 });
 }
