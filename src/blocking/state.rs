@@ -65,6 +65,31 @@ pub trait State<M: IntoStateMachine>: Sized {
         false
     }
 
+    /// Decide the completion transition of this leaf.
+    ///
+    /// The machine calls this function after every initialization, restart or
+    /// completion transition that ends with this non-final leaf active, once
+    /// its entry action has completed it. The completion event belongs to this
+    /// leaf alone: [`Outcome::Handled`] consumes it, while [`Outcome::Transition`]
+    /// and [`Outcome::LocalTransition`] fire a completion transition that this
+    /// leaf handles, after which the new configuration completes in turn. A
+    /// final leaf never runs this function.
+    ///
+    /// The default implementation returns [`Outcome::Handled`].
+    ///
+    /// # Panics
+    ///
+    /// Returning [`Outcome::Super`] is a logic error: the machine panics in
+    /// debug builds with the message ``completion function returned `Super` ``
+    /// and treats it as [`Outcome::Handled`] in release builds.
+    fn call_completion<'ctx, 'data: 'ctx>(
+        &mut self,
+        _shared_storage: &mut M,
+        _context: &mut M::Context<'ctx, 'data>,
+    ) -> Outcome<M> {
+        Outcome::Handled
+    }
+
     #[doc(hidden)]
     fn __is_addressed(&self, event: M::Event) -> (bool, M::Event) {
         (true, event)
@@ -83,6 +108,15 @@ pub trait State<M: IntoStateMachine>: Sized {
             outcome: NodeOutcome::from(outcome),
             event,
         }
+    }
+
+    #[doc(hidden)]
+    fn __complete<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut M,
+        context: &mut M::Context<'ctx, 'data>,
+    ) -> NodeOutcome<M> {
+        NodeOutcome::from_completion(self.call_completion(shared_storage, context))
     }
 
     #[doc(hidden)]

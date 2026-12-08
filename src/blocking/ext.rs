@@ -367,6 +367,27 @@ fn dispatch_superstate<'ctx, 'data: 'ctx, M: IntoStateMachine>(
     }
 }
 
+/// Run the completion of the leaf `state` and return the decision it took.
+///
+/// The root's [`before_completion`](IntoStateMachine::before_completion) and
+/// [`after_completion`](IntoStateMachine::after_completion) hooks surround the
+/// completion function of the leaf.
+pub(crate) fn complete_leaf<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+    state: &mut M::State,
+    shared_storage: &mut M,
+    context: &mut M::Context<'ctx, 'data>,
+) -> Decision<M> {
+    let leaf_depth = state_depth::<M>(state);
+
+    shared_storage.before_completion(StateOrSuperstate::State(&*state), context);
+
+    let outcome = state.__complete(shared_storage, context);
+
+    shared_storage.after_completion(StateOrSuperstate::State(&*state), context);
+
+    Decision::completion(outcome, leaf_depth)
+}
+
 /// Run the entry action of the superstate `level` levels above `superstate`.
 fn enter_superstate_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
     superstate: &mut M::Superstate<'_>,

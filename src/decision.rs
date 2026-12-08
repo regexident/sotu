@@ -1,6 +1,6 @@
 use core::fmt;
 
-use crate::private::Mounts;
+use crate::private::{Mounts, NodeOutcome, TransitionKind};
 use crate::{Machine, Target};
 
 /// The result of dispatching an event along the active path of the machine `M`.
@@ -193,6 +193,42 @@ impl<M: Machine> Decision<M> {
                 crossing_depth,
             },
             handler_depth: crossing_depth.unwrap_or(visited_depth),
+        }
+    }
+
+    /// Return the decision taken by the completion of the node at `depth`,
+    /// whose completion function produced `outcome`.
+    ///
+    /// The completing node handles its own completion event, so a transition
+    /// is handled at `depth` less its handler offset and an outcome without a
+    /// transition consumes the event at `depth`.
+    pub(crate) fn completion(outcome: NodeOutcome<M>, depth: usize) -> Self {
+        match outcome {
+            NodeOutcome::Handled | NodeOutcome::Super | NodeOutcome::DeferToMount { .. } => {
+                Self::handled(depth)
+            }
+            NodeOutcome::Transition {
+                target,
+                kind,
+                handler_offset,
+                exits,
+            } => Self::transition(
+                target.into(),
+                kind == TransitionKind::Local,
+                depth.saturating_sub(handler_offset),
+                exits,
+            ),
+            NodeOutcome::ExitPoint(exit_point, exits) => {
+                Self::transition(Target::ExitPoint(exit_point), false, depth, exits)
+            }
+            NodeOutcome::Terminate {
+                exits,
+                handler_offset,
+            } => Self::terminate(
+                depth,
+                handler_offset.map(|offset| depth.saturating_sub(offset)),
+                exits,
+            ),
         }
     }
 
