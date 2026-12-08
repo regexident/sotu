@@ -211,6 +211,38 @@ fn node_outcome_from_outcome_maps_every_variant() {
     );
 }
 
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "completion function returned `Super`")]
+fn completion_super_panics_in_debug_builds() {
+    let _ = NodeOutcome::<Bytes>::from_completion(Outcome::Super);
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn completion_super_is_handled_in_release_builds() {
+    assert_eq!(
+        NodeOutcome::<Bytes>::from_completion(Outcome::Super),
+        NodeOutcome::Handled
+    );
+}
+
+#[test]
+fn completion_transition_converts_like_a_handler_outcome() {
+    assert_eq!(
+        NodeOutcome::<Bytes>::from_completion(Outcome::Transition(
+            Target::State(StateTarget::new(2)),
+            ()
+        )),
+        NodeOutcome::Transition {
+            target: StateTarget::new(2),
+            kind: TransitionKind::External,
+            handler_offset: 0,
+            exits: Some(()),
+        }
+    );
+}
+
 #[test]
 fn with_handler_offset_sets_only_transition_and_termination_offsets() {
     assert_eq!(
