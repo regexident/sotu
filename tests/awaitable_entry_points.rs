@@ -599,3 +599,36 @@ fn dropped_entry_effect_resumes_without_second_instance() {
     assert_eq!(gate.swings, 1);
     assert_eq!(gate.bolt.as_ref().unwrap().clicks, 2);
 }
+
+#[test]
+fn resume_completes_interrupted_entry_point_effect() {
+    let mut machine = yard::Yard::default().state_machine();
+    block_on(machine.init(&mut ()));
+    trace::take();
+
+    // The second poll stops inside the entry effect of the latch.
+    assert!(!poll_then_drop(machine.handle(yard::Enter, &mut ()), 2));
+    assert!(machine.is_pending());
+    assert!(matches!(machine.state(), yard::State::Entrance(_)));
+
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+
+    assert!(!machine.is_pending());
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "gate created",
+            "entrance enter",
+            "gate entry effect",
+            "latch created",
+            "bolt enter",
+            "latch entry effect",
+            "latch entry effect",
+            "latch enter free"
+        ]
+    );
+    let gate = machine.gate.as_ref().unwrap();
+    assert_eq!(gate.swings, 1);
+    assert_eq!(gate.bolt.as_ref().unwrap().clicks, 2);
+}
