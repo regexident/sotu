@@ -816,6 +816,37 @@ fn dropped_outer_effect_resumes_once() {
     );
 }
 
+#[test]
+fn resume_completes_interrupted_exit_point_crossing() {
+    let mut machine = started_outer();
+
+    // The first poll suspends inside the effect of `Inner`.
+    assert!(!poll_then_drop(machine.handle(inner::Go, &mut ()), 1));
+    assert!(machine.is_pending());
+    assert!(matches!(machine.state(), outer::State::Shell(_)));
+    assert!(machine.shell.is_some());
+
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+
+    assert!(!machine.is_pending());
+    assert!(matches!(machine.state(), outer::State::Done {}));
+    assert!(machine.shell.is_none());
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "exit deep",
+            "effect inner",
+            "effect inner",
+            "exit core",
+            "effect middle",
+            "exit shell",
+            "effect outer",
+            "enter done",
+        ]
+    );
+}
+
 // MARK: Unit Parent Tests
 
 #[test]
