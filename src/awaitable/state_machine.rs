@@ -197,6 +197,13 @@ where
 /// completed one is never repeated. The effect of a transition runs again with
 /// the same value, and an initial effect is evaluated again.
 ///
+/// [`is_pending`](InitializedStateMachine::is_pending) reports whether
+/// interrupted work is recorded, and
+/// [`resume`](InitializedStateMachine::resume) completes it without
+/// dispatching an event. The module documentation of
+/// [`awaitable`](crate::awaitable#cancellation) lists what
+/// [`state`](InitializedStateMachine::state) reports while work is pending.
+///
 /// Dropping the future while the event is being dispatched, that is while a
 /// handler or a dispatch hook is awaited, loses the event: nothing is resumed
 /// for it.
@@ -568,11 +575,21 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// Return a reference to the current leaf state.
     ///
     /// On a terminated machine this is the last active state.
+    ///
+    /// While the machine
+    /// [is pending](InitializedStateMachine::is_pending), the leaf may be only
+    /// partly exited or entered, as listed in
+    /// [`awaitable`](crate::awaitable#cancellation).
     pub fn state(&self) -> &M::State {
         &self.inner.state
     }
 
     /// Return a mutable reference to the current leaf state.
+    ///
+    /// While the machine
+    /// [is pending](InitializedStateMachine::is_pending), the leaf may be only
+    /// partly exited or entered, as listed in
+    /// [`awaitable`](crate::awaitable#cancellation).
     ///
     /// Changing the state in a way that violates the invariants of the
     /// hierarchy, for example by emptying an active instance field, is a logic
@@ -677,6 +694,12 @@ where
 /// completed and never started over.
 /// On an initialized machine, `init` completes the interrupted work and does
 /// nothing else, so a completed termination leaves the machine terminated.
+///
+/// [`is_pending`](StateMachine::is_pending) reports whether interrupted work
+/// is recorded, and [`resume`](StateMachine::resume) completes it without
+/// dispatching an event. The module documentation of
+/// [`awaitable`](crate::awaitable#cancellation) lists what
+/// [`state`](StateMachine::state) reports while work is pending.
 ///
 /// Dropping the future while the event is being dispatched, that is while a
 /// handler or a dispatch hook is awaited, loses the event: nothing is resumed
@@ -1110,11 +1133,19 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// Return a reference to the current leaf state.
     ///
     /// On a terminated machine this is the last active state.
+    ///
+    /// While the machine [is pending](StateMachine::is_pending), the leaf may
+    /// be only partly exited or entered, as listed in
+    /// [`awaitable`](crate::awaitable#cancellation).
     pub fn state(&self) -> &M::State {
         &self.inner.state
     }
 
     /// Return a mutable reference to the current leaf state.
+    ///
+    /// While the machine [is pending](StateMachine::is_pending), the leaf may
+    /// be only partly exited or entered, as listed in
+    /// [`awaitable`](crate::awaitable#cancellation).
     ///
     /// Changing the state in a way that violates the invariants of the
     /// hierarchy, for example by emptying an active instance field, is a logic

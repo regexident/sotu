@@ -56,6 +56,34 @@
 //! because nothing is resumed for it. Progress is not part of the serialized
 //! form of a machine.
 //!
+//! [`InitializedStateMachine::is_pending`] and [`StateMachine::is_pending`]
+//! report whether interrupted work is recorded. Awaiting `resume` on either
+//! wrapper completes that work without dispatching an event and returns the
+//! termination record when the completed work was a termination. Completing
+//! the work does not restore the atomicity of the interrupted step, because
+//! the machine could be observed after each action, effect and hook that
+//! completed before the future was dropped.
+//!
+//! The table lists, for each kind of pending work, the steps that may have
+//! completed before the interruption, in the order in which they run, and the
+//! leaf that `state()` of either wrapper reports meanwhile.
+//!
+//! | Pending work | Steps that may have completed | `state()` reports |
+//! |---|---|---|
+//! | Initialization | the machine's initial effect, then entry actions, initial effects and entry point effects, outermost first | the initial leaf, whose outer levels may already be entered and inner levels not yet |
+//! | Transition, before the swap | the `before_transition` hooks, then exit actions and exit-side effects, innermost first | the source leaf, some of whose levels may already be exited |
+//! | Transition, after the swap | entry actions, initial effects and entry point effects, outermost first, then the `after_transition` hooks | the target leaf, some of whose levels may not yet be entered |
+//! | Termination through an exit point | exit actions and the crossing's effects, innermost first | the source leaf, some of whose levels may already be exited |
+//! | Termination through `Target::Terminate` | the exit actions below a crossed mount node and the crossing's effects, then the terminating transition's effect | the source leaf, some of whose levels may already be exited |
+//!
+//! A transition swaps the source leaf for the target leaf after its last exit
+//! action or exit-side effect and before its first entry action. The `Option`
+//! instance field of a mount level that has been exited is already `None`, and
+//! that of a level that has been entered is already `Some`. A termination
+//! through `Target::Terminate` releases the instances of the levels that stay
+//! active in the same step that records the termination, so they are still
+//! `Some` while it is pending.
+//!
 //! Reaching [`Target::Terminate`](crate::Target::Terminate) runs no transition
 //! hook, and the effect of the transition is its only await point. As an
 //! exception, an exit point handler that returns it also awaits the exit actions
