@@ -394,6 +394,43 @@ fn dropped_child_initial_effect_resumes_without_second_instance() {
 }
 
 #[test]
+fn resume_completes_interrupted_child_initial_effect() {
+    let mut machine = block_on(
+        lamp::Lamp::default()
+            .uninitialized_state_machine()
+            .init(&mut ()),
+    );
+    trace::take();
+
+    // The first poll suspends inside the initial effect of the mounted bulb.
+    assert!(!poll_then_drop(machine.handle(lamp::Event::On, &mut ()), 1));
+    assert!(machine.is_pending());
+    assert!(machine.bulb.is_some());
+    assert!(matches!(machine.state(), lamp::State::Socket(_)));
+
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+
+    assert!(!machine.is_pending());
+    assert!(matches!(
+        machine.state(),
+        lamp::State::Socket(bulb::State::Glow {})
+    ));
+    assert_eq!(
+        trace::take(),
+        [
+            "before transition",
+            "bulb created",
+            "enter socket",
+            "bulb boot",
+            "bulb boot",
+            "enter lit",
+            "bulb lit",
+            "enter glow"
+        ]
+    );
+}
+
+#[test]
 fn superstate_initial_target_inside_mount_runs_child_initial_effects() {
     block_on(async {
         let mut machine = pendant::Pendant::default()
