@@ -2,7 +2,7 @@ use core::mem;
 
 use crate::decision::Decided;
 use crate::private::{EntryStep, ExitProgress, Mounts};
-use crate::{StateTarget, Target, Termination};
+use crate::{Decision, StateTarget, Target, Termination};
 
 use super::ext::{leave_silently, merge_initial_entries_level, run_initial_effect_level};
 use super::{IntoStateMachine, State, StateExt};
@@ -78,54 +78,11 @@ impl<M: IntoStateMachine> Inner<M> {
             return None;
         }
 
-        let (decided, handler_depth) = self
-            .state
-            .handle(&mut self.shared_storage, event, context)
-            .into_parts();
+        let decision = self.state.handle(&mut self.shared_storage, event, context);
 
-        match decided {
-            Decided::Handled => None,
-            Decided::Transition {
-                target: Target::State(mut target),
-                local: false,
-                exits,
-                ..
-            } => {
-                let (exit_levels, enter_levels) =
-                    StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
+        self.carry_out(decision, context);
 
-                self.transition(target, exits, exit_levels, enter_levels, context);
-
-                None
-            }
-            Decided::Transition {
-                target: Target::State(mut target),
-                local: true,
-                exits,
-                ..
-            } => {
-                let (exit_levels, enter_levels) = StateExt::<M>::local_transition_path(
-                    &mut self.state,
-                    &mut target,
-                    handler_depth,
-                );
-
-                self.transition(target, exits, exit_levels, enter_levels, context);
-
-                None
-            }
-            Decided::Transition {
-                target: Target::ExitPoint(exit),
-                exits,
-                ..
-            } => self.terminate(exit, exits, context),
-            Decided::Transition {
-                target: Target::Terminate,
-                exits,
-                crossing_depth,
-                ..
-            } => self.terminate_silently(exits, crossing_depth, context),
-        }
+        self.termination.as_ref()
     }
 
     /// Return a terminated machine to its initial state and initialize it again.
@@ -141,6 +98,67 @@ impl<M: IntoStateMachine> Inner<M> {
         self.starts_from_initial = true;
 
         self.init(context);
+    }
+
+    /// Carry out `decision` and return whether it moved the machine to a state
+    /// target.
+    ///
+    /// A decision that does not move to a state target either consumed the
+    /// event or terminated the machine.
+    fn carry_out(&mut self, decision: Decision<M>, context: &mut M::Context<'_, '_>) -> bool {
+        let (decided, handler_depth) = decision.into_parts();
+
+        match decided {
+            Decided::Handled => false,
+            Decided::Transition {
+                target: Target::State(mut target),
+                local: false,
+                exits,
+                ..
+            } => {
+                let (exit_levels, enter_levels) =
+                    StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
+
+                self.transition(target, exits, exit_levels, enter_levels, context);
+
+                true
+            }
+            Decided::Transition {
+                target: Target::State(mut target),
+                local: true,
+                exits,
+                ..
+            } => {
+                let (exit_levels, enter_levels) = StateExt::<M>::local_transition_path(
+                    &mut self.state,
+                    &mut target,
+                    handler_depth,
+                );
+
+                self.transition(target, exits, exit_levels, enter_levels, context);
+
+                true
+            }
+            Decided::Transition {
+                target: Target::ExitPoint(exit),
+                exits,
+                ..
+            } => {
+                self.terminate(exit, exits, context);
+
+                false
+            }
+            Decided::Transition {
+                target: Target::Terminate,
+                exits,
+                crossing_depth,
+                ..
+            } => {
+                self.terminate_silently(exits, crossing_depth, context);
+
+                false
+            }
+        }
     }
 
     /// Move from the active leaf to `target`.
@@ -289,13 +307,11 @@ impl<M: IntoStateMachine> Inner<M> {
         exit: M::ExitPoint,
         exits: <M::Mounts as Mounts<M>>::Exits,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&Termination<M::ExitPoint>> {
+    ) {
         let levels = StateExt::<M>::depth(&mut self.state);
 
         self.exit_with_effects(exits, levels, context);
         self.termination = Some(Termination::Exited(exit));
-
-        self.termination.as_ref()
     }
 
     /// Exit the levels below `crossing_depth`, run the effects of `exits`,
@@ -310,7 +326,7 @@ impl<M: IntoStateMachine> Inner<M> {
         exits: <M::Mounts as Mounts<M>>::Exits,
         crossing_depth: Option<usize>,
         context: &mut M::Context<'_, '_>,
-    ) -> Option<&Termination<M::ExitPoint>> {
+    ) {
         let leaf_depth = StateExt::<M>::depth(&mut self.state);
         let boundary_depth = crossing_depth.unwrap_or(leaf_depth);
 
@@ -319,8 +335,6 @@ impl<M: IntoStateMachine> Inner<M> {
         leave_silently::<M>(&mut self.state, &mut self.shared_storage);
 
         self.termination = Some(Termination::Terminated);
-
-        self.termination.as_ref()
     }
 }
 
