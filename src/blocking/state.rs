@@ -68,9 +68,9 @@ pub trait State<M: IntoStateMachine>: Sized {
     /// Decide the completion transition of this leaf.
     ///
     /// The machine calls this function after every initialization, restart or
-    /// completion transition that ends with this non-final leaf active, once
-    /// its entry action has completed it. The completion event belongs to this
-    /// leaf alone: [`Outcome::Handled`] consumes it, while [`Outcome::Transition`]
+    /// transition that ends with this non-final leaf active, once its entry
+    /// action has completed it. The completion event belongs to this leaf
+    /// alone: [`Outcome::Handled`] consumes it, while [`Outcome::Transition`]
     /// and [`Outcome::LocalTransition`] fire a completion transition that this
     /// leaf handles, after which the new configuration completes in turn. A
     /// final leaf never runs this function.

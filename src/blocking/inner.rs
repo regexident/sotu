@@ -76,7 +76,8 @@ impl<M: IntoStateMachine> Inner<M> {
         }
     }
 
-    /// Dispatch `event` and carry out the deciding outcome.
+    /// Dispatch `event`, carry out the deciding outcome and process the
+    /// completion events of the resulting configuration.
     ///
     /// Returns the recorded termination if this call terminated the machine. A
     /// terminated machine returns `None` without dispatching.
@@ -91,7 +92,9 @@ impl<M: IntoStateMachine> Inner<M> {
 
         let decision = self.state.handle(&mut self.shared_storage, event, context);
 
-        self.carry_out(decision, context);
+        if self.carry_out(decision, context) {
+            self.run_completions(context);
+        }
 
         self.termination.as_ref()
     }

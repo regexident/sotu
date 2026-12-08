@@ -1,7 +1,7 @@
 use core::convert::Infallible;
 
 use sotu::blocking::{IntoStateMachine, IntoStateMachineExt, State, Superstate};
-use sotu::{Machine, Outcome, StateOrSuperstate, StateTarget, Target};
+use sotu::{Machine, Outcome, StateOrSuperstate, StateTarget, Target, Termination};
 
 // MARK: Laundry Machine
 
@@ -318,6 +318,17 @@ const INIT: [&str; 18] = [
     "after completion spinning",
 ];
 
+/// Return an initialized machine resting in `spinning` with an empty trace.
+fn running() -> sotu::blocking::InitializedStateMachine<Laundry> {
+    let mut machine = Laundry::default()
+        .uninitialized_state_machine()
+        .init(&mut ());
+
+    machine.inner_mut().trace.clear();
+
+    machine
+}
+
 // MARK: Leaf Completion
 
 #[test]
@@ -329,4 +340,109 @@ fn initialization_runs_the_completion_chain_of_the_initial_leaf() {
     assert_eq!(machine.trace, INIT);
     assert_eq!(machine.state(), &Spot::Spinning);
     assert_eq!(machine.termination(), None);
+}
+
+#[test]
+fn leaf_completion_leaves_the_entered_leaf_within_the_same_handle() {
+    let mut machine = running();
+
+    assert_eq!(machine.handle(Input::Rinse, &mut ()), None);
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "enter rinsing",
+            "after transition",
+            "before completion rinsing",
+            "complete rinsing",
+            "after completion rinsing",
+            "before transition",
+            "exit rinsing",
+            "effect spin",
+            "enter spinning",
+            "after transition",
+            "before completion spinning",
+            "after completion spinning",
+        ]
+    );
+    assert_eq!(machine.state(), &Spot::Spinning);
+}
+
+#[test]
+fn completion_chain_runs_to_its_end_within_one_handle() {
+    let mut machine = running();
+
+    machine.handle(Input::Soak, &mut ());
+
+    let expected: Vec<&str> = [
+        "dispatch spinning",
+        "before transition",
+        "exit spinning",
+        "enter soaking",
+        "after transition",
+    ]
+    .into_iter()
+    .chain(INIT[1..].iter().copied())
+    .collect();
+
+    assert_eq!(machine.trace, expected);
+    assert_eq!(machine.state(), &Spot::Spinning);
+}
+
+#[test]
+fn completion_transition_to_terminate_terminates_the_machine() {
+    let mut machine = running();
+
+    assert_eq!(
+        machine.handle(Input::Drain, &mut ()),
+        Some(&Termination::Terminated)
+    );
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "enter draining",
+            "after transition",
+            "before completion draining",
+            "complete draining",
+            "after completion draining",
+            "effect spin",
+        ]
+    );
+    assert_eq!(machine.state(), &Spot::Draining);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "completion function returned `Super`")]
+fn completion_super_panics_in_debug_builds() {
+    let mut machine = running();
+
+    machine.handle(Input::Break, &mut ());
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn completion_super_is_handled_in_release_builds() {
+    let mut machine = running();
+
+    assert_eq!(machine.handle(Input::Break, &mut ()), None);
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "enter broken",
+            "after transition",
+            "before completion broken",
+            "complete broken",
+            "after completion broken",
+        ]
+    );
+    assert_eq!(machine.state(), &Spot::Broken);
 }
