@@ -881,6 +881,215 @@ impl<M: IntoStateMachine> StateMachine<M> {
         self.inner.restart(context).await;
     }
 
+    /// Return whether an initialization, transition or termination that a
+    /// dropped future interrupted is still incomplete.
+    ///
+    /// [`resume`](StateMachine::resume), [`init`](StateMachine::init),
+    /// [`handle`](StateMachine::handle), [`step`](StateMachine::step) and
+    /// [`restart`](StateMachine::restart) complete such work first. A machine
+    /// with a pending termination is not yet terminated:
+    /// [`is_terminated`](StateMachine::is_terminated) returns `false` until the
+    /// termination completes. While work is pending,
+    /// [`state`](StateMachine::state) may report a leaf whose levels are only
+    /// partly exited or entered, as described in
+    /// [`awaitable`](crate::awaitable#cancellation).
+    ///
+    /// An uninitialized machine is never pending, because only an
+    /// initialization that has begun can leave work behind.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::pin::{Pin, pin};
+    /// # use core::task::{Context, Poll, Waker};
+    /// #
+    /// use futures::executor::block_on;
+    /// use sotu::prelude::*;
+    /// #
+    /// # /// A future that is pending on its first poll and ready afterwards.
+    /// # struct PendingOnce(bool);
+    /// #
+    /// # impl Future for PendingOnce {
+    /// #     type Output = ();
+    /// #
+    /// #     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+    /// #         if self.0 {
+    /// #             return Poll::Ready(());
+    /// #         }
+    /// #
+    /// #         self.0 = true;
+    /// #         context.waker().wake_by_ref();
+    /// #
+    /// #         Poll::Pending
+    /// #     }
+    /// # }
+    /// #
+    /// # /// Poll `future` once, assert that it is pending, and drop it.
+    /// # fn poll_once_then_drop(future: impl Future) {
+    /// #     let mut context = Context::from_waker(Waker::noop());
+    /// #
+    /// #     assert!(pin!(future).poll(&mut context).is_pending());
+    /// # }
+    /// #
+    /// # #[derive(Default)]
+    /// # struct Valve {
+    /// #     closings: u32,
+    /// # }
+    /// #
+    /// # #[state_machine(initial = State::open(), awaitable)]
+    /// # impl Valve {
+    /// #     #[state(exit_action = close)]
+    /// #     fn open() -> Outcome<Self> {
+    /// #         Transition(State::shut().into(), ())
+    /// #     }
+    /// #
+    /// #     #[state]
+    /// #     fn shut() -> Outcome<Self> {
+    /// #         Handled
+    /// #     }
+    /// #
+    /// #     #[action]
+    /// #     async fn close(&mut self) {
+    /// #         PendingOnce(false).await;
+    /// #         self.closings += 1;
+    /// #     }
+    /// # }
+    ///
+    /// let mut machine = Valve::default().state_machine();
+    ///
+    /// assert!(!machine.is_pending());
+    ///
+    /// // The future initializes the machine, dispatches its event and is
+    /// // dropped while it awaits the exit action of `open`.
+    /// poll_once_then_drop(machine.handle((), &mut ()));
+    ///
+    /// assert!(machine.is_pending());
+    /// assert!(matches!(machine.state(), State::Open {}));
+    /// assert_eq!(machine.closings, 0);
+    ///
+    /// // The next call completes the transition before it dispatches its event.
+    /// block_on(machine.handle((), &mut ()));
+    ///
+    /// assert!(!machine.is_pending());
+    /// assert!(matches!(machine.state(), State::Shut {}));
+    /// assert_eq!(machine.closings, 1);
+    /// ```
+    pub fn is_pending(&self) -> bool {
+        self.inner.is_pending()
+    }
+
+    /// Complete an initialization, transition or termination that a dropped
+    /// future interrupted, without dispatching an event.
+    ///
+    /// Does exactly what [`init`](StateMachine::init),
+    /// [`handle`](StateMachine::handle), [`step`](StateMachine::step) and
+    /// [`restart`](StateMachine::restart) do first on an initialized machine,
+    /// and then returns. Returns the [`Termination`](crate::Termination) record
+    /// when the completed work was a termination, and `None` otherwise,
+    /// including on a machine without pending work and on a terminated
+    /// machine. This differs from [`handle`](StateMachine::handle), which
+    /// returns `None` after only completing an interrupted termination. Never
+    /// restarts a terminated machine.
+    ///
+    /// Never initializes an uninitialized machine: it does nothing there, and
+    /// a later [`init`](StateMachine::init), [`handle`](StateMachine::handle) or
+    /// [`step`](StateMachine::step) still runs the initial entry. On an
+    /// initialized machine it differs from [`init`](StateMachine::init) only in
+    /// returning the termination record.
+    ///
+    /// Dropping the future of `resume` leaves the work pending. A completed
+    /// action, effect or hook never runs again, and the interrupted one runs
+    /// again from its start: the effect of a transition with the same value,
+    /// and an initial effect evaluated again. See
+    /// [`awaitable`](crate::awaitable#cancellation) for what
+    /// [`state`](StateMachine::state) reports meanwhile.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::pin::{Pin, pin};
+    /// # use core::task::{Context, Poll, Waker};
+    /// #
+    /// use futures::executor::block_on;
+    /// use sotu::prelude::*;
+    /// #
+    /// # /// A future that is pending on its first poll and ready afterwards.
+    /// # struct PendingOnce(bool);
+    /// #
+    /// # impl Future for PendingOnce {
+    /// #     type Output = ();
+    /// #
+    /// #     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+    /// #         if self.0 {
+    /// #             return Poll::Ready(());
+    /// #         }
+    /// #
+    /// #         self.0 = true;
+    /// #         context.waker().wake_by_ref();
+    /// #
+    /// #         Poll::Pending
+    /// #     }
+    /// # }
+    /// #
+    /// # /// Poll `future` once, assert that it is pending, and drop it.
+    /// # fn poll_once_then_drop(future: impl Future) {
+    /// #     let mut context = Context::from_waker(Waker::noop());
+    /// #
+    /// #     assert!(pin!(future).poll(&mut context).is_pending());
+    /// # }
+    /// #
+    /// # #[derive(Default)]
+    /// # struct Valve {
+    /// #     closings: u32,
+    /// # }
+    /// #
+    /// # #[state_machine(initial = State::open(), awaitable)]
+    /// # impl Valve {
+    /// #     #[state(exit_action = close)]
+    /// #     fn open() -> Outcome<Self> {
+    /// #         Transition(State::shut().into(), ())
+    /// #     }
+    /// #
+    /// #     #[state]
+    /// #     fn shut() -> Outcome<Self> {
+    /// #         Handled
+    /// #     }
+    /// #
+    /// #     #[action]
+    /// #     async fn close(&mut self) {
+    /// #         PendingOnce(false).await;
+    /// #         self.closings += 1;
+    /// #     }
+    /// # }
+    /// #
+    /// let mut machine = Valve::default().state_machine();
+    ///
+    /// // Nothing is pending, and the machine stays uninitialized.
+    /// assert_eq!(block_on(machine.resume(&mut ())), None);
+    /// assert!(!machine.is_pending());
+    ///
+    /// // The future initializes the machine, dispatches its event and is
+    /// // dropped while it awaits the exit action of `open`.
+    /// poll_once_then_drop(machine.handle((), &mut ()));
+    ///
+    /// assert!(machine.is_pending());
+    ///
+    /// // The transition completes, and no event is dispatched.
+    /// assert_eq!(block_on(machine.resume(&mut ())), None);
+    ///
+    /// assert!(!machine.is_pending());
+    /// assert!(matches!(machine.state(), State::Shut {}));
+    /// assert_eq!(machine.closings, 1);
+    /// ```
+    pub async fn resume(
+        &mut self,
+        context: &mut M::Context<'_, '_>,
+    ) -> Option<&Termination<M::ExitPoint>> {
+        // An uninitialized machine holds no pending record, so driving the
+        // record leaves `initialized` correct without consulting it.
+        self.inner.resume(context).await
+    }
+
     /// Return whether the machine has terminated.
     pub fn is_terminated(&self) -> bool {
         self.inner.termination.is_some()

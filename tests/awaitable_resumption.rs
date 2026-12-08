@@ -332,3 +332,23 @@ fn dropped_resume_stays_pending_and_resumes_again() {
     assert_eq!(starts(), 10);
     assert_eq!(machine.state(), &AsyncTreeState::B1 { visits: 2 });
 }
+
+#[test]
+fn resume_does_not_initialize_lazy_machine() {
+    let mut machine: StateMachine<AsyncTree> = AsyncTree::default().state_machine();
+    reset_starts();
+
+    assert!(!machine.is_pending());
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+    assert_eq!(machine.trace, []);
+    assert_eq!(starts(), 0);
+
+    // `resume` leaves the machine uninitialized, so `init` still enters it.
+    block_on(machine.init(&mut ()));
+
+    assert_eq!(
+        machine.trace,
+        [Record::Entry(Node::A), Record::Entry(Node::A1)]
+    );
+    assert_eq!(starts(), 2);
+}
