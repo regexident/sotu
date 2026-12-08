@@ -153,6 +153,23 @@ fn termination_serializes_externally_tagged() -> Result<(), serde_json::Error> {
     Ok(())
 }
 
+#[cfg(feature = "serde")]
+#[test]
+fn termination_completed_serializes_as_a_string() -> Result<(), serde_json::Error> {
+    use sotu::Termination;
+
+    assert_eq!(
+        serde_json::to_value(Termination::<u8>::Completed)?,
+        serde_json::json!("Completed")
+    );
+    assert_eq!(
+        serde_json::from_value::<Termination<u8>>(serde_json::json!("Completed"))?,
+        Termination::Completed
+    );
+
+    Ok(())
+}
+
 #[test]
 fn state_targets_naming_different_vertices_differ() {
     assert_ne!(composite_target::<Bytes>(3, 1), StateTarget::new(3));
