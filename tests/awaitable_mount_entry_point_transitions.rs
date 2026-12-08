@@ -110,10 +110,13 @@ mod hall {
 
     pub struct Reenter;
 
+    pub struct Relocal;
+
     #[derive(Event)]
     pub enum Event {
         Enter(Enter),
         Reenter(Reenter),
+        Relocal(Relocal),
     }
 
     pub enum Effect {
@@ -137,6 +140,7 @@ mod hall {
                     Effect::Moved,
                 ),
                 Event::Reenter(_) => Super,
+                Event::Relocal(_) => Super,
             }
         }
 
@@ -150,6 +154,10 @@ mod hall {
             match event {
                 Event::Enter(_) => Super,
                 Event::Reenter(_) => Transition(
+                    Superstate::doorway_via(door::DoorEntry::Ajar).into(),
+                    Effect::Moved,
+                ),
+                Event::Relocal(_) => LocalTransition(
                     Superstate::doorway_via(door::DoorEntry::Ajar).into(),
                     Effect::Moved,
                 ),
@@ -214,5 +222,37 @@ fn mount_handler_transition_into_own_entry_point_recreates_instance() {
         machine.state(),
         hall::State::Doorway(door::State::Ajar {})
     ));
+    assert_eq!(machine.door.as_ref().map(|door| door.creaks), Some(1));
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "local transition to its own source")]
+fn mount_handler_local_transition_into_own_entry_point_panics() {
+    let mut machine = doorway_machine();
+
+    block_on(machine.handle(hall::Relocal, &mut ()));
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn mount_handler_local_transition_into_own_entry_point_behaves_externally() {
+    let mut machine = doorway_machine();
+
+    block_on(machine.handle(hall::Relocal, &mut ()));
+
+    assert_eq!(
+        trace::take(),
+        [
+            "door exit ajar",
+            "doorway exit",
+            "door dropped",
+            "effect moved",
+            "door created",
+            "doorway enter",
+            "door entry effect ajar",
+            "door enter ajar",
+        ]
+    );
     assert_eq!(machine.door.as_ref().map(|door| door.creaks), Some(1));
 }
