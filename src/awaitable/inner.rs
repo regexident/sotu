@@ -358,6 +358,33 @@ impl<M: IntoStateMachine> Inner<M> {
         self.drive_pending(context).await;
     }
 
+    /// Return whether an initialization, transition or termination that a
+    /// dropped future interrupted is still recorded as pending.
+    pub(crate) fn is_pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Complete any pending work without dispatching an event.
+    ///
+    /// Returns the termination record if the completed work was a termination,
+    /// and `None` otherwise, including when nothing was pending. A pending
+    /// termination writes its record only in its last step, so the record that
+    /// exists afterwards is the one this call completed.
+    pub(crate) async fn resume(
+        &mut self,
+        context: &mut M::Context<'_, '_>,
+    ) -> Option<&Termination<M::ExitPoint>> {
+        let terminating = matches!(self.pending, Some(Pending::Terminate { .. }));
+
+        self.drive_pending(context).await;
+
+        if terminating {
+            self.termination.as_ref()
+        } else {
+            None
+        }
+    }
+
     /// Record an initialization of every level of the active leaf.
     fn begin_init(&mut self) {
         let leaf_depth = StateExt::<M>::depth(&mut self.state);
