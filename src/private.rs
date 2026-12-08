@@ -314,6 +314,31 @@ impl<M: crate::Machine> From<Outcome<M>> for NodeOutcome<M> {
 }
 
 impl<M: crate::Machine> NodeOutcome<M> {
+    /// Convert the outcome of a completion function into the outcome of its
+    /// node.
+    ///
+    /// A completion event belongs to the node that completed and never passes
+    /// to an enclosing node, so [`Outcome::Super`] is a logic error for it.
+    /// Release builds treat it as [`Outcome::Handled`]. Every other outcome
+    /// converts as the conversion from a handler's [`Outcome`] does.
+    ///
+    /// # Panics
+    ///
+    /// Panics in debug builds if `outcome` is [`Outcome::Super`], with the
+    /// message ``completion function returned `Super` ``, and in every case in
+    /// which the conversion from a handler's [`Outcome`] panics.
+    pub fn from_completion(outcome: Outcome<M>) -> Self {
+        debug_assert!(
+            !matches!(outcome, Outcome::Super),
+            "completion function returned `Super`"
+        );
+
+        match outcome {
+            Outcome::Super => Self::Handled,
+            outcome => Self::from(outcome),
+        }
+    }
+
     /// Return the outcome of a transition of the given `kind` to `target` that
     /// carries `effect`.
     ///
