@@ -366,3 +366,34 @@ fn resume_completes_interrupted_restart() {
     );
     assert_eq!(machine.state(), &LampState::Start);
 }
+
+#[test]
+fn resume_completes_interrupted_lazy_initialization() {
+    let mut machine = Lamp::<true>.state_machine();
+
+    // The first poll stops inside the initial effect of the machine.
+    assert!(!poll_then_drop(machine.init(&mut ()), 1));
+    assert!(machine.is_pending());
+    assert_eq!(machine.state(), &LampState::Leaf);
+
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+
+    assert!(!machine.is_pending());
+    assert_eq!(
+        trace::take(),
+        [
+            "machine initial effect",
+            "machine initial effect",
+            "enter outer",
+            "outer initial effect",
+            "enter middle",
+            "middle initial effect",
+            "enter leaf",
+        ]
+    );
+
+    // The completed initialization counts as done, so `init` runs nothing.
+    block_on(machine.init(&mut ()));
+
+    assert_eq!(trace::take(), Vec::<&str>::new());
+}
