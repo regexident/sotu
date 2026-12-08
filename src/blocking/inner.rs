@@ -4,7 +4,9 @@ use crate::decision::Decided;
 use crate::private::{EntryStep, ExitProgress, Mounts};
 use crate::{Decision, StateTarget, Target, Termination};
 
-use super::ext::{leave_silently, merge_initial_entries_level, run_initial_effect_level};
+use super::ext::{
+    complete_leaf, leave_silently, merge_initial_entries_level, run_initial_effect_level,
+};
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the machine wrappers.
@@ -41,6 +43,11 @@ impl<M: IntoStateMachine> Inner<M> {
     /// target carries. A restored configuration runs no initial or entry
     /// effect.
     ///
+    /// A configuration that comes from
+    /// [`Machine::initial`](crate::Machine::initial) then processes the
+    /// completion events of the entered configuration. A restored
+    /// configuration runs no completion.
+    ///
     /// Runs no actions on a terminated machine.
     pub(crate) fn init(&mut self, context: &mut M::Context<'_, '_>) {
         if self.termination.is_some() {
@@ -63,6 +70,10 @@ impl<M: IntoStateMachine> Inner<M> {
         };
 
         self.enter(leaf_depth, vertex_depth, entries, context);
+
+        if self.starts_from_initial {
+            self.run_completions(context);
+        }
     }
 
     /// Dispatch `event` and carry out the deciding outcome.
@@ -157,6 +168,27 @@ impl<M: IntoStateMachine> Inner<M> {
                 self.terminate_silently(exits, crossing_depth, context);
 
                 false
+            }
+        }
+    }
+
+    /// Process the completion events of the active configuration until one of
+    /// them moves the machine nowhere or the machine terminates.
+    ///
+    /// A non-final active leaf completes, and an active final leaf runs no
+    /// completion. Each completion transition to a state target raises the
+    /// completion event of the configuration it reaches, so a chain of
+    /// completion transitions runs to its end without a bound.
+    fn run_completions(&mut self, context: &mut M::Context<'_, '_>) {
+        while self.termination.is_none() {
+            if self.state.is_final() {
+                return;
+            }
+
+            let decision = complete_leaf::<M>(&mut self.state, &mut self.shared_storage, context);
+
+            if !self.carry_out(decision, context) {
+                return;
             }
         }
     }
