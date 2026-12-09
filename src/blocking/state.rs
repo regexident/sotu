@@ -54,6 +54,17 @@ pub trait State<M: IntoStateMachine>: Sized {
         core::mem::discriminant(self) == core::mem::discriminant(other)
     }
 
+    /// Return whether this leaf is a final state.
+    ///
+    /// A final state signifies that its enclosing region is completed. Dispatch
+    /// never visits a final state: events start at its superstate instead, as
+    /// [`StateExt::handle`](super::StateExt::handle) describes. A hand-written
+    /// machine marks a final leaf by returning `true`. The default
+    /// implementation returns `false`.
+    fn is_final(&self) -> bool {
+        false
+    }
+
     #[doc(hidden)]
     fn __is_addressed(&self, event: M::Event) -> (bool, M::Event) {
         (true, event)
