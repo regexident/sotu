@@ -126,6 +126,11 @@ pub trait StateExt<M: IntoStateMachine>: State<M> {
     /// `d - mount_offset` without hooks, and dispatch continues normally at
     /// that depth. An offset of `d` or more skips every remaining node and drops
     /// the event in the same way.
+    ///
+    /// A final state is never dispatched: when [`State::is_final`] holds,
+    /// dispatch starts at its superstate as if the state had returned
+    /// [`Outcome::Super`], and no dispatch hook runs for the final state. A
+    /// top-level final state therefore drops the event.
     fn handle<'ctx, 'data: 'ctx>(
         &mut self,
         shared_storage: &mut M,
@@ -214,26 +219,31 @@ where
         context: &mut M::Context<'ctx, 'data>,
     ) -> Decision<M> {
         let mut depth = state_depth::<M>(self);
-        let (is_addressed, event) = self.__is_addressed(event);
 
-        let (mut event, mut skip_to) = if is_addressed {
-            shared_storage
-                .before_dispatch(StateOrSuperstate::State(&*self), &event, context)
-                .await;
-
-            let Dispatched { outcome, event } =
-                self.__dispatch(shared_storage, event, context).await;
-
-            shared_storage
-                .after_dispatch(StateOrSuperstate::State(&*self), &event, context)
-                .await;
-
-            match resolve_node_outcome::<M>(outcome, depth) {
-                ControlFlow::Break(decision) => return decision,
-                ControlFlow::Continue(skip_to) => (event, skip_to),
-            }
-        } else {
+        let (mut event, mut skip_to) = if self.is_final() {
             (event, None)
+        } else {
+            let (is_addressed, event) = self.__is_addressed(event);
+
+            if is_addressed {
+                shared_storage
+                    .before_dispatch(StateOrSuperstate::State(&*self), &event, context)
+                    .await;
+
+                let Dispatched { outcome, event } =
+                    self.__dispatch(shared_storage, event, context).await;
+
+                shared_storage
+                    .after_dispatch(StateOrSuperstate::State(&*self), &event, context)
+                    .await;
+
+                match resolve_node_outcome::<M>(outcome, depth) {
+                    ControlFlow::Break(decision) => return decision,
+                    ControlFlow::Continue(skip_to) => (event, skip_to),
+                }
+            } else {
+                (event, None)
+            }
         };
 
         // Each superstate is consumed to obtain its parent once its own
