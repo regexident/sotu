@@ -8,7 +8,7 @@ use common::pending_once::pending_once;
 use futures::executor::block_on;
 use sotu::StateOrSuperstate;
 use sotu::awaitable::TransitionHook;
-use sotu::awaitable::{DispatchHook, IntoStateMachine, State};
+use sotu::awaitable::{CompletionHook, DispatchHook, IntoStateMachine, State};
 use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Probe Machine
@@ -158,6 +158,103 @@ fn async_dispatch_hook_with_context() {
         &mut counter,
         StateOrSuperstate::State(&CounterState::Only),
         &(),
+        &mut context,
+    ));
+
+    assert_eq!(counter.calls, 1);
+    assert_eq!(context, 6);
+}
+
+// MARK: Completion Hooks
+
+fn count_completion(counter: &mut Counter, _node: StateOrSuperstate<'_, CounterState, ()>) {
+    counter.calls += 1;
+}
+
+fn count_completion_with_context(
+    counter: &mut Counter,
+    _node: StateOrSuperstate<'_, CounterState, ()>,
+    context: &mut u32,
+) {
+    counter.calls += 1;
+    *context += 1;
+}
+
+async fn count_async_completion(
+    counter: &mut Counter,
+    _node: StateOrSuperstate<'_, CounterState, ()>,
+) {
+    pending_once().await;
+    counter.calls += 1;
+}
+
+async fn count_async_completion_with_context(
+    counter: &mut Counter,
+    _node: StateOrSuperstate<'_, CounterState, ()>,
+    context: &mut u32,
+) {
+    pending_once().await;
+    counter.calls += 1;
+    *context += 1;
+}
+
+#[test]
+fn plain_completion_hook_without_context() {
+    let mut counter = Counter { calls: 0 };
+    let mut context = 5;
+
+    block_on(CompletionHook::call_completion_hook(
+        &count_completion,
+        &mut counter,
+        StateOrSuperstate::State(&CounterState::Only),
+        &mut context,
+    ));
+
+    assert_eq!(counter.calls, 1);
+    assert_eq!(context, 5);
+}
+
+#[test]
+fn plain_completion_hook_with_context() {
+    let mut counter = Counter { calls: 0 };
+    let mut context = 5;
+
+    block_on(CompletionHook::call_completion_hook(
+        &count_completion_with_context,
+        &mut counter,
+        StateOrSuperstate::State(&CounterState::Only),
+        &mut context,
+    ));
+
+    assert_eq!(counter.calls, 1);
+    assert_eq!(context, 6);
+}
+
+#[test]
+fn async_completion_hook_without_context() {
+    let mut counter = Counter { calls: 0 };
+    let mut context = 5;
+
+    block_on(CompletionHook::call_completion_hook(
+        &count_async_completion,
+        &mut counter,
+        StateOrSuperstate::State(&CounterState::Only),
+        &mut context,
+    ));
+
+    assert_eq!(counter.calls, 1);
+    assert_eq!(context, 5);
+}
+
+#[test]
+fn async_completion_hook_with_context() {
+    let mut counter = Counter { calls: 0 };
+    let mut context = 5;
+
+    block_on(CompletionHook::call_completion_hook(
+        &count_async_completion_with_context,
+        &mut counter,
+        StateOrSuperstate::State(&CounterState::Only),
         &mut context,
     ));
 

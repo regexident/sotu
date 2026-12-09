@@ -116,6 +116,106 @@ where
     }
 }
 
+// MARK: Completion Hooks
+
+/// Call a completion hook function, with or without a context parameter, and
+/// return a future that completes when the hook has run.
+///
+/// Implemented for every function that takes the shared storage and the
+/// completing node, optionally followed by the context. It exists for the
+/// same reason as [`DispatchHook`]: generated code awaits
+/// [`call_completion_hook`](CompletionHook::call_completion_hook) and lets
+/// the compiler pick the impl. A hook without a context parameter never sees
+/// the context.
+///
+/// For a plain function returning `()`, the `Arity` marker is
+/// [`WithoutContext`] or [`WithContext`]. Such a function matches exactly one
+/// of the two, so the marker is always inferred. A plain hook runs to
+/// completion before the call returns, and the returned future is ready.
+///
+/// An `async` function is accepted as well, with the `Arity` marker
+/// [`AsyncWithoutContext`] or [`AsyncWithContext`], and the returned future is
+/// the hook's own. As with [`DispatchHook`], the plain and `async` markers
+/// never compete, so every function matches exactly one marker.
+pub trait CompletionHook<'ctx, 'data: 'ctx, M: IntoStateMachine, Arity> {
+    /// Call the hook for the completing `node`, forwarding `context` if the
+    /// hook takes it.
+    fn call_completion_hook(
+        &self,
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        context: &mut M::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()>;
+}
+
+impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, WithoutContext> for F
+where
+    M: IntoStateMachine,
+    F: Fn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>),
+{
+    fn call_completion_hook(
+        &self,
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        _context: &mut M::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()> {
+        self(shared_storage, node);
+
+        core::future::ready(())
+    }
+}
+
+impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, WithContext> for F
+where
+    M: IntoStateMachine,
+    F: Fn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>, &mut M::Context<'ctx, 'data>),
+{
+    fn call_completion_hook(
+        &self,
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        context: &mut M::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()> {
+        self(shared_storage, node, context);
+
+        core::future::ready(())
+    }
+}
+
+impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, AsyncWithoutContext> for F
+where
+    M: IntoStateMachine,
+    F: AsyncFn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>),
+{
+    fn call_completion_hook(
+        &self,
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        _context: &mut M::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()> {
+        self(shared_storage, node)
+    }
+}
+
+impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, AsyncWithContext> for F
+where
+    M: IntoStateMachine,
+    F: AsyncFn(
+        &mut M,
+        StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        &mut M::Context<'ctx, 'data>,
+    ),
+{
+    fn call_completion_hook(
+        &self,
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        context: &mut M::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()> {
+        self(shared_storage, node, context)
+    }
+}
+
 // MARK: Transition Hooks
 
 /// Call a transition hook function, with or without a context parameter, and

@@ -142,6 +142,7 @@ mod superstate;
 
 pub use ext::StateExt;
 pub use ext::SuperstateExt;
+pub use hook::CompletionHook;
 pub use hook::DispatchHook;
 pub use hook::TransitionHook;
 pub use into_state_machine::IntoStateMachine;
