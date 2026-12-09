@@ -1,7 +1,7 @@
 use core::convert::Infallible;
 
 use sotu::StateOrSuperstate;
-use sotu::blocking::{DispatchHook, IntoStateMachine, State, TransitionHook};
+use sotu::blocking::{CompletionHook, DispatchHook, IntoStateMachine, State, TransitionHook};
 use sotu::prelude::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Probe Machine
@@ -84,6 +84,19 @@ fn count_transition_with_context(
     *context += 1;
 }
 
+fn count_completion(counter: &mut Counter, _node: StateOrSuperstate<'_, CounterState, ()>) {
+    counter.calls += 1;
+}
+
+fn count_completion_with_context(
+    counter: &mut Counter,
+    _node: StateOrSuperstate<'_, CounterState, ()>,
+    context: &mut u32,
+) {
+    counter.calls += 1;
+    *context += 1;
+}
+
 // MARK: Tests
 
 #[test]
@@ -147,6 +160,38 @@ fn transition_hook_with_context_receives_context() {
         &mut counter,
         &CounterState::Only,
         &CounterState::Only,
+        &mut context,
+    );
+
+    assert_eq!(counter.calls, 1);
+    assert_eq!(context, 6);
+}
+
+#[test]
+fn completion_hook_without_context_leaves_context_untouched() {
+    let mut counter = Counter { calls: 0 };
+    let mut context = 5;
+
+    CompletionHook::call_completion_hook(
+        &count_completion,
+        &mut counter,
+        StateOrSuperstate::State(&CounterState::Only),
+        &mut context,
+    );
+
+    assert_eq!(counter.calls, 1);
+    assert_eq!(context, 5);
+}
+
+#[test]
+fn completion_hook_with_context_receives_context() {
+    let mut counter = Counter { calls: 0 };
+    let mut context = 5;
+
+    CompletionHook::call_completion_hook(
+        &count_completion_with_context,
+        &mut counter,
+        StateOrSuperstate::State(&CounterState::Only),
         &mut context,
     );
 

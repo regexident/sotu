@@ -63,6 +63,58 @@ where
     }
 }
 
+/// Call a completion hook function, with or without a context parameter.
+///
+/// Implemented for every function that takes the shared storage and the
+/// completing node, optionally followed by the context. Code generated for a
+/// machine cannot tell from a hook's path whether the hook takes the context,
+/// so it calls [`call_completion_hook`](CompletionHook::call_completion_hook)
+/// and lets the compiler pick the impl.
+///
+/// The `Arity` marker is [`WithoutContext`] or [`WithContext`]. A function
+/// matches exactly one of the two, so the marker is always inferred. A hook
+/// without a context parameter never sees the context.
+pub trait CompletionHook<'ctx, 'data: 'ctx, M: IntoStateMachine, Arity> {
+    /// Call the hook for the completing `node`, forwarding `context` if the
+    /// hook takes it.
+    fn call_completion_hook(
+        &self,
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        context: &mut M::Context<'ctx, 'data>,
+    );
+}
+
+impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, WithoutContext> for F
+where
+    M: IntoStateMachine,
+    F: Fn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>),
+{
+    fn call_completion_hook(
+        &self,
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        _context: &mut M::Context<'ctx, 'data>,
+    ) {
+        self(shared_storage, node);
+    }
+}
+
+impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, WithContext> for F
+where
+    M: IntoStateMachine,
+    F: Fn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>, &mut M::Context<'ctx, 'data>),
+{
+    fn call_completion_hook(
+        &self,
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        context: &mut M::Context<'ctx, 'data>,
+    ) {
+        self(shared_storage, node, context);
+    }
+}
+
 /// Call a transition hook function, with or without a context parameter.
 ///
 /// Implemented for every function that takes the shared storage, the source

@@ -163,7 +163,7 @@ mod state_machine;
 mod superstate;
 
 pub use ext::{StateExt, SuperstateExt};
-pub use hook::{DispatchHook, TransitionHook};
+pub use hook::{CompletionHook, DispatchHook, TransitionHook};
 pub use into_state_machine::IntoStateMachine;
 pub use state::State;
 pub use state_machine::{
