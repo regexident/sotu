@@ -636,6 +636,8 @@ fn parse_type_argument(input: ParseStream<'_>) -> syn::Result<(Ident, Type)> {
 pub(crate) enum ItemAttribute {
     /// The item is a state handler.
     State(StateArgs),
+    /// The item declares a final state.
+    FinalState(FinalStateArgs),
     /// The item is a superstate handler.
     Superstate(SuperstateArgs),
     /// The item is the handler of a mounted submachine.
@@ -665,6 +667,15 @@ pub(crate) struct StateArgs {
     pub(crate) exit_action: Option<Ident>,
     /// The extra local storage fields, in declaration order.
     pub(crate) local_storage: Vec<(Ident, Type)>,
+}
+
+/// The arguments of `#[final_state]`.
+#[derive(Default)]
+pub(crate) struct FinalStateArgs {
+    /// The name of the generated variant, replacing the one derived from the function.
+    pub(crate) name: Option<Ident>,
+    /// The handler name of the enclosing superstate.
+    pub(crate) superstate: Option<Ident>,
 }
 
 /// The arguments of `#[superstate]`.
@@ -747,6 +758,58 @@ impl Parse for StateArgs {
         arguments.local_storage = local_storage;
 
         Ok(arguments)
+    }
+}
+
+impl FinalStateArgs {
+    /// The keys of `#[final_state]`.
+    const KEYS: &[&str] = &["name", "superstate"];
+
+    /// Store the `key = value` argument `key`.
+    fn set_key_value(&mut self, key: &Ident, value: &Expr) -> syn::Result<()> {
+        let ident = ident_value(value)?;
+
+        if key == "name" {
+            self.name = Some(ident);
+        } else {
+            self.superstate = Some(ident);
+        }
+
+        Ok(())
+    }
+}
+
+impl Parse for FinalStateArgs {
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        let mut arguments = Self::default();
+        let mut entries: Vec<(Ident, Expr)> = Vec::new();
+        let mut errors = None;
+
+        // A syntax error leaves the stream in an unknown position, so it ends the
+        // loop while keeping the errors found so far.
+        while !input.is_empty() {
+            let (key, value) = match parse_key_value(input, Self::KEYS) {
+                Ok(entry) => entry,
+                Err(error) => {
+                    push_error(&mut errors, error);
+
+                    break;
+                }
+            };
+
+            let validated = validate_key_value(&key, &value, Self::KEYS, &entries)
+                .and_then(|()| arguments.set_key_value(&key, &value));
+
+            match validated {
+                Ok(()) => entries.push((key, value)),
+                Err(error) => push_error(&mut errors, error),
+            }
+        }
+
+        match errors {
+            Some(error) => Err(error),
+            None => Ok(arguments),
+        }
     }
 }
 
@@ -1027,8 +1090,8 @@ fn parse_local_storage_field(input: ParseStream<'_>) -> syn::Result<(Ident, Type
 /// Parse `attribute` if it is an attribute of `sotu`.
 ///
 /// Returns `Ok(None)` for any attribute whose last path segment is not one of
-/// `state`, `superstate`, `submachine`, `action`, `exit_point_handler`,
-/// `effect_handler`, `entry_point_handler` or `initial`.
+/// `state`, `final_state`, `superstate`, `submachine`, `action`,
+/// `exit_point_handler`, `effect_handler`, `entry_point_handler` or `initial`.
 pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<ItemAttribute>> {
     let Some(segment) = attribute.path().segments.last() else {
         return Ok(None);
@@ -1040,6 +1103,8 @@ pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<
         "state" => {
             parse_state_args(attribute).map(|arguments| Some(ItemAttribute::State(arguments)))
         }
+        "final_state" => parse_final_state_args(attribute)
+            .map(|arguments| Some(ItemAttribute::FinalState(arguments))),
         "superstate" => parse_superstate_args(attribute)
             .map(|arguments| Some(ItemAttribute::Superstate(arguments))),
         "action" => parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::Action)),
@@ -1066,6 +1131,17 @@ fn parse_state_args(attribute: &Attribute) -> syn::Result<StateArgs> {
         Meta::NameValue(name_value) => Err(syn::Error::new_spanned(
             name_value,
             "`#[state]` takes no value",
+        )),
+    }
+}
+
+fn parse_final_state_args(attribute: &Attribute) -> syn::Result<FinalStateArgs> {
+    match &attribute.meta {
+        Meta::Path(_) => Ok(FinalStateArgs::default()),
+        Meta::List(list) => list.parse_args(),
+        Meta::NameValue(name_value) => Err(syn::Error::new_spanned(
+            name_value,
+            "`#[final_state]` takes no value",
         )),
     }
 }
@@ -1560,5 +1636,44 @@ mod tests {
         let attribute: Attribute = parse_quote!(#[inline]);
 
         assert!(matches!(parse_item_attribute(&attribute), Ok(None)));
+    }
+
+    fn item_attribute_error(attribute: &Attribute) -> String {
+        match parse_item_attribute(attribute) {
+            Ok(_) => panic!("the attribute should be rejected"),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    #[test]
+    fn final_state_arguments_read_every_key() {
+        let attribute: Attribute = parse_quote!(#[final_state(name = Done, superstate = pouring)]);
+
+        let Ok(Some(ItemAttribute::FinalState(arguments))) = parse_item_attribute(&attribute)
+        else {
+            panic!("the attribute should parse as a final state");
+        };
+
+        assert!(arguments.name.is_some_and(|name| name == "Done"));
+        assert!(
+            arguments
+                .superstate
+                .is_some_and(|superstate| superstate == "pouring")
+        );
+    }
+
+    #[test]
+    fn final_state_rejects_other_keys_and_values() {
+        let unknown: Attribute = parse_quote!(#[final_state(initial = State::idle())]);
+        let value: Attribute = parse_quote!(#[final_state = done]);
+
+        assert_eq!(
+            item_attribute_error(&unknown),
+            "unknown argument `initial`; expected one of: `name`, `superstate`"
+        );
+        assert_eq!(
+            item_attribute_error(&value),
+            "`#[final_state]` takes no value"
+        );
     }
 }

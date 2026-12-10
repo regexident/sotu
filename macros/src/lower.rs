@@ -212,8 +212,11 @@ pub(crate) struct DispatchIr {
     pub(crate) event_parameter: Ident,
     /// The name of the context parameter, underscored when unused.
     pub(crate) context_parameter: Ident,
-    /// One match arm per variant, in declaration order.
+    /// One match arm per variant of a state with a handler, in declaration order.
     pub(crate) arms: Vec<ArmIr>,
+    /// The variants of the final states, in declaration order, which have no
+    /// handler and defer every event to their parent.
+    pub(crate) final_variants: Vec<Ident>,
     /// The body of `call_entry_action`, if any state has an entry action.
     pub(crate) entry_actions: Option<ActionDispatchIr>,
     /// The body of `call_exit_action`, if any state has an exit action.
@@ -468,6 +471,7 @@ pub(crate) fn lower(model: &Model) -> Ir {
             arms: model
                 .states
                 .iter()
+                .filter(|state| !state.is_final)
                 .map(|state| {
                     lower_arm(
                         &state.variant,
@@ -477,6 +481,12 @@ pub(crate) fn lower(model: &Model) -> Ir {
                         state.is_async,
                     )
                 })
+                .collect(),
+            final_variants: model
+                .states
+                .iter()
+                .filter(|state| state.is_final)
+                .map(|state| state.variant.clone())
                 .collect(),
             entry_actions: lower_state_actions(model, |state| state.entry_action.as_ref()),
             exit_actions: lower_state_actions(model, |state| state.exit_action.as_ref()),

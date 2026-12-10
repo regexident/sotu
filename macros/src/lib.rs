@@ -4,8 +4,8 @@
 //! so most users never name this crate directly.
 //!
 //! [`state_machine`] turns an impl block of handlers into a complete state
-//! machine, and the item attributes [`state`], [`superstate`], [`submachine`],
-//! [`action`], [`exit_point_handler`], [`effect_handler`],
+//! machine, and the item attributes [`state`], [`final_state`], [`superstate`],
+//! [`submachine`], [`action`], [`exit_point_handler`], [`effect_handler`],
 //! [`entry_point_handler`] and [`initial`] mark the functions it consumes.
 //! [`derive@Event`] builds the event enum that a machine and its parents share.
 
@@ -168,6 +168,16 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// removes it from the constructor and fills it with `Default::default()` or
 /// the expression.
 ///
+/// [`#[final_state]`](macro@final_state) declares a final state: a leaf
+/// without behavior, written `fn name() {}` with no inputs, no return type and
+/// an empty body. It becomes a variant without fields and a constructor like
+/// any other leaf, and is a target like any other leaf. Its function is never
+/// called and stays in the impl block with `dead_code` allowed. Every event
+/// that reaches a final state is dispatched starting at its superstate, and no
+/// dispatch hook runs for the final state itself. Entering a final state
+/// completes its superstate, or the machine when the final state lies at the
+/// top level, which then terminates with `Termination::Completed`.
+///
 /// [`#[superstate]`](macro@superstate) declares a node that groups states and
 /// other superstates. Its inputs are the same as those of a state, except that
 /// local storage inputs are borrowed from the active leaf, so the leaves below
@@ -285,8 +295,9 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// | Attribute | Key | Default | Effect |
 /// |-----------|-----|---------|--------|
-/// | `#[state]` | `name = Name` | PascalCase of the function name | The name of the variant. The constructor is its snake_case form. |
+/// | `#[state]`, `#[final_state]` | `name = Name` | PascalCase of the function name | The name of the variant. The constructor is its snake_case form. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `superstate = handler` | top level | The `#[superstate]` or `#[submachine]` handler that encloses the node. |
+/// | `#[final_state]` | `superstate = handler` | top level | The `#[superstate]` handler that encloses the final state, which completes when the final state is entered. A final state cannot lie directly inside a `#[submachine]` node. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `entry_action = action` | none | The `#[action]` that runs when the node is entered. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `exit_action = action` | none | The `#[action]` that runs when the node is left. |
 /// | `#[state]`, `#[superstate]` | `local_storage(field: Type, ...)` | none | Extra fields of the variant that no handler input declares. A `#[superstate]` uses the listed type as written, so it must be the reference that the superstate borrows from the leaf, such as `unit: &'sub mut char` or `unit: &'sub char`. The leaf declares the plain `unit: char` field. |
@@ -309,8 +320,8 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// # Generated items
 ///
-/// - `State`, an enum with one struct variant per `#[state]` and one tuple
-///   variant per `#[submachine]`. Local storage inputs are the fields of a state
+/// - `State`, an enum with one struct variant per `#[state]` and per
+///   `#[final_state]`, and one tuple variant per `#[submachine]`. Local storage inputs are the fields of a state
 ///   variant, and the variant of a mount holds the child's `State`.
 /// - A constructor per state variant, named after the variant in snake_case,
 ///   taking the fields that have no `#[default]`. A mount's constructor takes
@@ -490,6 +501,48 @@ pub fn state_machine(
 /// ```
 #[proc_macro_attribute]
 pub fn state(
+    _arguments: proc_macro::TokenStream,
+    item: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    item
+}
+
+/// Mark a function as a final state inside a `#[state_machine]` impl block.
+///
+/// A final state is a leaf without behavior. Entering it completes the
+/// enclosing superstate, or the machine itself when the final state lies at
+/// the top level, so that the machine terminates with
+/// `Termination::Completed`. The function is written `fn name() {}`: it takes
+/// no inputs, has no return type and has an empty body. Its doc comments are
+/// copied to the generated variant, which has no fields. The function is never
+/// called, and the generated code allows it to be dead.
+///
+/// The keys are `name`, which replaces the variant name derived from the
+/// function, and `superstate`, which names the enclosing `#[superstate]`. A
+/// final state runs no actions, holds no local storage and has no completion
+/// of its own, so the `entry_action`, `exit_action`, `local_storage` and
+/// `completion` keys are rejected. Dispatch from a final state starts at its
+/// superstate, without a dispatch hook for the final state. The keys and their
+/// defaults are described in the documentation of
+/// [`state_machine`](macro@state_machine).
+///
+/// The enclosing `#[state_machine]` attribute interprets the arguments and
+/// removes this attribute from its output. Outside such a block this attribute
+/// has no effect: it ignores its arguments and returns the item unchanged.
+///
+/// # Examples
+///
+/// This final state declares the variant `State::Poured {}` and the
+/// constructor `State::poured()`. Entering it completes the superstate
+/// `pouring`:
+///
+/// ```ignore
+/// /// The cup is full.
+/// #[final_state(superstate = pouring)]
+/// fn poured() {}
+/// ```
+#[proc_macro_attribute]
+pub fn final_state(
     _arguments: proc_macro::TokenStream,
     item: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
