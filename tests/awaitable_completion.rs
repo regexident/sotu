@@ -6,14 +6,14 @@ use core::convert::Infallible;
 
 use futures::executor::block_on;
 use sotu::awaitable::{InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State};
-use sotu::{Machine, Outcome, StateOrSuperstate, StateTarget, Target};
+use sotu::{Machine, Outcome, StateOrSuperstate, StateTarget, Target, Termination};
 
 // MARK: Laundry Machine
 
 // `Soaking` and `Rinsing` form a completion chain that ends at `Spinning`,
-// which has no completion function. Every node records its hooks, actions and
-// completion functions, so a trace shows the exact order in which a completion
-// runs.
+// which has no completion function, and the completion of `Draining`
+// terminates the machine. Every node records its hooks, actions and completion
+// functions, so a trace shows the exact order in which a completion runs.
 
 #[derive(Default)]
 struct Laundry {
@@ -25,6 +25,7 @@ enum Spot {
     Soaking,
     Rinsing,
     Spinning,
+    Draining,
 }
 
 enum Note {
@@ -33,7 +34,9 @@ enum Note {
 }
 
 enum Input {
+    Soak,
     Rinse,
+    Drain,
 }
 
 impl Laundry {
@@ -57,6 +60,7 @@ impl Spot {
             Spot::Soaking => "soaking",
             Spot::Rinsing => "rinsing",
             Spot::Spinning => "spinning",
+            Spot::Draining => "draining",
         }
     }
 }
@@ -148,12 +152,14 @@ impl State<Laundry> for Spot {
         match self {
             Spot::Spinning => {
                 let target = match event {
+                    Input::Soak => Spot::Soaking,
                     Input::Rinse => Spot::Rinsing,
+                    Input::Drain => Spot::Draining,
                 };
 
                 Outcome::Transition(Target::State(StateTarget::new(target)), Note::Quiet)
             }
-            Spot::Soaking | Spot::Rinsing => Outcome::Handled,
+            Spot::Soaking | Spot::Rinsing | Spot::Draining => Outcome::Handled,
         }
     }
 
@@ -185,6 +191,7 @@ impl State<Laundry> for Spot {
             Spot::Rinsing => {
                 Outcome::Transition(Target::State(StateTarget::new(Spot::Spinning)), Note::Spin)
             }
+            Spot::Draining => Outcome::Transition(Target::Terminate, Note::Spin),
             Spot::Spinning => return Outcome::Handled,
         };
 
@@ -272,4 +279,50 @@ fn leaf_completion_leaves_the_entered_leaf_within_the_same_handle() {
         ]
     );
     assert_eq!(machine.state(), &Spot::Spinning);
+}
+
+#[test]
+fn completion_chain_runs_to_its_end_within_one_handle() {
+    let mut machine = running();
+
+    block_on(machine.handle(Input::Soak, &mut ()));
+
+    let expected: Vec<&str> = [
+        "dispatch spinning",
+        "before transition",
+        "exit spinning",
+        "enter soaking",
+        "after transition",
+    ]
+    .into_iter()
+    .chain(INIT[1..].iter().copied())
+    .collect();
+
+    assert_eq!(machine.trace, expected);
+    assert_eq!(machine.state(), &Spot::Spinning);
+}
+
+#[test]
+fn completion_transition_to_terminate_terminates_the_machine() {
+    let mut machine = running();
+
+    assert_eq!(
+        block_on(machine.handle(Input::Drain, &mut ())),
+        Some(&Termination::Terminated)
+    );
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "enter draining",
+            "after transition",
+            "before completion draining",
+            "complete draining",
+            "after completion draining",
+            "effect spin",
+        ]
+    );
+    assert_eq!(machine.state(), &Spot::Draining);
 }
