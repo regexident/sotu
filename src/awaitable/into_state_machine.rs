@@ -19,9 +19,9 @@ use super::{State, Superstate};
 /// single lifetime, a context such as `&'a mut Writer<'a>` could not be
 /// rebuilt for each event inside a loop.
 ///
-/// The four hooks observe dispatch and transitions without influencing them.
-/// Each returns a future that the machine awaits, and each defaults to a
-/// future that completes immediately.
+/// The six hooks observe dispatch, transitions and completions without
+/// influencing them. Each returns a future that the machine awaits, and each
+/// defaults to a future that completes immediately.
 ///
 /// [`Self::Superstate`]: IntoStateMachine::Superstate
 pub trait IntoStateMachine: Machine<State: State<Self>> {
@@ -77,6 +77,30 @@ pub trait IntoStateMachine: Machine<State: State<Self>> {
         &mut self,
         _source: &Self::State,
         _target: &Self::State,
+        _context: &mut Self::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()> {
+        core::future::ready(())
+    }
+
+    /// Observe `node` just before its completion function runs.
+    ///
+    /// Fires for every completing node, including one that has no completion
+    /// function, and never for the completion of the root machine.
+    fn before_completion<'ctx, 'data: 'ctx>(
+        &mut self,
+        _node: StateOrSuperstate<'_, Self::State, Self::Superstate<'_>>,
+        _context: &mut Self::Context<'ctx, 'data>,
+    ) -> impl Future<Output = ()> {
+        core::future::ready(())
+    }
+
+    /// Observe `node` just after its completion function ran.
+    ///
+    /// Fires for every completing node, including one that has no completion
+    /// function, and never for the completion of the root machine.
+    fn after_completion<'ctx, 'data: 'ctx>(
+        &mut self,
+        _node: StateOrSuperstate<'_, Self::State, Self::Superstate<'_>>,
         _context: &mut Self::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()> {
         core::future::ready(())

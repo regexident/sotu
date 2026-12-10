@@ -366,6 +366,43 @@ fn superstate_at_level<M: IntoStateMachine>(
     Some(superstate)
 }
 
+/// Await the root's [`before_completion`](IntoStateMachine::before_completion)
+/// hook on the leaf `state`.
+pub(crate) async fn before_leaf_completion<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+    state: &mut M::State,
+    shared_storage: &mut M,
+    context: &mut M::Context<'ctx, 'data>,
+) {
+    shared_storage
+        .before_completion(StateOrSuperstate::State(&*state), context)
+        .await;
+}
+
+/// Await the root's [`after_completion`](IntoStateMachine::after_completion)
+/// hook on the leaf `state`.
+pub(crate) async fn after_leaf_completion<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+    state: &mut M::State,
+    shared_storage: &mut M,
+    context: &mut M::Context<'ctx, 'data>,
+) {
+    shared_storage
+        .after_completion(StateOrSuperstate::State(&*state), context)
+        .await;
+}
+
+/// Await the completion function of the leaf `state` and return the decision
+/// it took, with the leaf as the handling node.
+pub(crate) async fn complete_leaf<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+    state: &mut M::State,
+    shared_storage: &mut M,
+    context: &mut M::Context<'ctx, 'data>,
+) -> Decision<M> {
+    let leaf_depth = state_depth::<M>(state);
+    let outcome = state.__complete(shared_storage, context).await;
+
+    Decision::completion(outcome, leaf_depth)
+}
+
 /// Await the initial effect of the superstate `level` levels above `state`.
 ///
 /// `level` must be at least 1. Does nothing if `level` is not smaller than the

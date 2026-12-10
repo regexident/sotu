@@ -4,15 +4,19 @@ use crate::decision::Decided;
 use crate::private::{EntryStep, ExitProgress, Mounts};
 use crate::{Decision, StateTarget, Target, Termination};
 
-use super::ext::{leave_silently, merge_initial_entries_level, run_initial_effect_level};
+use super::ext::{
+    after_leaf_completion, before_leaf_completion, complete_leaf, leave_silently,
+    merge_initial_entries_level, run_initial_effect_level,
+};
 use super::{IntoStateMachine, State, StateExt};
 
 /// The storage and execution logic shared by the awaitable machine wrappers.
 ///
 /// `termination` is `Some` exactly when the machine has terminated. `pending`
-/// records how far an initialization, transition or termination has progressed,
-/// so a future that is dropped while it awaits an action, effect or hook leaves
-/// a record from which the next call resumes the work.
+/// records how far an initialization, transition, completion or termination
+/// has progressed, so a future that is dropped while it awaits an action,
+/// effect, hook or completion function leaves a record from which the next
+/// call resumes the work.
 pub(crate) struct Inner<M: IntoStateMachine> {
     pub(crate) shared_storage: M,
     pub(crate) state: M::State,
@@ -26,8 +30,9 @@ pub(crate) struct Inner<M: IntoStateMachine> {
     starts_from_initial: bool,
 }
 
-/// The progress of an initialization, transition or termination whose actions,
-/// effects and hooks have not all completed.
+/// The progress of an initialization, transition, completion or termination
+/// whose actions, effects, hooks and completion functions have not all
+/// completed.
 ///
 /// Every counter counts completed calls. A call that was interrupted counts as
 /// not completed and runs again from its start.
@@ -55,6 +60,8 @@ pub(crate) enum Pending<M: IntoStateMachine> {
         nesting: usize,
         phase: Phase,
     },
+    /// Processing the completion event of the active leaf.
+    Completion { phase: CompletionPhase<M> },
     /// Exiting the active leaf at `leaf_depth` down to `boundary_depth` and
     /// running the effects of `exits` before recording `termination`.
     ///
@@ -158,6 +165,20 @@ impl<M: IntoStateMachine> Pending<M> {
             phase: Phase::BeforeHook { completed: 0 },
         }
     }
+
+    /// Return the record of the completion event that the configuration of
+    /// the active leaf `state` raises once a change to it has finished.
+    ///
+    /// A non-final leaf completes itself. A final leaf raises no completion.
+    fn completion(state: &M::State) -> Option<Self> {
+        if state.is_final() {
+            None
+        } else {
+            Some(Self::Completion {
+                phase: CompletionPhase::BeforeHook { completed: 0 },
+            })
+        }
+    }
 }
 
 /// The sub-step of a pending transition.
@@ -175,6 +196,23 @@ pub(crate) enum Phase {
     /// Calling the internal hooks for the nesting levels `nesting..=1`, then
     /// the root's `after_transition` hook.
     AfterHook { completed: usize },
+}
+
+/// The sub-step of a pending completion.
+pub(crate) enum CompletionPhase<M: IntoStateMachine> {
+    /// Calling the root's `before_completion` hook as call `0`.
+    BeforeHook { completed: usize },
+    /// Calling the completion function of the completing node.
+    Function,
+    /// Calling the root's `after_completion` hook as call `0`, then carrying
+    /// out `decision`, which the completion function returned.
+    ///
+    /// The decision is kept from the step that awaited the completion
+    /// function, so an interrupted hook never runs the function again.
+    AfterHook {
+        completed: usize,
+        decision: Decision<M>,
+    },
 }
 
 /// The progress of entering the lowest levels of the active leaf, outermost
@@ -315,6 +353,11 @@ impl<M: IntoStateMachine> Inner<M> {
     /// target carries. A restored configuration runs no initial or entry
     /// effect.
     ///
+    /// A configuration that comes from
+    /// [`Machine::initial`](crate::Machine::initial) then processes the
+    /// completion events of the entered configuration. A restored
+    /// configuration runs no completion.
+    ///
     /// Runs no actions on a terminated machine.
     pub(crate) async fn init(&mut self, context: &mut M::Context<'_, '_>) {
         self.drive_pending(context).await;
@@ -327,12 +370,13 @@ impl<M: IntoStateMachine> Inner<M> {
         self.drive_pending(context).await;
     }
 
-    /// Complete any pending work, then dispatch `event` and carry out the
-    /// deciding outcome.
+    /// Complete any pending work, then dispatch `event`, carry out the deciding
+    /// outcome and process the completion events of the resulting
+    /// configuration.
     ///
     /// Returns the termination record if this call's event terminated the
     /// machine. A terminated machine returns `None` without dispatching, and so
-    /// does a call that only completed a pending termination.
+    /// does a call that only completed pending work that terminated it.
     ///
     /// No record exists while the event is dispatched, so an interrupted
     /// dispatch loses the event and leaves nothing to resume.
@@ -375,8 +419,8 @@ impl<M: IntoStateMachine> Inner<M> {
         self.drive_pending(context).await;
     }
 
-    /// Return whether an initialization, transition or termination that a
-    /// dropped future interrupted is still recorded as pending.
+    /// Return whether an initialization, transition, completion or termination
+    /// that a dropped future interrupted is still recorded as pending.
     pub(crate) fn is_pending(&self) -> bool {
         self.pending.is_some()
     }
@@ -421,13 +465,14 @@ impl<M: IntoStateMachine> Inner<M> {
         });
     }
 
-    /// Carry the pending work out to completion, one action, effect or hook at
-    /// a time.
+    /// Carry the pending work out to completion, one action, effect, hook or
+    /// completion function at a time.
     ///
-    /// Each iteration either awaits exactly one action, effect or hook and then
-    /// records it as completed, or advances the record without awaiting. The
-    /// record therefore never claims a call that has not completed, and a call
-    /// that is interrupted runs again from its start on the next drive.
+    /// Each iteration either awaits exactly one action, effect, hook or
+    /// completion function and then records it as completed, or advances the
+    /// record without awaiting. The record therefore never claims a call that
+    /// has not completed, and a call that is interrupted runs again from its
+    /// start on the next drive.
     pub(crate) async fn drive_pending(&mut self, context: &mut M::Context<'_, '_>) {
         // The record, the state and the storage are borrowed apart, because an
         // effect is awaited while the record that holds it is borrowed.
@@ -437,7 +482,7 @@ impl<M: IntoStateMachine> Inner<M> {
             termination,
             source,
             pending: slot,
-            ..
+            starts_from_initial,
         } = self;
 
         while let Some(pending) = slot {
@@ -454,6 +499,11 @@ impl<M: IntoStateMachine> Inner<M> {
                         *machine_effect_due = false;
                     } else if !entry.is_complete() {
                         entry.advance(state, shared_storage, context).await;
+                    } else if *starts_from_initial {
+                        // The step that finishes the entry records the
+                        // completion, so a dropped future cannot lose the
+                        // completion event in between.
+                        *slot = Pending::completion(state);
                     } else {
                         *slot = None;
                     }
@@ -547,7 +597,34 @@ impl<M: IntoStateMachine> Inner<M> {
                     }
                     Phase::AfterHook { .. } => {
                         *source = None;
-                        *slot = None;
+                        *slot = Pending::completion(state);
+                    }
+                },
+                Pending::Completion { phase } => match phase {
+                    CompletionPhase::BeforeHook { completed } if *completed == 0 => {
+                        before_leaf_completion::<M>(state, shared_storage, context).await;
+                        *completed += 1;
+                    }
+                    CompletionPhase::BeforeHook { .. } => *phase = CompletionPhase::Function,
+                    CompletionPhase::Function => {
+                        let decision = complete_leaf::<M>(state, shared_storage, context).await;
+
+                        *phase = CompletionPhase::AfterHook {
+                            completed: 0,
+                            decision,
+                        };
+                    }
+                    CompletionPhase::AfterHook { completed, .. } if *completed == 0 => {
+                        after_leaf_completion::<M>(state, shared_storage, context).await;
+                        *completed += 1;
+                    }
+                    CompletionPhase::AfterHook { .. } => {
+                        if let Some(Pending::Completion {
+                            phase: CompletionPhase::AfterHook { decision, .. },
+                        }) = slot.take()
+                        {
+                            *slot = Pending::carry_out(state, decision);
+                        }
                     }
                 },
                 Pending::Terminate {
