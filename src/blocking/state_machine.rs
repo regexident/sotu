@@ -92,6 +92,13 @@ impl<M: IntoStateMachine> UninitializedStateMachine<M> {
     /// deserialized machine runs none.
     ///
     /// No transition hook fires, because no source state exists.
+    ///
+    /// The completion events that the entered configuration raises are
+    /// processed before this call returns, including every completion
+    /// transition they fire. A machine whose initial configuration completes
+    /// the root machine is returned terminated with
+    /// [`Completed`](crate::Termination::Completed). A deserialized machine
+    /// runs no completion.
     pub fn init(mut self, context: &mut M::Context<'_, '_>) -> InitializedStateMachine<M> {
         self.inner.init(context);
 
@@ -183,7 +190,8 @@ where
 /// [`Target::Terminate`](crate::Target::Terminate), which runs the effect, but
 /// no exit action, exit point handler or transition hook. As an exception, an
 /// exit point handler that returns it first runs the exit actions of the levels
-/// below its mount node. The machine records how it ended as a
+/// below its mount node. Entering a top-level final state completes the
+/// machine. The machine records how it ended as a
 /// [`Termination`](crate::Termination), keeps its last state for inspection and
 /// ignores events until [`restart`](InitializedStateMachine::restart) is
 /// called.
@@ -209,11 +217,17 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// terminated the machine, borrowed from the record that
     /// [`termination`](InitializedStateMachine::termination) also returns. The
     /// record is [`Exited`](crate::Termination::Exited) with the exit point
-    /// value after a root exit point, and
+    /// value after a root exit point,
     /// [`Terminated`](crate::Termination::Terminated) after
-    /// [`Target::Terminate`](crate::Target::Terminate). Returns `None`
+    /// [`Target::Terminate`](crate::Target::Terminate), and
+    /// [`Completed`](crate::Termination::Completed) when the call entered a
+    /// top-level final state, which completes the root machine. Returns `None`
     /// otherwise, and in particular on a terminated machine, which does not
     /// dispatch the event at all.
+    ///
+    /// Every transition to a state target raises a completion event, and the
+    /// call processes it, together with the completion events of every
+    /// completion transition it fires, before it returns.
     ///
     /// A transition runs the root's `before_transition` hook, the exit actions
     /// innermost first on the old state, the effect, the replacement of the
@@ -311,7 +325,9 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// distinct events.
     ///
     /// Behaves exactly like [`handle`](InitializedStateMachine::handle) called
-    /// with `()`.
+    /// with `()`, including the processing of completion events and the
+    /// [`Completed`](crate::Termination::Completed) record returned when the
+    /// call completed the root machine.
     pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&Termination<M::ExitPoint>>
     where
         M: IntoStateMachine<Event = ()>,
@@ -321,6 +337,10 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
 
     /// Reset a terminated machine to [`Machine::initial`](crate::Machine::initial), clear its
     /// termination record and run the initial effects and entry actions again.
+    ///
+    /// The completion events of the entered configuration are processed before
+    /// this call returns, as in
+    /// [`UninitializedStateMachine::init`].
     ///
     /// Does nothing on a running machine. The shared storage is kept.
     pub fn restart(&mut self, context: &mut M::Context<'_, '_>) {
@@ -437,7 +457,8 @@ where
 /// [`Target::Terminate`](crate::Target::Terminate), which runs the effect, but
 /// no exit action, exit point handler or transition hook. As an exception, an
 /// exit point handler that returns it first runs the exit actions of the levels
-/// below its mount node. The machine records how it ended as a
+/// below its mount node. Entering a top-level final state completes the
+/// machine. The machine records how it ended as a
 /// [`Termination`](crate::Termination), keeps its last state for inspection and
 /// ignores events until [`restart`](StateMachine::restart) is called.
 ///
@@ -570,6 +591,13 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// deserialized machine runs none.
     ///
     /// No transition hook fires, because no source state exists.
+    ///
+    /// The completion events that the entered configuration raises are
+    /// processed before this call returns, including every completion
+    /// transition they fire. An initial configuration that completes the root
+    /// machine leaves it terminated with
+    /// [`Completed`](crate::Termination::Completed). A deserialized machine
+    /// runs no completion.
     pub fn init(&mut self, context: &mut M::Context<'_, '_>) {
         if self.initialized {
             return;
@@ -586,16 +614,34 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// terminated the machine, borrowed from the record that
     /// [`termination`](StateMachine::termination) also returns. The record is
     /// [`Exited`](crate::Termination::Exited) with the exit point value after a
-    /// root exit point, and [`Terminated`](crate::Termination::Terminated) after
-    /// [`Target::Terminate`](crate::Target::Terminate). Returns `None`
+    /// root exit point, [`Terminated`](crate::Termination::Terminated) after
+    /// [`Target::Terminate`](crate::Target::Terminate), and
+    /// [`Completed`](crate::Termination::Completed) when the call entered a
+    /// top-level final state, which completes the root machine. Returns `None`
     /// otherwise, and in particular on a terminated machine, which does not
     /// dispatch the event at all.
+    ///
+    /// The completion events of the initialization and of every transition to
+    /// a state target are processed before this call returns, together with
+    /// those of every completion transition they fire. An initialization during
+    /// this call that completes the root machine returns the
+    /// [`Completed`](crate::Termination::Completed) record without dispatching
+    /// `event`.
     pub fn handle(
         &mut self,
         event: impl Into<M::Event>,
         context: &mut M::Context<'_, '_>,
     ) -> Option<&Termination<M::ExitPoint>> {
+        let initializes_in_this_call = !self.initialized && self.inner.termination.is_none();
+
         self.init(context);
+
+        // An initialization that completed the root machine is the
+        // termination of this call, so the event finds no active state to
+        // dispatch to.
+        if initializes_in_this_call && self.inner.termination.is_some() {
+            return self.inner.termination.as_ref();
+        }
 
         self.inner.handle(event.into(), context)
     }
@@ -604,7 +650,10 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// distinct events.
     ///
     /// Behaves exactly like [`handle`](StateMachine::handle) called with `()`,
-    /// including the initialization of an uninitialized machine.
+    /// including the initialization of an uninitialized machine, the
+    /// processing of completion events and the
+    /// [`Completed`](crate::Termination::Completed) record returned when the
+    /// call completed the root machine.
     pub fn step(&mut self, context: &mut M::Context<'_, '_>) -> Option<&Termination<M::ExitPoint>>
     where
         M: IntoStateMachine<Event = ()>,
@@ -614,6 +663,9 @@ impl<M: IntoStateMachine> StateMachine<M> {
 
     /// Reset a terminated machine to [`Machine::initial`](crate::Machine::initial), clear its
     /// termination record and run the initial effects and entry actions again.
+    ///
+    /// The completion events of the entered configuration are processed before
+    /// this call returns, as in [`init`](StateMachine::init).
     ///
     /// Does nothing on a running machine or on an uninitialized machine. The
     /// shared storage is kept.

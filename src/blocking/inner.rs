@@ -179,13 +179,22 @@ impl<M: IntoStateMachine> Inner<M> {
     /// them moves the machine nowhere or the machine terminates.
     ///
     /// A non-final active leaf completes itself, and an active final leaf
-    /// completes its superstate. A top-level final leaf has no superstate, so
-    /// nothing completes. Each completion transition to a state target raises
-    /// the completion event of the configuration it reaches, so a chain of
-    /// completion transitions runs to its end without a bound.
+    /// completes its superstate. A top-level final leaf completes the machine,
+    /// which records [`Termination::Completed`] and runs no completion hook.
+    /// Each completion transition to a state target raises the completion
+    /// event of the configuration it reaches, so a chain of completion
+    /// transitions runs to its end without a bound.
     fn run_completions(&mut self, context: &mut M::Context<'_, '_>) {
         while self.termination.is_none() {
+            let leaf_depth = StateExt::<M>::depth(&mut self.state);
             let is_final = self.state.is_final();
+
+            if is_final && leaf_depth == 1 {
+                self.termination = Some(Termination::Completed);
+
+                return;
+            }
+
             let decision = complete_level::<M>(
                 &mut self.state,
                 &mut self.shared_storage,
