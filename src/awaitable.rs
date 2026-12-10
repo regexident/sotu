@@ -59,10 +59,10 @@
 //! [`InitializedStateMachine::is_pending`] and [`StateMachine::is_pending`]
 //! report whether interrupted work is recorded. Awaiting `resume` on either
 //! wrapper completes that work without dispatching an event and returns the
-//! termination record when the completed work was a termination. Completing
-//! the work does not restore the atomicity of the interrupted step, because
-//! the machine could be observed after each action, effect and hook that
-//! completed before the future was dropped.
+//! termination record when the completed work terminated or completed the
+//! machine. Completing the work does not restore the atomicity of the
+//! interrupted step, because the machine could be observed after each action,
+//! effect and hook that completed before the future was dropped.
 //!
 //! The completion events that a configuration change raises are processed in
 //! resumable steps under the same rule: the `before_completion` hook, the

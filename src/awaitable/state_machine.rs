@@ -481,23 +481,24 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
         self.inner.is_pending()
     }
 
-    /// Complete an initialization, transition or termination that a dropped
-    /// future interrupted, without dispatching an event.
+    /// Complete an initialization, transition, completion or termination that a
+    /// dropped future interrupted, without dispatching an event.
     ///
     /// Does exactly what [`handle`](InitializedStateMachine::handle),
     /// [`step`](InitializedStateMachine::step) and
     /// [`restart`](InitializedStateMachine::restart) do first, and then
     /// returns. Returns the [`Termination`](crate::Termination) record when the
-    /// completed work was a termination, and `None` otherwise, including on a
-    /// machine without pending work and on a terminated machine. This differs
-    /// from [`handle`](InitializedStateMachine::handle), which returns `None`
-    /// after only completing an interrupted termination. Never restarts a
-    /// terminated machine.
+    /// completed work terminated or completed the machine, and `None`
+    /// otherwise, including on a machine without pending work and on a
+    /// terminated machine. This differs from
+    /// [`handle`](InitializedStateMachine::handle), which returns `None` after
+    /// only completing interrupted work that terminated the machine. Never
+    /// restarts a terminated machine.
     ///
     /// Dropping the future of `resume` leaves the work pending. A completed
-    /// action, effect or hook never runs again, and the interrupted one runs
-    /// again from its start: the effect of a transition with the same value,
-    /// and an initial effect evaluated again. See
+    /// action, effect, hook or completion function never runs again, and the
+    /// interrupted one runs again from its start: the effect of a transition
+    /// with the same value, and an initial effect evaluated again. See
     /// [`awaitable`](crate::awaitable#cancellation) for what
     /// [`state`](InitializedStateMachine::state) reports meanwhile.
     ///
@@ -1062,18 +1063,18 @@ impl<M: IntoStateMachine> StateMachine<M> {
         self.inner.is_pending()
     }
 
-    /// Complete an initialization, transition or termination that a dropped
-    /// future interrupted, without dispatching an event.
+    /// Complete an initialization, transition, completion or termination that a
+    /// dropped future interrupted, without dispatching an event.
     ///
     /// Does exactly what [`init`](StateMachine::init),
     /// [`handle`](StateMachine::handle), [`step`](StateMachine::step) and
     /// [`restart`](StateMachine::restart) do first on an initialized machine,
     /// and then returns. Returns the [`Termination`](crate::Termination) record
-    /// when the completed work was a termination, and `None` otherwise,
-    /// including on a machine without pending work and on a terminated
-    /// machine. This differs from [`handle`](StateMachine::handle), which
-    /// returns `None` after only completing an interrupted termination. Never
-    /// restarts a terminated machine.
+    /// when the completed work terminated or completed the machine, and `None`
+    /// otherwise, including on a machine without pending work and on a
+    /// terminated machine. This differs from [`handle`](StateMachine::handle),
+    /// which returns `None` after only completing interrupted work that
+    /// terminated the machine. Never restarts a terminated machine.
     ///
     /// Never initializes an uninitialized machine: it does nothing there, and
     /// a later [`init`](StateMachine::init), [`handle`](StateMachine::handle) or
@@ -1082,9 +1083,9 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// returning the termination record.
     ///
     /// Dropping the future of `resume` leaves the work pending. A completed
-    /// action, effect or hook never runs again, and the interrupted one runs
-    /// again from its start: the effect of a transition with the same value,
-    /// and an initial effect evaluated again. See
+    /// action, effect, hook or completion function never runs again, and the
+    /// interrupted one runs again from its start: the effect of a transition
+    /// with the same value, and an initial effect evaluated again. See
     /// [`awaitable`](crate::awaitable#cancellation) for what
     /// [`state`](StateMachine::state) reports meanwhile.
     ///

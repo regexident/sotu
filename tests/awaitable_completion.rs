@@ -828,3 +828,41 @@ fn interrupted_completion_effect_runs_again_once() {
         ]
     );
 }
+
+#[test]
+fn resume_completes_a_pending_completion_chain() {
+    let mut machine = interrupted(Input::Rinse, "complete rinsing");
+
+    take_trace(&mut machine);
+
+    assert_eq!(block_on(machine.resume(&mut ())), None);
+    assert_eq!(
+        machine.trace,
+        [
+            "complete rinsing",
+            "after completion rinsing",
+            "before transition",
+            "exit rinsing",
+            "effect spin",
+            "enter spinning",
+            "after transition",
+            "before completion spinning",
+            "after completion spinning",
+        ]
+    );
+    assert!(!machine.is_pending());
+}
+
+#[test]
+fn resume_reports_the_completion_of_the_root_machine() {
+    let mut machine = interrupted(Input::Quit, "effect spin");
+
+    take_trace(&mut machine);
+
+    assert_eq!(
+        block_on(machine.resume(&mut ())),
+        Some(&Termination::Completed)
+    );
+    assert_eq!(machine.trace, ["effect spin", "after transition"]);
+    assert!(machine.is_terminated());
+}

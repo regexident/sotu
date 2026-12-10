@@ -442,22 +442,21 @@ impl<M: IntoStateMachine> Inner<M> {
 
     /// Complete any pending work without dispatching an event.
     ///
-    /// Returns the termination record if the completed work was a termination,
-    /// and `None` otherwise, including when nothing was pending. A pending
-    /// termination writes its record only in its last step, so the record that
-    /// exists afterwards is the one this call completed.
+    /// Returns the termination record if the completed work terminated or
+    /// completed the machine, and `None` otherwise, including when nothing was
+    /// pending and on a machine that was terminated before the call.
     pub(crate) async fn resume(
         &mut self,
         context: &mut M::Context<'_, '_>,
     ) -> Option<&Termination<M::ExitPoint>> {
-        let terminating = matches!(self.pending, Some(Pending::Terminate { .. }));
+        let was_terminated = self.termination.is_some();
 
         self.drive_pending(context).await;
 
-        if terminating {
-            self.termination.as_ref()
-        } else {
+        if was_terminated {
             None
+        } else {
+            self.termination.as_ref()
         }
     }
 
