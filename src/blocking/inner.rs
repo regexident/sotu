@@ -5,7 +5,7 @@ use crate::private::{EntryStep, ExitProgress, Mounts};
 use crate::{Decision, StateTarget, Target, Termination};
 
 use super::ext::{
-    complete_leaf, leave_silently, merge_initial_entries_level, run_initial_effect_level,
+    complete_level, leave_silently, merge_initial_entries_level, run_initial_effect_level,
 };
 use super::{IntoStateMachine, State, StateExt};
 
@@ -178,17 +178,20 @@ impl<M: IntoStateMachine> Inner<M> {
     /// Process the completion events of the active configuration until one of
     /// them moves the machine nowhere or the machine terminates.
     ///
-    /// A non-final active leaf completes, and an active final leaf runs no
-    /// completion. Each completion transition to a state target raises the
-    /// completion event of the configuration it reaches, so a chain of
+    /// A non-final active leaf completes itself, and an active final leaf
+    /// completes its superstate. A top-level final leaf has no superstate, so
+    /// nothing completes. Each completion transition to a state target raises
+    /// the completion event of the configuration it reaches, so a chain of
     /// completion transitions runs to its end without a bound.
     fn run_completions(&mut self, context: &mut M::Context<'_, '_>) {
         while self.termination.is_none() {
-            if self.state.is_final() {
-                return;
-            }
-
-            let decision = complete_leaf::<M>(&mut self.state, &mut self.shared_storage, context);
+            let is_final = self.state.is_final();
+            let decision = complete_level::<M>(
+                &mut self.state,
+                &mut self.shared_storage,
+                context,
+                usize::from(is_final),
+            );
 
             if !self.carry_out(decision, context) {
                 return;

@@ -292,6 +292,21 @@ impl Superstate<Laundry> for Area {
     fn same_state(&self, other: &Area) -> bool {
         core::mem::discriminant(self) == core::mem::discriminant(other)
     }
+
+    fn call_completion<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Laundry,
+        _context: &mut (),
+    ) -> Outcome<Laundry> {
+        match self {
+            Area::Washing => {
+                shared_storage.record("complete", self.name());
+
+                Outcome::Transition(Target::State(StateTarget::new(Spot::Spinning)), Note::Quiet)
+            }
+            Area::Folding => Outcome::Handled,
+        }
+    }
 }
 
 /// The trace of initializing a fresh machine: the completion chain from
@@ -445,4 +460,61 @@ fn completion_super_is_handled_in_release_builds() {
         ]
     );
     assert_eq!(machine.state(), &Spot::Broken);
+}
+
+// MARK: Final States
+
+#[test]
+fn hand_written_superstate_completes_through_its_final_state() {
+    let mut machine = running();
+
+    machine.handle(Input::Scrub, &mut ());
+    machine.inner_mut().trace.clear();
+    machine.handle(Input::Finish, &mut ());
+
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch scrubbing",
+            "before transition",
+            "exit scrubbing",
+            "after transition",
+            "before completion washing",
+            "complete washing",
+            "after completion washing",
+            "before transition",
+            "exit washing",
+            "enter spinning",
+            "after transition",
+            "before completion spinning",
+            "after completion spinning",
+        ]
+    );
+    assert_eq!(machine.state(), &Spot::Spinning);
+}
+
+#[test]
+fn dispatch_from_a_final_leaf_starts_at_its_parent() {
+    let mut machine = running();
+
+    machine.handle(Input::Fold, &mut ());
+
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "enter folding",
+            "after transition",
+            "before completion folding",
+            "after completion folding",
+        ]
+    );
+
+    machine.inner_mut().trace.clear();
+
+    assert_eq!(machine.handle(Input::Ignore, &mut ()), None);
+    assert_eq!(machine.trace, ["dispatch folding", "handler folding"]);
+    assert_eq!(machine.state(), &Spot::Folded);
 }

@@ -367,25 +367,64 @@ fn dispatch_superstate<'ctx, 'data: 'ctx, M: IntoStateMachine>(
     }
 }
 
-/// Run the completion of the leaf `state` and return the decision it took.
+/// Run the completion of the node `level` levels above `state` and return the
+/// decision it took, where level `0` is `state` itself.
 ///
 /// The root's [`before_completion`](IntoStateMachine::before_completion) and
 /// [`after_completion`](IntoStateMachine::after_completion) hooks surround the
-/// completion function of the leaf.
-pub(crate) fn complete_leaf<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+/// completion function of the node. A `level` that is not smaller than the
+/// depth of `state` names no node: nothing runs, and the decision consumes the
+/// completion event.
+pub(crate) fn complete_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
     state: &mut M::State,
     shared_storage: &mut M,
     context: &mut M::Context<'ctx, 'data>,
+    level: usize,
 ) -> Decision<M> {
     let leaf_depth = state_depth::<M>(state);
 
-    shared_storage.before_completion(StateOrSuperstate::State(&*state), context);
+    let outcome = if level == 0 {
+        shared_storage.before_completion(StateOrSuperstate::State(&*state), context);
 
-    let outcome = state.__complete(shared_storage, context);
+        let outcome = state.__complete(shared_storage, context);
 
-    shared_storage.after_completion(StateOrSuperstate::State(&*state), context);
+        shared_storage.after_completion(StateOrSuperstate::State(&*state), context);
 
-    Decision::completion(outcome, leaf_depth)
+        outcome
+    } else if let Some(mut superstate) = state.superstate() {
+        complete_superstate_level::<M>(&mut superstate, shared_storage, context, level - 1)
+    } else {
+        NodeOutcome::Handled
+    };
+
+    Decision::completion(outcome, leaf_depth.saturating_sub(level))
+}
+
+/// Run the completion of the superstate `level` levels above `superstate`
+/// between the root's completion hooks and return the outcome of its
+/// completion function.
+///
+/// Returns [`NodeOutcome::Handled`] without running anything if no such
+/// superstate exists.
+fn complete_superstate_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+    superstate: &mut M::Superstate<'_>,
+    shared_storage: &mut M,
+    context: &mut M::Context<'ctx, 'data>,
+    level: usize,
+) -> NodeOutcome<M> {
+    if level == 0 {
+        shared_storage.before_completion(StateOrSuperstate::Superstate(&*superstate), context);
+
+        let outcome = superstate.__complete(shared_storage, context);
+
+        shared_storage.after_completion(StateOrSuperstate::Superstate(&*superstate), context);
+
+        outcome
+    } else if let Some(mut parent) = superstate.superstate() {
+        complete_superstate_level::<M>(&mut parent, shared_storage, context, level - 1)
+    } else {
+        NodeOutcome::Handled
+    }
 }
 
 /// Run the entry action of the superstate `level` levels above `superstate`.
