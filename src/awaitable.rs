@@ -64,6 +64,15 @@
 //! the machine could be observed after each action, effect and hook that
 //! completed before the future was dropped.
 //!
+//! The completion events that a configuration change raises are processed in
+//! resumable steps under the same rule: the `before_completion` hook, the
+//! completion function and the `after_completion` hook are each recorded once
+//! they complete, and the outcome of a completed completion function is kept,
+//! so an interrupted `after_completion` hook never runs the function again. A
+//! completion function that is interrupted at one of its await points runs
+//! again from its start, so the code it ran before that await point runs a
+//! second time.
+//!
 //! The table lists, for each kind of pending work, the steps that may have
 //! completed before the interruption, in the order in which they run, and the
 //! leaf that `state()` of either wrapper reports meanwhile.
@@ -73,6 +82,7 @@
 //! | Initialization | the machine's initial effect, then entry actions, initial effects and entry point effects, outermost first | the initial leaf, whose outer levels may already be entered and inner levels not yet |
 //! | Transition, before the swap | the `before_transition` hooks, then exit actions and exit-side effects, innermost first | the source leaf, some of whose levels may already be exited |
 //! | Transition, after the swap | entry actions, initial effects and entry point effects, outermost first, then the `after_transition` hooks | the target leaf, some of whose levels may not yet be entered |
+//! | Completion | the `before_completion` hook, the completion function, the `after_completion` hook | the leaf that the configuration change reached, every level of which is entered |
 //! | Termination through an exit point | exit actions and the crossing's effects, innermost first | the source leaf, some of whose levels may already be exited |
 //! | Termination through `Target::Terminate` | the exit actions below a crossed mount node and the crossing's effects, then the terminating transition's effect | the source leaf, some of whose levels may already be exited |
 //!
