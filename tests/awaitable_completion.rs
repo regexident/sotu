@@ -13,7 +13,7 @@ use sotu::{Machine, Outcome, StateOrSuperstate, StateTarget, Target, Termination
 // MARK: Laundry Machine
 
 // `Washed` and `Folded` are final states inside the superstates `Washing` and
-// `Folding`. `Soaking` and `Rinsing`
+// `Folding`, and `Done` is a top-level final state. `Soaking` and `Rinsing`
 // form a completion chain that ends at `Spinning`, which has no completion
 // function. Every node records its hooks, actions and completion functions, so
 // a trace shows the exact order in which a completion runs.
@@ -31,6 +31,7 @@ enum Spot {
     Scrubbing,
     Washed,
     Folded,
+    Done,
     Draining,
     Broken,
 }
@@ -51,6 +52,7 @@ enum Input {
     Scrub,
     Finish,
     Fold,
+    Quit,
     Drain,
     Break,
     Ignore,
@@ -80,6 +82,7 @@ impl Spot {
             Spot::Scrubbing => "scrubbing",
             Spot::Washed => "washed",
             Spot::Folded => "folded",
+            Spot::Done => "done",
             Spot::Draining => "draining",
             Spot::Broken => "broken",
         }
@@ -187,6 +190,7 @@ impl State<Laundry> for Spot {
                     Input::Fold => (Spot::Folded, Note::Quiet),
                     Input::Drain => (Spot::Draining, Note::Quiet),
                     Input::Break => (Spot::Broken, Note::Quiet),
+                    Input::Quit => (Spot::Done, Note::Spin),
                     Input::Finish | Input::Ignore => return Outcome::Handled,
                 };
 
@@ -198,7 +202,7 @@ impl State<Laundry> for Spot {
                 }
                 _ => Outcome::Super,
             },
-            Spot::Washed | Spot::Folded => {
+            Spot::Washed | Spot::Folded | Spot::Done => {
                 shared_storage.record(entry("handler", self.name())).await;
 
                 Outcome::Super
@@ -236,7 +240,7 @@ impl State<Laundry> for Spot {
     }
 
     fn is_final(&self) -> bool {
-        matches!(self, Spot::Washed | Spot::Folded)
+        matches!(self, Spot::Washed | Spot::Folded | Spot::Done)
     }
 
     async fn call_completion<'ctx, 'data: 'ctx>(
@@ -530,4 +534,122 @@ fn dispatch_from_a_final_leaf_starts_at_its_parent() {
     assert_eq!(block_on(machine.handle(Input::Ignore, &mut ())), None);
     assert_eq!(machine.trace, ["dispatch folding", "handler folding"]);
     assert_eq!(machine.state(), &Spot::Folded);
+}
+
+#[test]
+fn entering_a_top_level_final_state_completes_the_machine() {
+    let mut machine = running();
+
+    assert_eq!(
+        block_on(machine.handle(Input::Quit, &mut ())),
+        Some(&Termination::Completed)
+    );
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "effect spin",
+            "after transition",
+        ]
+    );
+    assert_eq!(machine.state(), &Spot::Done);
+    assert!(machine.is_terminated());
+    assert_eq!(machine.termination().unwrap().exit_point(), None);
+}
+
+#[test]
+fn restart_after_completion_initializes_again() {
+    let mut machine = running();
+
+    block_on(machine.handle(Input::Quit, &mut ()));
+    machine.inner_mut().trace.clear();
+    block_on(machine.restart(&mut ()));
+
+    assert_eq!(machine.trace, INIT);
+    assert_eq!(machine.state(), &Spot::Spinning);
+    assert_eq!(machine.termination(), None);
+}
+
+// MARK: Lazy Initialization
+
+// `Kettle` starts in `Heating`, whose completion transition enters the
+// top-level final state `Boiled`, so initializing the machine completes it.
+
+#[derive(Default)]
+struct Kettle {
+    trace: Vec<&'static str>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Water {
+    Heating,
+    Boiled,
+}
+
+impl Machine for Kettle {
+    type State = Water;
+    type ExitPoint = Infallible;
+    type Effect = ();
+    type Mounts = ();
+
+    fn initial() -> StateTarget<Self> {
+        StateTarget::new(Water::Heating)
+    }
+}
+
+impl IntoStateMachine for Kettle {
+    type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
+    type Superstate<'sub> = ();
+
+    async fn before_dispatch<'ctx, 'data: 'ctx>(
+        &mut self,
+        _node: StateOrSuperstate<'_, Self::State, Self::Superstate<'_>>,
+        _event: &(),
+        _context: &mut (),
+    ) {
+        self.trace.push("dispatch");
+    }
+}
+
+impl State<Kettle> for Water {
+    async fn call_handler<'ctx, 'data: 'ctx>(
+        &mut self,
+        _shared_storage: &mut Kettle,
+        _event: &(),
+        _context: &mut (),
+    ) -> Outcome<Kettle> {
+        Outcome::Handled
+    }
+
+    fn is_final(&self) -> bool {
+        matches!(self, Water::Boiled)
+    }
+
+    async fn call_completion<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Kettle,
+        _context: &mut (),
+    ) -> Outcome<Kettle> {
+        shared_storage.trace.push("complete heating");
+
+        Outcome::Transition(Target::State(StateTarget::new(Water::Boiled)), ())
+    }
+}
+
+#[test]
+fn first_handle_of_a_lazy_machine_reports_completion_by_its_initialization() {
+    let mut machine = Kettle::default().state_machine();
+
+    assert_eq!(
+        block_on(machine.handle((), &mut ())),
+        Some(&Termination::Completed)
+    );
+    assert_eq!(machine.inner().trace, ["complete heating"]);
+    assert_eq!(machine.state(), &Water::Boiled);
+
+    assert_eq!(block_on(machine.handle((), &mut ())), None);
+    assert_eq!(machine.inner().trace, ["complete heating"]);
 }
