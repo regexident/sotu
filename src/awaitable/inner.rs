@@ -2,7 +2,7 @@ use core::mem;
 
 use crate::decision::Decided;
 use crate::private::{EntryStep, ExitProgress, Mounts};
-use crate::{StateTarget, Target, Termination};
+use crate::{Decision, StateTarget, Target, Termination};
 
 use super::ext::{leave_silently, merge_initial_entries_level, run_initial_effect_level};
 use super::{IntoStateMachine, State, StateExt};
@@ -68,6 +68,96 @@ pub(crate) enum Pending<M: IntoStateMachine> {
         boundary_depth: usize,
         silent: bool,
     },
+}
+
+impl<M: IntoStateMachine> Pending<M> {
+    /// Return the record of the work that carries out `decision` from the
+    /// active leaf `state`, or `None` if the decision consumed its event.
+    fn carry_out(state: &mut M::State, decision: Decision<M>) -> Option<Self> {
+        let (decided, handler_depth) = decision.into_parts();
+
+        match decided {
+            Decided::Handled => None,
+            Decided::Transition {
+                target: Target::State(mut target),
+                local,
+                exits,
+                ..
+            } => {
+                let (exit_levels, enter_levels) = if local {
+                    StateExt::<M>::local_transition_path(state, &mut target, handler_depth)
+                } else {
+                    StateExt::<M>::transition_path(state, &mut target, handler_depth)
+                };
+
+                Some(Self::transition(
+                    state,
+                    target,
+                    exits,
+                    exit_levels,
+                    enter_levels,
+                ))
+            }
+            Decided::Transition {
+                target: Target::ExitPoint(exit),
+                exits,
+                ..
+            } => Some(Self::Terminate {
+                termination: Termination::Exited(exit),
+                exits,
+                exited: 0,
+                leaf_depth: StateExt::<M>::depth(state),
+                boundary_depth: 0,
+                silent: false,
+            }),
+            Decided::Transition {
+                target: Target::Terminate,
+                exits,
+                crossing_depth,
+                ..
+            } => {
+                let leaf_depth = StateExt::<M>::depth(state);
+
+                // Only the levels below a crossed mount node are exited. The
+                // levels that stay active run no exit action.
+                Some(Self::Terminate {
+                    termination: Termination::Terminated,
+                    exits,
+                    exited: 0,
+                    leaf_depth,
+                    boundary_depth: crossing_depth.unwrap_or(leaf_depth),
+                    silent: true,
+                })
+            }
+        }
+    }
+
+    /// Return the record of a transition from the active leaf `state` to
+    /// `target` that runs the effects of `exits`.
+    fn transition(
+        state: &mut M::State,
+        mut target: StateTarget<M>,
+        exits: <M::Mounts as Mounts<M>>::Exits,
+        exit_levels: usize,
+        enter_levels: usize,
+    ) -> Self {
+        let leaf_depth = StateExt::<M>::depth(state);
+        let target_depth = StateExt::<M>::depth(target.leaf_mut());
+        let vertex_depth = target.vertex_depth(target_depth);
+        let (mut target, _, entries) = target.into_parts();
+        let nesting = state.__internal_transition_nesting(&mut target, exit_levels);
+
+        Self::Transition {
+            target: Some(target),
+            exits,
+            leaf_depth,
+            exit_levels,
+            exited: 0,
+            entry: Entry::new(target_depth, vertex_depth, entries, enter_levels),
+            nesting,
+            phase: Phase::BeforeHook { completed: 0 },
+        }
+    }
 }
 
 /// The sub-step of a pending transition.
@@ -257,86 +347,13 @@ impl<M: IntoStateMachine> Inner<M> {
             return None;
         }
 
-        let (decided, handler_depth) =
-            StateExt::<M>::handle(&mut self.state, &mut self.shared_storage, event, context)
-                .await
-                .into_parts();
+        let decision =
+            StateExt::<M>::handle(&mut self.state, &mut self.shared_storage, event, context).await;
 
-        match decided {
-            Decided::Handled => None,
-            Decided::Transition {
-                target: Target::State(mut target),
-                local: false,
-                exits,
-                ..
-            } => {
-                let (exit_levels, enter_levels) =
-                    StateExt::<M>::transition_path(&mut self.state, &mut target, handler_depth);
+        self.pending = Pending::carry_out(&mut self.state, decision);
+        self.drive_pending(context).await;
 
-                self.begin_transition(target, exits, exit_levels, enter_levels);
-                self.drive_pending(context).await;
-
-                None
-            }
-            Decided::Transition {
-                target: Target::State(mut target),
-                local: true,
-                exits,
-                ..
-            } => {
-                let (exit_levels, enter_levels) = StateExt::<M>::local_transition_path(
-                    &mut self.state,
-                    &mut target,
-                    handler_depth,
-                );
-
-                self.begin_transition(target, exits, exit_levels, enter_levels);
-                self.drive_pending(context).await;
-
-                None
-            }
-            Decided::Transition {
-                target: Target::ExitPoint(exit),
-                exits,
-                ..
-            } => {
-                let leaf_depth = StateExt::<M>::depth(&mut self.state);
-
-                self.pending = Some(Pending::Terminate {
-                    termination: Termination::Exited(exit),
-                    exits,
-                    exited: 0,
-                    leaf_depth,
-                    boundary_depth: 0,
-                    silent: false,
-                });
-                self.drive_pending(context).await;
-
-                self.termination.as_ref()
-            }
-            Decided::Transition {
-                target: Target::Terminate,
-                exits,
-                crossing_depth,
-                ..
-            } => {
-                let leaf_depth = StateExt::<M>::depth(&mut self.state);
-
-                // Only the levels below a crossed mount node are exited. The
-                // levels that stay active run no exit action.
-                self.pending = Some(Pending::Terminate {
-                    termination: Termination::Terminated,
-                    exits,
-                    exited: 0,
-                    leaf_depth,
-                    boundary_depth: crossing_depth.unwrap_or(leaf_depth),
-                    silent: true,
-                });
-                self.drive_pending(context).await;
-
-                self.termination.as_ref()
-            }
-        }
+        self.termination.as_ref()
     }
 
     /// Complete any pending work, then return a terminated machine to its
@@ -401,35 +418,6 @@ impl<M: IntoStateMachine> Inner<M> {
         self.pending = Some(Pending::Init {
             machine_effect_due: self.starts_from_initial,
             entry: Entry::new(leaf_depth, vertex_depth, entries, leaf_depth),
-        });
-    }
-
-    /// Record a transition from the active leaf to `target` that runs the
-    /// effects of `exits`.
-    fn begin_transition(
-        &mut self,
-        mut target: StateTarget<M>,
-        exits: <M::Mounts as Mounts<M>>::Exits,
-        exit_levels: usize,
-        enter_levels: usize,
-    ) {
-        let leaf_depth = StateExt::<M>::depth(&mut self.state);
-        let target_depth = StateExt::<M>::depth(target.leaf_mut());
-        let vertex_depth = target.vertex_depth(target_depth);
-        let (mut target, _, entries) = target.into_parts();
-        let nesting = self
-            .state
-            .__internal_transition_nesting(&mut target, exit_levels);
-
-        self.pending = Some(Pending::Transition {
-            target: Some(target),
-            exits,
-            leaf_depth,
-            exit_levels,
-            exited: 0,
-            entry: Entry::new(target_depth, vertex_depth, entries, enter_levels),
-            nesting,
-            phase: Phase::BeforeHook { completed: 0 },
         });
     }
 
