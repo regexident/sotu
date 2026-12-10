@@ -4,6 +4,8 @@ mod common;
 
 use core::convert::Infallible;
 
+use common::interrupt::poll_then_drop;
+use common::pending_once::pending_once;
 use futures::executor::block_on;
 use sotu::awaitable::{
     InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State, Superstate,
@@ -16,11 +18,14 @@ use sotu::{Machine, Outcome, StateOrSuperstate, StateTarget, Target, Termination
 // `Folding`, and `Done` is a top-level final state. `Soaking` and `Rinsing`
 // form a completion chain that ends at `Spinning`, which has no completion
 // function. Every node records its hooks, actions and completion functions, so
-// a trace shows the exact order in which a completion runs.
+// a trace shows the exact order in which a completion runs. A step whose entry
+// equals `pause` suspends once right after recording it, so a test can drop
+// the driving future inside exactly that step.
 
 #[derive(Default)]
 struct Laundry {
     trace: Vec<&'static str>,
+    pause: Option<&'static str>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -59,9 +64,13 @@ enum Input {
 }
 
 impl Laundry {
-    /// Record `entry`.
+    /// Record `entry`, then suspend once if `entry` is the paused step.
     async fn record(&mut self, entry: &'static str) {
         self.trace.push(entry);
+
+        if self.pause == Some(entry) {
+            pending_once().await;
+        }
     }
 }
 
@@ -346,7 +355,8 @@ const INIT: [&str; 18] = [
     "after completion spinning",
 ];
 
-/// Return an initialized machine resting in `spinning` with an empty trace.
+/// Return an initialized machine resting in `spinning` with an empty trace
+/// and no paused step.
 fn running() -> InitializedStateMachine<Laundry> {
     let mut machine = block_on(
         Laundry::default()
@@ -652,4 +662,169 @@ fn first_handle_of_a_lazy_machine_reports_completion_by_its_initialization() {
 
     assert_eq!(block_on(machine.handle((), &mut ())), None);
     assert_eq!(machine.inner().trace, ["complete heating"]);
+}
+
+// MARK: Resumption
+
+/// Return a running machine whose `handle(event)` future was dropped inside
+/// the step that records `pause`, with the trace up to that step.
+fn interrupted(event: Input, pause: &'static str) -> InitializedStateMachine<Laundry> {
+    let mut machine = running();
+
+    machine.inner_mut().pause = Some(pause);
+
+    assert!(!poll_then_drop(machine.handle(event, &mut ()), 1));
+
+    machine
+}
+
+/// Take the trace out of `machine`, leaving it empty.
+fn take_trace(machine: &mut InitializedStateMachine<Laundry>) -> Vec<&'static str> {
+    core::mem::take(&mut machine.inner_mut().trace)
+}
+
+#[test]
+fn interrupted_completion_function_runs_again_before_the_next_event() {
+    let mut machine = interrupted(Input::Rinse, "complete rinsing");
+
+    assert_eq!(
+        take_trace(&mut machine),
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "enter rinsing",
+            "after transition",
+            "before completion rinsing",
+            "complete rinsing",
+        ]
+    );
+    assert!(machine.is_pending());
+    assert_eq!(machine.state(), &Spot::Rinsing);
+
+    block_on(machine.handle(Input::Ignore, &mut ()));
+
+    assert_eq!(
+        machine.trace,
+        [
+            "complete rinsing",
+            "after completion rinsing",
+            "before transition",
+            "exit rinsing",
+            "effect spin",
+            "enter spinning",
+            "after transition",
+            "before completion spinning",
+            "after completion spinning",
+            "dispatch spinning",
+        ]
+    );
+    assert!(!machine.is_pending());
+}
+
+#[test]
+fn interrupted_before_completion_hook_runs_again() {
+    let mut machine = interrupted(Input::Rinse, "before completion rinsing");
+
+    assert!(take_trace(&mut machine).ends_with(&["after transition", "before completion rinsing"]));
+
+    block_on(machine.handle(Input::Ignore, &mut ()));
+
+    assert_eq!(
+        machine.trace,
+        [
+            "before completion rinsing",
+            "complete rinsing",
+            "after completion rinsing",
+            "before transition",
+            "exit rinsing",
+            "effect spin",
+            "enter spinning",
+            "after transition",
+            "before completion spinning",
+            "after completion spinning",
+            "dispatch spinning",
+        ]
+    );
+}
+
+#[test]
+fn interrupted_after_completion_hook_keeps_the_decided_outcome() {
+    let mut machine = interrupted(Input::Rinse, "after completion rinsing");
+
+    assert!(take_trace(&mut machine).ends_with(&["complete rinsing", "after completion rinsing"]));
+
+    block_on(machine.handle(Input::Ignore, &mut ()));
+
+    assert_eq!(
+        machine.trace,
+        [
+            "after completion rinsing",
+            "before transition",
+            "exit rinsing",
+            "effect spin",
+            "enter spinning",
+            "after transition",
+            "before completion spinning",
+            "after completion spinning",
+            "dispatch spinning",
+        ]
+    );
+}
+
+#[test]
+fn interrupted_entry_action_resumes_into_completion() {
+    let mut machine = interrupted(Input::Rinse, "enter rinsing");
+
+    assert_eq!(
+        take_trace(&mut machine),
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "enter rinsing",
+        ]
+    );
+
+    block_on(machine.handle(Input::Ignore, &mut ()));
+
+    assert_eq!(
+        machine.trace,
+        [
+            "enter rinsing",
+            "after transition",
+            "before completion rinsing",
+            "complete rinsing",
+            "after completion rinsing",
+            "before transition",
+            "exit rinsing",
+            "effect spin",
+            "enter spinning",
+            "after transition",
+            "before completion spinning",
+            "after completion spinning",
+            "dispatch spinning",
+        ]
+    );
+}
+
+#[test]
+fn interrupted_completion_effect_runs_again_once() {
+    let mut machine = interrupted(Input::Rinse, "effect spin");
+
+    assert!(take_trace(&mut machine).ends_with(&["exit rinsing", "effect spin"]));
+
+    block_on(machine.handle(Input::Ignore, &mut ()));
+
+    assert_eq!(
+        machine.trace,
+        [
+            "effect spin",
+            "enter spinning",
+            "after transition",
+            "before completion spinning",
+            "after completion spinning",
+            "dispatch spinning",
+        ]
+    );
 }

@@ -196,14 +196,17 @@ where
 /// # Cancellation
 ///
 /// The machine records its progress after every completed action, effect and
-/// hook of an initialization, a transition or a termination. If the future of
+/// hook of an initialization, a transition or a termination, and after every
+/// completed hook and completion function of a completion. If the future of
 /// [`handle`](InitializedStateMachine::handle),
 /// [`step`](InitializedStateMachine::step) or
 /// [`restart`](InitializedStateMachine::restart) is dropped while it awaits one
 /// of them, the next of these calls first completes the interrupted work. The
-/// interrupted action, effect or hook runs again from its start, and every
-/// completed one is never repeated. The effect of a transition runs again with
-/// the same value, and an initial effect is evaluated again.
+/// interrupted action, effect, hook or completion function runs again from its
+/// start, and every completed one is never repeated. The effect of a transition
+/// runs again with the same value, an initial effect is evaluated again, and a
+/// completion function runs the code before its interrupted await point a
+/// second time.
 ///
 /// [`is_pending`](InitializedStateMachine::is_pending) reports whether
 /// interrupted work is recorded, and
@@ -381,14 +384,17 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
         self.inner.restart(context).await;
     }
 
-    /// Return whether an initialization, transition or termination that a
-    /// dropped future interrupted is still incomplete.
+    /// Return whether an initialization, transition, completion or termination
+    /// that a dropped future interrupted is still incomplete.
     ///
     /// [`resume`](InitializedStateMachine::resume),
     /// [`handle`](InitializedStateMachine::handle),
     /// [`step`](InitializedStateMachine::step) and
-    /// [`restart`](InitializedStateMachine::restart) complete such work first. A
-    /// machine with a pending termination is not yet terminated:
+    /// [`restart`](InitializedStateMachine::restart) complete such work first.
+    /// Pending completion work covers the completion hooks and completion
+    /// functions of the completion events that a configuration change raised,
+    /// together with the completion transitions they fire. A machine with a
+    /// pending termination is not yet terminated:
     /// [`is_terminated`](InitializedStateMachine::is_terminated) returns `false`
     /// until the termination completes. While work is pending,
     /// [`state`](InitializedStateMachine::state) may report a leaf whose levels
@@ -702,15 +708,17 @@ where
 /// # Cancellation
 ///
 /// The machine records its progress after every completed action, effect and
-/// hook of an initialization, a transition or a termination. If the future of
+/// hook of an initialization, a transition or a termination, and after every
+/// completed hook and completion function of a completion. If the future of
 /// [`init`](StateMachine::init), [`handle`](StateMachine::handle),
 /// [`step`](StateMachine::step) or [`restart`](StateMachine::restart) is
 /// dropped while it awaits one of them, the next of these calls first
-/// completes the interrupted work. The interrupted action, effect or hook runs
-/// again from its start, and every completed one is never repeated. The effect
-/// of a transition runs again with the same value, and an initial effect is
-/// evaluated again. An interrupted initialization counts as begun, so it is
-/// completed and never started over.
+/// completes the interrupted work. The interrupted action, effect, hook or
+/// completion function runs again from its start, and every completed one is
+/// never repeated. The effect of a transition runs again with the same value,
+/// an initial effect is evaluated again, and a completion function runs the
+/// code before its interrupted await point a second time. An interrupted
+/// initialization counts as begun, so it is completed and never started over.
 /// On an initialized machine, `init` completes the interrupted work and does
 /// nothing else, so a completed termination leaves the machine terminated.
 ///
@@ -855,9 +863,9 @@ impl<M: IntoStateMachine> StateMachine<M> {
     /// deserialized machine runs none.
     ///
     /// On an initialized machine this only completes any interrupted
-    /// initialization, transition or termination, and never restarts a
-    /// terminated machine. No transition hook fires for the initial entry,
-    /// because no source state exists.
+    /// initialization, transition, completion or termination, and never
+    /// restarts a terminated machine. No transition hook fires for the initial
+    /// entry, because no source state exists.
     ///
     /// The completion events that the entered configuration raises are
     /// processed before this call returns, including every completion
@@ -954,13 +962,16 @@ impl<M: IntoStateMachine> StateMachine<M> {
         self.inner.restart(context).await;
     }
 
-    /// Return whether an initialization, transition or termination that a
-    /// dropped future interrupted is still incomplete.
+    /// Return whether an initialization, transition, completion or termination
+    /// that a dropped future interrupted is still incomplete.
     ///
     /// [`resume`](StateMachine::resume), [`init`](StateMachine::init),
     /// [`handle`](StateMachine::handle), [`step`](StateMachine::step) and
-    /// [`restart`](StateMachine::restart) complete such work first. A machine
-    /// with a pending termination is not yet terminated:
+    /// [`restart`](StateMachine::restart) complete such work first. Pending
+    /// completion work covers the completion hooks and completion functions of
+    /// the completion events that a configuration change raised, together with
+    /// the completion transitions they fire. A machine with a pending
+    /// termination is not yet terminated:
     /// [`is_terminated`](StateMachine::is_terminated) returns `false` until the
     /// termination completes. While work is pending,
     /// [`state`](StateMachine::state) may report a leaf whose levels are only
