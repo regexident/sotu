@@ -2064,6 +2064,7 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
         event_parameter,
         context_parameter,
         arms,
+        final_variants,
         entry_actions,
         exit_actions,
         parents,
@@ -2071,6 +2072,13 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
 
     let name = &state.name;
     let state = state_type(state);
+
+    // A final state has no handler, so dispatch continues at its parent.
+    let final_arms = final_variants.iter().map(|variant| {
+        quote! {
+            #name::#variant {} => ::sotu::Outcome::Super,
+        }
+    });
 
     // Dispatch reaches the child's states through `__dispatch`, which projects
     // the event into the child, so `call_handler` of a mount variant only defers.
@@ -2085,13 +2093,10 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
     let arms = arms
         .iter()
         .map(|arm| dispatch_arm(name, shared_storage, arm))
+        .chain(final_arms)
         .chain(mount_arms);
 
-    let leaves: Vec<&Ident> = dispatch
-        .arms
-        .iter()
-        .map(|arm| &arm.pattern.variant)
-        .collect();
+    let leaves = leaf_variants(dispatch);
 
     let [entry_action, exit_action] = [
         (format_ident!("call_entry_action"), entry_actions),
@@ -2124,6 +2129,15 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
 
     let same_state =
         (!mounts.is_empty()).then(|| state_same_state_method(name, dispatch, mounts, mode));
+
+    // Machines without final states keep the default, which reports no state final.
+    let is_final = (!final_variants.is_empty()).then(|| {
+        quote! {
+            fn is_final(&self) -> bool {
+                ::core::matches!(self, #(#name::#final_variants {})|*)
+            }
+        }
+    });
 
     let boundary = (!mounts.is_empty()).then(|| state_boundary_methods(dispatch, mounts, mode));
 
@@ -2163,11 +2177,24 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
 
             #same_state
 
+            #is_final
+
             #boundary
 
             #internal_transition
         }
     }
+}
+
+/// Return the variants of the leaf states that are not mounts: those of the
+/// states with a handler, then those of the final states.
+fn leaf_variants(dispatch: &DispatchIr) -> Vec<&Ident> {
+    dispatch
+        .arms
+        .iter()
+        .map(|arm| &arm.pattern.variant)
+        .chain(&dispatch.final_variants)
+        .collect()
 }
 
 /// Generate the arm of `State::superstate` for `mount`, which lifts the
@@ -2204,9 +2231,9 @@ fn state_same_state_method(
     mounts: &[MountIr],
     mode: Mode,
 ) -> TokenStream {
-    let leaf_arms = dispatch.arms.iter().map(|arm| {
-        let variant = &arm.pattern.variant;
+    let leaves = leaf_variants(dispatch);
 
+    let leaf_arms = leaves.iter().map(|variant| {
         quote! {
             (#enum_name::#variant { .. }, #enum_name::#variant { .. }) => true,
         }
@@ -2225,7 +2252,7 @@ fn state_same_state_method(
 
     // With a single variant the pairs above are exhaustive, and a wildcard arm
     // would be reported as unreachable in the user's crate.
-    let different_variants = (dispatch.arms.len() + mounts.len() > 1).then(|| quote!(_ => false,));
+    let different_variants = (leaves.len() + mounts.len() > 1).then(|| quote!(_ => false,));
 
     quote! {
         fn same_state(&self, other: &Self) -> bool {
@@ -4052,7 +4079,7 @@ fn state_boundary_methods(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode)
         })
         .collect();
 
-    boundary_methods(&context, child_arms, !dispatch.arms.is_empty())
+    boundary_methods(&context, child_arms, !leaf_variants(dispatch).is_empty())
 }
 
 /// Generate `__is_addressed` and `__dispatch` of the superstate enum, which
@@ -4137,7 +4164,7 @@ fn internal_transition_methods(
 
     // With a single variant the pairs of equal variants are exhaustive, and a
     // wildcard arm would be reported as unreachable in the user's crate.
-    let has_other_pairs = dispatch.arms.len() + mounts.len() > 1;
+    let has_other_pairs = leaf_variants(dispatch).len() + mounts.len() > 1;
 
     let nesting_arms = mounts.iter().map(|mount| {
         let variant = &mount.variant;

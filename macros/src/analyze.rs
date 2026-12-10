@@ -10,8 +10,8 @@ use syn::{
 
 use crate::event_derive::type_display;
 use crate::parse::{
-    ItemAttribute, MachineArgs, StateArgs, StateTypeArgs, SubmachineArgs, SuperstateArgs,
-    parse_item_attribute, push_error,
+    FinalStateArgs, ItemAttribute, MachineArgs, StateArgs, StateTypeArgs, SubmachineArgs,
+    SuperstateArgs, parse_item_attribute, push_error,
 };
 
 // MARK: Model
@@ -148,6 +148,9 @@ pub(crate) struct StateModel {
     pub(crate) exit_action: Option<Ident>,
     /// The doc comments of the handler.
     pub(crate) docs: Vec<Attribute>,
+    /// Whether the state is a final state, declared by `#[final_state]`, whose
+    /// function is never called.
+    pub(crate) is_final: bool,
     /// Whether the handler is an `async fn`.
     pub(crate) is_async: bool,
 }
@@ -599,12 +602,14 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
             continue;
         };
 
-        // Initial functions and entry point handlers take no context, so a
-        // context input of theirs requires no context type.
+        // Initial functions, entry point handlers and final states take no
+        // context, so a context input of theirs requires no context type.
         if let ImplItem::Fn(function) = &*impl_item
             && !matches!(
                 attribute,
-                ItemAttribute::Initial | ItemAttribute::EntryPointHandler
+                ItemAttribute::Initial
+                    | ItemAttribute::EntryPointHandler
+                    | ItemAttribute::FinalState(_)
             )
         {
             context_inputs.extend(context_input(function, names).cloned());
@@ -620,6 +625,9 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                     &mut event_type,
                     &mut errors,
                 ));
+            }
+            (ItemAttribute::FinalState(final_state_arguments), ImplItem::Fn(function)) => {
+                states.push(analyze_final_state(function, final_state_arguments));
             }
             (ItemAttribute::Superstate(superstate_arguments), ImplItem::Fn(function)) => {
                 check_signature(function, Role::Superstate, names, None, &mut errors);
@@ -699,6 +707,13 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
             (ItemAttribute::State(_), _) => push_error(
                 &mut errors,
                 syn::Error::new_spanned(&*impl_item, "`#[state]` can only be applied to functions"),
+            ),
+            (ItemAttribute::FinalState(_), _) => push_error(
+                &mut errors,
+                syn::Error::new_spanned(
+                    &*impl_item,
+                    "`#[final_state]` can only be applied to functions",
+                ),
             ),
             (ItemAttribute::Superstate(_), _) => push_error(
                 &mut errors,
@@ -1796,7 +1811,33 @@ fn analyze_state(
         entry_action: arguments.entry_action,
         exit_action: arguments.exit_action,
         docs,
+        is_final: false,
         is_async: function.sig.asyncness.is_some(),
+    }
+}
+
+/// Model the final state declared by `function`, which nothing calls, so it
+/// stays in the impl block with `dead_code` allowed.
+fn analyze_final_state(function: &mut ImplItemFn, arguments: FinalStateArgs) -> StateModel {
+    let handler = function.sig.ident.clone();
+    let variant = arguments.name.unwrap_or_else(|| pascal_case(&handler));
+    let constructor = snake_case(&variant);
+    let docs = handler_docs(function);
+
+    function.attrs.push(parse_quote!(#[allow(dead_code)]));
+
+    StateModel {
+        handler,
+        variant,
+        constructor,
+        superstate: arguments.superstate,
+        inputs: Vec::new(),
+        fields: Vec::new(),
+        entry_action: None,
+        exit_action: None,
+        docs,
+        is_final: true,
+        is_async: false,
     }
 }
 
