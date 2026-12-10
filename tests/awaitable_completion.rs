@@ -5,15 +5,18 @@ mod common;
 use core::convert::Infallible;
 
 use futures::executor::block_on;
-use sotu::awaitable::{InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State};
+use sotu::awaitable::{
+    InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State, Superstate,
+};
 use sotu::{Machine, Outcome, StateOrSuperstate, StateTarget, Target, Termination};
 
 // MARK: Laundry Machine
 
-// `Soaking` and `Rinsing` form a completion chain that ends at `Spinning`,
-// which has no completion function, and the completion of `Draining`
-// terminates the machine. Every node records its hooks, actions and completion
-// functions, so a trace shows the exact order in which a completion runs.
+// `Washed` and `Folded` are final states inside the superstates `Washing` and
+// `Folding`. `Soaking` and `Rinsing`
+// form a completion chain that ends at `Spinning`, which has no completion
+// function. Every node records its hooks, actions and completion functions, so
+// a trace shows the exact order in which a completion runs.
 
 #[derive(Default)]
 struct Laundry {
@@ -25,7 +28,16 @@ enum Spot {
     Soaking,
     Rinsing,
     Spinning,
+    Scrubbing,
+    Washed,
+    Folded,
     Draining,
+    Broken,
+}
+
+enum Area {
+    Washing,
+    Folding,
 }
 
 enum Note {
@@ -36,7 +48,12 @@ enum Note {
 enum Input {
     Soak,
     Rinse,
+    Scrub,
+    Finish,
+    Fold,
     Drain,
+    Break,
+    Ignore,
 }
 
 impl Laundry {
@@ -60,16 +77,28 @@ impl Spot {
             Spot::Soaking => "soaking",
             Spot::Rinsing => "rinsing",
             Spot::Spinning => "spinning",
+            Spot::Scrubbing => "scrubbing",
+            Spot::Washed => "washed",
+            Spot::Folded => "folded",
             Spot::Draining => "draining",
+            Spot::Broken => "broken",
         }
     }
 }
 
-fn node_name(node: &StateOrSuperstate<'_, Spot, ()>) -> &'static str {
+impl Area {
+    fn name(&self) -> &'static str {
+        match self {
+            Area::Washing => "washing",
+            Area::Folding => "folding",
+        }
+    }
+}
+
+fn node_name(node: &StateOrSuperstate<'_, Spot, Area>) -> &'static str {
     match node {
         StateOrSuperstate::State(state) => state.name(),
-        // No leaf has a superstate, so only leaves reach the hooks.
-        StateOrSuperstate::Superstate(()) => unreachable!(),
+        StateOrSuperstate::Superstate(superstate) => superstate.name(),
     }
 }
 
@@ -87,7 +116,7 @@ impl Machine for Laundry {
 impl IntoStateMachine for Laundry {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = ();
-    type Superstate<'sub> = ();
+    type Superstate<'sub> = Area;
 
     async fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
@@ -145,21 +174,111 @@ impl IntoStateMachine for Laundry {
 impl State<Laundry> for Spot {
     async fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
-        _shared_storage: &mut Laundry,
+        shared_storage: &mut Laundry,
         event: &Input,
         _context: &mut (),
     ) -> Outcome<Laundry> {
         match self {
             Spot::Spinning => {
-                let target = match event {
-                    Input::Soak => Spot::Soaking,
-                    Input::Rinse => Spot::Rinsing,
-                    Input::Drain => Spot::Draining,
+                let (target, effect) = match event {
+                    Input::Soak => (Spot::Soaking, Note::Quiet),
+                    Input::Rinse => (Spot::Rinsing, Note::Quiet),
+                    Input::Scrub => (Spot::Scrubbing, Note::Quiet),
+                    Input::Fold => (Spot::Folded, Note::Quiet),
+                    Input::Drain => (Spot::Draining, Note::Quiet),
+                    Input::Break => (Spot::Broken, Note::Quiet),
+                    Input::Finish | Input::Ignore => return Outcome::Handled,
                 };
 
-                Outcome::Transition(Target::State(StateTarget::new(target)), Note::Quiet)
+                Outcome::Transition(Target::State(StateTarget::new(target)), effect)
             }
-            Spot::Soaking | Spot::Rinsing | Spot::Draining => Outcome::Handled,
+            Spot::Scrubbing => match event {
+                Input::Finish => {
+                    Outcome::Transition(Target::State(StateTarget::new(Spot::Washed)), Note::Quiet)
+                }
+                _ => Outcome::Super,
+            },
+            Spot::Washed | Spot::Folded => {
+                shared_storage.record(entry("handler", self.name())).await;
+
+                Outcome::Super
+            }
+            Spot::Soaking | Spot::Rinsing | Spot::Draining | Spot::Broken => Outcome::Handled,
+        }
+    }
+
+    async fn call_entry_action<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Laundry,
+        _context: &mut (),
+    ) {
+        if !self.is_final() {
+            shared_storage.record(entry("enter", self.name())).await;
+        }
+    }
+
+    async fn call_exit_action<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Laundry,
+        _context: &mut (),
+    ) {
+        if !self.is_final() {
+            shared_storage.record(entry("exit", self.name())).await;
+        }
+    }
+
+    fn superstate(&mut self) -> Option<Area> {
+        match self {
+            Spot::Scrubbing | Spot::Washed => Some(Area::Washing),
+            Spot::Folded => Some(Area::Folding),
+            _ => None,
+        }
+    }
+
+    fn is_final(&self) -> bool {
+        matches!(self, Spot::Washed | Spot::Folded)
+    }
+
+    async fn call_completion<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Laundry,
+        _context: &mut (),
+    ) -> Outcome<Laundry> {
+        let outcome = match self {
+            Spot::Soaking => {
+                Outcome::Transition(Target::State(StateTarget::new(Spot::Rinsing)), Note::Quiet)
+            }
+            Spot::Rinsing => {
+                Outcome::Transition(Target::State(StateTarget::new(Spot::Spinning)), Note::Spin)
+            }
+            Spot::Draining => Outcome::Transition(Target::Terminate, Note::Spin),
+            Spot::Broken => Outcome::Super,
+            _ => return Outcome::Handled,
+        };
+
+        shared_storage.record(entry("complete", self.name())).await;
+
+        outcome
+    }
+}
+
+impl Superstate<Laundry> for Area {
+    async fn call_handler<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Laundry,
+        event: &Input,
+        _context: &mut (),
+    ) -> Outcome<Laundry> {
+        match self {
+            Area::Folding => {
+                shared_storage.record(entry("handler", self.name())).await;
+
+                match event {
+                    Input::Ignore => Outcome::Handled,
+                    _ => Outcome::Super,
+                }
+            }
+            Area::Washing => Outcome::Super,
         }
     }
 
@@ -179,25 +298,23 @@ impl State<Laundry> for Spot {
         shared_storage.record(entry("exit", self.name())).await;
     }
 
+    fn same_state(&self, other: &Area) -> bool {
+        core::mem::discriminant(self) == core::mem::discriminant(other)
+    }
+
     async fn call_completion<'ctx, 'data: 'ctx>(
         &mut self,
         shared_storage: &mut Laundry,
         _context: &mut (),
     ) -> Outcome<Laundry> {
-        let outcome = match self {
-            Spot::Soaking => {
-                Outcome::Transition(Target::State(StateTarget::new(Spot::Rinsing)), Note::Quiet)
-            }
-            Spot::Rinsing => {
-                Outcome::Transition(Target::State(StateTarget::new(Spot::Spinning)), Note::Spin)
-            }
-            Spot::Draining => Outcome::Transition(Target::Terminate, Note::Spin),
-            Spot::Spinning => return Outcome::Handled,
-        };
+        match self {
+            Area::Washing => {
+                shared_storage.record(entry("complete", self.name())).await;
 
-        shared_storage.record(entry("complete", self.name())).await;
-
-        outcome
+                Outcome::Transition(Target::State(StateTarget::new(Spot::Spinning)), Note::Quiet)
+            }
+            Area::Folding => Outcome::Handled,
+        }
     }
 }
 
@@ -325,4 +442,92 @@ fn completion_transition_to_terminate_terminates_the_machine() {
         ]
     );
     assert_eq!(machine.state(), &Spot::Draining);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "completion function returned `Super`")]
+fn completion_super_panics_in_debug_builds() {
+    let mut machine = running();
+
+    block_on(machine.handle(Input::Break, &mut ()));
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn completion_super_is_handled_in_release_builds() {
+    let mut machine = running();
+
+    assert_eq!(block_on(machine.handle(Input::Break, &mut ())), None);
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "enter broken",
+            "after transition",
+            "before completion broken",
+            "complete broken",
+            "after completion broken",
+        ]
+    );
+    assert_eq!(machine.state(), &Spot::Broken);
+}
+
+// MARK: Final States
+
+#[test]
+fn hand_written_superstate_completes_through_its_final_state() {
+    let mut machine = running();
+
+    block_on(machine.handle(Input::Scrub, &mut ()));
+    machine.inner_mut().trace.clear();
+    block_on(machine.handle(Input::Finish, &mut ()));
+
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch scrubbing",
+            "before transition",
+            "exit scrubbing",
+            "after transition",
+            "before completion washing",
+            "complete washing",
+            "after completion washing",
+            "before transition",
+            "exit washing",
+            "enter spinning",
+            "after transition",
+            "before completion spinning",
+            "after completion spinning",
+        ]
+    );
+    assert_eq!(machine.state(), &Spot::Spinning);
+}
+
+#[test]
+fn dispatch_from_a_final_leaf_starts_at_its_parent() {
+    let mut machine = running();
+
+    block_on(machine.handle(Input::Fold, &mut ()));
+
+    assert_eq!(
+        machine.trace,
+        [
+            "dispatch spinning",
+            "before transition",
+            "exit spinning",
+            "enter folding",
+            "after transition",
+            "before completion folding",
+            "after completion folding",
+        ]
+    );
+
+    machine.inner_mut().trace.clear();
+
+    assert_eq!(block_on(machine.handle(Input::Ignore, &mut ())), None);
+    assert_eq!(machine.trace, ["dispatch folding", "handler folding"]);
+    assert_eq!(machine.state(), &Spot::Folded);
 }

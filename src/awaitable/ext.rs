@@ -367,40 +367,72 @@ fn superstate_at_level<M: IntoStateMachine>(
 }
 
 /// Await the root's [`before_completion`](IntoStateMachine::before_completion)
-/// hook on the leaf `state`.
-pub(crate) async fn before_leaf_completion<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+/// hook on the node `level` levels above `state`, where level `0` is `state`
+/// itself.
+///
+/// Does nothing if `level` is not smaller than the depth of `state`.
+pub(crate) async fn before_completion_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
     state: &mut M::State,
     shared_storage: &mut M,
     context: &mut M::Context<'ctx, 'data>,
+    level: usize,
 ) {
-    shared_storage
-        .before_completion(StateOrSuperstate::State(&*state), context)
-        .await;
+    if level == 0 {
+        shared_storage
+            .before_completion(StateOrSuperstate::State(&*state), context)
+            .await;
+    } else if let Some(superstate) = superstate_at_level::<M>(state, level) {
+        shared_storage
+            .before_completion(StateOrSuperstate::Superstate(&superstate), context)
+            .await;
+    }
 }
 
 /// Await the root's [`after_completion`](IntoStateMachine::after_completion)
-/// hook on the leaf `state`.
-pub(crate) async fn after_leaf_completion<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+/// hook on the node `level` levels above `state`, where level `0` is `state`
+/// itself.
+///
+/// Does nothing if `level` is not smaller than the depth of `state`.
+pub(crate) async fn after_completion_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
     state: &mut M::State,
     shared_storage: &mut M,
     context: &mut M::Context<'ctx, 'data>,
+    level: usize,
 ) {
-    shared_storage
-        .after_completion(StateOrSuperstate::State(&*state), context)
-        .await;
+    if level == 0 {
+        shared_storage
+            .after_completion(StateOrSuperstate::State(&*state), context)
+            .await;
+    } else if let Some(superstate) = superstate_at_level::<M>(state, level) {
+        shared_storage
+            .after_completion(StateOrSuperstate::Superstate(&superstate), context)
+            .await;
+    }
 }
 
-/// Await the completion function of the leaf `state` and return the decision
-/// it took, with the leaf as the handling node.
-pub(crate) async fn complete_leaf<'ctx, 'data: 'ctx, M: IntoStateMachine>(
+/// Await the completion function of the node `level` levels above `state`,
+/// where level `0` is `state` itself, and return the decision it took with
+/// that node as the handling node.
+///
+/// A `level` that is not smaller than the depth of `state` names no node:
+/// nothing runs, and the decision consumes the completion event.
+pub(crate) async fn complete_level<'ctx, 'data: 'ctx, M: IntoStateMachine>(
     state: &mut M::State,
     shared_storage: &mut M,
     context: &mut M::Context<'ctx, 'data>,
+    level: usize,
 ) -> Decision<M> {
     let leaf_depth = state_depth::<M>(state);
-    let outcome = state.__complete(shared_storage, context).await;
 
-    Decision::completion(outcome, leaf_depth)
+    let outcome = if level == 0 {
+        state.__complete(shared_storage, context).await
+    } else if let Some(mut superstate) = superstate_at_level::<M>(state, level) {
+        superstate.__complete(shared_storage, context).await
+    } else {
+        NodeOutcome::Handled
+    };
+
+    Decision::completion(outcome, leaf_depth.saturating_sub(level))
 }
 
 /// Await the initial effect of the superstate `level` levels above `state`.
