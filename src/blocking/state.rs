@@ -73,7 +73,7 @@ pub trait State<M: IntoStateMachine>: Sized {
     /// alone: [`Outcome::Handled`] consumes it, while [`Outcome::Transition`]
     /// and [`Outcome::LocalTransition`] fire a completion transition that this
     /// leaf handles, after which the new configuration completes in turn. A
-    /// final leaf never runs this function.
+    /// final leaf never runs this function: its superstate completes instead.
     ///
     /// The default implementation returns [`Outcome::Handled`].
     ///
