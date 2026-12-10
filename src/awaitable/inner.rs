@@ -174,12 +174,18 @@ impl<M: IntoStateMachine> Pending<M> {
     /// the active leaf `state` raises once a change to it has finished.
     ///
     /// A non-final leaf completes itself, and a final leaf completes its
-    /// superstate. A top-level final leaf has no superstate and raises no
-    /// completion.
-    fn completion(state: &mut M::State) -> Option<Self> {
+    /// superstate. A top-level final leaf completes the machine instead: it
+    /// records [`Termination::Completed`] in `termination`, runs no completion
+    /// hook and leaves no record.
+    fn completion(
+        state: &mut M::State,
+        termination: &mut Option<Termination<M::ExitPoint>>,
+    ) -> Option<Self> {
         let is_final = state.is_final();
 
         if is_final && StateExt::<M>::depth(state) == 1 {
+            *termination = Some(Termination::Completed);
+
             return None;
         }
 
@@ -512,7 +518,7 @@ impl<M: IntoStateMachine> Inner<M> {
                         // The step that finishes the entry records the
                         // completion, so a dropped future cannot lose the
                         // completion event in between.
-                        *slot = Pending::completion(state);
+                        *slot = Pending::completion(state, termination);
                     } else {
                         *slot = None;
                     }
@@ -606,7 +612,7 @@ impl<M: IntoStateMachine> Inner<M> {
                     }
                     Phase::AfterHook { .. } => {
                         *source = None;
-                        *slot = Pending::completion(state);
+                        *slot = Pending::completion(state, termination);
                     }
                 },
                 Pending::Completion { level, phase } => match phase {
