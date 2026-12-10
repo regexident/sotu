@@ -107,22 +107,22 @@ note: method defined here
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
-   |
-25 | #[state_machine(initial = State::idle(), context = u16)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   | |
-   | expected `&mut u8`, found `&mut u16`
-   | arguments to this function are incorrect
-   |
-   = note: expected mutable reference `&mut u8`
-              found mutable reference `&mut u16`
+   --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
+    |
+ 25 | #[state_machine(initial = State::idle(), context = u16)]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | expected `&mut u8`, found `&mut u16`
+    | arguments to this function are incorrect
+    |
+    = note: expected mutable reference `&mut u8`
+               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/state.rs:<ROW>:<COL>
-   |
-99 |     fn __dispatch<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^
-   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+   --> /src/blocking/state.rs:<ROW>:<COL>
+    |
+100 |     fn __dispatch<'ctx, 'data: 'ctx>(
+    |        ^^^^^^^^^^
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
   --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
@@ -174,7 +174,7 @@ error[E0308]: mismatched types
 note: method defined here
    --> /src/blocking/state.rs:<ROW>:<COL>
     |
-128 |     fn __before_internal_transition<'ctx, 'data: 'ctx>(
+129 |     fn __before_internal_transition<'ctx, 'data: 'ctx>(
     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -210,7 +210,7 @@ error[E0308]: mismatched types
 note: method defined here
    --> /src/blocking/state.rs:<ROW>:<COL>
     |
-139 |     fn __after_internal_transition<'ctx, 'data: 'ctx>(
+140 |     fn __after_internal_transition<'ctx, 'data: 'ctx>(
     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -264,27 +264,27 @@ error[E0308]: mismatched types
 note: method defined here
    --> /src/blocking/superstate.rs:<ROW>:<COL>
     |
-122 |     fn __run_initial_effect<'ctx, 'data: 'ctx>(
+156 |     fn __run_initial_effect<'ctx, 'data: 'ctx>(
     |        ^^^^^^^^^^^^^^^^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
-   |
-25 | #[state_machine(initial = State::idle(), context = u16)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   | |
-   | expected `&mut u8`, found `&mut u16`
-   | arguments to this function are incorrect
-   |
-   = note: expected mutable reference `&mut u8`
-              found mutable reference `&mut u16`
+   --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
+    |
+ 25 | #[state_machine(initial = State::idle(), context = u16)]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | expected `&mut u8`, found `&mut u16`
+    | arguments to this function are incorrect
+    |
+    = note: expected mutable reference `&mut u8`
+               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/superstate.rs:<ROW>:<COL>
-   |
-74 |     fn __dispatch<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^
-   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+   --> /src/blocking/superstate.rs:<ROW>:<COL>
+    |
+108 |     fn __dispatch<'ctx, 'data: 'ctx>(
+    |        ^^^^^^^^^^
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 For more information about this error, try `rustc --explain E0308`.
 error: could not compile `<CRATE>` (bin "<BIN>") due to <N> previous errors

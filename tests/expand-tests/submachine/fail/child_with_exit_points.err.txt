@@ -72,7 +72,7 @@ note: required by a bound in `__initial_entries`
  19 | pub trait Superstate<M: IntoStateMachine> {
     |                         ^^^^^^^^^^^^^^^^ required by this bound in `Superstate::__initial_entries`
 ...
-137 |     fn __initial_entries(&self) -> <M::Mounts as Mounts<M>>::Entries {
+171 |     fn __initial_entries(&self) -> <M::Mounts as Mounts<M>>::Entries {
     |        ----------------- required by a bound in this associated function
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
