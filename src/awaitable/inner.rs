@@ -5,7 +5,7 @@ use crate::private::{EntryStep, ExitProgress, Mounts};
 use crate::{Decision, StateTarget, Target, Termination};
 
 use super::ext::{
-    after_leaf_completion, before_leaf_completion, complete_leaf, leave_silently,
+    after_completion_level, before_completion_level, complete_level, leave_silently,
     merge_initial_entries_level, run_initial_effect_level,
 };
 use super::{IntoStateMachine, State, StateExt};
@@ -60,8 +60,12 @@ pub(crate) enum Pending<M: IntoStateMachine> {
         nesting: usize,
         phase: Phase,
     },
-    /// Processing the completion event of the active leaf.
-    Completion { phase: CompletionPhase<M> },
+    /// Processing the completion event of the node `level` levels above the
+    /// active leaf, where level `0` is the leaf itself.
+    Completion {
+        level: usize,
+        phase: CompletionPhase<M>,
+    },
     /// Exiting the active leaf at `leaf_depth` down to `boundary_depth` and
     /// running the effects of `exits` before recording `termination`.
     ///
@@ -169,15 +173,20 @@ impl<M: IntoStateMachine> Pending<M> {
     /// Return the record of the completion event that the configuration of
     /// the active leaf `state` raises once a change to it has finished.
     ///
-    /// A non-final leaf completes itself. A final leaf raises no completion.
-    fn completion(state: &M::State) -> Option<Self> {
-        if state.is_final() {
-            None
-        } else {
-            Some(Self::Completion {
-                phase: CompletionPhase::BeforeHook { completed: 0 },
-            })
+    /// A non-final leaf completes itself, and a final leaf completes its
+    /// superstate. A top-level final leaf has no superstate and raises no
+    /// completion.
+    fn completion(state: &mut M::State) -> Option<Self> {
+        let is_final = state.is_final();
+
+        if is_final && StateExt::<M>::depth(state) == 1 {
+            return None;
         }
+
+        Some(Self::Completion {
+            level: usize::from(is_final),
+            phase: CompletionPhase::BeforeHook { completed: 0 },
+        })
     }
 }
 
@@ -600,14 +609,15 @@ impl<M: IntoStateMachine> Inner<M> {
                         *slot = Pending::completion(state);
                     }
                 },
-                Pending::Completion { phase } => match phase {
+                Pending::Completion { level, phase } => match phase {
                     CompletionPhase::BeforeHook { completed } if *completed == 0 => {
-                        before_leaf_completion::<M>(state, shared_storage, context).await;
+                        before_completion_level::<M>(state, shared_storage, context, *level).await;
                         *completed += 1;
                     }
                     CompletionPhase::BeforeHook { .. } => *phase = CompletionPhase::Function,
                     CompletionPhase::Function => {
-                        let decision = complete_leaf::<M>(state, shared_storage, context).await;
+                        let decision =
+                            complete_level::<M>(state, shared_storage, context, *level).await;
 
                         *phase = CompletionPhase::AfterHook {
                             completed: 0,
@@ -615,12 +625,13 @@ impl<M: IntoStateMachine> Inner<M> {
                         };
                     }
                     CompletionPhase::AfterHook { completed, .. } if *completed == 0 => {
-                        after_leaf_completion::<M>(state, shared_storage, context).await;
+                        after_completion_level::<M>(state, shared_storage, context, *level).await;
                         *completed += 1;
                     }
                     CompletionPhase::AfterHook { .. } => {
                         if let Some(Pending::Completion {
                             phase: CompletionPhase::AfterHook { decision, .. },
+                            ..
                         }) = slot.take()
                         {
                             *slot = Pending::carry_out(state, decision);

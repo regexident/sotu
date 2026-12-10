@@ -72,9 +72,48 @@ pub trait Superstate<M: IntoStateMachine> {
     /// `Self`.
     fn same_state(&self, other: &M::Superstate<'_>) -> bool;
 
+    /// Decide the completion transition of this superstate.
+    ///
+    /// The machine calls this function after every initialization, restart or
+    /// transition that ends at a final state directly inside this superstate.
+    /// The completion event belongs to this superstate alone:
+    /// [`Outcome::Handled`] consumes it, while [`Outcome::Transition`] and
+    /// [`Outcome::LocalTransition`] fire a completion transition that this
+    /// superstate handles, after which the new configuration completes in
+    /// turn.
+    ///
+    /// The machine awaits the returned future. The default implementation
+    /// returns a future that completes immediately with [`Outcome::Handled`].
+    ///
+    /// # Panics
+    ///
+    /// Returning [`Outcome::Super`] is a logic error: the machine panics in
+    /// debug builds with the message ``completion function returned `Super` ``
+    /// and treats it as [`Outcome::Handled`] in release builds.
+    fn call_completion<'ctx, 'data: 'ctx>(
+        &mut self,
+        _shared_storage: &mut M,
+        _context: &mut M::Context<'ctx, 'data>,
+    ) -> impl Future<Output = Outcome<M>> {
+        core::future::ready(Outcome::Handled)
+    }
+
     #[doc(hidden)]
     fn __is_addressed(&self, event: M::Event) -> (bool, M::Event) {
         (true, event)
+    }
+
+    #[doc(hidden)]
+    fn __complete<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut M,
+        context: &mut M::Context<'ctx, 'data>,
+    ) -> impl Future<Output = NodeOutcome<M>> {
+        async move {
+            let outcome = self.call_completion(shared_storage, context).await;
+
+            NodeOutcome::from_completion(outcome)
+        }
     }
 
     /// Leave this node without running its exit action.
