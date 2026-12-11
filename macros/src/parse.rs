@@ -693,6 +693,8 @@ pub(crate) struct SuperstateArgs {
     pub(crate) entry_action: Option<Ident>,
     /// The action to run when the superstate is exited.
     pub(crate) exit_action: Option<Ident>,
+    /// The completion function to run when the superstate completes.
+    pub(crate) completion: Option<Ident>,
     /// The value of the `initial` key, which names an `#[initial]` function or
     /// is an expression for the target of a transition without effect.
     pub(crate) initial: Option<Expr>,
@@ -884,6 +886,7 @@ impl SuperstateArgs {
         "superstate",
         "entry_action",
         "exit_action",
+        "completion",
         "initial",
         "local_storage",
     ];
@@ -904,6 +907,8 @@ impl SuperstateArgs {
             self.superstate = Some(ident);
         } else if key == "entry_action" {
             self.entry_action = Some(ident);
+        } else if key == "completion" {
+            self.completion = Some(ident);
         } else {
             self.exit_action = Some(ident);
         }

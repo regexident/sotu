@@ -277,6 +277,9 @@ pub(crate) struct SuperstateIr {
     pub(crate) entry_actions: Option<ActionDispatchIr>,
     /// The body of `call_exit_action`, if any superstate has an exit action.
     pub(crate) exit_actions: Option<ActionDispatchIr>,
+    /// The body of `call_completion`, if any superstate names a completion
+    /// function.
+    pub(crate) completions: Option<ActionDispatchIr>,
     /// The body of `superstate`.
     pub(crate) parents: ParentDispatchIr,
     /// The body of a function that consumes a superstate and returns its
@@ -998,6 +1001,7 @@ fn lower_superstate(model: &Model, ty: NodeTypeIr, state: NodeTypeIr) -> Superst
             superstate.entry_action.as_ref()
         }),
         exit_actions: lower_superstate_actions(model, |superstate| superstate.exit_action.as_ref()),
+        completions: lower_superstate_completions(model),
         parents: lower_superstate_parents(model, ty.clone(), |field| {
             (model.mode == Mode::Blocking).then(|| reborrow(field))
         }),
@@ -1237,6 +1241,16 @@ fn lower_state_completions(model: &Model) -> Option<ActionDispatchIr> {
         variant: &state.variant,
         fields: &state.fields,
         action: state.completion.as_ref(),
+    });
+
+    lower_action_dispatch(&model.completion_functions, nodes.collect())
+}
+
+fn lower_superstate_completions(model: &Model) -> Option<ActionDispatchIr> {
+    let nodes = model.superstates.iter().map(|superstate| ActionNode {
+        variant: &superstate.variant,
+        fields: &superstate.fields,
+        action: superstate.completion.as_ref(),
     });
 
     lower_action_dispatch(&model.completion_functions, nodes.collect())

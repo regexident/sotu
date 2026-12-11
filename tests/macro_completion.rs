@@ -107,13 +107,20 @@ mod washer {
             Handled
         }
 
-        #[superstate(initial = State::washed())]
+        #[superstate(initial = State::washed(), completion = washing_done)]
         fn washing() -> Outcome<Self> {
             Super
         }
 
         #[final_state(superstate = washing)]
         fn washed() {}
+
+        #[completion]
+        fn washing_done() -> Outcome<Self> {
+            trace::record("complete washing");
+
+            Transition(State::idle().into(), Effect::Spin)
+        }
     }
 }
 
@@ -147,6 +154,19 @@ fn generated_completion_returning_handled_stays() {
         trace::take(),
         ["effect spin", "enter rinsing", "complete rinsing"]
     );
+}
+
+#[test]
+fn superstate_entered_into_its_final_state_completes() {
+    let mut machine = washer::Washer::default().state_machine();
+
+    machine.handle(washer::Finish, &mut ());
+
+    assert_eq!(
+        trace::take(),
+        ["effect spin", "complete washing", "effect spin"]
+    );
+    assert_eq!(machine.state(), &washer::State::Idle {});
 }
 
 #[test]

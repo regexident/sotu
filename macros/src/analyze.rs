@@ -178,6 +178,8 @@ pub(crate) struct SuperstateModel {
     pub(crate) entry_action: Option<Ident>,
     /// The action to run when the superstate is exited.
     pub(crate) exit_action: Option<Ident>,
+    /// The completion function to run when the superstate completes.
+    pub(crate) completion: Option<Ident>,
     /// The initial transition of the superstate, for which the generated
     /// `initial` constructor exists.
     pub(crate) initial: Option<InitialSource>,
@@ -1763,6 +1765,7 @@ fn analyze_superstate(
         fields,
         entry_action: arguments.entry_action,
         exit_action: arguments.exit_action,
+        completion: arguments.completion,
         initial: arguments
             .initial
             .map(|expression| initial_source(expression, initial_functions)),

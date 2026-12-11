@@ -2485,6 +2485,7 @@ fn superstate_dispatch_impl(
         arms,
         entry_actions,
         exit_actions,
+        completions,
         parents,
         consuming_parents: _,
     } = superstate;
@@ -2572,6 +2573,17 @@ fn superstate_dispatch_impl(
     let boundary =
         (!mounts.is_empty()).then(|| superstate_boundary_methods(superstate, mounts, mode));
 
+    let completion = completions.as_ref().map(|completions| {
+        completion_method(
+            name,
+            shared_storage,
+            context_type,
+            completions,
+            mounts,
+            mode,
+        )
+    });
+
     let initial_effect = superstate_initial_effect_method(superstate, mounts);
 
     let run_initial_effect = (!mounts.is_empty())
@@ -2608,6 +2620,8 @@ fn superstate_dispatch_impl(
             #entry_action
 
             #exit_action
+
+            #completion
 
             #initial_effect
 
