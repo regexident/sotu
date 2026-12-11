@@ -1226,12 +1226,39 @@ fn lower_superstate_actions(
     lower_action_dispatch(&model.actions, nodes.collect())
 }
 
-/// Lower the method that runs the action attached to each of `nodes`.
+/// A function of the impl block that a node names to run for itself.
+trait NodeFunction {
+    /// Return the name of the function.
+    fn name(&self) -> &Ident;
+
+    /// Return the classified inputs of the function, in declaration order.
+    fn inputs(&self) -> &[InputKind];
+
+    /// Return whether the function is an `async fn`.
+    fn is_async(&self) -> bool;
+}
+
+impl NodeFunction for ActionModel {
+    fn name(&self) -> &Ident {
+        &self.name
+    }
+
+    fn inputs(&self) -> &[InputKind] {
+        &self.inputs
+    }
+
+    fn is_async(&self) -> bool {
+        self.is_async
+    }
+}
+
+/// Lower the method that runs the function among `functions` that each of
+/// `nodes` names.
 ///
-/// Returns `None` when no node has an action, which keeps the no-op default of
+/// Returns `None` when no node names a function, which keeps the default of
 /// the trait.
-fn lower_action_dispatch(
-    actions: &[ActionModel],
+fn lower_action_dispatch<F: NodeFunction>(
+    functions: &[F],
     nodes: Vec<ActionNode<'_>>,
 ) -> Option<ActionDispatchIr> {
     if nodes.iter().all(|node| node.action.is_none()) {
@@ -1241,14 +1268,14 @@ fn lower_action_dispatch(
     let resolve = |node: &ActionNode<'_>| {
         let name = node.action?;
 
-        actions.iter().find(|action| action.name == *name)
+        functions.iter().find(|function| function.name() == name)
     };
 
     let takes = |input: &InputKind| {
         nodes
             .iter()
             .filter_map(&resolve)
-            .any(|action| action.inputs.contains(input))
+            .any(|function| function.inputs().contains(input))
     };
 
     let arms = nodes
@@ -1263,11 +1290,15 @@ fn lower_action_dispatch(
     })
 }
 
-fn lower_action_arm(node: &ActionNode<'_>, action: Option<&ActionModel>) -> ActionArmIr {
-    match action {
-        Some(action) => ActionArmIr {
-            pattern: lower_pattern(node.variant, node.fields, &action.inputs),
-            call: Some(lower_call(&action.name, &action.inputs, action.is_async)),
+fn lower_action_arm<F: NodeFunction>(node: &ActionNode<'_>, function: Option<&F>) -> ActionArmIr {
+    match function {
+        Some(function) => ActionArmIr {
+            pattern: lower_pattern(node.variant, node.fields, function.inputs()),
+            call: Some(lower_call(
+                function.name(),
+                function.inputs(),
+                function.is_async(),
+            )),
         },
         None => ActionArmIr {
             pattern: lower_pattern(node.variant, node.fields, &[]),
