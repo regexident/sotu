@@ -2,9 +2,13 @@
 //!
 //! Nothing in this module is public API, and it may change in any release.
 
+#[cfg(feature = "async")]
+mod bridge;
 mod mode;
 mod mounts;
 
+#[cfg(feature = "async")]
+pub use bridge::Bridge;
 #[cfg(feature = "async")]
 pub use mode::Awaitable;
 pub use mode::{Blocking, ModeTypes, SubmachineContext, SubmachineSuperstate};
