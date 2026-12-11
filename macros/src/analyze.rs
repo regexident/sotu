@@ -4914,4 +4914,50 @@ mod tests {
             ["final states belong to a superstate of the same machine"]
         );
     }
+
+    #[test]
+    fn completion_function_generics_are_reported() {
+        let mut item: ItemImpl = parse_quote! {
+            impl Washer {
+                #[completion]
+                fn rinsed<T>() -> Outcome<Self> {
+                    Handled
+                }
+
+                #[completion]
+                fn unloaded() -> Outcome<Self> where Self: Sized {
+                    Handled
+                }
+            }
+        };
+
+        let (_, errors) = collect_nodes(&mut item, &names());
+
+        assert_eq!(
+            messages(errors),
+            ["completion functions can not define their generics themselves"]
+        );
+    }
+
+    #[test]
+    fn completion_function_with_submachine_is_reported() {
+        let mut item: ItemImpl = parse_quote! {
+            impl Washer {
+                #[completion]
+                fn rinsed(submachine: &mut door::Door) -> Outcome<Self> {
+                    Handled
+                }
+            }
+        };
+
+        let (_, errors) = collect_nodes(&mut item, &names());
+
+        assert_eq!(
+            messages(errors),
+            [
+                "`submachine` is only available on submachine handlers, their actions and exit \
+                 point handlers"
+            ]
+        );
+    }
 }
