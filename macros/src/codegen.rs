@@ -698,6 +698,8 @@ fn hook_methods(machine: &MachineIr, mode: Mode) -> TokenStream {
         after_dispatch,
         before_transition,
         after_transition,
+        before_completion,
+        after_completion,
     } = &machine.hooks;
 
     let before_dispatch = before_dispatch
@@ -716,6 +718,14 @@ fn hook_methods(machine: &MachineIr, mode: Mode) -> TokenStream {
         .as_ref()
         .map(|path| transition_hook(machine, &format_ident!("after_transition"), path, mode));
 
+    let before_completion = before_completion
+        .as_ref()
+        .map(|path| completion_hook(machine, &format_ident!("before_completion"), path, mode));
+
+    let after_completion = after_completion
+        .as_ref()
+        .map(|path| completion_hook(machine, &format_ident!("after_completion"), path, mode));
+
     quote! {
         #before_dispatch
 
@@ -724,6 +734,10 @@ fn hook_methods(machine: &MachineIr, mode: Mode) -> TokenStream {
         #before_transition
 
         #after_transition
+
+        #before_completion
+
+        #after_completion
     }
 }
 
@@ -738,17 +752,7 @@ fn dispatch_hook(machine: &MachineIr, method: &Ident, path: &Path, mode: Mode) -
 
     let state = state_type(state);
     let module = mode_module(mode);
-
-    // The future that the awaitable trait method returns captures the lifetime
-    // in `Self::Superstate<'_>`, and a lifetime that appears only in a
-    // projection is early-bound. The impl names the superstate through the
-    // same projection, so that it declares the same lifetime parameters.
-    let superstate = match (mode, superstate) {
-        (Mode::Awaitable, _) => quote!(<Self as #module::IntoStateMachine>::Superstate<'_>),
-        (Mode::Blocking, Some(ty)) => superstate_type(ty, &quote!('_)),
-        (Mode::Blocking, None) => quote!(()),
-    };
-
+    let superstate = hook_superstate_type(superstate.as_ref(), mode);
     let output = method_output(mode, None);
 
     quote! {
@@ -760,6 +764,46 @@ fn dispatch_hook(machine: &MachineIr, method: &Ident, path: &Path, mode: Mode) -
         ) #output {
             #module::DispatchHook::call_dispatch_hook(&(#path), self, node, event, context)
         }
+    }
+}
+
+fn completion_hook(machine: &MachineIr, method: &Ident, path: &Path, mode: Mode) -> TokenStream {
+    let MachineIr {
+        context_type,
+        state,
+        superstate,
+        ..
+    } = machine;
+
+    let state = state_type(state);
+    let module = mode_module(mode);
+    let superstate = hook_superstate_type(superstate.as_ref(), mode);
+    let output = method_output(mode, None);
+
+    quote! {
+        fn #method<'ctx, 'data: 'ctx>(
+            &mut self,
+            node: ::sotu::StateOrSuperstate<'_, #state, #superstate>,
+            context: &mut #context_type,
+        ) #output {
+            #module::CompletionHook::call_completion_hook(&(#path), self, node, context)
+        }
+    }
+}
+
+/// Returns the superstate type that the node parameter of a hook method names
+/// in `mode`.
+fn hook_superstate_type(superstate: Option<&NodeTypeIr>, mode: Mode) -> TokenStream {
+    let module = mode_module(mode);
+
+    // The future that the awaitable trait method returns captures the lifetime
+    // in `Self::Superstate<'_>`, and a lifetime that appears only in a
+    // projection is early-bound. The impl names the superstate through the
+    // same projection, so that it declares the same lifetime parameters.
+    match (mode, superstate) {
+        (Mode::Awaitable, _) => quote!(<Self as #module::IntoStateMachine>::Superstate<'_>),
+        (Mode::Blocking, Some(ty)) => superstate_type(ty, &quote!('_)),
+        (Mode::Blocking, None) => quote!(()),
     }
 }
 

@@ -128,6 +128,10 @@ pub(crate) struct HooksModel {
     pub(crate) before_transition: Option<Path>,
     /// The function called just after a transition ran its entry actions.
     pub(crate) after_transition: Option<Path>,
+    /// The function called just before a completing node's completion function.
+    pub(crate) before_completion: Option<Path>,
+    /// The function called just after a completing node's completion function.
+    pub(crate) after_completion: Option<Path>,
 }
 
 /// A state handler of the machine.
@@ -490,6 +494,8 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         after_dispatch: arguments.after_dispatch,
         before_transition: arguments.before_transition,
         after_transition: arguments.after_transition,
+        before_completion: arguments.before_completion,
+        after_completion: arguments.after_completion,
     };
 
     let nodes = AsyncItems {
@@ -2601,6 +2607,8 @@ fn machine_mode(
         &hooks.after_dispatch,
         &hooks.before_transition,
         &hooks.after_transition,
+        &hooks.before_completion,
+        &hooks.after_completion,
     ];
 
     let has_async_hook = hook_paths
