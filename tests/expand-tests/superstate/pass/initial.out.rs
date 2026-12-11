@@ -127,8 +127,7 @@ mod borrowing {
     }
     impl ::sotu::private::Submachine for Blinker {
         type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
-        type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+        type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
             entry_point: Self::EntryPoint,
@@ -136,12 +135,12 @@ mod borrowing {
             match entry_point {}
         }
         fn __superstate_initial_entries<'sub>(
-            superstate: &Self::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
         where
             Self: 'sub,
         {
-            <Self::Superstate<
+            <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
                 'sub,
             > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
         }
@@ -257,8 +256,7 @@ mod field_less {
     }
     impl ::sotu::private::Submachine for Lamp {
         type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
-        type Superstate<'sub> = Superstate where Self: 'sub;
+        type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
             entry_point: Self::EntryPoint,
@@ -266,12 +264,12 @@ mod field_less {
             match entry_point {}
         }
         fn __superstate_initial_entries<'sub>(
-            superstate: &Self::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
         where
             Self: 'sub,
         {
-            <Self::Superstate<
+            <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
                 'sub,
             > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
         }

@@ -210,8 +210,7 @@ where
     U: Default,
 {
     type Event = Event<T>;
-    type Context<'ctx, 'data: 'ctx> = ();
-    type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
+    type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(
         entry_point: Self::EntryPoint,
@@ -219,12 +218,12 @@ where
         match entry_point {}
     }
     fn __superstate_initial_entries<'sub>(
-        superstate: &Self::Superstate<'sub>,
+        superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
     ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
     where
         Self: 'sub,
     {
-        <Self::Superstate<
+        <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
             'sub,
         > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
     }

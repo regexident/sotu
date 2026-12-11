@@ -60,8 +60,7 @@ impl<'a> ::sotu::blocking::State<Tagger<'a>> for State {
 }
 impl<'a> ::sotu::private::Submachine for Tagger<'a> {
     type Event = ();
-    type Context<'ctx, 'data: 'ctx> = Tagged<'ctx, 'data, 'a>;
-    type Superstate<'sub> = () where Self: 'sub;
+    type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(
         entry_point: Self::EntryPoint,
@@ -69,12 +68,12 @@ impl<'a> ::sotu::private::Submachine for Tagger<'a> {
         match entry_point {}
     }
     fn __superstate_initial_entries<'sub>(
-        superstate: &Self::Superstate<'sub>,
+        superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
     ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
     where
         Self: 'sub,
     {
-        <Self::Superstate<
+        <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
             'sub,
         > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
     }

@@ -205,8 +205,7 @@ mod door {
     }
     impl ::sotu::private::Submachine for Door {
         type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
-        type Superstate<'sub> = Superstate where Self: 'sub;
+        type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
             entry_point: Self::EntryPoint,
@@ -214,12 +213,12 @@ mod door {
             match entry_point {}
         }
         fn __superstate_initial_entries<'sub>(
-            superstate: &Self::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
         where
             Self: 'sub,
         {
-            <Self::Superstate<
+            <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
                 'sub,
             > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
         }
@@ -228,9 +227,7 @@ mod door {
     impl ::sotu::private::AwaitableSubmachine for Door {
         fn state_superstate<'sub>(
             state: &'sub mut <Self as ::sotu::Machine>::State,
-        ) -> ::core::option::Option<
-            <Self as ::sotu::private::Submachine>::Superstate<'sub>,
-        >
+        ) -> ::core::option::Option<::sotu::private::SubmachineSuperstate<'sub, Self>>
         where
             Self: 'sub,
         {
@@ -247,8 +244,8 @@ mod door {
             >>::same_state(first, second)
         }
         fn superstate_same<'first, 'second>(
-            first: &<Self as ::sotu::private::Submachine>::Superstate<'first>,
-            second: &<Self as ::sotu::private::Submachine>::Superstate<'second>,
+            first: &::sotu::private::SubmachineSuperstate<'first, Self>,
+            second: &::sotu::private::SubmachineSuperstate<'second, Self>,
         ) -> bool
         where
             Self: 'first + 'second,
@@ -271,7 +268,7 @@ mod door {
             >>::__is_addressed(state, event)
         }
         fn superstate_is_addressed<'sub>(
-            superstate: &<Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
             event: <Self as ::sotu::private::Submachine>::Event,
         ) -> (bool, <Self as ::sotu::private::Submachine>::Event)
         where
@@ -282,7 +279,7 @@ mod door {
             > as ::sotu::blocking::Superstate<Door>>::__is_addressed(superstate, event)
         }
         fn superstate_depth<'sub>(
-            superstate: &<Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         ) -> usize
         where
             Self: 'sub,
@@ -290,10 +287,8 @@ mod door {
             superstate.__depth()
         }
         fn superstate_parent<'sub>(
-            superstate: <Self as ::sotu::private::Submachine>::Superstate<'sub>,
-        ) -> ::core::option::Option<
-            <Self as ::sotu::private::Submachine>::Superstate<'sub>,
-        >
+            superstate: ::sotu::private::SubmachineSuperstate<'sub, Self>,
+        ) -> ::core::option::Option<::sotu::private::SubmachineSuperstate<'sub, Self>>
         where
             Self: 'sub,
         {
@@ -305,7 +300,7 @@ mod door {
             state: &mut <Self as ::sotu::Machine>::State,
             shared_storage: &mut Self,
             event: <Self as ::sotu::private::Submachine>::Event,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<
             Output = ::sotu::private::Dispatched<
                 Self,
@@ -319,10 +314,10 @@ mod door {
             )
         }
         fn dispatch_superstate<'ctx, 'data: 'ctx, 'sub>(
-            superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
             shared_storage: &mut Self,
             event: <Self as ::sotu::private::Submachine>::Event,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<
             Output = ::sotu::private::Dispatched<
                 Self,
@@ -343,7 +338,7 @@ mod door {
         fn enter_state<'ctx, 'data: 'ctx>(
             state: &mut <Self as ::sotu::Machine>::State,
             shared_storage: &mut Self,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
                 <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
@@ -354,7 +349,7 @@ mod door {
         fn exit_state<'ctx, 'data: 'ctx>(
             state: &mut <Self as ::sotu::Machine>::State,
             shared_storage: &mut Self,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
                 <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
@@ -363,9 +358,9 @@ mod door {
             )
         }
         fn enter_superstate<'ctx, 'data: 'ctx, 'sub>(
-            superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
             shared_storage: &mut Self,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()>
         where
             Self: 'sub,
@@ -379,9 +374,9 @@ mod door {
             )
         }
         fn exit_superstate<'ctx, 'data: 'ctx, 'sub>(
-            superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
             shared_storage: &mut Self,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()>
         where
             Self: 'sub,
@@ -396,7 +391,7 @@ mod door {
         }
         fn run_initial_effect<'ctx, 'data: 'ctx>(
             shared_storage: &mut Self,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             if let ::core::option::Option::Some(effect) = <Door as ::sotu::Machine>::initial_effect() {
                 <Door as ::sotu::blocking::IntoStateMachine>::call_effect(
@@ -408,9 +403,9 @@ mod door {
             ::core::future::ready(())
         }
         fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
-            superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
             shared_storage: &mut Self,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()>
         where
             Self: 'sub,
@@ -426,7 +421,7 @@ mod door {
         fn call_effect<'ctx, 'data: 'ctx>(
             shared_storage: &mut Self,
             effect: &<Self as ::sotu::Machine>::Effect,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
                 <Door as ::sotu::blocking::IntoStateMachine>::call_effect(
@@ -442,7 +437,7 @@ mod door {
                 Self,
             >>::Entries,
             depth: usize,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
                 <Door as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
@@ -459,7 +454,7 @@ mod door {
                 Self,
             >>::Exits,
             progress: ::sotu::private::ExitProgress,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
                 <Door as ::sotu::blocking::IntoStateMachine>::__run_next_due_exit(
@@ -471,7 +466,7 @@ mod door {
             )
         }
         fn leave_superstate_silently<'sub>(
-            superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
             shared_storage: &mut Self,
         )
         where
@@ -488,10 +483,10 @@ mod door {
             node: ::sotu::StateOrSuperstate<
                 '_,
                 <Self as ::sotu::Machine>::State,
-                <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+                ::sotu::private::SubmachineSuperstate<'sub, Self>,
             >,
             event: &<Self as ::sotu::private::Submachine>::Event,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()>
         where
             Self: 'sub,
@@ -510,10 +505,10 @@ mod door {
             node: ::sotu::StateOrSuperstate<
                 '_,
                 <Self as ::sotu::Machine>::State,
-                <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+                ::sotu::private::SubmachineSuperstate<'sub, Self>,
             >,
             event: &<Self as ::sotu::private::Submachine>::Event,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()>
         where
             Self: 'sub,
@@ -531,7 +526,7 @@ mod door {
             shared_storage: &mut Self,
             source: &<Self as ::sotu::Machine>::State,
             target: &<Self as ::sotu::Machine>::State,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
                 <Door as ::sotu::blocking::IntoStateMachine>::before_transition(
@@ -546,7 +541,7 @@ mod door {
             shared_storage: &mut Self,
             source: &<Self as ::sotu::Machine>::State,
             target: &<Self as ::sotu::Machine>::State,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
                 <Door as ::sotu::blocking::IntoStateMachine>::after_transition(
@@ -572,7 +567,7 @@ mod door {
             exit_levels: usize,
             nesting: usize,
             shared_storage: &mut Self,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
                 <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
@@ -594,7 +589,7 @@ mod door {
             exit_levels: usize,
             nesting: usize,
             shared_storage: &mut Self,
-            context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
         ) -> impl ::core::future::Future<Output = ()> {
             ::core::future::ready(
                 <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
@@ -818,9 +813,7 @@ impl State {
 }
 pub enum Superstate<'sub> {
     Loading(
-        ::sotu::SubmachineNode<
-            <door::Door as ::sotu::private::Submachine>::Superstate<'sub>,
-        >,
+        ::sotu::SubmachineNode<::sotu::private::SubmachineSuperstate<'sub, door::Door>>,
     ),
 }
 impl Superstate<'_> {
@@ -2274,8 +2267,7 @@ where
 }
 impl ::sotu::private::Submachine for Hall {
     type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = u32;
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    type Mode = ::sotu::private::Awaitable;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(
         entry_point: Self::EntryPoint,
@@ -2283,12 +2275,12 @@ impl ::sotu::private::Submachine for Hall {
         match entry_point {}
     }
     fn __superstate_initial_entries<'sub>(
-        superstate: &Self::Superstate<'sub>,
+        superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
     ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
     where
         Self: 'sub,
     {
-        <Self::Superstate<
+        <<Self as ::sotu::awaitable::IntoStateMachine>::Superstate<
             'sub,
         > as ::sotu::awaitable::Superstate<Self>>::__initial_entries(superstate)
     }
@@ -2300,7 +2292,7 @@ where
 {
     fn state_superstate<'sub>(
         state: &'sub mut <Self as ::sotu::Machine>::State,
-    ) -> ::core::option::Option<<Self as ::sotu::private::Submachine>::Superstate<'sub>>
+    ) -> ::core::option::Option<::sotu::private::SubmachineSuperstate<'sub, Self>>
     where
         Self: 'sub,
     {
@@ -2317,8 +2309,8 @@ where
         >>::same_state(first, second)
     }
     fn superstate_same<'first, 'second>(
-        first: &<Self as ::sotu::private::Submachine>::Superstate<'first>,
-        second: &<Self as ::sotu::private::Submachine>::Superstate<'second>,
+        first: &::sotu::private::SubmachineSuperstate<'first, Self>,
+        second: &::sotu::private::SubmachineSuperstate<'second, Self>,
     ) -> bool
     where
         Self: 'first + 'second,
@@ -2341,7 +2333,7 @@ where
         >>::__is_addressed(state, event)
     }
     fn superstate_is_addressed<'sub>(
-        superstate: &<Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         event: <Self as ::sotu::private::Submachine>::Event,
     ) -> (bool, <Self as ::sotu::private::Submachine>::Event)
     where
@@ -2352,7 +2344,7 @@ where
         > as ::sotu::awaitable::Superstate<Hall>>::__is_addressed(superstate, event)
     }
     fn superstate_depth<'sub>(
-        superstate: &<Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
     ) -> usize
     where
         Self: 'sub,
@@ -2360,8 +2352,8 @@ where
         superstate.__depth()
     }
     fn superstate_parent<'sub>(
-        superstate: <Self as ::sotu::private::Submachine>::Superstate<'sub>,
-    ) -> ::core::option::Option<<Self as ::sotu::private::Submachine>::Superstate<'sub>>
+        superstate: ::sotu::private::SubmachineSuperstate<'sub, Self>,
+    ) -> ::core::option::Option<::sotu::private::SubmachineSuperstate<'sub, Self>>
     where
         Self: 'sub,
     {
@@ -2373,7 +2365,7 @@ where
         state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
         event: <Self as ::sotu::private::Submachine>::Event,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             Self,
@@ -2385,10 +2377,10 @@ where
         >>::__dispatch(state, shared_storage, event, context)
     }
     fn dispatch_superstate<'ctx, 'data: 'ctx, 'sub>(
-        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
         event: <Self as ::sotu::private::Submachine>::Event,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<
         Output = ::sotu::private::Dispatched<
             Self,
@@ -2407,7 +2399,7 @@ where
     fn enter_state<'ctx, 'data: 'ctx>(
         state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         <<Hall as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Hall,
@@ -2416,16 +2408,16 @@ where
     fn exit_state<'ctx, 'data: 'ctx>(
         state: &mut <Self as ::sotu::Machine>::State,
         shared_storage: &mut Self,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         <<Hall as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Hall,
         >>::call_exit_action(state, shared_storage, context)
     }
     fn enter_superstate<'ctx, 'data: 'ctx, 'sub>(
-        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()>
     where
         Self: 'sub,
@@ -2437,9 +2429,9 @@ where
         >>::call_entry_action(superstate, shared_storage, context)
     }
     fn exit_superstate<'ctx, 'data: 'ctx, 'sub>(
-        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()>
     where
         Self: 'sub,
@@ -2452,7 +2444,7 @@ where
     }
     fn run_initial_effect<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         async move {
             if let ::core::option::Option::Some(effect) = <Hall as ::sotu::Machine>::initial_effect() {
@@ -2466,9 +2458,9 @@ where
         }
     }
     fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
-        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()>
     where
         Self: 'sub,
@@ -2482,7 +2474,7 @@ where
     fn call_effect<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
         effect: &<Self as ::sotu::Machine>::Effect,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Hall as ::sotu::awaitable::IntoStateMachine>::call_effect(
             shared_storage,
@@ -2496,7 +2488,7 @@ where
             Self,
         >>::Entries,
         depth: usize,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Hall as ::sotu::awaitable::IntoStateMachine>::__run_entry_effect(
             shared_storage,
@@ -2511,7 +2503,7 @@ where
             Self,
         >>::Exits,
         progress: ::sotu::private::ExitProgress,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Hall as ::sotu::awaitable::IntoStateMachine>::__run_next_due_exit(
             shared_storage,
@@ -2521,7 +2513,7 @@ where
         )
     }
     fn leave_superstate_silently<'sub>(
-        superstate: &mut <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+        superstate: &mut ::sotu::private::SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
     )
     where
@@ -2538,10 +2530,10 @@ where
         node: ::sotu::StateOrSuperstate<
             '_,
             <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            ::sotu::private::SubmachineSuperstate<'sub, Self>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()>
     where
         Self: 'sub,
@@ -2558,10 +2550,10 @@ where
         node: ::sotu::StateOrSuperstate<
             '_,
             <Self as ::sotu::Machine>::State,
-            <Self as ::sotu::private::Submachine>::Superstate<'sub>,
+            ::sotu::private::SubmachineSuperstate<'sub, Self>,
         >,
         event: &<Self as ::sotu::private::Submachine>::Event,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()>
     where
         Self: 'sub,
@@ -2577,7 +2569,7 @@ where
         shared_storage: &mut Self,
         source: &<Self as ::sotu::Machine>::State,
         target: &<Self as ::sotu::Machine>::State,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Hall as ::sotu::awaitable::IntoStateMachine>::before_transition(
             shared_storage,
@@ -2590,7 +2582,7 @@ where
         shared_storage: &mut Self,
         source: &<Self as ::sotu::Machine>::State,
         target: &<Self as ::sotu::Machine>::State,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         <Hall as ::sotu::awaitable::IntoStateMachine>::after_transition(
             shared_storage,
@@ -2614,7 +2606,7 @@ where
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         <<Hall as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Hall,
@@ -2634,7 +2626,7 @@ where
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
-        context: &mut <Self as ::sotu::private::Submachine>::Context<'ctx, 'data>,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Self>,
     ) -> impl ::core::future::Future<Output = ()> {
         <<Hall as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Hall,

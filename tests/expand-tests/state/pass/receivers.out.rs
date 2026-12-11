@@ -92,8 +92,7 @@ mod mixed {
     }
     impl ::sotu::private::Submachine for Mixed {
         type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
-        type Superstate<'sub> = () where Self: 'sub;
+        type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
             entry_point: Self::EntryPoint,
@@ -101,12 +100,12 @@ mod mixed {
             match entry_point {}
         }
         fn __superstate_initial_entries<'sub>(
-            superstate: &Self::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
         where
             Self: 'sub,
         {
-            <Self::Superstate<
+            <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
                 'sub,
             > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
         }
@@ -178,8 +177,7 @@ mod stateless {
     }
     impl ::sotu::private::Submachine for Stateless {
         type Event = Event;
-        type Context<'ctx, 'data: 'ctx> = ();
-        type Superstate<'sub> = () where Self: 'sub;
+        type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
             entry_point: Self::EntryPoint,
@@ -187,12 +185,12 @@ mod stateless {
             match entry_point {}
         }
         fn __superstate_initial_entries<'sub>(
-            superstate: &Self::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
         where
             Self: 'sub,
         {
-            <Self::Superstate<
+            <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
                 'sub,
             > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
         }

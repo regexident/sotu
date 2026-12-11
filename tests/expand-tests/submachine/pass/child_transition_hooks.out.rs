@@ -103,8 +103,7 @@ mod pump {
     }
     impl ::sotu::private::Submachine for Pump {
         type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
-        type Superstate<'sub> = () where Self: 'sub;
+        type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
             entry_point: Self::EntryPoint,
@@ -112,12 +111,12 @@ mod pump {
             match entry_point {}
         }
         fn __superstate_initial_entries<'sub>(
-            superstate: &Self::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
         where
             Self: 'sub,
         {
-            <Self::Superstate<
+            <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
                 'sub,
             > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
         }
@@ -166,9 +165,7 @@ impl State {
 }
 pub enum Superstate<'sub> {
     Pumping(
-        ::sotu::SubmachineNode<
-            <pump::Pump as ::sotu::private::Submachine>::Superstate<'sub>,
-        >,
+        ::sotu::SubmachineNode<::sotu::private::SubmachineSuperstate<'sub, pump::Pump>>,
     ),
 }
 impl Superstate<'_> {
@@ -1415,8 +1412,7 @@ where
 }
 impl ::sotu::private::Submachine for Station {
     type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(
         entry_point: Self::EntryPoint,
@@ -1424,12 +1420,12 @@ impl ::sotu::private::Submachine for Station {
         match entry_point {}
     }
     fn __superstate_initial_entries<'sub>(
-        superstate: &Self::Superstate<'sub>,
+        superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
     ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
     where
         Self: 'sub,
     {
-        <Self::Superstate<
+        <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
             'sub,
         > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
     }
