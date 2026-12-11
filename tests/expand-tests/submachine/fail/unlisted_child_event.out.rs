@@ -1512,11 +1512,6 @@ impl House {
             <bell::Bell as ::sotu::private::Submachine>::Event,
         ) -> (Visited, <bell::Bell as ::sotu::private::Submachine>::Event),
     ) -> ::core::result::Result<(Visited, Event), Event> {
-        if !<<bell::Bell as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            Event,
-        >>::accepts(&event) {
-            return ::core::result::Result::Err(event);
-        }
         match <<bell::Bell as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
             Event,
         >>::project(event) {

@@ -1545,11 +1545,6 @@ impl Office {
             <printer::Printer as ::sotu::private::Submachine>::Event,
         ) -> (Visited, <printer::Printer as ::sotu::private::Submachine>::Event),
     ) -> ::core::result::Result<(Visited, ()), ()> {
-        if !<<printer::Printer as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            (),
-        >>::accepts(&event) {
-            return ::core::result::Result::Err(event);
-        }
         match <<printer::Printer as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
             (),
         >>::project(event) {

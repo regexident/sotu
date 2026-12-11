@@ -2305,11 +2305,6 @@ impl Hall {
             <door::Door as ::sotu::private::Submachine>::Event,
         ) -> (Visited, <door::Door as ::sotu::private::Submachine>::Event),
     ) -> ::core::result::Result<(Visited, ()), ()> {
-        if !<<door::Door as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            (),
-        >>::accepts(&event) {
-            return ::core::result::Result::Err(event);
-        }
         match <<door::Door as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
             (),
         >>::project(event) {

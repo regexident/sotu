@@ -1403,11 +1403,6 @@ mod outer {
                 <inner::Inner as ::sotu::private::Submachine>::Event,
             ) -> (Visited, <inner::Inner as ::sotu::private::Submachine>::Event),
         ) -> ::core::result::Result<(Visited, ()), ()> {
-            if !<<inner::Inner as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-                (),
-            >>::accepts(&event) {
-                return ::core::result::Result::Err(event);
-            }
             match <<inner::Inner as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
                 (),
             >>::project(event) {
@@ -2720,11 +2715,6 @@ impl Nest {
             <outer::Outer as ::sotu::private::Submachine>::Event,
         ) -> (Visited, <outer::Outer as ::sotu::private::Submachine>::Event),
     ) -> ::core::result::Result<(Visited, ()), ()> {
-        if !<<outer::Outer as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            (),
-        >>::accepts(&event) {
-            return ::core::result::Result::Err(event);
-        }
         match <<outer::Outer as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
             (),
         >>::project(event) {
