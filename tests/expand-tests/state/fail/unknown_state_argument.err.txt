@@ -1,4 +1,4 @@
-error: unknown argument `bogus`; expected one of: `name`, `superstate`, `entry_action`, `exit_action`, `local_storage`
+error: unknown argument `bogus`; expected one of: `name`, `superstate`, `entry_action`, `exit_action`, `completion`, `local_storage`
  --> /tests/expand-tests/state/fail/unknown_state_argument.rs:<ROW>:<COL>
   |
 7 |     #[state(bogus)]
