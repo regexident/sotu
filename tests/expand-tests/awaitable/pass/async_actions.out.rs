@@ -516,11 +516,12 @@ impl ::sotu::private::AwaitableSubmachine for Lamp {
     ) -> impl ::core::future::Future<Output = ()> {
         <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Lamp,
-        >>::__before_internal_transition(
+        >>::__internal_transition_hook(
             source,
             target,
             exit_levels,
             nesting,
+            ::sotu::private::TransitionPhase::Before,
             shared_storage,
             context,
         )
@@ -535,11 +536,12 @@ impl ::sotu::private::AwaitableSubmachine for Lamp {
     ) -> impl ::core::future::Future<Output = ()> {
         <<Lamp as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Lamp,
-        >>::__after_internal_transition(
+        >>::__internal_transition_hook(
             source,
             target,
             exit_levels,
             nesting,
+            ::sotu::private::TransitionPhase::After,
             shared_storage,
             context,
         )

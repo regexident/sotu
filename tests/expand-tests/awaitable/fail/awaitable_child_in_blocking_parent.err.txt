@@ -54,7 +54,7 @@ note: required for `Hall` to implement `sotu::blocking::IntoStateMachine`
 note: required by a bound in `BlockingSubmachine`
    --> /src/private.rs:<ROW>:<COL>
     |
-449 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
+459 | pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
     |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -325,26 +325,6 @@ note: method defined here
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
-    |
- 23 | #[state_machine(initial = State::idle())]
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    | |
-    | expected `&mut ...`, found `&mut ()`
-    | arguments to this function are incorrect
-    |
-    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-               found mutable reference `&mut ()`
-    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-   --> /src/blocking/state.rs:<ROW>:<COL>
-    |
-129 |     fn __before_internal_transition<'ctx, 'data: 'ctx>(
-    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
@@ -380,8 +360,8 @@ error[E0308]: mismatched types
 note: method defined here
    --> /src/blocking/state.rs:<ROW>:<COL>
     |
-140 |     fn __after_internal_transition<'ctx, 'data: 'ctx>(
-    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+132 |     fn __internal_transition_hook<'ctx, 'data: 'ctx>(
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
