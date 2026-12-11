@@ -5,7 +5,7 @@ use quote::ToTokens;
 use syn::ext::IdentExt;
 use syn::{
     Attribute, Expr, FnArg, Generics, Ident, ImplItem, ImplItemFn, ItemImpl, Meta, Pat, PatType,
-    Path, Type, Visibility, parse_quote,
+    Path, ReturnType, Type, Visibility, parse_quote,
 };
 
 use crate::event_derive::type_display;
@@ -627,6 +627,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                 ));
             }
             (ItemAttribute::FinalState(final_state_arguments), ImplItem::Fn(function)) => {
+                check_final_state_signature(function, &mut errors);
                 states.push(analyze_final_state(function, final_state_arguments));
             }
             (ItemAttribute::Superstate(superstate_arguments), ImplItem::Fn(function)) => {
@@ -941,6 +942,35 @@ fn check_superstate_references(
     }
 }
 
+/// Report every final state whose `superstate` link names a `#[submachine]`
+/// handler.
+///
+/// The leaves directly inside a mount node belong to the mounted machine, so a
+/// final state of this machine cannot complete it. A link that names no node
+/// at all is left to [`check_superstate_references`].
+fn check_final_state_parents(
+    states: &[StateModel],
+    mounts: &[MountModel],
+    errors: &mut Option<syn::Error>,
+) {
+    let links = states
+        .iter()
+        .filter(|state| state.is_final)
+        .filter_map(|state| state.superstate.as_ref());
+
+    for name in links {
+        if mounts.iter().any(|mount| mount.handler == *name) {
+            push_error(
+                errors,
+                syn::Error::new_spanned(
+                    name,
+                    "final states belong to a superstate of the same machine",
+                ),
+            );
+        }
+    }
+}
+
 /// Report every `exit_point_handler` of a mount that names no `#[exit_point_handler]`.
 fn check_exit_point_handler_references(
     mounts: &[MountModel],
@@ -1209,6 +1239,33 @@ fn check_signature(
 
     if role == Role::Submachine {
         check_mount_inputs(function, names, errors);
+    }
+}
+
+/// Report the inputs, the return type and the body of the final state
+/// `function`, which has no behavior of its own and is written `fn name() {}`.
+fn check_final_state_signature(function: &ImplItemFn, errors: &mut Option<syn::Error>) {
+    const NO_BEHAVIOR: &str = "final states have no behavior; write `fn name() {}`";
+
+    if !function.sig.inputs.is_empty() {
+        push_error(
+            errors,
+            syn::Error::new_spanned(&function.sig.inputs, "final states take no inputs"),
+        );
+    }
+
+    // A return type comes with a body that produces it, so a function reports
+    // its behavior once, at the return type when it has one.
+    if let ReturnType::Type(..) = function.sig.output {
+        push_error(
+            errors,
+            syn::Error::new_spanned(&function.sig.output, NO_BEHAVIOR),
+        );
+    } else if !function.block.stmts.is_empty() {
+        push_error(
+            errors,
+            syn::Error::new_spanned(&function.block, NO_BEHAVIOR),
+        );
     }
 }
 
@@ -2072,6 +2129,7 @@ fn check_links(
 ) {
     check_action_references(states, superstates, mounts, actions, errors);
     check_superstate_references(states, superstates, mounts, errors);
+    check_final_state_parents(states, mounts, errors);
     check_superstate_cycles(superstates, mounts, errors);
     check_superstate_fields(states, superstates, errors);
     check_superstate_storage(superstates, mounts, errors);
@@ -4697,6 +4755,83 @@ mod tests {
                 .attrs
                 .iter()
                 .any(|attribute| attribute.path().is_ident("doc"))
+        );
+    }
+
+    #[test]
+    fn final_state_with_inputs_is_reported() {
+        let mut item: ItemImpl = parse_quote! {
+            impl Washer {
+                #[final_state]
+                fn washed(&self) {}
+
+                #[final_state]
+                fn dried(event: &Event) {}
+            }
+        };
+
+        let (_, errors) = collect_nodes(&mut item, &names());
+
+        assert_eq!(
+            messages(errors),
+            ["final states take no inputs", "final states take no inputs"]
+        );
+    }
+
+    #[test]
+    fn final_state_with_behavior_is_reported() {
+        let mut item: ItemImpl = parse_quote! {
+            impl Washer {
+                #[final_state]
+                fn washed() -> u8 {
+                    0
+                }
+
+                #[final_state]
+                fn dried() {
+                    let _ = 1;
+                }
+            }
+        };
+
+        let (_, errors) = collect_nodes(&mut item, &names());
+
+        assert_eq!(
+            messages(errors),
+            [
+                "final states have no behavior; write `fn name() {}`",
+                "final states have no behavior; write `fn name() {}`",
+            ]
+        );
+    }
+
+    #[test]
+    fn final_state_in_a_mount_is_reported() {
+        let nodes = nodes(parse_quote! {
+            impl Washer {
+                #[submachine(machine = door::Door, field = door)]
+                fn loading() -> Outcome<Self> {
+                    Super
+                }
+
+                #[final_state(superstate = loading)]
+                fn done() {}
+            }
+        });
+
+        let mut errors = None;
+
+        check_superstate_references(
+            &nodes.states,
+            &nodes.superstates,
+            &nodes.mounts,
+            &mut errors,
+        );
+        check_final_state_parents(&nodes.states, &nodes.mounts, &mut errors);
+
+        assert_eq!(
+            messages(errors),
+            ["final states belong to a superstate of the same machine"]
         );
     }
 }
