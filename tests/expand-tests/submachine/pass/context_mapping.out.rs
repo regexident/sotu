@@ -1068,11 +1068,12 @@ where
             }
         }
     }
-    fn __before_internal_transition<'ctx, 'data: 'ctx>(
+    fn __internal_transition_hook<'ctx, 'data: 'ctx>(
         &mut self,
         target: &mut Self,
         exit_levels: usize,
         nesting: usize,
+        phase: ::sotu::private::TransitionPhase,
         shared_storage: &mut Office,
         context: &mut Writer<'ctx, 'data>,
     ) {
@@ -1094,12 +1095,24 @@ where
                     ::core::option::Option::Some(0) => {
                         {
                             let mut child_context = (map_context)(context);
-                            <printer::Printer as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                submachine,
-                                source,
-                                target,
-                                &mut child_context,
-                            )
+                            match phase {
+                                ::sotu::private::TransitionPhase::Before => {
+                                    <printer::Printer as ::sotu::blocking::IntoStateMachine>::before_transition(
+                                        submachine,
+                                        source,
+                                        target,
+                                        &mut child_context,
+                                    )
+                                }
+                                ::sotu::private::TransitionPhase::After => {
+                                    <printer::Printer as ::sotu::blocking::IntoStateMachine>::after_transition(
+                                        submachine,
+                                        source,
+                                        target,
+                                        &mut child_context,
+                                    )
+                                }
+                            }
                         };
                     }
                     ::core::option::Option::Some(deeper) => {
@@ -1107,65 +1120,12 @@ where
                             let mut child_context = (map_context)(context);
                             <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
                                 printer::Printer,
-                            >>::__before_internal_transition(
+                            >>::__internal_transition_hook(
                                 source,
                                 target,
                                 exit_levels,
                                 deeper,
-                                submachine,
-                                &mut child_context,
-                            )
-                        };
-                    }
-                    ::core::option::Option::None => {}
-                }
-            }
-        }
-    }
-    fn __after_internal_transition<'ctx, 'data: 'ctx>(
-        &mut self,
-        target: &mut Self,
-        exit_levels: usize,
-        nesting: usize,
-        shared_storage: &mut Office,
-        context: &mut Writer<'ctx, 'data>,
-    ) {
-        match (self, target) {
-            (State::Printing(source), State::Printing(target)) => {
-                if exit_levels
-                    > <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        printer::Printer,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    printer::Printer,
-                >::get_mut(&mut shared_storage.printer) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        {
-                            let mut child_context = (map_context)(context);
-                            <printer::Printer as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                submachine,
-                                source,
-                                target,
-                                &mut child_context,
-                            )
-                        };
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        {
-                            let mut child_context = (map_context)(context);
-                            <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
-                                printer::Printer,
-                            >>::__after_internal_transition(
-                                source,
-                                target,
-                                exit_levels,
-                                deeper,
+                                phase,
                                 submachine,
                                 &mut child_context,
                             )

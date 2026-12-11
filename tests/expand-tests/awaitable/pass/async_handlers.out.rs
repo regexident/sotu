@@ -487,11 +487,12 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
     ) -> impl ::core::future::Future<Output = ()> {
         <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
-        >>::__before_internal_transition(
+        >>::__internal_transition_hook(
             source,
             target,
             exit_levels,
             nesting,
+            ::sotu::private::TransitionPhase::Before,
             shared_storage,
             context,
         )
@@ -506,11 +507,12 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
     ) -> impl ::core::future::Future<Output = ()> {
         <<Blinker as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Blinker,
-        >>::__after_internal_transition(
+        >>::__internal_transition_hook(
             source,
             target,
             exit_levels,
             nesting,
+            ::sotu::private::TransitionPhase::After,
             shared_storage,
             context,
         )

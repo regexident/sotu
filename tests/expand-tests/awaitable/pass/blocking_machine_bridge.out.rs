@@ -480,11 +480,12 @@ mod door {
             ::core::future::ready(
                 <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     Door,
-                >>::__before_internal_transition(
+                >>::__internal_transition_hook(
                     source,
                     target,
                     exit_levels,
                     nesting,
+                    ::sotu::private::TransitionPhase::Before,
                     shared_storage,
                     context,
                 ),
@@ -501,11 +502,12 @@ mod door {
             ::core::future::ready(
                 <<Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                     Door,
-                >>::__after_internal_transition(
+                >>::__internal_transition_hook(
                     source,
                     target,
                     exit_levels,
                     nesting,
+                    ::sotu::private::TransitionPhase::After,
                     shared_storage,
                     context,
                 ),
@@ -1402,11 +1404,12 @@ where
             _ => 0,
         }
     }
-    fn __before_internal_transition<'ctx, 'data: 'ctx>(
+    fn __internal_transition_hook<'ctx, 'data: 'ctx>(
         &mut self,
         target: &mut Self,
         exit_levels: usize,
         nesting: usize,
+        phase: ::sotu::private::TransitionPhase,
         shared_storage: &mut Hall,
         context: &mut (),
     ) {
@@ -1426,70 +1429,34 @@ where
                 };
                 match nesting.checked_sub(1) {
                     ::core::option::Option::Some(0) => {
-                        <door::Door as ::sotu::blocking::IntoStateMachine>::before_transition(
-                            submachine,
-                            source,
-                            target,
-                            context,
-                        );
+                        match phase {
+                            ::sotu::private::TransitionPhase::Before => {
+                                <door::Door as ::sotu::blocking::IntoStateMachine>::before_transition(
+                                    submachine,
+                                    source,
+                                    target,
+                                    context,
+                                )
+                            }
+                            ::sotu::private::TransitionPhase::After => {
+                                <door::Door as ::sotu::blocking::IntoStateMachine>::after_transition(
+                                    submachine,
+                                    source,
+                                    target,
+                                    context,
+                                )
+                            }
+                        };
                     }
                     ::core::option::Option::Some(deeper) => {
                         <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
                             door::Door,
-                        >>::__before_internal_transition(
+                        >>::__internal_transition_hook(
                             source,
                             target,
                             exit_levels,
                             deeper,
-                            submachine,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::None => {}
-                }
-            }
-            _ => {}
-        }
-    }
-    fn __after_internal_transition<'ctx, 'data: 'ctx>(
-        &mut self,
-        target: &mut Self,
-        exit_levels: usize,
-        nesting: usize,
-        shared_storage: &mut Hall,
-        context: &mut (),
-    ) {
-        match (self, target) {
-            (State::Loading(source), State::Loading(target)) => {
-                if exit_levels
-                    > <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        door::Door,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        <door::Door as ::sotu::blocking::IntoStateMachine>::after_transition(
-                            submachine,
-                            source,
-                            target,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::__after_internal_transition(
-                            source,
-                            target,
-                            exit_levels,
-                            deeper,
+                            phase,
                             submachine,
                             context,
                         );
@@ -2277,11 +2244,12 @@ where
         ::core::future::ready(
             <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Hall,
-            >>::__before_internal_transition(
+            >>::__internal_transition_hook(
                 source,
                 target,
                 exit_levels,
                 nesting,
+                ::sotu::private::TransitionPhase::Before,
                 shared_storage,
                 context,
             ),
@@ -2298,11 +2266,12 @@ where
         ::core::future::ready(
             <<Hall as ::sotu::Machine>::State as ::sotu::blocking::State<
                 Hall,
-            >>::__after_internal_transition(
+            >>::__internal_transition_hook(
                 source,
                 target,
                 exit_levels,
                 nesting,
+                ::sotu::private::TransitionPhase::After,
                 shared_storage,
                 context,
             ),

@@ -996,11 +996,12 @@ where
             _ => 0,
         }
     }
-    fn __before_internal_transition<'ctx, 'data: 'ctx>(
+    fn __internal_transition_hook<'ctx, 'data: 'ctx>(
         &mut self,
         target: &mut Self,
         exit_levels: usize,
         nesting: usize,
+        phase: ::sotu::private::TransitionPhase,
         shared_storage: &mut Station,
         context: &mut (),
     ) {
@@ -1020,70 +1021,34 @@ where
                 };
                 match nesting.checked_sub(1) {
                     ::core::option::Option::Some(0) => {
-                        <pump::Pump as ::sotu::blocking::IntoStateMachine>::before_transition(
-                            submachine,
-                            source,
-                            target,
-                            context,
-                        );
+                        match phase {
+                            ::sotu::private::TransitionPhase::Before => {
+                                <pump::Pump as ::sotu::blocking::IntoStateMachine>::before_transition(
+                                    submachine,
+                                    source,
+                                    target,
+                                    context,
+                                )
+                            }
+                            ::sotu::private::TransitionPhase::After => {
+                                <pump::Pump as ::sotu::blocking::IntoStateMachine>::after_transition(
+                                    submachine,
+                                    source,
+                                    target,
+                                    context,
+                                )
+                            }
+                        };
                     }
                     ::core::option::Option::Some(deeper) => {
                         <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
                             pump::Pump,
-                        >>::__before_internal_transition(
+                        >>::__internal_transition_hook(
                             source,
                             target,
                             exit_levels,
                             deeper,
-                            submachine,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::None => {}
-                }
-            }
-            _ => {}
-        }
-    }
-    fn __after_internal_transition<'ctx, 'data: 'ctx>(
-        &mut self,
-        target: &mut Self,
-        exit_levels: usize,
-        nesting: usize,
-        shared_storage: &mut Station,
-        context: &mut (),
-    ) {
-        match (self, target) {
-            (State::Pumping(source), State::Pumping(target)) => {
-                if exit_levels
-                    > <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        pump::Pump,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        <pump::Pump as ::sotu::blocking::IntoStateMachine>::after_transition(
-                            submachine,
-                            source,
-                            target,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            pump::Pump,
-                        >>::__after_internal_transition(
-                            source,
-                            target,
-                            exit_levels,
-                            deeper,
+                            phase,
                             submachine,
                             context,
                         );

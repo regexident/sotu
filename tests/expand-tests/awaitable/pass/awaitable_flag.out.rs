@@ -428,11 +428,12 @@ impl ::sotu::private::AwaitableSubmachine for Button {
     ) -> impl ::core::future::Future<Output = ()> {
         <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
-        >>::__before_internal_transition(
+        >>::__internal_transition_hook(
             source,
             target,
             exit_levels,
             nesting,
+            ::sotu::private::TransitionPhase::Before,
             shared_storage,
             context,
         )
@@ -447,11 +448,12 @@ impl ::sotu::private::AwaitableSubmachine for Button {
     ) -> impl ::core::future::Future<Output = ()> {
         <<Button as ::sotu::Machine>::State as ::sotu::awaitable::State<
             Button,
-        >>::__after_internal_transition(
+        >>::__internal_transition_hook(
             source,
             target,
             exit_levels,
             nesting,
+            ::sotu::private::TransitionPhase::After,
             shared_storage,
             context,
         )
