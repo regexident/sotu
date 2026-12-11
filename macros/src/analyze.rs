@@ -1318,7 +1318,12 @@ fn check_signature(
     check_default_attributes(function, role, names, errors);
     check_input_patterns(function, errors);
     check_inputs_by_reference(function, role, names, errors);
-    check_exit_input(function, names, errors);
+
+    if role == Role::Completion {
+        check_completion_inputs(function, names, errors);
+    } else {
+        check_exit_input(function, names, errors);
+    }
 
     match attachment {
         Some(Attachment {
@@ -1583,6 +1588,32 @@ fn check_exit_input(function: &ImplItemFn, names: &InputNames, errors: &mut Opti
                     typed,
                     format!("`{exit}` is only available on exit point handlers"),
                 ),
+            );
+        }
+    }
+}
+
+/// Report every input of the completion function `function` named after the
+/// event or the exit identifier.
+///
+/// A completion is triggered by entering a node, so neither an event nor a
+/// mounted machine's exit value accompanies it. Both inputs are reported with
+/// the same message, whatever their type, and are not classified as local
+/// storage.
+fn check_completion_inputs(
+    function: &ImplItemFn,
+    names: &InputNames,
+    errors: &mut Option<syn::Error>,
+) {
+    for input in &function.sig.inputs {
+        let FnArg::Typed(typed) = input else {
+            continue;
+        };
+
+        if is_named(typed, &names.event) || is_named(typed, &names.exit) {
+            push_error(
+                errors,
+                syn::Error::new_spanned(typed, "completion functions take no event"),
             );
         }
     }
@@ -2039,7 +2070,8 @@ fn analyze_action(function: &ImplItemFn, names: &InputNames, attached: bool) -> 
 /// A completion function takes the inputs of an entry action of a node that
 /// is not a mount: the receiver, the context and local storage. Inputs named
 /// after the event or the exit identifier are skipped, since no event and no
-/// exit value accompany a completion. So are inputs that are not local
+/// exit value accompany a completion, and [`check_completion_inputs`] reports
+/// them. So are inputs that are not local
 /// storage, which [`check_input_patterns`] and [`check_inputs_by_reference`]
 /// report, and the `submachine` input is local storage, which
 /// [`check_submachine_input`] reports.
@@ -5063,6 +5095,39 @@ mod tests {
         assert_eq!(
             analysis_messages(arguments(), unused),
             ["unused completion function"]
+        );
+    }
+
+    #[test]
+    fn completion_function_with_event_is_reported() {
+        let mut item: ItemImpl = parse_quote! {
+            impl Washer {
+                #[completion]
+                fn rinsed(event: &Event) -> Outcome<Self> {
+                    Handled
+                }
+
+                #[completion]
+                fn unloaded(exit_point: DoorExit) -> Outcome<Self> {
+                    Handled
+                }
+            }
+        };
+
+        let (nodes, errors) = collect_nodes(&mut item, &names());
+
+        assert_eq!(
+            messages(errors),
+            [
+                "completion functions take no event",
+                "completion functions take no event"
+            ]
+        );
+        assert!(
+            nodes
+                .completion_functions
+                .iter()
+                .all(|completion_function| completion_function.inputs.is_empty())
         );
     }
 
