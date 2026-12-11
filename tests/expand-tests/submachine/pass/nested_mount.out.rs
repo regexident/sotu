@@ -60,8 +60,7 @@ mod inner {
     }
     impl ::sotu::private::Submachine for Inner {
         type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
-        type Superstate<'sub> = () where Self: 'sub;
+        type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
             entry_point: Self::EntryPoint,
@@ -69,12 +68,12 @@ mod inner {
             match entry_point {}
         }
         fn __superstate_initial_entries<'sub>(
-            superstate: &Self::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
         where
             Self: 'sub,
         {
-            <Self::Superstate<
+            <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
                 'sub,
             > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
         }
@@ -120,7 +119,7 @@ mod outer {
     pub enum Superstate<'sub> {
         Nested(
             ::sotu::SubmachineNode<
-                <inner::Inner as ::sotu::private::Submachine>::Superstate<'sub>,
+                ::sotu::private::SubmachineSuperstate<'sub, inner::Inner>,
             >,
         ),
     }
@@ -1373,8 +1372,7 @@ mod outer {
     }
     impl ::sotu::private::Submachine for Outer {
         type Event = ();
-        type Context<'ctx, 'data: 'ctx> = ();
-        type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+        type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
             entry_point: Self::EntryPoint,
@@ -1382,12 +1380,12 @@ mod outer {
             match entry_point {}
         }
         fn __superstate_initial_entries<'sub>(
-            superstate: &Self::Superstate<'sub>,
+            superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
         ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
         where
             Self: 'sub,
         {
-            <Self::Superstate<
+            <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
                 'sub,
             > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
         }
@@ -1454,9 +1452,7 @@ impl State {
 }
 pub enum Superstate<'sub> {
     Holding(
-        ::sotu::SubmachineNode<
-            <outer::Outer as ::sotu::private::Submachine>::Superstate<'sub>,
-        >,
+        ::sotu::SubmachineNode<::sotu::private::SubmachineSuperstate<'sub, outer::Outer>>,
     ),
 }
 impl Superstate<'_> {
@@ -2685,8 +2681,7 @@ where
 }
 impl ::sotu::private::Submachine for Nest {
     type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
-    type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
+    type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(
         entry_point: Self::EntryPoint,
@@ -2694,12 +2689,12 @@ impl ::sotu::private::Submachine for Nest {
         match entry_point {}
     }
     fn __superstate_initial_entries<'sub>(
-        superstate: &Self::Superstate<'sub>,
+        superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
     ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
     where
         Self: 'sub,
     {
-        <Self::Superstate<
+        <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
             'sub,
         > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
     }

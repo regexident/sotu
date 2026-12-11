@@ -109,8 +109,7 @@ impl ::sotu::blocking::State<Meter> for State {
 }
 impl ::sotu::private::Submachine for Meter {
     type Event = Event;
-    type Context<'ctx, 'data: 'ctx> = ();
-    type Superstate<'sub> = () where Self: 'sub;
+    type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(
         entry_point: Self::EntryPoint,
@@ -118,12 +117,12 @@ impl ::sotu::private::Submachine for Meter {
         match entry_point {}
     }
     fn __superstate_initial_entries<'sub>(
-        superstate: &Self::Superstate<'sub>,
+        superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
     ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
     where
         Self: 'sub,
     {
-        <Self::Superstate<
+        <<Self as ::sotu::blocking::IntoStateMachine>::Superstate<
             'sub,
         > as ::sotu::blocking::Superstate<Self>>::__initial_entries(superstate)
     }
