@@ -131,3 +131,89 @@ fn machine_initialized_into_a_final_state_completes() {
 
     assert_eq!(machine.termination(), Some(&Termination::Completed));
 }
+
+// MARK: Awaitable Kettle
+
+// The kettle above with the `awaitable` key, sharing its events.
+
+#[cfg(feature = "async")]
+mod awaitable {
+    use futures::executor::block_on;
+    use sotu::prelude::*;
+
+    use super::kettle::{Boil, Ignore, Pour};
+    use super::trace;
+
+    mod kettle {
+        use sotu::prelude::*;
+
+        use super::super::kettle::Event;
+        use super::trace;
+
+        pub struct Kettle;
+
+        #[state_machine(initial = State::heating(), state(derive(Debug, PartialEq)), awaitable)]
+        impl Kettle {
+            #[state]
+            fn heating(event: &Event) -> Outcome<Self> {
+                match event {
+                    Event::Boil(_) => Transition(State::boiled().into(), ()),
+                    Event::Pour(_) => Transition(State::filling().into(), ()),
+                    Event::Ignore(_) => Handled,
+                }
+            }
+
+            #[final_state]
+            fn boiled() {}
+
+            #[superstate]
+            fn pouring(event: &Event) -> Outcome<Self> {
+                match event {
+                    Event::Boil(_) | Event::Pour(_) | Event::Ignore(_) => {
+                        trace::record("pouring handler");
+
+                        Handled
+                    }
+                }
+            }
+
+            #[state(superstate = pouring)]
+            fn filling(event: &Event) -> Outcome<Self> {
+                match event {
+                    Event::Pour(_) => Transition(State::poured().into(), ()),
+                    Event::Boil(_) | Event::Ignore(_) => Super,
+                }
+            }
+
+            /// The cup is full.
+            #[final_state(superstate = pouring)]
+            fn poured() {}
+        }
+    }
+
+    #[test]
+    fn generated_top_level_final_state_completes_the_machine() {
+        let mut machine = kettle::Kettle.state_machine();
+
+        let termination = block_on(machine.handle(Boil, &mut ()));
+
+        assert_eq!(termination, Some(&Termination::Completed));
+        assert_eq!(machine.state(), &kettle::State::Boiled {});
+    }
+
+    #[test]
+    fn generated_final_state_defers_dispatch_to_its_superstate() {
+        let mut machine = kettle::Kettle.state_machine();
+
+        block_on(machine.handle(Pour, &mut ()));
+        block_on(machine.handle(Pour, &mut ()));
+
+        assert_eq!(machine.state(), &kettle::State::Poured {});
+        assert!(trace::take().is_empty());
+
+        let termination = block_on(machine.handle(Ignore, &mut ()));
+
+        assert_eq!(trace::take(), ["pouring handler"]);
+        assert_eq!(termination, None);
+    }
+}
