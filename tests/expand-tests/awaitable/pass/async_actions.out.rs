@@ -167,6 +167,11 @@ impl ::sotu::awaitable::Superstate<Lamp> for Superstate {
             Superstate::Powered {} => ::core::option::Option::None,
         }
     }
+    fn __depth(&self) -> usize {
+        match self {
+            Superstate::Powered { .. } => 1usize,
+        }
+    }
     fn same_state(&self, other: &Superstate) -> bool {
         match (self, other) {
             (Superstate::Powered { .. }, Superstate::Powered { .. }) => true,
@@ -254,7 +259,9 @@ impl ::sotu::private::AwaitableSubmachine for Lamp {
     where
         Self: 'sub,
     {
-        superstate.__depth()
+        <<Lamp as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<Lamp>>::__depth(superstate)
     }
     fn superstate_parent<'sub>(
         superstate: ::sotu::private::SubmachineSuperstate<'sub, Self>,
@@ -544,13 +551,6 @@ impl ::sotu::private::AwaitableSubmachine for Lamp {
             shared_storage,
             context,
         )
-    }
-}
-impl Superstate {
-    fn __depth(&self) -> usize {
-        match self {
-            Superstate::Powered { .. } => 1usize,
-        }
     }
 }
 fn main() {

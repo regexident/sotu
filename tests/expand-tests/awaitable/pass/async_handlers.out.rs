@@ -136,6 +136,12 @@ impl<'sub> ::sotu::awaitable::Superstate<Blinker> for Superstate<'sub> {
             }
         }
     }
+    fn __depth(&self) -> usize {
+        match self {
+            Superstate::Outer { .. } => 1usize,
+            Superstate::Blinking { .. } => 2usize,
+        }
+    }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
         match (self, other) {
             (Superstate::Outer { .. }, Superstate::Outer { .. }) => true,
@@ -225,7 +231,9 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
     where
         Self: 'sub,
     {
-        superstate.__depth()
+        <<Blinker as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<Blinker>>::__depth(superstate)
     }
     fn superstate_parent<'sub>(
         superstate: ::sotu::private::SubmachineSuperstate<'sub, Self>,
@@ -515,14 +523,6 @@ impl ::sotu::private::AwaitableSubmachine for Blinker {
             shared_storage,
             context,
         )
-    }
-}
-impl<'sub> Superstate<'sub> {
-    fn __depth(&self) -> usize {
-        match self {
-            Superstate::Outer { .. } => 1usize,
-            Superstate::Blinking { .. } => 2usize,
-        }
     }
 }
 fn main() {

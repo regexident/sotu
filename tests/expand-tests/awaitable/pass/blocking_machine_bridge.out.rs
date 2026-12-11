@@ -99,6 +99,16 @@ mod door {
                 Superstate::Frame {} => ::core::option::Option::None,
             }
         }
+        fn __depth(&self) -> usize {
+            match self {
+                Superstate::Frame { .. } => 1usize,
+            }
+        }
+        fn __into_parent(self) -> ::core::option::Option<Self> {
+            match self {
+                Superstate::Frame {} => ::core::option::Option::None,
+            }
+        }
         fn same_state(&self, other: &Superstate) -> bool {
             match (self, other) {
                 (Superstate::Frame { .. }, Superstate::Frame { .. }) => true,
@@ -187,7 +197,9 @@ mod door {
         where
             Self: 'sub,
         {
-            superstate.__depth()
+            <<Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                '_,
+            > as ::sotu::blocking::Superstate<Door>>::__depth(superstate)
         }
         fn superstate_parent<'sub>(
             superstate: ::sotu::private::SubmachineSuperstate<'sub, Self>,
@@ -195,9 +207,9 @@ mod door {
         where
             Self: 'sub,
         {
-            match superstate {
-                Superstate::Frame {} => ::core::option::Option::None,
-            }
+            <<Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                '_,
+            > as ::sotu::blocking::Superstate<Door>>::__into_parent(superstate)
         }
         fn dispatch_state<'ctx, 'data: 'ctx>(
             state: &mut <Self as ::sotu::Machine>::State,
@@ -507,13 +519,6 @@ mod door {
                     context,
                 ),
             )
-        }
-    }
-    impl Superstate {
-        fn __depth(&self) -> usize {
-            match self {
-                Superstate::Frame { .. } => 1usize,
-            }
         }
     }
 }
@@ -1646,6 +1651,46 @@ where
             }
         }
     }
+    fn __depth(&self) -> usize {
+        match self {
+            Superstate::Lobby { .. } => 2usize,
+            Superstate::Region { .. } => 1usize,
+            Superstate::Loading(::sotu::SubmachineNode::Mount) => 2usize,
+            Superstate::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
+                2usize
+                    + <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                        '_,
+                    > as ::sotu::blocking::Superstate<door::Door>>::__depth(superstate)
+            }
+        }
+    }
+    fn __into_parent(self) -> ::core::option::Option<Self> {
+        match self {
+            Superstate::Lobby { .. } => {
+                ::core::option::Option::Some(Superstate::Region {})
+            }
+            Superstate::Region {} => ::core::option::Option::None,
+            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
+                ::core::option::Option::Some(Superstate::Region {})
+            }
+            Superstate::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
+                ::core::option::Option::Some(
+                    Superstate::Loading(
+                        match <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
+                            '_,
+                        > as ::sotu::blocking::Superstate<
+                            door::Door,
+                        >>::__into_parent(superstate) {
+                            ::core::option::Option::Some(parent) => {
+                                ::sotu::SubmachineNode::Inner(parent)
+                            }
+                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
+                        },
+                    ),
+                )
+            }
+        }
+    }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
         match (self, other) {
             (Superstate::Lobby { .. }, Superstate::Lobby { .. }) => true,
@@ -1928,7 +1973,9 @@ where
     where
         Self: 'sub,
     {
-        superstate.__depth()
+        <<Hall as ::sotu::blocking::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::blocking::Superstate<Hall>>::__depth(superstate)
     }
     fn superstate_parent<'sub>(
         superstate: ::sotu::private::SubmachineSuperstate<'sub, Self>,
@@ -1936,29 +1983,9 @@ where
     where
         Self: 'sub,
     {
-        match superstate {
-            Superstate::Lobby { .. } => {
-                ::core::option::Option::Some(Superstate::Region {})
-            }
-            Superstate::Region {} => ::core::option::Option::None,
-            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
-                ::core::option::Option::Some(Superstate::Region {})
-            }
-            Superstate::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Loading(
-                        match <door::Door as ::sotu::private::AwaitableSubmachine>::superstate_parent(
-                            superstate,
-                        ) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
-        }
+        <<Hall as ::sotu::blocking::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::blocking::Superstate<Hall>>::__into_parent(superstate)
     }
     fn dispatch_state<'ctx, 'data: 'ctx>(
         state: &mut <Self as ::sotu::Machine>::State,
@@ -2268,24 +2295,6 @@ where
                 context,
             ),
         )
-    }
-}
-impl<'sub> Superstate<'sub>
-where
-    door::Door: ::sotu::private::AwaitableSubmachine,
-{
-    fn __depth(&self) -> usize {
-        match self {
-            Superstate::Lobby { .. } => 2usize,
-            Superstate::Region { .. } => 1usize,
-            Superstate::Loading(::sotu::SubmachineNode::Mount) => 2usize,
-            Superstate::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
-                2usize
-                    + <door::Door as ::sotu::private::AwaitableSubmachine>::superstate_depth(
-                        superstate,
-                    )
-            }
-        }
     }
 }
 impl Hall {
