@@ -5,6 +5,7 @@ use core::convert::Infallible;
 use common::tree::{Finished, Input, Leaf, Node, Record, Tree, TreeState};
 use sotu::blocking::{InitializedStateMachine, IntoStateMachine, IntoStateMachineExt, State};
 use sotu::prelude::{Machine, Outcome, StateTarget, Target, Termination};
+use sotu::private::TransitionPhase;
 
 // MARK: Nested Machine
 
@@ -107,30 +108,21 @@ impl State<Nested> for NestedState {
         2
     }
 
-    fn __before_internal_transition<'ctx, 'data: 'ctx>(
+    fn __internal_transition_hook<'ctx, 'data: 'ctx>(
         &mut self,
         _target: &mut Self,
         _exit_levels: usize,
         nesting: usize,
+        phase: TransitionPhase,
         shared_storage: &mut Nested,
         _context: &mut (),
     ) {
-        shared_storage
-            .trace
-            .push(NestedRecord::InternalBefore(nesting));
-    }
+        let record = match phase {
+            TransitionPhase::Before => NestedRecord::InternalBefore(nesting),
+            TransitionPhase::After => NestedRecord::InternalAfter(nesting),
+        };
 
-    fn __after_internal_transition<'ctx, 'data: 'ctx>(
-        &mut self,
-        _target: &mut Self,
-        _exit_levels: usize,
-        nesting: usize,
-        shared_storage: &mut Nested,
-        _context: &mut (),
-    ) {
-        shared_storage
-            .trace
-            .push(NestedRecord::InternalAfter(nesting));
+        shared_storage.trace.push(record);
     }
 }
 

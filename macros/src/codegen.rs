@@ -1714,22 +1714,24 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
     });
 
     let before_internal_transition = ready(quote! {
-        #state_trait::__before_internal_transition(
+        #state_trait::__internal_transition_hook(
             source,
             target,
             exit_levels,
             nesting,
+            ::sotu::private::TransitionPhase::Before,
             shared_storage,
             context,
         )
     });
 
     let after_internal_transition = ready(quote! {
-        #state_trait::__after_internal_transition(
+        #state_trait::__internal_transition_hook(
             source,
             target,
             exit_levels,
             nesting,
+            ::sotu::private::TransitionPhase::After,
             shared_storage,
             context,
         )
@@ -2360,8 +2362,11 @@ enum ChildCall {
     BeforeTransition,
     AfterTransition,
     InternalTransitionNesting,
-    BeforeInternalTransition,
-    AfterInternalTransition,
+    /// The hook of a child state that runs at one nesting level of a
+    /// transition that stays inside a mount. Only blocking parents call it
+    /// through this variant, while an awaitable parent calls the two
+    /// transition hook functions of `AwaitableSubmachine`.
+    InternalTransitionHook,
     /// Running an effect through the effect handler of the child.
     Effect,
     /// Running the entry effect that a record of the child carries.
@@ -2434,14 +2439,16 @@ fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
             quote!(#state_trait::__internal_transition_nesting),
             "internal_transition_nesting",
         ),
-        ChildCall::BeforeInternalTransition => (
-            quote!(#state_trait::__before_internal_transition),
-            "before_internal_transition",
-        ),
-        ChildCall::AfterInternalTransition => (
-            quote!(#state_trait::__after_internal_transition),
-            "after_internal_transition",
-        ),
+        ChildCall::InternalTransitionHook => {
+            if mode == Mode::Awaitable {
+                unreachable!("awaitable parents select the hook function by phase");
+            }
+
+            (
+                quote!(#state_trait::__internal_transition_hook),
+                "internal_transition_hook",
+            )
+        }
         ChildCall::Effect => (quote!(#machine_trait::call_effect), "call_effect"),
         ChildCall::EntryEffect => (
             quote!(#machine_trait::__run_entry_effect),
@@ -4272,9 +4279,9 @@ fn superstate_boundary_methods(
     boundary_methods(&context, child_arms, true)
 }
 
-/// Generate `__internal_transition_nesting`, `__before_internal_transition`
-/// and `__after_internal_transition` of the state enum, which run the
-/// transition hooks of every child instance that a transition stays inside.
+/// Generate `__internal_transition_nesting` and `__internal_transition_hook`
+/// of the state enum, which run the transition hooks of every child instance
+/// that a transition stays inside.
 ///
 /// A transition from `Variant(source)` retains the mount node of `Variant`
 /// exactly when it exits no more levels than `source` lies deep inside the
@@ -4326,102 +4333,111 @@ fn internal_transition_methods(
 
     let other_nesting = has_other_pairs.then(|| quote!(_ => 0,));
 
-    let [before, after] = [
-        (
-            "__before_internal_transition",
-            ChildCall::BeforeInternalTransition,
-            ChildCall::BeforeTransition,
-        ),
-        (
-            "__after_internal_transition",
-            ChildCall::AfterInternalTransition,
-            ChildCall::AfterTransition,
-        ),
-    ]
-    .map(|(method, deeper_function, hook_function)| {
-        let method = format_ident!("{method}");
+    let phase = generated_ident("phase");
 
-        let arms = mounts.iter().map(|mount| {
-            let variant = &mount.variant;
-            let machine = &mount.machine;
-            let child_depth = child_call(machine, mode, ChildCall::StateDepth);
-            let child_deeper = child_call(machine, mode, deeper_function);
-            let child_hook = child_call(machine, mode, hook_function);
-            let storage = field_call(mount, "MountField", "get_mut");
+    let arms = mounts.iter().map(|mount| {
+        let variant = &mount.variant;
+        let machine = &mount.machine;
+        let child_depth = child_call(machine, mode, ChildCall::StateDepth);
+        let child_before = child_call(machine, mode, ChildCall::BeforeTransition);
+        let child_after = child_call(machine, mode, ChildCall::AfterTransition);
+        let storage = field_call(mount, "MountField", "get_mut");
 
-            let hook_call = child_context_call(mount, |context| {
-                quote! {
-                    #child_hook(
-                        #submachine,
-                        source,
-                        #target,
-                        #context,
-                    )#awaited
+        let hook_call = child_context_call(mount, |context| {
+            quote! {
+                match #phase {
+                    ::sotu::private::TransitionPhase::Before => {
+                        #child_before(#submachine, source, #target, #context)#awaited
+                    }
+                    ::sotu::private::TransitionPhase::After => {
+                        #child_after(#submachine, source, #target, #context)#awaited
+                    }
                 }
-            });
+            }
+        });
 
-            let deeper_call = child_context_call(mount, |context| {
+        let deeper_call = child_context_call(mount, |context| match mode {
+            Mode::Blocking => {
+                let child_deeper = child_call(machine, mode, ChildCall::InternalTransitionHook);
+
                 quote! {
                     #child_deeper(
                         source,
                         #target,
                         #exit_levels,
                         deeper,
+                        #phase,
                         #submachine,
                         #context,
-                    )#awaited
+                    )
                 }
-            });
+            }
+            Mode::Awaitable => {
+                let child_before = awaitable_call(machine, "before_internal_transition");
+                let child_after = awaitable_call(machine, "after_internal_transition");
 
-            quote! {
-                (#name::#variant(source), #name::#variant(#target)) => {
-                    if #exit_levels > #child_depth(source) {
-                        return;
-                    }
-
-                    let ::core::option::Option::Some(#submachine) = #storage else {
-                        return;
-                    };
-
-                    match #nesting.checked_sub(1) {
-                        ::core::option::Option::Some(0) => {
-                            #hook_call;
+                quote! {
+                    match #phase {
+                        ::sotu::private::TransitionPhase::Before => {
+                            #child_before(
+                                source,
+                                #target,
+                                #exit_levels,
+                                deeper,
+                                #submachine,
+                                #context,
+                            )#awaited
                         }
-                        ::core::option::Option::Some(deeper) => {
-                            #deeper_call;
+                        ::sotu::private::TransitionPhase::After => {
+                            #child_after(
+                                source,
+                                #target,
+                                #exit_levels,
+                                deeper,
+                                #submachine,
+                                #context,
+                            )#awaited
                         }
-                        ::core::option::Option::None => {}
                     }
                 }
             }
         });
 
-        let other = has_other_pairs.then(|| quote!(_ => {}));
-        let output = method_output(mode, None);
-
-        let body = method_body(
-            mode,
-            quote! {
-                match (self, #target) {
-                    #(#arms)*
-                    #other
-                }
-            },
-        );
-
         quote! {
-            fn #method<'ctx, 'data: 'ctx>(
-                &mut self,
-                #target: &mut Self,
-                #exit_levels: usize,
-                #nesting: usize,
-                #shared_storage: &mut #shared_storage_type,
-                #context: &mut #context_type,
-            ) #output {
-                #body
+            (#name::#variant(source), #name::#variant(#target)) => {
+                if #exit_levels > #child_depth(source) {
+                    return;
+                }
+
+                let ::core::option::Option::Some(#submachine) = #storage else {
+                    return;
+                };
+
+                match #nesting.checked_sub(1) {
+                    ::core::option::Option::Some(0) => {
+                        #hook_call;
+                    }
+                    ::core::option::Option::Some(deeper) => {
+                        #deeper_call;
+                    }
+                    ::core::option::Option::None => {}
+                }
             }
         }
     });
+
+    let other = has_other_pairs.then(|| quote!(_ => {}));
+    let output = method_output(mode, None);
+
+    let body = method_body(
+        mode,
+        quote! {
+            match (self, #target) {
+                #(#arms)*
+                #other
+            }
+        },
+    );
 
     quote! {
         fn __internal_transition_nesting(&mut self, #target: &mut Self, #exit_levels: usize) -> usize {
@@ -4431,8 +4447,16 @@ fn internal_transition_methods(
             }
         }
 
-        #before
-
-        #after
+        fn __internal_transition_hook<'ctx, 'data: 'ctx>(
+            &mut self,
+            #target: &mut Self,
+            #exit_levels: usize,
+            #nesting: usize,
+            #phase: ::sotu::private::TransitionPhase,
+            #shared_storage: &mut #shared_storage_type,
+            #context: &mut #context_type,
+        ) #output {
+            #body
+        }
     }
 }

@@ -1,7 +1,7 @@
 use core::mem;
 
 use crate::decision::Decided;
-use crate::private::{EntryStep, ExitProgress, Mounts};
+use crate::private::{EntryStep, ExitProgress, Mounts, TransitionPhase};
 use crate::{Decision, StateTarget, Target, Termination};
 
 use super::ext::{
@@ -234,10 +234,11 @@ impl<M: IntoStateMachine> Inner<M> {
             .__internal_transition_nesting(&mut target, exit_levels);
 
         for level in 1..=nesting {
-            self.state.__before_internal_transition(
+            self.state.__internal_transition_hook(
                 &mut target,
                 exit_levels,
                 level,
+                TransitionPhase::Before,
                 &mut self.shared_storage,
                 context,
             );
@@ -250,10 +251,11 @@ impl<M: IntoStateMachine> Inner<M> {
         self.enter(enter_levels, vertex_depth, entries, context);
 
         for level in (1..=nesting).rev() {
-            source.__after_internal_transition(
+            source.__internal_transition_hook(
                 &mut self.state,
                 exit_levels,
                 level,
+                TransitionPhase::After,
                 &mut self.shared_storage,
                 context,
             );

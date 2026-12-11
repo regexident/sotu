@@ -5,7 +5,7 @@ use core::convert::Infallible;
 use common::bytes::Bytes;
 use common::tree::{InnerLeaf, Input, Leaf, Node, Record, Tree, TreeState, TreeSuperstate};
 use sotu::blocking::{IntoStateMachine, State, Superstate};
-use sotu::private::{Dispatched, NodeOutcome, TransitionKind};
+use sotu::private::{Dispatched, NodeOutcome, TransitionKind, TransitionPhase};
 use sotu::{Machine, Outcome, StateTarget, Target};
 
 // MARK: Probe Machine
@@ -157,8 +157,22 @@ fn default_internal_transition_hooks_do_nothing() {
 
     assert_eq!(source.__internal_transition_nesting(&mut target, 1), 0);
 
-    source.__before_internal_transition(&mut target, 1, 1, &mut tree, &mut ());
-    source.__after_internal_transition(&mut target, 1, 1, &mut tree, &mut ());
+    source.__internal_transition_hook(
+        &mut target,
+        1,
+        1,
+        TransitionPhase::Before,
+        &mut tree,
+        &mut (),
+    );
+    source.__internal_transition_hook(
+        &mut target,
+        1,
+        1,
+        TransitionPhase::After,
+        &mut tree,
+        &mut (),
+    );
 
     assert!(tree.trace.is_empty());
     assert_eq!(source, TreeState::A1);

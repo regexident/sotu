@@ -125,23 +125,16 @@ pub trait State<M: IntoStateMachine>: Sized {
         0
     }
 
+    /// Runs the before or after transition hook, as `phase` selects, of the
+    /// mounted instance at nesting level `nesting` that a transition from
+    /// `self` to `target` stays inside.
     #[doc(hidden)]
-    fn __before_internal_transition<'ctx, 'data: 'ctx>(
+    fn __internal_transition_hook<'ctx, 'data: 'ctx>(
         &mut self,
         _target: &mut Self,
         _exit_levels: usize,
         _nesting: usize,
-        _shared_storage: &mut M,
-        _context: &mut M::Context<'ctx, 'data>,
-    ) {
-    }
-
-    #[doc(hidden)]
-    fn __after_internal_transition<'ctx, 'data: 'ctx>(
-        &mut self,
-        _target: &mut Self,
-        _exit_levels: usize,
-        _nesting: usize,
+        _phase: crate::private::TransitionPhase,
         _shared_storage: &mut M,
         _context: &mut M::Context<'ctx, 'data>,
     ) {
