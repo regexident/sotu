@@ -3694,12 +3694,11 @@ fn field_call(mount: &MountIr, trait_name: &str, method: &str) -> TokenStream {
 /// Generate the hidden associated functions of the shared storage that move a
 /// parent event across each mount boundary, or nothing without mounts.
 ///
-/// Each function checks `accepts`, projects the event into the child's event
-/// type, hands it to `visit` and embeds the event that `visit` returns. A
-/// parent event the child does not accept, or one whose projection fails, is
-/// returned unchanged as `Err`. Keeping every use of `SubEvent` for a mount in
-/// this one body reports a child event type that the parent does not list
-/// exactly once, at the value of the `machine` key.
+/// Each function projects the event into the child's event type, hands it to
+/// `visit` and embeds the event that `visit` returns. A parent event whose
+/// projection fails is returned unchanged as `Err`. Keeping every use of
+/// `SubEvent` for a mount in this one body reports a child event type that the
+/// parent does not list exactly once, at the value of the `machine` key.
 ///
 /// An awaitable parent addresses its child nodes synchronously, which a
 /// closure that awaits the child can not do, so it generates a second function
@@ -3747,10 +3746,6 @@ fn projection_impl(machine: &MachineIr, mounts: &[MountIr], mode: Mode) -> Optio
                     #event: #event_type,
                     #visit: impl #visit_trait(#child_event) -> (Visited, #child_event),
                 ) -> ::core::result::Result<(Visited, #event_type), #event_type> {
-                    if !#sub_event::accepts(&#event) {
-                        return ::core::result::Result::Err(#event);
-                    }
-
                     match #sub_event::project(#event) {
                         ::core::result::Result::Ok(child_event) => {
                             let (visited, child_event) = #visit(child_event)#awaited;
