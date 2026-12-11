@@ -506,6 +506,8 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
 
     check_duplicate_variants(&states, &superstates, &mounts, &mut errors);
     check_links(&states, &superstates, &mounts, &actions, &mut errors);
+    check_completion_references(&states, &superstates, &completion_functions, &mut errors);
+    check_unused_completion_functions(&states, &superstates, &completion_functions, &mut errors);
     check_exit_point_handler_references(&mounts, &exit_point_handlers, &mut errors);
     check_unused_exit_point_handlers(&mounts, &exit_point_handlers, &mut errors);
     check_effect_handler(arguments.effect.as_ref(), &effect_handlers, &mut errors);
@@ -950,6 +952,58 @@ fn check_action_references(
     for mount in mounts {
         check(&mount.entry_action, "entry action not found");
         check(&mount.exit_action, "exit action not found");
+    }
+}
+
+/// Report every `completion` key that names no `#[completion]` function.
+fn check_completion_references(
+    states: &[StateModel],
+    superstates: &[SuperstateModel],
+    completion_functions: &[CompletionFunctionModel],
+    errors: &mut Option<syn::Error>,
+) {
+    let references = states
+        .iter()
+        .map(|state| &state.completion)
+        .chain(superstates.iter().map(|superstate| &superstate.completion));
+
+    for name in references.flatten() {
+        if !completion_functions
+            .iter()
+            .any(|completion_function| completion_function.name == *name)
+        {
+            push_error(
+                errors,
+                syn::Error::new_spanned(name, "completion function not found"),
+            );
+        }
+    }
+}
+
+/// Report every `#[completion]` function that no node names.
+///
+/// Several nodes may share one completion function, so a function is used as
+/// soon as any node names it.
+fn check_unused_completion_functions(
+    states: &[StateModel],
+    superstates: &[SuperstateModel],
+    completion_functions: &[CompletionFunctionModel],
+    errors: &mut Option<syn::Error>,
+) {
+    for completion_function in completion_functions {
+        let name = Some(&completion_function.name);
+
+        let referenced = states.iter().any(|state| state.completion.as_ref() == name)
+            || superstates
+                .iter()
+                .any(|superstate| superstate.completion.as_ref() == name);
+
+        if !referenced {
+            push_error(
+                errors,
+                syn::Error::new_spanned(&completion_function.name, "unused completion function"),
+            );
+        }
     }
 }
 
@@ -4921,6 +4975,94 @@ mod tests {
         assert_eq!(
             messages(errors),
             ["final states belong to a superstate of the same machine"]
+        );
+    }
+
+    #[test]
+    fn missing_completion_function_is_reported() {
+        let item: ItemImpl = parse_quote! {
+            impl Washer {
+                #[state(completion = settle)]
+                fn on() -> Outcome<Self> {
+                    Handled
+                }
+
+                #[state(completion = absent)]
+                fn rinsing() -> Outcome<Self> {
+                    Super
+                }
+
+                #[superstate(completion = gone)]
+                fn washing() -> Outcome<Self> {
+                    Super
+                }
+
+                #[completion]
+                fn settle() -> Outcome<Self> {
+                    Handled
+                }
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(arguments(), item),
+            [
+                "completion function not found",
+                "completion function not found"
+            ]
+        );
+    }
+
+    #[test]
+    fn unused_completion_function_is_reported() {
+        let shared: ItemImpl = parse_quote! {
+            impl Washer {
+                #[state(completion = settle)]
+                fn on() -> Outcome<Self> {
+                    Handled
+                }
+
+                #[state(completion = settle, superstate = washing)]
+                fn parked() -> Outcome<Self> {
+                    Handled
+                }
+
+                #[superstate(completion = washing_done)]
+                fn washing() -> Outcome<Self> {
+                    Super
+                }
+
+                #[completion]
+                fn settle() -> Outcome<Self> {
+                    Handled
+                }
+
+                #[completion]
+                fn washing_done() -> Outcome<Self> {
+                    Handled
+                }
+            }
+        };
+
+        assert!(analyze(arguments(), shared).is_ok());
+
+        let unused: ItemImpl = parse_quote! {
+            impl Washer {
+                #[state]
+                fn on() -> Outcome<Self> {
+                    Handled
+                }
+
+                #[completion]
+                fn spare() -> Outcome<Self> {
+                    Handled
+                }
+            }
+        };
+
+        assert_eq!(
+            analysis_messages(arguments(), unused),
+            ["unused completion function"]
         );
     }
 
