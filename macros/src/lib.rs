@@ -5,8 +5,9 @@
 //!
 //! [`state_machine`] turns an impl block of handlers into a complete state
 //! machine, and the item attributes [`state`], [`final_state`], [`superstate`],
-//! [`submachine`], [`action`], [`exit_point_handler`], [`effect_handler`],
-//! [`entry_point_handler`] and [`initial`] mark the functions it consumes.
+//! [`submachine`], [`action`], [`completion`], [`exit_point_handler`],
+//! [`effect_handler`], [`entry_point_handler`] and [`initial`] mark the
+//! functions it consumes.
 //! [`derive@Event`] builds the event enum that a machine and its parents share.
 
 mod analyze;
@@ -121,12 +122,13 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// # Awaitable machines
 ///
 /// The machine is awaitable when any `#[state]`, `#[superstate]` or
-/// `#[submachine]` handler, `#[action]`, `#[exit_point_handler]` or
-/// `#[effect_handler]` is an `async fn`, when a hook names an `async fn` of the
-/// impl block as `name` or `Self::name`, or when `awaitable` is given. An
-/// awaitable machine implements the traits of `sotu::awaitable` in place of
-/// those of `sotu::blocking`, awaits its `async` handlers, actions and hooks,
-/// and calls its plain ones directly. Hooks defined elsewhere are not
+/// `#[submachine]` handler, `#[action]`, `#[completion]` function,
+/// `#[exit_point_handler]` or `#[effect_handler]` is an `async fn`, when a
+/// hook names an `async fn` of the impl block as `name` or `Self::name`, or
+/// when `awaitable` is given. An awaitable machine implements the traits of
+/// `sotu::awaitable` in place of those of `sotu::blocking`, awaits its `async`
+/// handlers, actions, completion functions and hooks, and calls its plain ones
+/// directly. Hooks defined elsewhere are not
 /// inspected, so a machine whose only `async` items are such hooks must declare
 /// `awaitable`. An awaitable machine can mount submachines of either mode, and
 /// a blocking machine can mount blocking submachines only.
@@ -199,6 +201,17 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// an optional receiver, an optional context and references to the local
 /// storage of the state or superstate that names it. The actions of a mount
 /// may also take the `submachine` input.
+///
+/// [`#[completion]`](macro@completion) declares a completion function, which
+/// `completion = name` on `#[state]` or `#[superstate]` names. A state
+/// completes right after it is entered, and a superstate completes when one of
+/// its final states is entered. The completion function of the completing node
+/// then answers the completion with an outcome of the machine: `Handled` keeps
+/// the configuration, and a transition is taken as a completion transition,
+/// within the same call and before any later event. Its inputs are those of an
+/// entry action of the node: an optional receiver, an optional context and
+/// references to the local storage of the node. It takes no event and no
+/// `submachine` input. Several nodes may name the same completion function.
 ///
 /// [`#[exit_point_handler]`](macro@exit_point_handler) declares the function
 /// that answers the exit value of a mounted machine with an outcome of the
@@ -300,6 +313,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[final_state]` | `superstate = handler` | top level | The `#[superstate]` handler that encloses the final state, which completes when the final state is entered. A final state cannot lie directly inside a `#[submachine]` node. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `entry_action = action` | none | The `#[action]` that runs when the node is entered. |
 /// | `#[state]`, `#[superstate]`, `#[submachine]` | `exit_action = action` | none | The `#[action]` that runs when the node is left. |
+/// | `#[state]`, `#[superstate]` | `completion = function` | none | The `#[completion]` function that runs when the node completes. Without it, a completing node handles its completion and keeps the configuration. |
 /// | `#[state]`, `#[superstate]` | `local_storage(field: Type, ...)` | none | Extra fields of the variant that no handler input declares. A `#[superstate]` uses the listed type as written, so it must be the reference that the superstate borrows from the leaf, such as `unit: &'sub mut char` or `unit: &'sub char`. The leaf declares the plain `unit: char` field. |
 /// | `#[superstate]` | `initial = function name or expression` | none | The initial transition of the superstate, named or written as for `#[state_machine]`. The generated constructor `Superstate::name()` enters the superstate at the leaf of its target. The target of an `#[initial]` function must lie inside the superstate, and may enter a mount with `Superstate::name_via(entry_point)`. |
 /// | `#[superstate]`, `#[submachine]` | `name = Name` | PascalCase of the function name | The name of the variant. |
@@ -308,7 +322,7 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `#[submachine]` | `factory = path` | `Default::default()` | A function `fn(&mut self, &mut Context) -> Machine` that creates the machine. Only valid for an `Option<Machine>` field. |
 /// | `#[submachine]` | `context = path` | the parent's context unchanged | A function from the parent's context to the child's, called for each call into the child. `sotu::event::unit_context` maps any context to `()`. |
 /// | `#[submachine]` | `exit_point_handler = handler` | none | The `#[exit_point_handler]` that receives the child's exit values. Required when the child declares an exit point type. |
-/// | `#[action]`, `#[exit_point_handler]`, `#[effect_handler]`, `#[entry_point_handler]`, `#[initial]` | none | | These attributes take no arguments. |
+/// | `#[action]`, `#[completion]`, `#[exit_point_handler]`, `#[effect_handler]`, `#[entry_point_handler]`, `#[initial]` | none | | These attributes take no arguments. |
 ///
 /// A mount's entry action runs after the child is created and its exit action
 /// runs before the child is released. The type of the `field` decides how the
@@ -653,6 +667,53 @@ pub fn submachine(
 /// ```
 #[proc_macro_attribute]
 pub fn action(
+    _arguments: proc_macro::TokenStream,
+    item: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    item
+}
+
+/// Mark a function as a completion function inside a `#[state_machine]` impl block.
+///
+/// A completion function is attached to a node with `completion = name` on
+/// `#[state]` or `#[superstate]`, and several nodes may name the same one. A
+/// state completes right after it is entered, and a superstate completes when
+/// one of its final states is entered. The machine then calls the completion
+/// function of the completing node, within the call that entered the node and
+/// before any later event, and processes the returned `Outcome<Self>` like the
+/// outcome of a handler: `Handled` keeps the configuration and a transition is
+/// taken as a completion transition. A node without a completion function
+/// handles its completion.
+///
+/// The inputs are those of an entry action of the node that names the
+/// function: an optional receiver, an optional context, and references to the
+/// local storage of that node. A completion function takes no event, no exit
+/// point and no `submachine` input. It may be an `async fn`, which makes the
+/// machine awaitable.
+///
+/// The enclosing `#[state_machine]` attribute interprets the arguments and
+/// removes this attribute from its output. Outside such a block this attribute
+/// has no effect: it ignores its arguments and returns the item unchanged.
+///
+/// # Examples
+///
+/// Entering `rinsing` counts the rinse and then moves on to `spinning`:
+///
+/// ```ignore
+/// #[state(completion = rinsed)]
+/// fn rinsing(count: &mut u8) -> Outcome<Self> {
+///     Super
+/// }
+///
+/// #[completion]
+/// fn rinsed(count: &mut u8) -> Outcome<Self> {
+///     *count += 1;
+///
+///     Transition(State::spinning().into(), ())
+/// }
+/// ```
+#[proc_macro_attribute]
+pub fn completion(
     _arguments: proc_macro::TokenStream,
     item: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
