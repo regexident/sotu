@@ -1418,11 +1418,6 @@ impl House {
             <log::Log as ::sotu::private::Submachine>::Event,
         ) -> (Visited, <log::Log as ::sotu::private::Submachine>::Event),
     ) -> ::core::result::Result<(Visited, Event), Event> {
-        if !<<log::Log as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            Event,
-        >>::accepts(&event) {
-            return ::core::result::Result::Err(event);
-        }
         match <<log::Log as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
             Event,
         >>::project(event) {

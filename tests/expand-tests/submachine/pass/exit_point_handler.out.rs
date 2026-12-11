@@ -1694,11 +1694,6 @@ impl House {
             <door::Door as ::sotu::private::Submachine>::Event,
         ) -> (Visited, <door::Door as ::sotu::private::Submachine>::Event),
     ) -> ::core::result::Result<(Visited, Event), Event> {
-        if !<<door::Door as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            Event,
-        >>::accepts(&event) {
-            return ::core::result::Result::Err(event);
-        }
         match <<door::Door as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
             Event,
         >>::project(event) {

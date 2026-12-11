@@ -1445,11 +1445,6 @@ impl Station {
             <pump::Pump as ::sotu::private::Submachine>::Event,
         ) -> (Visited, <pump::Pump as ::sotu::private::Submachine>::Event),
     ) -> ::core::result::Result<(Visited, ()), ()> {
-        if !<<pump::Pump as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            (),
-        >>::accepts(&event) {
-            return ::core::result::Result::Err(event);
-        }
         match <<pump::Pump as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
             (),
         >>::project(event) {

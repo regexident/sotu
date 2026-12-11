@@ -1464,11 +1464,6 @@ impl Room {
             <fan::Fan as ::sotu::private::Submachine>::Event,
         ) -> (Visited, <fan::Fan as ::sotu::private::Submachine>::Event),
     ) -> ::core::result::Result<(Visited, ()), ()> {
-        if !<<fan::Fan as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            (),
-        >>::accepts(&event) {
-            return ::core::result::Result::Err(event);
-        }
         match <<fan::Fan as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
             (),
         >>::project(event) {

@@ -1428,11 +1428,6 @@ impl Room {
             <lamp::Lamp as ::sotu::private::Submachine>::Event,
         ) -> (Visited, <lamp::Lamp as ::sotu::private::Submachine>::Event),
     ) -> ::core::result::Result<(Visited, ()), ()> {
-        if !<<lamp::Lamp as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            (),
-        >>::accepts(&event) {
-            return ::core::result::Result::Err(event);
-        }
         match <<lamp::Lamp as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
             (),
         >>::project(event) {
