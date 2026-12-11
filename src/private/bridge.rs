@@ -1,0 +1,250 @@
+//! The forwarding behind `AwaitableSubmachine`.
+//!
+//! Coherence rejects two blanket implementations of `AwaitableSubmachine`
+//! that differ only in the associated type `Submachine::Mode`. A single
+//! blanket implementation therefore forwards every method to [`Bridge`], which
+//! each mode marker implements for the machines of its mode.
+
+use super::{
+    Dispatched, ExitProgress, Mounts, Submachine, SubmachineContext, SubmachineSuperstate,
+};
+use crate::{Machine, StateOrSuperstate};
+
+/// The forwarding through which `AwaitableSubmachine` reaches a machine of
+/// the mode `Self`.
+pub trait Bridge<M: Submachine> {
+    /// Return the superstate enclosing `state`, serving
+    /// [`AwaitableSubmachine::state_superstate`](super::AwaitableSubmachine::state_superstate).
+    fn state_superstate<'sub>(
+        state: &'sub mut <M as Machine>::State,
+    ) -> Option<SubmachineSuperstate<'sub, M>>
+    where
+        M: 'sub;
+
+    /// Return whether two leaf states are the same, serving
+    /// [`AwaitableSubmachine::state_same`](super::AwaitableSubmachine::state_same).
+    fn state_same(first: &<M as Machine>::State, second: &<M as Machine>::State) -> bool;
+
+    /// Return whether two superstates are the same, serving
+    /// [`AwaitableSubmachine::superstate_same`](super::AwaitableSubmachine::superstate_same).
+    fn superstate_same<'first, 'second>(
+        first: &SubmachineSuperstate<'first, M>,
+        second: &SubmachineSuperstate<'second, M>,
+    ) -> bool
+    where
+        M: 'first + 'second;
+
+    /// Return the depth of a leaf state, serving
+    /// [`AwaitableSubmachine::state_depth`](super::AwaitableSubmachine::state_depth).
+    fn state_depth(state: &mut <M as Machine>::State) -> usize;
+
+    /// Return whether a leaf state is addressed by an event, serving
+    /// [`AwaitableSubmachine::state_is_addressed`](super::AwaitableSubmachine::state_is_addressed).
+    fn state_is_addressed(
+        state: &<M as Machine>::State,
+        event: <M as Submachine>::Event,
+    ) -> (bool, <M as Submachine>::Event);
+
+    /// Return whether a superstate is addressed by an event, serving
+    /// [`AwaitableSubmachine::superstate_is_addressed`](super::AwaitableSubmachine::superstate_is_addressed).
+    fn superstate_is_addressed<'sub>(
+        superstate: &SubmachineSuperstate<'sub, M>,
+        event: <M as Submachine>::Event,
+    ) -> (bool, <M as Submachine>::Event)
+    where
+        M: 'sub;
+
+    /// Return the depth of a superstate, serving
+    /// [`AwaitableSubmachine::superstate_depth`](super::AwaitableSubmachine::superstate_depth).
+    fn superstate_depth<'sub>(superstate: &SubmachineSuperstate<'sub, M>) -> usize
+    where
+        M: 'sub;
+
+    /// Consume a superstate and return its parent, serving
+    /// [`AwaitableSubmachine::superstate_parent`](super::AwaitableSubmachine::superstate_parent).
+    fn superstate_parent<'sub>(
+        superstate: SubmachineSuperstate<'sub, M>,
+    ) -> Option<SubmachineSuperstate<'sub, M>>
+    where
+        M: 'sub;
+
+    /// Dispatch an event to a leaf state, serving
+    /// [`AwaitableSubmachine::dispatch_state`](super::AwaitableSubmachine::dispatch_state).
+    fn dispatch_state<'ctx, 'data: 'ctx>(
+        state: &mut <M as Machine>::State,
+        shared_storage: &mut M,
+        event: <M as Submachine>::Event,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>>;
+
+    /// Dispatch an event to a superstate, serving
+    /// [`AwaitableSubmachine::dispatch_superstate`](super::AwaitableSubmachine::dispatch_superstate).
+    fn dispatch_superstate<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+        event: <M as Submachine>::Event,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>>
+    where
+        M: 'sub;
+
+    /// Run the entry action of a leaf state, serving
+    /// [`AwaitableSubmachine::enter_state`](super::AwaitableSubmachine::enter_state).
+    fn enter_state<'ctx, 'data: 'ctx>(
+        state: &mut <M as Machine>::State,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+
+    /// Run the exit action of a leaf state, serving
+    /// [`AwaitableSubmachine::exit_state`](super::AwaitableSubmachine::exit_state).
+    fn exit_state<'ctx, 'data: 'ctx>(
+        state: &mut <M as Machine>::State,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+
+    /// Run the entry action of a superstate, serving
+    /// [`AwaitableSubmachine::enter_superstate`](super::AwaitableSubmachine::enter_superstate).
+    fn enter_superstate<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub;
+
+    /// Run the exit action of a superstate, serving
+    /// [`AwaitableSubmachine::exit_superstate`](super::AwaitableSubmachine::exit_superstate).
+    fn exit_superstate<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub;
+
+    /// Run the initial effect of the machine, serving
+    /// [`AwaitableSubmachine::run_initial_effect`](super::AwaitableSubmachine::run_initial_effect).
+    fn run_initial_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+
+    /// Run the initial effect of a superstate, serving
+    /// [`AwaitableSubmachine::run_superstate_initial_effect`](super::AwaitableSubmachine::run_superstate_initial_effect).
+    fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub;
+
+    /// Run an effect through the effect handler of the machine, serving
+    /// [`AwaitableSubmachine::call_effect`](super::AwaitableSubmachine::call_effect).
+    fn call_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        effect: &<M as Machine>::Effect,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+
+    /// Run the entry effect due at a depth, serving
+    /// [`AwaitableSubmachine::run_entry_effect`](super::AwaitableSubmachine::run_entry_effect).
+    fn run_entry_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        entries: &mut <<M as Machine>::Mounts as Mounts<M>>::Entries,
+        depth: usize,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+
+    /// Run the innermost exit effect due at a progress, serving
+    /// [`AwaitableSubmachine::run_next_due_exit`](super::AwaitableSubmachine::run_next_due_exit).
+    fn run_next_due_exit<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        exits: &mut <<M as Machine>::Mounts as Mounts<M>>::Exits,
+        progress: ExitProgress,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+
+    /// Leave a superstate without running its exit action, serving
+    /// [`AwaitableSubmachine::leave_superstate_silently`](super::AwaitableSubmachine::leave_superstate_silently).
+    fn leave_superstate_silently<'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+    ) where
+        M: 'sub;
+
+    /// Run the dispatch hook that precedes the handling of an event, serving
+    /// [`AwaitableSubmachine::before_dispatch`](super::AwaitableSubmachine::before_dispatch).
+    fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
+        event: &<M as Submachine>::Event,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub;
+
+    /// Run the dispatch hook that follows the handling of an event, serving
+    /// [`AwaitableSubmachine::after_dispatch`](super::AwaitableSubmachine::after_dispatch).
+    fn after_dispatch<'ctx, 'data: 'ctx, 'sub>(
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
+        event: &<M as Submachine>::Event,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub;
+
+    /// Run the transition hook that precedes every exit action, serving
+    /// [`AwaitableSubmachine::before_transition`](super::AwaitableSubmachine::before_transition).
+    fn before_transition<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        source: &<M as Machine>::State,
+        target: &<M as Machine>::State,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+
+    /// Run the transition hook that follows the last entry action, serving
+    /// [`AwaitableSubmachine::after_transition`](super::AwaitableSubmachine::after_transition).
+    fn after_transition<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        source: &<M as Machine>::State,
+        target: &<M as Machine>::State,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+
+    /// Return the number of mounted instances a transition stays inside, serving
+    /// [`AwaitableSubmachine::internal_transition_nesting`](super::AwaitableSubmachine::internal_transition_nesting).
+    fn internal_transition_nesting(
+        source: &mut <M as Machine>::State,
+        target: &mut <M as Machine>::State,
+        exit_levels: usize,
+    ) -> usize;
+
+    /// Run the transition hooks of the mounted instances a transition stays
+    /// inside before any exit action, serving
+    /// [`AwaitableSubmachine::before_internal_transition`](super::AwaitableSubmachine::before_internal_transition).
+    fn before_internal_transition<'ctx, 'data: 'ctx>(
+        source: &mut <M as Machine>::State,
+        target: &mut <M as Machine>::State,
+        exit_levels: usize,
+        nesting: usize,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+
+    /// Run the transition hooks of the mounted instances a transition stays
+    /// inside after the last entry action, serving
+    /// [`AwaitableSubmachine::after_internal_transition`](super::AwaitableSubmachine::after_internal_transition).
+    fn after_internal_transition<'ctx, 'data: 'ctx>(
+        source: &mut <M as Machine>::State,
+        target: &mut <M as Machine>::State,
+        exit_levels: usize,
+        nesting: usize,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>;
+}
+
