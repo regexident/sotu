@@ -91,6 +91,8 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// | `after_dispatch` | path | no hook | A function called just after each node handled an event. |
 /// | `before_transition` | path | no hook | A function called just before the first exit action of a transition. |
 /// | `after_transition` | path | no hook | A function called just after the last entry action of a transition. |
+/// | `before_completion` | path | no hook | A function called just before each completing node's completion function. |
+/// | `after_completion` | path | no hook | A function called just after each completing node's completion function. |
 /// | `visibility` | visibility | `pub` | The visibility of the generated enums and their constructors, such as `pub(crate)`. |
 /// | `state(...)` | list | see below | The options of the generated `State` enum. |
 /// | `superstate(...)` | list | see below | The options of the generated `Superstate` enum. |
@@ -98,14 +100,17 @@ pub fn derive_event(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// A dispatch hook takes `&mut self`, the node as a
 /// `StateOrSuperstate<'_, State, Superstate>` and the event by reference. A
-/// transition hook takes `&mut self`, the source state and the target state by
-/// reference. Either may take the context as a trailing parameter, and the
-/// generated code passes the context only to hooks that take it. In the node of
-/// a dispatch hook, `Superstate` is `()` for a machine with neither
-/// superstates nor mounts and carries a lifetime if its variants borrow local
-/// storage or hold a mount. A hook that is absent keeps the no-op default of
-/// the `IntoStateMachine` trait. Hooks may be methods of the impl block, named
-/// as `Self::name`, or free functions.
+/// completion hook takes `&mut self` and the completing node as a
+/// `StateOrSuperstate<'_, State, Superstate>`, and fires for a completing node
+/// even if it has no completion function. A transition hook takes `&mut self`,
+/// the source state and the target state by reference. Each may take the
+/// context as a trailing parameter, and the generated code passes the context
+/// only to hooks that take it. In the node of a dispatch or completion hook,
+/// `Superstate` is `()` for a machine with neither superstates nor mounts and
+/// carries a lifetime if its variants borrow local storage or hold a mount. A
+/// hook that is absent keeps the no-op default of the `IntoStateMachine` trait.
+/// Hooks may be methods of the impl block, named as `Self::name`, or free
+/// functions.
 ///
 /// Identifier keys classify inputs by name only, so a renamed identifier
 /// replaces the default name, which then declares local storage like any other

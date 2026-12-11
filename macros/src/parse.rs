@@ -163,6 +163,10 @@ pub(crate) struct MachineArgs {
     pub(crate) before_transition: Option<Path>,
     /// The function called just after a transition ran its entry actions.
     pub(crate) after_transition: Option<Path>,
+    /// The function called just before a completing node's completion function.
+    pub(crate) before_completion: Option<Path>,
+    /// The function called just after a completing node's completion function.
+    pub(crate) after_completion: Option<Path>,
     /// The visibility of the generated types and constructors.
     pub(crate) visibility: Option<Visibility>,
     /// The options of the state enum.
@@ -223,6 +227,8 @@ impl MachineArgs {
         "after_dispatch",
         "before_transition",
         "after_transition",
+        "before_completion",
+        "after_completion",
         "visibility",
         "state",
         "superstate",
@@ -265,6 +271,10 @@ impl MachineArgs {
             Some(&mut self.before_transition)
         } else if key == "after_transition" {
             Some(&mut self.after_transition)
+        } else if key == "before_completion" {
+            Some(&mut self.before_completion)
+        } else if key == "after_completion" {
+            Some(&mut self.after_completion)
         } else {
             None
         }
@@ -357,6 +367,8 @@ impl Parse for MachineArgs {
             after_dispatch: None,
             before_transition: None,
             after_transition: None,
+            before_completion: None,
+            after_completion: None,
             visibility: None,
             state: StateTypeArgs::default(),
             superstate: SuperstateTypeArgs::default(),
