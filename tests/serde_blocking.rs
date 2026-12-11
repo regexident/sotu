@@ -276,6 +276,36 @@ mod hand_written {
     }
 }
 
+/// A machine whose initial leaf records its completion.
+mod kiln {
+    use serde::{Deserialize, Serialize};
+    use sotu::prelude::*;
+
+    use super::trace;
+
+    #[derive(Serialize, Deserialize)]
+    pub struct Kiln;
+
+    #[state_machine(
+        initial = State::cold(),
+        exit_point = (),
+        state(derive(Eq, PartialEq, Debug, Serialize, Deserialize))
+    )]
+    impl Kiln {
+        #[state(completion = cooled)]
+        fn cold() -> Outcome<Self> {
+            Handled
+        }
+
+        #[completion]
+        fn cooled() -> Outcome<Self> {
+            trace::record("complete");
+
+            Handled
+        }
+    }
+}
+
 /// A leaf of the washer hierarchy, reached through its own event sequence.
 #[derive(Copy, Clone, Debug, Arbitrary)]
 enum Leaf {
@@ -499,6 +529,25 @@ fn restarting_deserialized_machine_runs_the_machine_initial_effect() -> Result<(
     initialized.restart(&mut ());
 
     assert_eq!(trace::take(), ["machine initial effect", "enter start"]);
+
+    Ok(())
+}
+
+#[test]
+fn initializing_deserialized_machine_runs_no_completion() -> Result<(), serde_json::Error> {
+    let mut machine = kiln::Kiln.state_machine();
+
+    machine.init(&mut ());
+
+    assert_eq!(trace::take(), ["complete"]);
+
+    let serialized = serde_json::to_string(&machine)?;
+    let mut restored: StateMachine<kiln::Kiln> = serde_json::from_str(&serialized)?;
+
+    restored.init(&mut ());
+
+    assert!(trace::take().is_empty());
+    assert_eq!(restored.state(), &kiln::State::Cold {});
 
     Ok(())
 }
