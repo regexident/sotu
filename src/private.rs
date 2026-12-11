@@ -128,6 +128,16 @@ pub enum TransitionKind {
     External,
 }
 
+/// The point of a transition at which the transition hooks of a mounted
+/// instance that the transition stays inside run.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+pub enum TransitionPhase {
+    /// Before any exit action runs.
+    Before,
+    /// After the last entry action ran.
+    After,
+}
+
 /// The result of dispatching an event to a single node.
 ///
 /// Extends [`Outcome`] with the offsets that mounted child machines need to

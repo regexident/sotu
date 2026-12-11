@@ -1,7 +1,7 @@
 use core::mem;
 
 use crate::decision::Decided;
-use crate::private::{EntryStep, ExitProgress, Mounts};
+use crate::private::{EntryStep, ExitProgress, Mounts, TransitionPhase};
 use crate::{Decision, StateTarget, Target, Termination};
 
 use super::ext::{
@@ -546,10 +546,11 @@ impl<M: IntoStateMachine> Inner<M> {
                     Phase::BeforeHook { completed } if *completed <= *nesting => {
                         if let Some(target) = target {
                             state
-                                .__before_internal_transition(
+                                .__internal_transition_hook(
                                     target,
                                     *exit_levels,
                                     *completed,
+                                    TransitionPhase::Before,
                                     shared_storage,
                                     context,
                                 )
@@ -588,10 +589,11 @@ impl<M: IntoStateMachine> Inner<M> {
                         // precedes the after-hooks.
                         if let Some(source) = source {
                             source
-                                .__after_internal_transition(
+                                .__internal_transition_hook(
                                     state,
                                     *exit_levels,
                                     *nesting - *completed,
+                                    TransitionPhase::After,
                                     shared_storage,
                                     context,
                                 )
