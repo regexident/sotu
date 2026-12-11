@@ -644,6 +644,8 @@ pub(crate) enum ItemAttribute {
     Submachine(SubmachineArgs),
     /// The item is an entry or exit action.
     Action,
+    /// The item is a completion function.
+    Completion,
     /// The item is the exit point handler of a mounted submachine.
     ExitPointHandler,
     /// The item is the effect handler of the machine.
@@ -665,6 +667,8 @@ pub(crate) struct StateArgs {
     pub(crate) entry_action: Option<Ident>,
     /// The action to run when the state is exited.
     pub(crate) exit_action: Option<Ident>,
+    /// The completion function to run when the state completes.
+    pub(crate) completion: Option<Ident>,
     /// The extra local storage fields, in declaration order.
     pub(crate) local_storage: Vec<(Ident, Type)>,
 }
@@ -726,6 +730,7 @@ impl StateArgs {
         "superstate",
         "entry_action",
         "exit_action",
+        "completion",
         "local_storage",
     ];
 
@@ -739,6 +744,8 @@ impl StateArgs {
             self.superstate = Some(ident);
         } else if key == "entry_action" {
             self.entry_action = Some(ident);
+        } else if key == "completion" {
+            self.completion = Some(ident);
         } else {
             self.exit_action = Some(ident);
         }
@@ -1147,7 +1154,7 @@ fn parse_local_storage_field(input: ParseStream<'_>) -> syn::Result<(Ident, Type
 /// Parse `attribute` if it is an attribute of `sotu`.
 ///
 /// Returns `Ok(None)` for any attribute whose last path segment is not one of
-/// `state`, `final_state`, `superstate`, `submachine`, `action`,
+/// `state`, `final_state`, `superstate`, `submachine`, `action`, `completion`,
 /// `exit_point_handler`, `effect_handler`, `entry_point_handler` or `initial`.
 pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<ItemAttribute>> {
     let Some(segment) = attribute.path().segments.last() else {
@@ -1165,6 +1172,7 @@ pub(crate) fn parse_item_attribute(attribute: &Attribute) -> syn::Result<Option<
         "superstate" => parse_superstate_args(attribute)
             .map(|arguments| Some(ItemAttribute::Superstate(arguments))),
         "action" => parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::Action)),
+        "completion" => parse_bare_args(attribute, &name).map(|()| Some(ItemAttribute::Completion)),
         "submachine" => parse_submachine_args(attribute)
             .map(|arguments| Some(ItemAttribute::Submachine(arguments))),
         "exit_point_handler" => {

@@ -12,8 +12,8 @@ use syn::{
 };
 
 use crate::analyze::{
-    ActionModel, DefaultValue, EffectHandlerModel, FieldModel, HooksModel, InitialSource,
-    InputKind, Mode, Model, MountModel, StateModel, SuperstateModel,
+    ActionModel, CompletionFunctionModel, DefaultValue, EffectHandlerModel, FieldModel, HooksModel,
+    InitialSource, InputKind, Mode, Model, MountModel, StateModel, SuperstateModel,
 };
 
 // MARK: Intermediate Representation
@@ -221,6 +221,8 @@ pub(crate) struct DispatchIr {
     pub(crate) entry_actions: Option<ActionDispatchIr>,
     /// The body of `call_exit_action`, if any state has an exit action.
     pub(crate) exit_actions: Option<ActionDispatchIr>,
+    /// The body of `call_completion`, if any state names a completion function.
+    pub(crate) completions: Option<ActionDispatchIr>,
     /// The body of `superstate`, if the machine has superstates.
     pub(crate) parents: Option<ParentDispatchIr>,
 }
@@ -311,7 +313,8 @@ pub(crate) struct ArmIr {
     pub(crate) call: CallIr,
 }
 
-/// The method that runs the entry or exit action of the active node.
+/// The method that runs the entry or exit action or the completion function
+/// of the active node.
 pub(crate) struct ActionDispatchIr {
     /// The name of the shared storage parameter, underscored when unused.
     pub(crate) shared_storage_parameter: Ident,
@@ -321,11 +324,12 @@ pub(crate) struct ActionDispatchIr {
     pub(crate) arms: Vec<ActionArmIr>,
 }
 
-/// A match arm that runs the action of one node, if it has one.
+/// A match arm that runs the action or completion function of one node, if it
+/// has one.
 pub(crate) struct ActionArmIr {
     /// The pattern the arm matches.
     pub(crate) pattern: PatternIr,
-    /// The call to the action.
+    /// The call to the action or completion function.
     pub(crate) call: Option<CallIr>,
 }
 
@@ -395,7 +399,8 @@ enum ParentNode<'model> {
     Mount(&'model MountModel),
 }
 
-/// The parts of a state or superstate that action dispatch reads.
+/// The parts of a state or superstate that action dispatch reads, where
+/// `action` names the action or completion function of the node.
 struct ActionNode<'model> {
     variant: &'model Ident,
     fields: &'model [FieldModel],
@@ -490,6 +495,7 @@ pub(crate) fn lower(model: &Model) -> Ir {
                 .collect(),
             entry_actions: lower_state_actions(model, |state| state.entry_action.as_ref()),
             exit_actions: lower_state_actions(model, |state| state.exit_action.as_ref()),
+            completions: lower_state_completions(model),
             parents: superstate_type
                 .clone()
                 .map(|superstate| lower_state_parents(model, superstate)),
@@ -1226,6 +1232,16 @@ fn lower_superstate_actions(
     lower_action_dispatch(&model.actions, nodes.collect())
 }
 
+fn lower_state_completions(model: &Model) -> Option<ActionDispatchIr> {
+    let nodes = model.states.iter().map(|state| ActionNode {
+        variant: &state.variant,
+        fields: &state.fields,
+        action: state.completion.as_ref(),
+    });
+
+    lower_action_dispatch(&model.completion_functions, nodes.collect())
+}
+
 /// A function of the impl block that a node names to run for itself.
 trait NodeFunction {
     /// Return the name of the function.
@@ -1239,6 +1255,20 @@ trait NodeFunction {
 }
 
 impl NodeFunction for ActionModel {
+    fn name(&self) -> &Ident {
+        &self.name
+    }
+
+    fn inputs(&self) -> &[InputKind] {
+        &self.inputs
+    }
+
+    fn is_async(&self) -> bool {
+        self.is_async
+    }
+}
+
+impl NodeFunction for CompletionFunctionModel {
     fn name(&self) -> &Ident {
         &self.name
     }

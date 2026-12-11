@@ -2067,6 +2067,7 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
         final_variants,
         entry_actions,
         exit_actions,
+        completions,
         parents,
     } = dispatch;
 
@@ -2115,6 +2116,17 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
             actions.as_ref(),
             &leaves,
             mount_arms.collect(),
+            mode,
+        )
+    });
+
+    let completion = completions.as_ref().map(|completions| {
+        completion_method(
+            name,
+            shared_storage,
+            context_type,
+            completions,
+            mounts,
             mode,
         )
     });
@@ -2172,6 +2184,8 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
             #entry_action
 
             #exit_action
+
+            #completion
 
             #parents
 
@@ -3042,6 +3056,58 @@ fn action_method(
     }
 }
 
+/// Generate `call_completion` of a node enum from `completions`.
+///
+/// A node that names a completion function answers with the outcome that
+/// function returns, and every other node, including the variants of
+/// `mounts`, answers `Outcome::Handled`, as the default of the trait does.
+fn completion_method(
+    enum_name: &Ident,
+    shared_storage: &Type,
+    context_type: &Type,
+    completions: &ActionDispatchIr,
+    mounts: &[MountIr],
+    mode: Mode,
+) -> TokenStream {
+    let shared_storage_parameter = &completions.shared_storage_parameter;
+    let context_parameter = &completions.context_parameter;
+
+    let arms = completions
+        .arms
+        .iter()
+        .map(|arm| completion_arm(enum_name, shared_storage, arm));
+
+    let mount_arms = mounts.iter().map(|mount| {
+        let variant = &mount.variant;
+
+        quote! {
+            #enum_name::#variant(_) => ::sotu::Outcome::Handled,
+        }
+    });
+
+    let output = method_output(mode, Some(&quote!(::sotu::Outcome<#shared_storage>)));
+
+    let body = method_body(
+        mode,
+        quote! {
+            match self {
+                #(#arms)*
+                #(#mount_arms)*
+            }
+        },
+    );
+
+    quote! {
+        fn call_completion<'ctx, 'data: 'ctx>(
+            &mut self,
+            #shared_storage_parameter: &mut #shared_storage,
+            #context_parameter: &mut #context_type,
+        ) #output {
+            #body
+        }
+    }
+}
+
 /// Generate `superstate`, matching the variants of `parents` and then the
 /// arms in `mount_arms`.
 fn parent_method(
@@ -3154,6 +3220,23 @@ fn action_arm(enum_name: &Ident, shared_storage: &Type, arm: &ActionArmIr) -> To
         }
         None => quote! {
             #pattern => {}
+        },
+    }
+}
+
+fn completion_arm(enum_name: &Ident, shared_storage: &Type, arm: &ActionArmIr) -> TokenStream {
+    let pattern = pattern(enum_name, &arm.pattern);
+
+    match &arm.call {
+        Some(completion) => {
+            let call = call(shared_storage, completion);
+
+            quote! {
+                #pattern => #call,
+            }
+        }
+        None => quote! {
+            #pattern => ::sotu::Outcome::Handled,
         },
     }
 }
