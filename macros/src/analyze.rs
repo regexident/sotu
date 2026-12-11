@@ -68,6 +68,8 @@ pub(crate) struct Model {
     pub(crate) mounts: Vec<MountModel>,
     /// The entry and exit actions in declaration order.
     pub(crate) actions: Vec<ActionModel>,
+    /// The completion functions in declaration order.
+    pub(crate) completion_functions: Vec<CompletionFunctionModel>,
     /// The exit point handlers in declaration order.
     pub(crate) exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The effect handler, which is present exactly when `effect_type` is.
@@ -146,6 +148,8 @@ pub(crate) struct StateModel {
     pub(crate) entry_action: Option<Ident>,
     /// The action to run when the state is exited.
     pub(crate) exit_action: Option<Ident>,
+    /// The completion function to run when the state completes.
+    pub(crate) completion: Option<Ident>,
     /// The doc comments of the handler.
     pub(crate) docs: Vec<Attribute>,
     /// Whether the state is a final state, declared by `#[final_state]`, whose
@@ -241,6 +245,17 @@ pub(crate) struct ActionModel {
     /// The classified inputs of the action, in declaration order.
     pub(crate) inputs: Vec<InputKind>,
     /// Whether the action is an `async fn`.
+    pub(crate) is_async: bool,
+}
+
+/// A completion function of the machine, which answers the completion of a
+/// state or superstate with an outcome of the machine.
+pub(crate) struct CompletionFunctionModel {
+    /// The name of the completion function.
+    pub(crate) name: Ident,
+    /// The classified inputs of the completion function, in declaration order.
+    pub(crate) inputs: Vec<InputKind>,
+    /// Whether the completion function is an `async fn`.
     pub(crate) is_async: bool,
 }
 
@@ -383,6 +398,8 @@ struct Nodes {
     mounts: Vec<MountModel>,
     /// The entry and exit actions.
     actions: Vec<ActionModel>,
+    /// The completion functions.
+    completion_functions: Vec<CompletionFunctionModel>,
     /// The exit point handlers.
     exit_point_handlers: Vec<ExitPointHandlerModel>,
     /// The effect handlers, of which a valid machine has at most one.
@@ -408,6 +425,8 @@ enum Role {
     Submachine,
     /// An `#[action]`.
     Action,
+    /// A `#[completion]` function.
+    Completion,
     /// An `#[exit_point_handler]`.
     ExitPointHandler,
     /// An `#[effect_handler]`.
@@ -453,6 +472,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
             superstates,
             mounts,
             actions,
+            completion_functions,
             exit_point_handlers,
             effect_handlers,
             entry_point_handlers,
@@ -542,6 +562,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         superstates,
         mounts,
         actions,
+        completion_functions,
         exit_point_handlers,
         effect_handler: effect_handlers.into_iter().next(),
         entry_point_type: arguments.entry_point,
@@ -579,6 +600,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
     let mut superstates = Vec::new();
     let mut mounts = Vec::new();
     let mut actions = Vec::new();
+    let mut completion_functions = Vec::new();
     let mut exit_point_handlers = Vec::new();
     let mut effect_handlers = Vec::new();
     let mut entry_point_handlers = Vec::new();
@@ -671,6 +693,10 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                 check_signature(function, Role::Action, names, attachment, &mut errors);
                 actions.push(analyze_action(function, names, attachment.is_some()));
             }
+            (ItemAttribute::Completion, ImplItem::Fn(function)) => {
+                check_signature(function, Role::Completion, names, None, &mut errors);
+                completion_functions.push(analyze_completion_function(function, names));
+            }
             (ItemAttribute::ExitPointHandler, ImplItem::Fn(function)) => {
                 check_generics(function, Role::ExitPointHandler, &mut errors);
 
@@ -737,6 +763,13 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
                     "`#[action]` can only be applied to functions",
                 ),
             ),
+            (ItemAttribute::Completion, _) => push_error(
+                &mut errors,
+                syn::Error::new_spanned(
+                    &*impl_item,
+                    "`#[completion]` can only be applied to functions",
+                ),
+            ),
             (ItemAttribute::ExitPointHandler, _) => push_error(
                 &mut errors,
                 syn::Error::new_spanned(
@@ -773,6 +806,7 @@ fn collect_nodes(item: &mut ItemImpl, names: &InputNames) -> (Nodes, Option<syn:
         superstates,
         mounts,
         actions,
+        completion_functions,
         exit_point_handlers,
         effect_handlers,
         entry_point_handlers,
@@ -1286,6 +1320,7 @@ fn check_generics(function: &ImplItemFn, role: Role, errors: &mut Option<syn::Er
         Role::Superstate => "superstate handlers",
         Role::Submachine => "submachine handlers",
         Role::Action => "actions",
+        Role::Completion => "completion functions",
         Role::ExitPointHandler => "exit point handlers",
         Role::EffectHandler => "effect handlers",
         Role::EntryPointHandler => "entry point handlers",
@@ -1867,6 +1902,7 @@ fn analyze_state(
         fields,
         entry_action: arguments.entry_action,
         exit_action: arguments.exit_action,
+        completion: arguments.completion,
         docs,
         is_final: false,
         is_async: function.sig.asyncness.is_some(),
@@ -1892,6 +1928,7 @@ fn analyze_final_state(function: &mut ImplItemFn, arguments: FinalStateArgs) -> 
         fields: Vec::new(),
         entry_action: None,
         exit_action: None,
+        completion: None,
         docs,
         is_final: true,
         is_async: false,
@@ -1933,6 +1970,49 @@ fn analyze_action(function: &ImplItemFn, names: &InputNames, attached: bool) -> 
     }
 
     ActionModel {
+        name: function.sig.ident.clone(),
+        inputs,
+        is_async: function.sig.asyncness.is_some(),
+    }
+}
+
+/// Classify the inputs of the completion function `function`.
+///
+/// A completion function takes the inputs of an entry action of a node that
+/// is not a mount: the receiver, the context and local storage. Inputs named
+/// after the event or the exit identifier are skipped, since no event and no
+/// exit value accompany a completion. So are inputs that are not local
+/// storage, which [`check_input_patterns`] and [`check_inputs_by_reference`]
+/// report, and the `submachine` input is local storage, which
+/// [`check_submachine_input`] reports.
+fn analyze_completion_function(
+    function: &ImplItemFn,
+    names: &InputNames,
+) -> CompletionFunctionModel {
+    let mut inputs = Vec::new();
+
+    for input in &function.sig.inputs {
+        match input {
+            FnArg::Receiver(_) => inputs.push(InputKind::Receiver),
+            FnArg::Typed(typed) if is_named(typed, &names.context) => {
+                inputs.push(InputKind::Context);
+            }
+            FnArg::Typed(typed)
+                if is_named(typed, &names.event) || is_named(typed, &names.exit) => {}
+            FnArg::Typed(typed) => {
+                if let Some((name, ty, mutable)) = local_storage_input(typed) {
+                    inputs.push(InputKind::LocalStorage {
+                        name,
+                        ty,
+                        mutable,
+                        default: None,
+                    });
+                }
+            }
+        }
+    }
+
+    CompletionFunctionModel {
         name: function.sig.ident.clone(),
         inputs,
         is_async: function.sig.asyncness.is_some(),
