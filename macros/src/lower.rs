@@ -627,7 +627,7 @@ fn mount_state_type(mount: &MountModel) -> Type {
 fn mount_superstate_type(mount: &MountModel) -> Type {
     let machine = &mount.machine;
 
-    parse_quote!(::sotu::SubmachineNode<<#machine as ::sotu::private::Submachine>::Superstate<'sub>>)
+    parse_quote!(::sotu::SubmachineNode<::sotu::private::SubmachineSuperstate<'sub, #machine>>)
 }
 
 fn lower_variant(state: &StateModel) -> VariantIr {

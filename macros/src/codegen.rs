@@ -839,9 +839,13 @@ fn transition_hook(machine: &MachineIr, method: &Ident, path: &Path, mode: Mode)
 fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
     let shared_storage = &machine.shared_storage;
     let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
-    let items = machine_items(machine);
+    let event_type = &machine.event_type;
     let entry_point_items = entry_point_items(machine);
     let module = mode_module(mode);
+    let mode_marker = match mode {
+        Mode::Blocking => quote!(::sotu::private::Blocking),
+        Mode::Awaitable => quote!(::sotu::private::Awaitable),
+    };
 
     // A blocking parent requires this marker of every child, so only blocking
     // machines can be mounted in blocking ones.
@@ -865,17 +869,19 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
 
     quote! {
         impl #impl_generics ::sotu::private::Submachine for #shared_storage #where_clause {
-            #items
+            type Event = #event_type;
+
+            type Mode = #mode_marker;
 
             #entry_point_items
 
             fn __superstate_initial_entries<'sub>(
-                superstate: &Self::Superstate<'sub>,
+                superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
             ) -> <Self::Mounts as ::sotu::private::Mounts<Self>>::Entries
             where
                 Self: 'sub,
             {
-                <Self::Superstate<'sub> as #module::Superstate<Self>>::__initial_entries(
+                <<Self as #module::IntoStateMachine>::Superstate<'sub> as #module::Superstate<Self>>::__initial_entries(
                     superstate,
                 )
             }
@@ -1623,7 +1629,7 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
 
     let submachine = quote!(::sotu::private::Submachine);
     let state = quote!(<Self as ::sotu::Machine>::State);
-    let superstate_sub = quote!(<Self as #submachine>::Superstate<'sub>);
+    let superstate_sub = quote!(::sotu::private::SubmachineSuperstate<'sub, Self>);
     let event = quote!(<Self as #submachine>::Event);
 
     let superstate_depth = boundary_superstate_depth(ir);
@@ -1635,7 +1641,7 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
         Mode::Awaitable => call,
     };
 
-    let context = quote!(<Self as #submachine>::Context<'ctx, 'data>);
+    let context = quote!(::sotu::private::SubmachineContext<'ctx, 'data, Self>);
     let dispatched = quote!(::sotu::private::Dispatched<Self, #event>);
     let future = |output: TokenStream| quote!(impl ::core::future::Future<Output = #output>);
     let dispatched_future = future(dispatched);
@@ -1752,8 +1758,8 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
         }
 
         fn superstate_same<'first, 'second>(
-            first: &<Self as #submachine>::Superstate<'first>,
-            second: &<Self as #submachine>::Superstate<'second>,
+            first: &::sotu::private::SubmachineSuperstate<'first, Self>,
+            second: &::sotu::private::SubmachineSuperstate<'second, Self>,
         ) -> bool
         where
             Self: 'first + 'second,
@@ -2003,7 +2009,7 @@ fn machine_initial_effect_run(
 /// A machine without one has the placeholder superstate `()`, which no state
 /// returns, so its depth is `0`.
 fn boundary_superstate_depth(ir: &Ir) -> TokenStream {
-    let superstate = quote!(<Self as ::sotu::private::Submachine>::Superstate<'sub>);
+    let superstate = quote!(::sotu::private::SubmachineSuperstate<'sub, Self>);
 
     match &ir.superstate {
         Some(_) => quote! {
@@ -2031,7 +2037,7 @@ fn boundary_superstate_depth(ir: &Ir) -> TokenStream {
 /// A blocking machine builds the parent from the fields of the consumed
 /// superstate, or has none without a superstate enum.
 fn boundary_superstate_parent(ir: &Ir, superstate_trait: &TokenStream) -> TokenStream {
-    let superstate = quote!(<Self as ::sotu::private::Submachine>::Superstate<'sub>);
+    let superstate = quote!(::sotu::private::SubmachineSuperstate<'sub, Self>);
 
     let (parameter, body) = match (&ir.superstate, ir.mode) {
         (Some(superstate_ir), Mode::Blocking) => (

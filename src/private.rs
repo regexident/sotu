@@ -2,8 +2,12 @@
 //!
 //! Nothing in this module is public API, and it may change in any release.
 
+mod mode;
 mod mounts;
 
+#[cfg(feature = "async")]
+pub use mode::Awaitable;
+pub use mode::{Blocking, ModeTypes, SubmachineContext, SubmachineSuperstate};
 pub use mounts::{EntryStep, ExitProgress, Mounts};
 
 use core::fmt;
@@ -401,25 +405,18 @@ impl<M: crate::Machine> NodeOutcome<M> {
 
 /// The mode-neutral view of a generated machine.
 ///
-/// Parent code names a child's event, context and superstate types through this
-/// trait, as in `<C as Submachine>::Event`, and its state type, exit points and
-/// initial target through [`Machine`](crate::Machine), regardless of the mode
-/// of either machine.
+/// Parent code names a child's event type through this trait, as in
+/// `<C as Submachine>::Event`, its context and superstate types through
+/// [`SubmachineContext`] and [`SubmachineSuperstate`], and its state type, exit
+/// points and initial target through [`Machine`](crate::Machine), regardless of
+/// the mode of either machine.
 pub trait Submachine: crate::Machine {
     /// The event type handled by the machine.
     type Event;
 
-    /// The context handed to every handler, entry action and exit action.
-    type Context<'ctx, 'data: 'ctx>;
-
-    /// The superstates of the machine, borrowing local storage from the active
-    /// leaf state for `'sub`.
-    ///
-    /// The bound `Self: 'sub` covers every parameter the state type can
-    /// mention, because every parameter of an implementation appears in `Self`.
-    type Superstate<'sub>
-    where
-        Self: 'sub;
+    /// The mode of the machine, [`Blocking`] or [`Awaitable`], which selects its
+    /// context and superstate types.
+    type Mode: ModeTypes<Self>;
 
     /// The values through which a parent can enter the machine at an entry
     /// point, or [`core::convert::Infallible`] for a machine without entry
@@ -442,7 +439,7 @@ pub trait Submachine: crate::Machine {
     /// its initial transition, in either mode of the parent.
     #[doc(hidden)]
     fn __superstate_initial_entries<'sub>(
-        superstate: &Self::Superstate<'sub>,
+        superstate: &SubmachineSuperstate<'sub, Self>,
     ) -> <Self::Mounts as Mounts<Self>>::Entries
     where
         Self: 'sub;
@@ -456,7 +453,10 @@ pub trait Submachine: crate::Machine {
     message = "`{Self}` is an awaitable state machine and can not be mounted in a blocking one",
     note = "add `awaitable` to the parent's `#[state_machine]`"
 )]
-pub trait BlockingSubmachine: Submachine + crate::blocking::IntoStateMachine {}
+pub trait BlockingSubmachine:
+    Submachine<Mode = Blocking> + crate::blocking::IntoStateMachine<Event = <Self as Submachine>::Event>
+{
+}
 
 /// Marker for generated machines that can not be left through an exit point.
 ///
@@ -492,7 +492,9 @@ pub trait AwaitableSubmachine: Submachine {
     /// Return the superstate enclosing `state`, if there is one.
     ///
     /// The superstate may borrow the local storage of `state`.
-    fn state_superstate<'sub>(state: &'sub mut Self::State) -> Option<Self::Superstate<'sub>>
+    fn state_superstate<'sub>(
+        state: &'sub mut Self::State,
+    ) -> Option<SubmachineSuperstate<'sub, Self>>
     where
         Self: 'sub;
 
@@ -501,8 +503,8 @@ pub trait AwaitableSubmachine: Submachine {
 
     /// Return whether `first` and `second` are the same superstate.
     fn superstate_same<'first, 'second>(
-        first: &Self::Superstate<'first>,
-        second: &Self::Superstate<'second>,
+        first: &SubmachineSuperstate<'first, Self>,
+        second: &SubmachineSuperstate<'second, Self>,
     ) -> bool
     where
         Self: 'first + 'second;
@@ -516,7 +518,7 @@ pub trait AwaitableSubmachine: Submachine {
     /// Return whether `superstate` is addressed by `event`, together with
     /// `event`.
     fn superstate_is_addressed<'sub>(
-        superstate: &Self::Superstate<'sub>,
+        superstate: &SubmachineSuperstate<'sub, Self>,
         event: Self::Event,
     ) -> (bool, Self::Event)
     where
@@ -529,7 +531,7 @@ pub trait AwaitableSubmachine: Submachine {
     /// declared chain of enclosing nodes. For a superstate of a mounted child
     /// it is the depth of the mount node plus the depth of the child's
     /// superstate inside the child.
-    fn superstate_depth<'sub>(superstate: &Self::Superstate<'sub>) -> usize
+    fn superstate_depth<'sub>(superstate: &SubmachineSuperstate<'sub, Self>) -> usize
     where
         Self: 'sub;
 
@@ -544,8 +546,8 @@ pub trait AwaitableSubmachine: Submachine {
     /// The parent has the lifetime of `superstate`, so storage that
     /// `superstate` borrows from the active leaf state moves into the parent.
     fn superstate_parent<'sub>(
-        superstate: Self::Superstate<'sub>,
-    ) -> Option<Self::Superstate<'sub>>
+        superstate: SubmachineSuperstate<'sub, Self>,
+    ) -> Option<SubmachineSuperstate<'sub, Self>>
     where
         Self: 'sub;
 
@@ -557,7 +559,7 @@ pub trait AwaitableSubmachine: Submachine {
         state: &mut Self::State,
         shared_storage: &mut Self,
         event: Self::Event,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = Dispatched<Self, Self::Event>>;
 
     /// Dispatch `event` to `superstate` alone.
@@ -565,10 +567,10 @@ pub trait AwaitableSubmachine: Submachine {
     /// Resolves to the outcome of the superstate together with the event it
     /// was produced for.
     fn dispatch_superstate<'ctx, 'data: 'ctx, 'sub>(
-        superstate: &mut Self::Superstate<'sub>,
+        superstate: &mut SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
         event: Self::Event,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = Dispatched<Self, Self::Event>>
     where
         Self: 'sub;
@@ -577,30 +579,30 @@ pub trait AwaitableSubmachine: Submachine {
     fn enter_state<'ctx, 'data: 'ctx>(
         state: &mut Self::State,
         shared_storage: &mut Self,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 
     /// Run the exit action of `state`.
     fn exit_state<'ctx, 'data: 'ctx>(
         state: &mut Self::State,
         shared_storage: &mut Self,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 
     /// Run the entry action of `superstate`.
     fn enter_superstate<'ctx, 'data: 'ctx, 'sub>(
-        superstate: &mut Self::Superstate<'sub>,
+        superstate: &mut SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>
     where
         Self: 'sub;
 
     /// Run the exit action of `superstate`.
     fn exit_superstate<'ctx, 'data: 'ctx, 'sub>(
-        superstate: &mut Self::Superstate<'sub>,
+        superstate: &mut SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>
     where
         Self: 'sub;
@@ -615,7 +617,7 @@ pub trait AwaitableSubmachine: Submachine {
     /// the effect again.
     fn run_initial_effect<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 
     /// Evaluate the initial effect of `superstate` and run it through the
@@ -624,9 +626,9 @@ pub trait AwaitableSubmachine: Submachine {
     /// Does nothing if the superstate has no initial effect. The mount node of
     /// a nested mount runs the initial effect of the machine it mounts.
     fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
-        superstate: &mut Self::Superstate<'sub>,
+        superstate: &mut SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>
     where
         Self: 'sub;
@@ -637,7 +639,7 @@ pub trait AwaitableSubmachine: Submachine {
     fn call_effect<'ctx, 'data: 'ctx>(
         shared_storage: &mut Self,
         effect: &<Self as crate::Machine>::Effect,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 
     /// Run the entry effect that `entries` carries for the level at `depth` and
@@ -650,7 +652,7 @@ pub trait AwaitableSubmachine: Submachine {
         shared_storage: &mut Self,
         entries: &mut <<Self as crate::Machine>::Mounts as Mounts<Self>>::Entries,
         depth: usize,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 
     /// Run the innermost effect of `exits` that is due at `progress` and remove
@@ -663,7 +665,7 @@ pub trait AwaitableSubmachine: Submachine {
         shared_storage: &mut Self,
         exits: &mut <<Self as crate::Machine>::Mounts as Mounts<Self>>::Exits,
         progress: ExitProgress,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 
     /// Leave `superstate` without running its exit action.
@@ -671,7 +673,7 @@ pub trait AwaitableSubmachine: Submachine {
     /// The instance of a mount node is released, and every other node is left
     /// as it is. Nothing is awaited.
     fn leave_superstate_silently<'sub>(
-        superstate: &mut Self::Superstate<'sub>,
+        superstate: &mut SubmachineSuperstate<'sub, Self>,
         shared_storage: &mut Self,
     ) where
         Self: 'sub;
@@ -680,9 +682,9 @@ pub trait AwaitableSubmachine: Submachine {
     /// it.
     fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut Self,
-        node: crate::StateOrSuperstate<'_, Self::State, Self::Superstate<'sub>>,
+        node: crate::StateOrSuperstate<'_, Self::State, SubmachineSuperstate<'sub, Self>>,
         event: &Self::Event,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>
     where
         Self: 'sub;
@@ -691,9 +693,9 @@ pub trait AwaitableSubmachine: Submachine {
     /// it.
     fn after_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut Self,
-        node: crate::StateOrSuperstate<'_, Self::State, Self::Superstate<'sub>>,
+        node: crate::StateOrSuperstate<'_, Self::State, SubmachineSuperstate<'sub, Self>>,
         event: &Self::Event,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>
     where
         Self: 'sub;
@@ -704,7 +706,7 @@ pub trait AwaitableSubmachine: Submachine {
         shared_storage: &mut Self,
         source: &Self::State,
         target: &Self::State,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 
     /// Run the transition hook that observes a transition from `source` to
@@ -713,7 +715,7 @@ pub trait AwaitableSubmachine: Submachine {
         shared_storage: &mut Self,
         source: &Self::State,
         target: &Self::State,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 
     /// Return the number of nested mounted instances that a transition from
@@ -736,7 +738,7 @@ pub trait AwaitableSubmachine: Submachine {
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 
     /// Run the transition hooks of the mounted instances that a transition
@@ -752,7 +754,7 @@ pub trait AwaitableSubmachine: Submachine {
         exit_levels: usize,
         nesting: usize,
         shared_storage: &mut Self,
-        context: &mut Self::Context<'ctx, 'data>,
+        context: &mut SubmachineContext<'ctx, 'data, Self>,
     ) -> impl Future<Output = ()>;
 }
 
