@@ -72,6 +72,13 @@ pub trait Superstate<M: IntoStateMachine> {
     /// `Self`.
     fn same_state(&self, other: &M::Superstate<'_>) -> bool;
 
+    /// Return the depth of this superstate, counting itself, as the length of
+    /// its declared chain of enclosing nodes.
+    #[doc(hidden)]
+    fn __depth(&self) -> usize {
+        0
+    }
+
     /// Decide the completion transition of this superstate.
     ///
     /// The machine calls this function after every initialization, restart or

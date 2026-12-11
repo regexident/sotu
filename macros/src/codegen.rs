@@ -1485,20 +1485,12 @@ fn awaitable_boundary_impl(ir: &Ir) -> Option<TokenStream> {
     let (impl_generics, _, where_clause) = generics.split_for_impl();
     let methods = awaitable_boundary_methods(ir);
 
-    // The impl reads the static depth that the superstate enum provides.
-    let depth = ir
-        .superstate
-        .as_ref()
-        .map(|superstate| superstate_depth_impl(superstate, &ir.mounts));
-
     Some(quote! {
         impl #impl_generics ::sotu::private::AwaitableSubmachine for #shared_storage
         #where_clause
         {
             #methods
         }
-
-        #depth
     })
 }
 
@@ -1535,57 +1527,6 @@ fn with_boundary_bounds(generics: &Generics, mounts: &[MountIr]) -> Generics {
     }
 
     generics
-}
-
-/// Generate the private `__depth` function of the superstate enum, which
-/// returns the depth of a variant without walking the chain above it.
-///
-/// A borrowed superstate can not be walked in awaitable mode, so the depth is
-/// a property of the variant: the length of its declared chain of enclosing
-/// nodes. A superstate of a mounted child is as deep as the mount node plus
-/// the child's own depth of it.
-fn superstate_depth_impl(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream {
-    let name = &superstate.ty.name;
-    let generics = with_boundary_bounds(&superstate.ty.generics, mounts);
-    let (impl_generics, type_generics, where_clause) = generics.split_for_impl();
-
-    let variant_arms = superstate.variants.iter().map(|variant| {
-        let variant_name = &variant.name;
-        let depth = variant.depth;
-
-        quote! {
-            #name::#variant_name { .. } => #depth,
-        }
-    });
-
-    let mount_arms = mounts.iter().map(|mount| {
-        let MountIr {
-            variant,
-            machine,
-            depth,
-            ..
-        } = mount;
-
-        quote! {
-            #name::#variant(::sotu::SubmachineNode::Mount) => #depth,
-            #name::#variant(::sotu::SubmachineNode::Inner(superstate)) => {
-                #depth + <#machine as ::sotu::private::AwaitableSubmachine>::superstate_depth(
-                    superstate,
-                )
-            }
-        }
-    });
-
-    quote! {
-        impl #impl_generics #name #type_generics #where_clause {
-            fn __depth(&self) -> usize {
-                match self {
-                    #(#variant_arms)*
-                    #(#mount_arms)*
-                }
-            }
-        }
-    }
 }
 
 /// Return the qualified path to the `State` trait of `mode` for the state
@@ -1632,9 +1573,9 @@ fn awaitable_boundary_methods(ir: &Ir) -> TokenStream {
     let superstate_sub = quote!(::sotu::private::SubmachineSuperstate<'sub, Self>);
     let event = quote!(<Self as #submachine>::Event);
 
-    let superstate_depth = boundary_superstate_depth(ir);
+    let superstate_depth = boundary_superstate_depth(&superstate_trait);
 
-    let superstate_parent = boundary_superstate_parent(ir, &superstate_trait);
+    let superstate_parent = boundary_superstate_parent(mode, &superstate_trait);
 
     let ready = |call: TokenStream| match mode {
         Mode::Blocking => quote!(::core::future::ready(#call)),
@@ -2004,85 +1945,45 @@ fn machine_initial_effect_run(
     }
 }
 
-/// Generate `superstate_depth`, which reads the superstate enum.
+/// Generate `superstate_depth`, which reads the depth that the superstate
+/// provides through its hidden `__depth` method.
 ///
-/// A machine without one has the placeholder superstate `()`, which no state
-/// returns, so its depth is `0`.
-fn boundary_superstate_depth(ir: &Ir) -> TokenStream {
+/// The placeholder superstate `()` of a machine without a superstate enum
+/// keeps the default depth of `0`.
+fn boundary_superstate_depth(superstate_trait: &TokenStream) -> TokenStream {
     let superstate = quote!(::sotu::private::SubmachineSuperstate<'sub, Self>);
 
-    match &ir.superstate {
-        Some(_) => quote! {
-            fn superstate_depth<'sub>(superstate: &#superstate) -> usize
-            where
-                Self: 'sub,
-            {
-                superstate.__depth()
-            }
-        },
-        None => quote! {
-            fn superstate_depth<'sub>(_superstate: &#superstate) -> usize
-            where
-                Self: 'sub,
-            {
-                0
-            }
-        },
+    quote! {
+        fn superstate_depth<'sub>(superstate: &#superstate) -> usize
+        where
+            Self: 'sub,
+        {
+            #superstate_trait::__depth(superstate)
+        }
     }
 }
 
 /// Generate `superstate_parent`.
 ///
 /// An awaitable machine delegates to its consuming `Superstate::superstate`.
-/// A blocking machine builds the parent from the fields of the consumed
-/// superstate, or has none without a superstate enum.
-fn boundary_superstate_parent(ir: &Ir, superstate_trait: &TokenStream) -> TokenStream {
+/// A blocking machine delegates to the hidden `Superstate::__into_parent`,
+/// which builds the parent from the fields of the consumed superstate.
+fn boundary_superstate_parent(mode: Mode, superstate_trait: &TokenStream) -> TokenStream {
     let superstate = quote!(::sotu::private::SubmachineSuperstate<'sub, Self>);
 
-    let (parameter, body) = match (&ir.superstate, ir.mode) {
-        (Some(superstate_ir), Mode::Blocking) => (
-            quote!(superstate),
-            consuming_parent_body(superstate_ir, &ir.mounts),
-        ),
-        (None, Mode::Blocking) => (quote!(_superstate), quote!(::core::option::Option::None)),
-        (_, Mode::Awaitable) => (
-            quote!(superstate),
-            quote!(#superstate_trait::superstate(superstate)),
-        ),
+    let body = match mode {
+        Mode::Blocking => quote!(#superstate_trait::__into_parent(superstate)),
+        Mode::Awaitable => quote!(#superstate_trait::superstate(superstate)),
     };
 
     quote! {
         fn superstate_parent<'sub>(
-            #parameter: #superstate,
+            superstate: #superstate,
         ) -> ::core::option::Option<#superstate>
         where
             Self: 'sub,
         {
             #body
-        }
-    }
-}
-
-/// Generate the body that consumes a blocking superstate and returns its
-/// parent, moving the borrowed fields into the parent.
-///
-/// A superstate of a mounted child asks the child through the boundary for
-/// the parent of the child's superstate and lifts it into the mount's variant.
-fn consuming_parent_body(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream {
-    let name = &superstate.ty.name;
-    let parents = &superstate.consuming_parents;
-
-    let arms = parents
-        .arms
-        .iter()
-        .map(|arm| parent_arm(name, &parents.superstate.name, arm));
-
-    let lifted = lifted_consuming_parent_arms(name, mounts);
-
-    quote! {
-        match superstate {
-            #(#arms)*
-            #(#lifted)*
         }
     }
 }
@@ -2544,7 +2445,7 @@ fn superstate_dispatch_impl(
         exit_actions,
         completions,
         parents,
-        consuming_parents: _,
+        consuming_parents,
     } = superstate;
 
     let name = &ty.name;
@@ -2604,6 +2505,13 @@ fn superstate_dispatch_impl(
         }
         Mode::Awaitable => consuming_parent_method(name, parents, mounts),
     };
+
+    let provides_boundary = mode == Mode::Awaitable || cfg!(feature = "async");
+
+    let depth = provides_boundary.then(|| superstate_depth_method(name, variants, mounts, mode));
+
+    let into_parent = (mode == Mode::Blocking && cfg!(feature = "async"))
+        .then(|| superstate_into_parent_method(name, consuming_parents, mounts));
 
     let same_variant_arms = variants.iter().map(|variant| {
         let variant_name = &variant.name;
@@ -2688,6 +2596,10 @@ fn superstate_dispatch_impl(
 
             #parents
 
+            #depth
+
+            #into_parent
+
             fn same_state(&self, other: &#elided) -> bool {
                 match (self, other) {
                     #(#same_variant_arms)*
@@ -2699,6 +2611,95 @@ fn superstate_dispatch_impl(
             #leave_silently
 
             #boundary
+        }
+    }
+}
+
+/// Generate `Superstate::__depth` of the superstate enum, which returns the
+/// depth of a variant without walking the chain above it.
+///
+/// A borrowed superstate can not be walked in awaitable mode, so the depth is
+/// a property of the variant: the length of its declared chain of enclosing
+/// nodes. A superstate of a mounted child is as deep as the mount node plus
+/// the child's own depth of it.
+fn superstate_depth_method(
+    name: &Ident,
+    variants: &[SuperstateVariantIr],
+    mounts: &[MountIr],
+    mode: Mode,
+) -> TokenStream {
+    let variant_arms = variants.iter().map(|variant| {
+        let variant_name = &variant.name;
+        let depth = variant.depth;
+
+        quote! {
+            #name::#variant_name { .. } => #depth,
+        }
+    });
+
+    let mount_arms = mounts.iter().map(|mount| {
+        let MountIr {
+            variant,
+            machine,
+            depth,
+            ..
+        } = mount;
+
+        let child_depth = match mode {
+            Mode::Blocking => {
+                let superstate_trait = superstate_trait(machine, Mode::Blocking);
+
+                quote!(#superstate_trait::__depth)
+            }
+            Mode::Awaitable => awaitable_call(machine, "superstate_depth"),
+        };
+
+        quote! {
+            #name::#variant(::sotu::SubmachineNode::Mount) => #depth,
+            #name::#variant(::sotu::SubmachineNode::Inner(superstate)) => {
+                #depth + #child_depth(superstate)
+            }
+        }
+    });
+
+    quote! {
+        fn __depth(&self) -> usize {
+            match self {
+                #(#variant_arms)*
+                #(#mount_arms)*
+            }
+        }
+    }
+}
+
+/// Generate `Superstate::__into_parent` of a blocking superstate enum, which
+/// moves the fields that the parent borrows from `self` into the parent.
+///
+/// A mount variant asks the child for the parent of the child's superstate, so
+/// that the borrows of the child's superstate move into the lifted parent too.
+fn superstate_into_parent_method(
+    name: &Ident,
+    parents: &ParentDispatchIr,
+    mounts: &[MountIr],
+) -> TokenStream {
+    let arms = parents
+        .arms
+        .iter()
+        .map(|arm| parent_arm(name, &parents.superstate.name, arm));
+
+    let lifted = mounts.iter().map(|mount| {
+        let superstate_trait = superstate_trait(&mount.machine, Mode::Blocking);
+        let child_parent = quote!(#superstate_trait::__into_parent);
+
+        lifted_superstate_parent_arms(name, mount, &child_parent)
+    });
+
+    quote! {
+        fn __into_parent(self) -> ::core::option::Option<Self> {
+            match self {
+                #(#arms)*
+                #(#lifted)*
+            }
         }
     }
 }
