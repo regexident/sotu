@@ -712,6 +712,87 @@ fn failed_projection_defers_to_mount_handler() {
     assert!(machine.sensor.is_some());
 }
 
+mod gauge {
+    use sotu::event::SubEvent;
+    use sotu::prelude::*;
+
+    use super::{dryer, trace};
+
+    #[derive(Default)]
+    pub struct Gauge;
+
+    /// A child event whose `accepts` rejects every parent event although
+    /// `project` succeeds for `Tick`, breaking the laws of `SubEvent`.
+    pub struct Lenient(pub dryer::Tick);
+
+    impl SubEvent<dryer::Event> for Lenient {
+        fn accepts(_parent: &dryer::Event) -> bool {
+            false
+        }
+
+        fn project(parent: dryer::Event) -> Result<Self, dryer::Event> {
+            match parent {
+                dryer::Event::Tick(tick) => Ok(Self(tick)),
+                other => Err(other),
+            }
+        }
+
+        fn embed(self) -> dryer::Event {
+            dryer::Event::Tick(self.0)
+        }
+    }
+
+    #[state_machine(initial = State::reading())]
+    impl Gauge {
+        #[state]
+        fn reading(event: &Lenient) -> Outcome<Self> {
+            let Lenient(_) = event;
+
+            trace::record("gauge reading handled event");
+
+            Handled
+        }
+    }
+}
+
+mod bench {
+    use sotu::prelude::*;
+
+    use super::{dryer, gauge, trace};
+
+    #[derive(Default)]
+    pub struct Bench {
+        pub gauge: Option<gauge::Gauge>,
+    }
+
+    #[state_machine(initial = Superstate::measuring())]
+    impl Bench {
+        #[submachine(machine = gauge::Gauge, field = gauge)]
+        fn measuring(event: &dryer::Event) -> Outcome<Self> {
+            trace::record(match event {
+                dryer::Event::Tick(_) => "measuring saw tick",
+                _ => "measuring saw other",
+            });
+
+            Handled
+        }
+    }
+}
+
+#[test]
+fn projection_ignores_accepts() {
+    let mut machine = bench::Bench::default()
+        .uninitialized_state_machine()
+        .init(&mut ());
+
+    trace::take();
+
+    machine.handle(dryer::Tick, &mut ());
+
+    assert_eq!(trace::take(), ["gauge reading handled event"]);
+    assert!(machine.gauge.is_some());
+}
+
 mod relay {
     use std::cell::Cell;
 
