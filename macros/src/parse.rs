@@ -765,6 +765,10 @@ impl FinalStateArgs {
     /// The keys of `#[final_state]`.
     const KEYS: &[&str] = &["name", "superstate"];
 
+    /// The keys of `#[state]` and its relatives that a final state cannot take,
+    /// since it runs no actions, holds no storage and has no completion of its own.
+    const REJECTED_KEYS: &[&str] = &["entry_action", "exit_action", "local_storage", "completion"];
+
     /// Store the `key = value` argument `key`.
     fn set_key_value(&mut self, key: &Ident, value: &Expr) -> syn::Result<()> {
         let ident = ident_value(value)?;
@@ -788,6 +792,28 @@ impl Parse for FinalStateArgs {
         // A syntax error leaves the stream in an unknown position, so it ends the
         // loop while keeping the errors found so far.
         while !input.is_empty() {
+            if is_rejected_final_state_key(input) {
+                match skip_argument(input) {
+                    Ok(key) => push_error(
+                        &mut errors,
+                        syn::Error::new_spanned(
+                            &key,
+                            format!(
+                                "{}; final states have no actions, storage or completion",
+                                unknown_argument(&key, Self::KEYS)
+                            ),
+                        ),
+                    ),
+                    Err(error) => {
+                        push_error(&mut errors, error);
+
+                        break;
+                    }
+                }
+
+                continue;
+            }
+
             let (key, value) = match parse_key_value(input, Self::KEYS) {
                 Ok(entry) => entry,
                 Err(error) => {
@@ -811,6 +837,37 @@ impl Parse for FinalStateArgs {
             None => Ok(arguments),
         }
     }
+}
+
+/// Return whether the next argument in `input` starts with a key that
+/// `#[final_state]` rejects with an explanation.
+fn is_rejected_final_state_key(input: ParseStream<'_>) -> bool {
+    input
+        .fork()
+        .parse::<Ident>()
+        .is_ok_and(|key| FinalStateArgs::REJECTED_KEYS.iter().any(|name| key == name))
+}
+
+/// Consume one argument written `key = value`, `key(...)` or `key`, together
+/// with the comma that follows it, and return its key.
+fn skip_argument(input: ParseStream<'_>) -> syn::Result<Ident> {
+    let key: Ident = input.parse()?;
+
+    if input.peek(token::Paren) {
+        let content;
+
+        parenthesized!(content in input);
+        content.parse::<proc_macro2::TokenStream>()?;
+    } else if input.peek(Token![=]) {
+        input.parse::<Token![=]>()?;
+        input.parse::<Expr>()?;
+    }
+
+    if !input.is_empty() {
+        input.parse::<Token![,]>()?;
+    }
+
+    Ok(key)
 }
 
 impl SuperstateArgs {
@@ -1660,6 +1717,38 @@ mod tests {
                 .superstate
                 .is_some_and(|superstate| superstate == "pouring")
         );
+    }
+
+    #[test]
+    fn final_state_rejects_action_storage_and_completion_keys() {
+        let attributes: [(Attribute, &str); 4] = [
+            (
+                parse_quote!(#[final_state(entry_action = enter)]),
+                "entry_action",
+            ),
+            (
+                parse_quote!(#[final_state(exit_action = leave)]),
+                "exit_action",
+            ),
+            (
+                parse_quote!(#[final_state(local_storage(count: u8))]),
+                "local_storage",
+            ),
+            (
+                parse_quote!(#[final_state(completion = done)]),
+                "completion",
+            ),
+        ];
+
+        for (attribute, key) in attributes {
+            assert_eq!(
+                item_attribute_error(&attribute),
+                format!(
+                    "unknown argument `{key}`; expected one of: `name`, `superstate`; final \
+                     states have no actions, storage or completion"
+                )
+            );
+        }
     }
 
     #[test]
