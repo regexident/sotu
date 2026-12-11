@@ -497,6 +497,7 @@ pub(crate) fn analyze(arguments: MachineArgs, mut item: ItemImpl) -> syn::Result
         superstates: &superstates,
         mounts: &mounts,
         actions: &actions,
+        completion_functions: &completion_functions,
         exit_point_handlers: &exit_point_handlers,
         effect_handlers: &effect_handlers,
     };
@@ -2475,6 +2476,7 @@ struct AsyncItems<'model> {
     superstates: &'model [SuperstateModel],
     mounts: &'model [MountModel],
     actions: &'model [ActionModel],
+    completion_functions: &'model [CompletionFunctionModel],
     exit_point_handlers: &'model [ExitPointHandlerModel],
     effect_handlers: &'model [EffectHandlerModel],
 }
@@ -2495,6 +2497,10 @@ fn machine_mode(
             .any(|superstate| superstate.is_async)
         || nodes.mounts.iter().any(|mount| mount.is_async)
         || nodes.actions.iter().any(|action| action.is_async)
+        || nodes
+            .completion_functions
+            .iter()
+            .any(|completion_function| completion_function.is_async)
         || nodes
             .exit_point_handlers
             .iter()
