@@ -418,7 +418,7 @@ error[E0308]: mismatched types
 note: method defined here
    --> /src/blocking/superstate.rs:<ROW>:<COL>
     |
-156 |     fn __run_initial_effect<'ctx, 'data: 'ctx>(
+173 |     fn __run_initial_effect<'ctx, 'data: 'ctx>(
     |        ^^^^^^^^^^^^^^^^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -438,7 +438,7 @@ error[E0308]: mismatched types
 note: method defined here
    --> /src/blocking/superstate.rs:<ROW>:<COL>
     |
-108 |     fn __dispatch<'ctx, 'data: 'ctx>(
+125 |     fn __dispatch<'ctx, 'data: 'ctx>(
     |        ^^^^^^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 

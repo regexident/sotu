@@ -161,12 +161,14 @@ impl ::sotu::private::AwaitableSubmachine for Button {
         > as ::sotu::awaitable::Superstate<Button>>::__is_addressed(superstate, event)
     }
     fn superstate_depth<'sub>(
-        _superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
+        superstate: &::sotu::private::SubmachineSuperstate<'sub, Self>,
     ) -> usize
     where
         Self: 'sub,
     {
-        0
+        <<Button as ::sotu::awaitable::IntoStateMachine>::Superstate<
+            '_,
+        > as ::sotu::awaitable::Superstate<Button>>::__depth(superstate)
     }
     fn superstate_parent<'sub>(
         superstate: ::sotu::private::SubmachineSuperstate<'sub, Self>,
