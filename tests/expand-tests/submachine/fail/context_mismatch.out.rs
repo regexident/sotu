@@ -491,6 +491,17 @@ impl ::sotu::private::Mounts<House> for __HouseMounts {
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
     }
+    fn is_spent(exits: &Self::Exits) -> bool {
+        exits.own.is_none()
+            && match &exits.inner {
+                ::core::option::Option::Some(__HouseInnerExits::Loading(child_exits)) => {
+                    <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        door::Door,
+                    >>::is_spent(child_exits)
+                }
+                ::core::option::Option::None => true,
+            }
+    }
     type Entries = __HouseEntries<
         <door::Door as ::sotu::Machine>::Effect,
         <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
@@ -619,16 +630,9 @@ where
                                 child_progress,
                                 context,
                             );
-                            if !<<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                            if <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                 door::Door,
-                            >>::has_due_exit(
-                                child_exits,
-                                ::sotu::private::ExitProgress {
-                                    active_depth: ::core::primitive::usize::MAX,
-                                    boundary_depth: ::core::primitive::usize::MAX,
-                                    outermost: true,
-                                },
-                            ) {
+                            >>::is_spent(child_exits) {
                                 exits.inner = ::core::option::Option::None;
                             }
                         }

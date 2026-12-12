@@ -511,6 +511,17 @@ impl ::sotu::private::Mounts<House> for __HouseMounts {
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
     }
+    fn is_spent(exits: &Self::Exits) -> bool {
+        exits.own.is_none()
+            && match &exits.inner {
+                ::core::option::Option::Some(__HouseInnerExits::Logging(child_exits)) => {
+                    <<log::Log as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        log::Log,
+                    >>::is_spent(child_exits)
+                }
+                ::core::option::Option::None => true,
+            }
+    }
     type Entries = __HouseEntries<
         <log::Log as ::sotu::Machine>::Effect,
         <<log::Log as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
@@ -639,16 +650,9 @@ where
                                 child_progress,
                                 context,
                             );
-                            if !<<log::Log as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                            if <<log::Log as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                 log::Log,
-                            >>::has_due_exit(
-                                child_exits,
-                                ::sotu::private::ExitProgress {
-                                    active_depth: ::core::primitive::usize::MAX,
-                                    boundary_depth: ::core::primitive::usize::MAX,
-                                    outermost: true,
-                                },
-                            ) {
+                            >>::is_spent(child_exits) {
                                 exits.inner = ::core::option::Option::None;
                             }
                         }

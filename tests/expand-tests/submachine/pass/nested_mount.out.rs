@@ -498,6 +498,19 @@ mod outer {
             };
             inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
         }
+        fn is_spent(exits: &Self::Exits) -> bool {
+            exits.own.is_none()
+                && match &exits.inner {
+                    ::core::option::Option::Some(
+                        __OuterInnerExits::Nested(child_exits),
+                    ) => {
+                        <<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                            inner::Inner,
+                        >>::is_spent(child_exits)
+                    }
+                    ::core::option::Option::None => true,
+                }
+        }
         type Entries = __OuterEntries<
             <inner::Inner as ::sotu::Machine>::Effect,
             <<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
@@ -626,16 +639,9 @@ mod outer {
                                     child_progress,
                                     context,
                                 );
-                                if !<<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                                if <<inner::Inner as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                     inner::Inner,
-                                >>::has_due_exit(
-                                    child_exits,
-                                    ::sotu::private::ExitProgress {
-                                        active_depth: ::core::primitive::usize::MAX,
-                                        boundary_depth: ::core::primitive::usize::MAX,
-                                        outermost: true,
-                                    },
-                                ) {
+                                >>::is_spent(child_exits) {
                                     exits.inner = ::core::option::Option::None;
                                 }
                             }
@@ -1821,6 +1827,17 @@ impl ::sotu::private::Mounts<Nest> for __NestMounts {
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
     }
+    fn is_spent(exits: &Self::Exits) -> bool {
+        exits.own.is_none()
+            && match &exits.inner {
+                ::core::option::Option::Some(__NestInnerExits::Holding(child_exits)) => {
+                    <<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        outer::Outer,
+                    >>::is_spent(child_exits)
+                }
+                ::core::option::Option::None => true,
+            }
+    }
     type Entries = __NestEntries<
         <outer::Outer as ::sotu::Machine>::Effect,
         <<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
@@ -1949,16 +1966,9 @@ where
                                 child_progress,
                                 context,
                             );
-                            if !<<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                            if <<outer::Outer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                 outer::Outer,
-                            >>::has_due_exit(
-                                child_exits,
-                                ::sotu::private::ExitProgress {
-                                    active_depth: ::core::primitive::usize::MAX,
-                                    boundary_depth: ::core::primitive::usize::MAX,
-                                    outermost: true,
-                                },
-                            ) {
+                            >>::is_spent(child_exits) {
                                 exits.inner = ::core::option::Option::None;
                             }
                         }
