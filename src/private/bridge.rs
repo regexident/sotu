@@ -1002,8 +1002,6 @@ mod tests {
 
     impl BlockingSubmachine for Lamp {}
 
-    impl AwaitableSubmachine for Lamp {}
-
     // MARK: Fan
 
     struct Fan;
@@ -1112,8 +1110,6 @@ mod tests {
         {
         }
     }
-
-    impl AwaitableSubmachine for Fan {}
 
     // MARK: Tests
 
