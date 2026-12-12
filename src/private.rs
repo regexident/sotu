@@ -14,7 +14,9 @@ pub use bridge::Bridge;
 #[cfg(feature = "async")]
 pub use mode::Awaitable;
 pub use mode::{Blocking, ModeTypes, SubmachineContext, SubmachineSuperstate};
-pub use mount::{ChildEffect, ChildEntries, ChildExits, First, Mount, MountList, Next, Route};
+pub use mount::{
+    ChildEffect, ChildEntries, ChildExits, First, Mount, MountList, MountOps, Next, Route,
+};
 pub use mounts::{EntryStep, ExitProgress, Mounts};
 pub use records::{EntryVertex, MountEntry, MountExits, RecordEnd, RecordSum};
 
