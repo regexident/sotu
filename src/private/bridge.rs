@@ -579,3 +579,296 @@ impl<M: BlockingSubmachine> Bridge<M> for Blocking {
     }
 }
 
+// MARK: Awaitable
+
+use super::Awaitable;
+use crate::awaitable;
+
+/// Every method delegates to the awaitable traits of the machine.
+impl<M> Bridge<M> for Awaitable
+where
+    M: Submachine<Mode = Awaitable> + awaitable::IntoStateMachine<Event = <M as Submachine>::Event>,
+{
+    fn state_superstate<'sub>(
+        state: &'sub mut <M as Machine>::State,
+    ) -> Option<SubmachineSuperstate<'sub, M>>
+    where
+        M: 'sub,
+    {
+        awaitable::State::<M>::superstate(state)
+    }
+
+    fn state_same(first: &<M as Machine>::State, second: &<M as Machine>::State) -> bool {
+        awaitable::State::<M>::same_state(first, second)
+    }
+
+    fn superstate_same<'first, 'second>(
+        first: &SubmachineSuperstate<'first, M>,
+        second: &SubmachineSuperstate<'second, M>,
+    ) -> bool
+    where
+        M: 'first + 'second,
+    {
+        awaitable::Superstate::<M>::same_state(first, second)
+    }
+
+    fn state_depth(state: &mut <M as Machine>::State) -> usize {
+        awaitable::StateExt::<M>::depth(state)
+    }
+
+    fn state_is_addressed(
+        state: &<M as Machine>::State,
+        event: <M as Submachine>::Event,
+    ) -> (bool, <M as Submachine>::Event) {
+        awaitable::State::<M>::__is_addressed(state, event)
+    }
+
+    fn superstate_is_addressed<'sub>(
+        superstate: &SubmachineSuperstate<'sub, M>,
+        event: <M as Submachine>::Event,
+    ) -> (bool, <M as Submachine>::Event)
+    where
+        M: 'sub,
+    {
+        awaitable::Superstate::<M>::__is_addressed(superstate, event)
+    }
+
+    fn superstate_depth<'sub>(superstate: &SubmachineSuperstate<'sub, M>) -> usize
+    where
+        M: 'sub,
+    {
+        awaitable::Superstate::<M>::__depth(superstate)
+    }
+
+    fn superstate_parent<'sub>(
+        superstate: SubmachineSuperstate<'sub, M>,
+    ) -> Option<SubmachineSuperstate<'sub, M>>
+    where
+        M: 'sub,
+    {
+        awaitable::Superstate::<M>::superstate(superstate)
+    }
+
+    fn dispatch_state<'ctx, 'data: 'ctx>(
+        state: &mut <M as Machine>::State,
+        shared_storage: &mut M,
+        event: <M as Submachine>::Event,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>> {
+        awaitable::State::<M>::__dispatch(state, shared_storage, event, context)
+    }
+
+    fn dispatch_superstate<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+        event: <M as Submachine>::Event,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>>
+    where
+        M: 'sub,
+    {
+        awaitable::Superstate::<M>::__dispatch(superstate, shared_storage, event, context)
+    }
+
+    fn enter_state<'ctx, 'data: 'ctx>(
+        state: &mut <M as Machine>::State,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()> {
+        awaitable::State::<M>::call_entry_action(state, shared_storage, context)
+    }
+
+    fn exit_state<'ctx, 'data: 'ctx>(
+        state: &mut <M as Machine>::State,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()> {
+        awaitable::State::<M>::call_exit_action(state, shared_storage, context)
+    }
+
+    fn enter_superstate<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub,
+    {
+        awaitable::Superstate::<M>::call_entry_action(superstate, shared_storage, context)
+    }
+
+    fn exit_superstate<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub,
+    {
+        awaitable::Superstate::<M>::call_exit_action(superstate, shared_storage, context)
+    }
+
+    async fn run_initial_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) {
+        if let Some(effect) = <M as Machine>::initial_effect() {
+            <M as awaitable::IntoStateMachine>::call_effect(shared_storage, &effect, context).await;
+        }
+    }
+
+    fn run_superstate_initial_effect<'ctx, 'data: 'ctx, 'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub,
+    {
+        awaitable::Superstate::<M>::__run_initial_effect(superstate, shared_storage, context)
+    }
+
+    fn call_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        effect: &<M as Machine>::Effect,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()> {
+        <M as awaitable::IntoStateMachine>::call_effect(shared_storage, effect, context)
+    }
+
+    fn run_entry_effect<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        entries: &mut <<M as Machine>::Mounts as Mounts<M>>::Entries,
+        depth: usize,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()> {
+        <M as awaitable::IntoStateMachine>::__run_entry_effect(
+            shared_storage,
+            entries,
+            depth,
+            context,
+        )
+    }
+
+    fn run_next_due_exit<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        exits: &mut <<M as Machine>::Mounts as Mounts<M>>::Exits,
+        progress: ExitProgress,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()> {
+        <M as awaitable::IntoStateMachine>::__run_next_due_exit(
+            shared_storage,
+            exits,
+            progress,
+            context,
+        )
+    }
+
+    fn leave_superstate_silently<'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, M>,
+        shared_storage: &mut M,
+    ) where
+        M: 'sub,
+    {
+        awaitable::Superstate::<M>::__leave_silently(superstate, shared_storage)
+    }
+
+    fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
+        event: &<M as Submachine>::Event,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub,
+    {
+        <M as awaitable::IntoStateMachine>::before_dispatch(shared_storage, node, event, context)
+    }
+
+    fn after_dispatch<'ctx, 'data: 'ctx, 'sub>(
+        shared_storage: &mut M,
+        node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
+        event: &<M as Submachine>::Event,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()>
+    where
+        M: 'sub,
+    {
+        <M as awaitable::IntoStateMachine>::after_dispatch(shared_storage, node, event, context)
+    }
+
+    fn before_transition<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        source: &<M as Machine>::State,
+        target: &<M as Machine>::State,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()> {
+        <M as awaitable::IntoStateMachine>::before_transition(
+            shared_storage,
+            source,
+            target,
+            context,
+        )
+    }
+
+    fn after_transition<'ctx, 'data: 'ctx>(
+        shared_storage: &mut M,
+        source: &<M as Machine>::State,
+        target: &<M as Machine>::State,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()> {
+        <M as awaitable::IntoStateMachine>::after_transition(
+            shared_storage,
+            source,
+            target,
+            context,
+        )
+    }
+
+    fn internal_transition_nesting(
+        source: &mut <M as Machine>::State,
+        target: &mut <M as Machine>::State,
+        exit_levels: usize,
+    ) -> usize {
+        awaitable::State::<M>::__internal_transition_nesting(source, target, exit_levels)
+    }
+
+    fn before_internal_transition<'ctx, 'data: 'ctx>(
+        source: &mut <M as Machine>::State,
+        target: &mut <M as Machine>::State,
+        exit_levels: usize,
+        nesting: usize,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()> {
+        awaitable::State::<M>::__internal_transition_hook(
+            source,
+            target,
+            exit_levels,
+            nesting,
+            TransitionPhase::Before,
+            shared_storage,
+            context,
+        )
+    }
+
+    fn after_internal_transition<'ctx, 'data: 'ctx>(
+        source: &mut <M as Machine>::State,
+        target: &mut <M as Machine>::State,
+        exit_levels: usize,
+        nesting: usize,
+        shared_storage: &mut M,
+        context: &mut SubmachineContext<'ctx, 'data, M>,
+    ) -> impl Future<Output = ()> {
+        awaitable::State::<M>::__internal_transition_hook(
+            source,
+            target,
+            exit_levels,
+            nesting,
+            TransitionPhase::After,
+            shared_storage,
+            context,
+        )
+    }
+}
+
