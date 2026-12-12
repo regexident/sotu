@@ -411,6 +411,85 @@ impl<M: crate::Machine> NodeOutcome<M> {
     }
 }
 
+impl<C: Submachine> NodeOutcome<C> {
+    /// Return the outcome as seen from the machine `P` that mounts `C` through
+    /// the mount `B`, or give the exit point back.
+    ///
+    /// `Handled`, `Super` and `DeferToMount` pass through, because their
+    /// offsets count levels above the visited node, which is the same node in
+    /// both machines. A transition target moves into `P` as
+    /// [`lift_target`] describes, with the entry record of `C` wrapped as the
+    /// entry of the mount `B` that adds no effect of its own and inherits the
+    /// vertex of the target. The exit record of a transition or a termination
+    /// becomes the record of the mounted machine inside a record of `P` that
+    /// holds no effect of its own, and a termination keeps its handler offset.
+    ///
+    /// # Errors
+    ///
+    /// Returns the exit point and its exit record if the outcome is
+    /// [`NodeOutcome::ExitPoint`], so that the caller applies the exit point
+    /// policy of `P`'s mode.
+    #[allow(clippy::type_complexity)]
+    pub fn lift<P, B>(
+        self,
+    ) -> Result<NodeOutcome<P>, (C::ExitPoint, <C::Mounts as Mounts<C>>::Exits)>
+    where
+        P: Submachine<Mounts: MountList<P>>,
+        B: Mount<P, Child = C, Position: Route<P, B, P::Mounts>>,
+    {
+        let outcome = match self {
+            Self::Handled => NodeOutcome::Handled,
+            Self::Super => NodeOutcome::Super,
+            Self::DeferToMount { mount_offset } => NodeOutcome::DeferToMount { mount_offset },
+            Self::Transition {
+                target,
+                kind,
+                handler_offset,
+                exits,
+            } => NodeOutcome::Transition {
+                target: lift_target::<C, P>(target, B::wrap_state, B::DEPTH, |inner| {
+                    <P::Mounts as MountList<P>>::wrap_entries(<B::Position as Route<
+                        P,
+                        B,
+                        P::Mounts,
+                    >>::inner_entries(
+                        MountEntry {
+                            effect: None,
+                            vertex: EntryVertex::Inherit,
+                            inner,
+                        },
+                    ))
+                }),
+                kind,
+                handler_offset,
+                exits: <P::Mounts as MountList<P>>::wrap_exits(<B::Position as Route<
+                    P,
+                    B,
+                    P::Mounts,
+                >>::inner_exits(
+                    exits
+                )),
+            },
+            Self::Terminate {
+                exits,
+                handler_offset,
+            } => NodeOutcome::Terminate {
+                exits: <P::Mounts as MountList<P>>::wrap_exits(<B::Position as Route<
+                    P,
+                    B,
+                    P::Mounts,
+                >>::inner_exits(
+                    exits
+                )),
+                handler_offset,
+            },
+            Self::ExitPoint(exit_point, exits) => return Err((exit_point, exits)),
+        };
+
+        Ok(outcome)
+    }
+}
+
 /// The mode-neutral view of a generated machine.
 ///
 /// Parent code names a child's event type through this trait, as in

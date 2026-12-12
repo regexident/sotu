@@ -414,10 +414,13 @@ mod fixtures;
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::{Frame, FrameMountLeft, FrameMountRight};
+    use super::fixtures::{
+        Frame, FrameMountLeft, FrameMountRight, FrameState, Latch, LatchDone, LatchState, PinState,
+    };
     use super::*;
+    use crate::StateTarget;
     use crate::outcome::Vertex;
-    use crate::private::EntryVertex;
+    use crate::private::{EntryVertex, NodeOutcome, TransitionKind, composite_target};
 
     type FrameMounts = (FrameMountLeft, (FrameMountRight, ()));
 
@@ -658,5 +661,140 @@ mod tests {
         <FrameMounts as Mounts<Frame>>::merge_entries(&mut current, added);
 
         assert_eq!(current, added);
+    }
+
+    /// The record of `Frame` that holds `own` of the right `Latch`.
+    fn right_exits(own: u16) -> FrameExits {
+        MountExits {
+            own: None,
+            inner: Some(RecordSum::There(RecordSum::Here(MountExits {
+                own: Some(own),
+                inner: None,
+            }))),
+        }
+    }
+
+    #[test]
+    fn lift_every_variant() {
+        let lift = |outcome: NodeOutcome<Latch>| outcome.lift::<Frame, FrameMountRight>();
+        let held = || LatchState::Held(PinState::Idle);
+        let right = || FrameState::Right(held());
+        let latch_exits = || MountExits {
+            own: Some(16),
+            inner: None,
+        };
+
+        assert_eq!(lift(NodeOutcome::Handled), Ok(NodeOutcome::Handled));
+        assert_eq!(lift(NodeOutcome::Super), Ok(NodeOutcome::Super));
+        assert_eq!(
+            lift(NodeOutcome::DeferToMount { mount_offset: 3 }),
+            Ok(NodeOutcome::DeferToMount { mount_offset: 3 })
+        );
+        assert_eq!(
+            lift(NodeOutcome::Transition {
+                target: StateTarget::new(held()),
+                kind: TransitionKind::External,
+                handler_offset: 1,
+                exits: latch_exits(),
+            }),
+            Ok(NodeOutcome::Transition {
+                target: StateTarget::new(right()),
+                kind: TransitionKind::External,
+                handler_offset: 1,
+                exits: right_exits(16),
+            })
+        );
+        assert_eq!(
+            lift(NodeOutcome::Transition {
+                target: composite_target::<Latch>(held(), 1),
+                kind: TransitionKind::External,
+                handler_offset: 1,
+                exits: latch_exits(),
+            }),
+            Ok(NodeOutcome::Transition {
+                target: composite_target::<Frame>(right(), 3),
+                kind: TransitionKind::External,
+                handler_offset: 1,
+                exits: right_exits(16),
+            })
+        );
+        assert_eq!(
+            lift(NodeOutcome::Terminate {
+                exits: latch_exits(),
+                handler_offset: Some(1),
+            }),
+            Ok(NodeOutcome::Terminate {
+                exits: right_exits(16),
+                handler_offset: Some(1),
+            })
+        );
+        assert_eq!(
+            lift(NodeOutcome::ExitPoint(
+                LatchDone::Released,
+                MountExits {
+                    own: None,
+                    inner: None
+                }
+            )),
+            Err((
+                LatchDone::Released,
+                MountExits {
+                    own: None,
+                    inner: None
+                }
+            ))
+        );
+    }
+
+    #[test]
+    fn lift_wraps_child_entries_as_inherited_entry() {
+        let leaf = LatchState::Held(PinState::Idle);
+        let entries = Some(RecordSum::Here(MountEntry {
+            effect: Some(4u8),
+            vertex: EntryVertex::Named(Vertex::Leaf),
+            inner: (),
+        }));
+        let child_target = StateTarget::<Latch>::with_entries(leaf, Vertex::Leaf, entries);
+
+        let lifted = NodeOutcome::Transition {
+            target: child_target,
+            kind: TransitionKind::Local,
+            handler_offset: 0,
+            exits: MountExits {
+                own: None,
+                inner: None,
+            },
+        }
+        .lift::<Frame, FrameMountRight>();
+
+        let expected = StateTarget::<Frame>::with_entries(
+            FrameState::Right(LatchState::Held(PinState::Idle)),
+            Vertex::Leaf,
+            Some(RecordSum::There(RecordSum::Here(MountEntry {
+                effect: None,
+                vertex: EntryVertex::Inherit,
+                inner: Some(RecordSum::Here(MountEntry {
+                    effect: Some(4u8),
+                    vertex: EntryVertex::Named(Vertex::Leaf),
+                    inner: (),
+                })),
+            }))),
+        );
+
+        assert_eq!(
+            lifted,
+            Ok(NodeOutcome::Transition {
+                target: expected,
+                kind: TransitionKind::Local,
+                handler_offset: 0,
+                exits: MountExits {
+                    own: None,
+                    inner: Some(RecordSum::There(RecordSum::Here(MountExits {
+                        own: None,
+                        inner: None,
+                    }))),
+                },
+            })
+        );
     }
 }
