@@ -20,6 +20,8 @@ use crate::Log;
 pub enum Point {
     /// Goes to `Core` in `Shell`.
     Core,
+    /// Goes to `Shell` itself.
+    Shell,
     /// Returns the initial target of the machine.
     Initial,
 }
@@ -57,6 +59,7 @@ impl Machine for Middle {
     fn entry_point(entry_point: Point) -> Target<Self> {
         match entry_point {
             Point::Core => Target::state(State::Core).with("point.core"),
+            Point::Shell => Target::composite(Composite::Shell).with("point.shell"),
             Point::Initial => Self::initial(),
         }
     }

@@ -38,6 +38,34 @@ fn an_entry_point_to_a_state_in_a_composite_state_skips_every_initial_transition
     );
 }
 
+#[test]
+fn an_entry_point_to_a_composite_state_runs_the_initial_transition_of_that_state() {
+    let (mut machine, _) = init(Top::default());
+
+    let (result, trace) = send(&mut machine, Input::Via(Point::Shell));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The initial effect of the child does not run, and the one of `Shell` does.
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "top.incoming",
+            "frame.entry",
+            "dock.entry",
+            "point.shell",
+            "shell.entry",
+            "shell.initial",
+            "core.entry",
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::Dock(Some(middle::State::Core)))
+    );
+}
+
 // uml[verify sm.entry.entry-point-default-entry]
 // uml[verify sm.sub.entry-via-initial]
 #[test]
