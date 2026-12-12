@@ -850,6 +850,9 @@ pub trait AwaitableSubmachine: Submachine<Mode: Bridge<Self>> {
     }
 }
 
+#[cfg(feature = "async")]
+impl<M: Submachine<Mode: Bridge<M>>> AwaitableSubmachine for M {}
+
 /// A [`NodeOutcome`] together with the event it was produced for.
 ///
 /// Dispatch hooks take the event by value so that mount boundaries can move it
