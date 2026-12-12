@@ -216,6 +216,22 @@ impl blocking::State<Latch> for LatchState {
         }
     }
 
+    fn call_entry_action<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Latch,
+        _context: &mut (),
+    ) {
+        shared_storage.record("latch enter held");
+    }
+
+    fn call_exit_action<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Latch,
+        _context: &mut (),
+    ) {
+        shared_storage.record("latch exit held");
+    }
+
     fn superstate(&mut self) -> Option<LatchSuperstate<'_>> {
         Some(LatchSuperstate::Held(SubmachineNode::Mount))
     }
