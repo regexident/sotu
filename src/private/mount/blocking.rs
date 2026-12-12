@@ -374,6 +374,30 @@ pub trait BlockingMountOps<P: BlockingSubmachine>: BlockingMount<P> {
             },
         }
     }
+
+    /// Run the entry action of the child's `state` on the mounted instance,
+    /// if there is one.
+    fn enter_state(
+        state: &mut ChildState<Self, P>,
+        storage: &mut P,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) {
+        if let Some(instance) = Self::instance(storage) {
+            Self::with_context(context, EnterState { instance, state });
+        }
+    }
+
+    /// Run the exit action of the child's `state` on the mounted instance, if
+    /// there is one.
+    fn exit_state(
+        state: &mut ChildState<Self, P>,
+        storage: &mut P,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) {
+        if let Some(instance) = Self::instance(storage) {
+            Self::with_context(context, ExitState { instance, state });
+        }
+    }
 }
 
 impl<P: BlockingSubmachine, B: BlockingMount<P>> BlockingMountOps<P> for B {}
@@ -439,6 +463,36 @@ impl<C: BlockingSubmachine> ContextOperation<C> for DispatchSuperstate<'_, '_, C
         instance.after_dispatch(StateOrSuperstate::Superstate(&*superstate), &event, context);
 
         (outcome, event)
+    }
+}
+
+// MARK: Action Operations
+
+/// The entry action of the child's state.
+struct EnterState<'a, C: BlockingSubmachine> {
+    instance: &'a mut C,
+    state: &'a mut <C as Machine>::State,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for EnterState<'_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        self.state.call_entry_action(self.instance, context);
+    }
+}
+
+/// The exit action of the child's state.
+struct ExitState<'a, C: BlockingSubmachine> {
+    instance: &'a mut C,
+    state: &'a mut <C as Machine>::State,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for ExitState<'_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        self.state.call_exit_action(self.instance, context);
     }
 }
 
@@ -627,5 +681,26 @@ mod tests {
             right_trace(&frame),
             Some(&["latch before dispatch", "latch after dispatch"][..])
         );
+    }
+
+    #[test]
+    fn state_actions_run_on_the_instance() {
+        let mut frame = frame_with_right();
+
+        FrameMountRight::enter_state(&mut held(), &mut frame, &mut ());
+        FrameMountRight::exit_state(&mut held(), &mut frame, &mut ());
+
+        assert_eq!(
+            right_trace(&frame),
+            Some(&["latch enter held", "latch exit held"][..])
+        );
+
+        // Without an instance the actions are skipped.
+        let mut vacant = Frame::default();
+
+        FrameMountRight::enter_state(&mut held(), &mut vacant, &mut ());
+        FrameMountRight::exit_state(&mut held(), &mut vacant, &mut ());
+
+        assert_eq!(right_trace(&vacant), None);
     }
 }
