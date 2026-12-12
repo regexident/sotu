@@ -15,9 +15,9 @@ pub use bridge::Bridge;
 pub use mode::Awaitable;
 pub use mode::{Blocking, ModeTypes, SubmachineContext, SubmachineSuperstate};
 pub use mount::{
-    BlockingMount, ChildEffect, ChildEntries, ChildExits, ContextOperation, ExitPointHandled,
-    ExitPointHandler, ExitPointPolicy, ExitPointless, First, InnerExitStep, Mount, MountList,
-    MountOps, Next, Route,
+    BlockingMount, BlockingMountOps, ChildEffect, ChildEntries, ChildExits, ContextOperation,
+    ExitPointHandled, ExitPointHandler, ExitPointPolicy, ExitPointless, First, InnerExitStep,
+    Mount, MountList, MountOps, Next, Route,
 };
 pub use mounts::{EntryStep, ExitProgress, Mounts};
 pub use records::{EntryVertex, MountEntry, MountExits, RecordEnd, RecordSum};
