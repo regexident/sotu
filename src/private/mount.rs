@@ -37,8 +37,8 @@ use super::{
 mod blocking;
 
 pub use blocking::{
-    BlockingMount, ContextOperation, ExitPointHandled, ExitPointHandler, ExitPointPolicy,
-    ExitPointless, InnerExitStep,
+    BlockingMount, BlockingMountOps, ContextOperation, ExitPointHandled, ExitPointHandler,
+    ExitPointPolicy, ExitPointless, InnerExitStep,
 };
 
 // MARK: Child Types

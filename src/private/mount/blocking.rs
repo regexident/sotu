@@ -4,7 +4,7 @@
 //! mount, which implements [`BlockingMount`] on top of [`Mount`]. The boundary
 //! type states only what is specific to the mount: how the parent's context
 //! becomes the child's, how the instance is installed, and how an exit point
-//! of the child is answered. `BlockingMountOps` then provides every call
+//! of the child is answered. [`BlockingMountOps`] then provides every call
 //! that crosses the boundary, so the generated code of a parent is a thin
 //! match over its mount variants.
 //!
@@ -15,7 +15,12 @@
 //! mount node.
 
 use super::{ChildExits, Mount, MountList, Route};
-use crate::private::{BlockingSubmachine, ExitPointlessSubmachine, NodeOutcome, SubmachineContext};
+use crate::blocking::{State, StateExt, Superstate};
+use crate::event::SubEvent;
+use crate::private::{
+    BlockingSubmachine, ExitPointlessSubmachine, NodeOutcome, Submachine, SubmachineContext,
+    SubmachineSuperstate,
+};
 use crate::{Machine, Outcome};
 
 // MARK: Context Operations
@@ -179,4 +184,109 @@ pub enum InnerExitStep {
     /// The record of a mounted machine holds no effect any more, or its
     /// instance is vacant, so the parent drops the record.
     Spent,
+}
+
+// MARK: Child Types
+
+/// The leaf state type of the machine that the mount `B` mounts in `P`.
+type ChildState<B, P> = <<B as Mount<P>>::Child as Machine>::State;
+
+/// The event type of the machine that the mount `B` mounts in `P`.
+type ChildEvent<B, P> = <<B as Mount<P>>::Child as Submachine>::Event;
+
+/// The event type of the parent `P`.
+type ParentEvent<P> = <P as Submachine>::Event;
+
+// MARK: Mount Operations
+
+/// The calls of a blocking parent across a mount boundary.
+///
+/// The trait is implemented for every [`BlockingMount`]. The operations that
+/// lift records require the mount set of `P` to be a [`MountList`] in which the
+/// mount sits at its [`Position`](Mount::Position), so that every other
+/// operation stays usable for a parent that has not switched to lists yet.
+pub trait BlockingMountOps<P: BlockingSubmachine>: BlockingMount<P> {
+    /// Return the depth of the child's `state` inside the child.
+    fn state_depth(state: &mut ChildState<Self, P>) -> usize {
+        StateExt::depth(state)
+    }
+
+    /// Return whether the child's `state` is addressed by `event`, together
+    /// with `event`.
+    ///
+    /// A state is addressed exactly when the child accepts the event and the
+    /// state itself reports it as addressed.
+    fn state_is_addressed(
+        state: &ChildState<Self, P>,
+        event: ParentEvent<P>,
+    ) -> (bool, ParentEvent<P>) {
+        match <ChildEvent<Self, P> as SubEvent<ParentEvent<P>>>::project(event) {
+            Ok(child_event) => {
+                let (addressed, child_event) = State::__is_addressed(state, child_event);
+
+                (addressed, child_event.embed())
+            }
+            Err(event) => (false, event),
+        }
+    }
+
+    /// Return whether the child's `superstate` is addressed by `event`,
+    /// together with `event`.
+    fn superstate_is_addressed<'sub>(
+        superstate: &SubmachineSuperstate<'sub, Self::Child>,
+        event: ParentEvent<P>,
+    ) -> (bool, ParentEvent<P>)
+    where
+        Self::Child: 'sub,
+    {
+        match <ChildEvent<Self, P> as SubEvent<ParentEvent<P>>>::project(event) {
+            Ok(child_event) => {
+                let (addressed, child_event) = Superstate::__is_addressed(superstate, child_event);
+
+                (addressed, child_event.embed())
+            }
+            Err(event) => (false, event),
+        }
+    }
+}
+
+impl<P: BlockingSubmachine, B: BlockingMount<P>> BlockingMountOps<P> for B {}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fixtures::{
+        FrameEvent, FrameMountRight, LatchState, LatchSuperstate, PinState,
+    };
+    use crate::SubmachineNode;
+    use crate::private::BlockingMountOps as _;
+
+    fn held() -> LatchState {
+        LatchState::Held(PinState::Idle)
+    }
+
+    #[test]
+    fn state_addressing_projects() {
+        assert_eq!(
+            FrameMountRight::state_is_addressed(&held(), FrameEvent::Ping),
+            (true, FrameEvent::Ping)
+        );
+        assert_eq!(
+            FrameMountRight::state_is_addressed(&held(), FrameEvent::Other),
+            (false, FrameEvent::Other)
+        );
+    }
+
+    #[test]
+    fn superstate_addressing_projects() {
+        let superstate = LatchSuperstate::Held(SubmachineNode::Mount);
+
+        assert_eq!(
+            FrameMountRight::superstate_is_addressed(&superstate, FrameEvent::Ping),
+            (true, FrameEvent::Ping)
+        );
+        assert_eq!(
+            FrameMountRight::superstate_is_addressed(&superstate, FrameEvent::Other),
+            (false, FrameEvent::Other)
+        );
+    }
 }
