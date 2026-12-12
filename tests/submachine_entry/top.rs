@@ -15,7 +15,7 @@ use sotu::blocking::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{CompositeNode, EventMap, HistoryKind, StateKind, StateNode};
+use sotu::{CompositeNode, EventMap, HistoryKind, HistoryStore, StateKind, StateNode};
 
 use crate::{Log, middle};
 
@@ -57,6 +57,12 @@ pub enum Composite {
     Frame,
 }
 
+/// The history store of the parent. It holds the history of the child only.
+#[derive(Default, Debug)]
+pub struct History {
+    pub dock: middle::History,
+}
+
 #[derive(Default, Debug)]
 pub struct Top {
     pub middle: middle::Middle,
@@ -67,7 +73,7 @@ impl Machine for Top {
     type CompositeState = Composite;
     type Choice = Never;
     type SubmachineEntry = Entry;
-    type History = ();
+    type History = History;
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
@@ -128,6 +134,14 @@ impl CompositeNode<Top> for Composite {
     }
 }
 
+impl HistoryStore<Top> for History {
+    fn record(&mut self, _composite: Composite, _state: &State) {}
+
+    fn take(&mut self, _composite: Composite) -> Option<State> {
+        None
+    }
+}
+
 pub struct Dock;
 
 impl Binding<Top> for Dock {
@@ -138,8 +152,8 @@ impl Binding<Top> for Dock {
         &mut parent.middle
     }
 
-    fn history(history: &mut ()) -> &mut () {
-        history
+    fn history(history: &mut History) -> &mut middle::History {
+        &mut history.dock
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
@@ -235,7 +249,7 @@ impl Behavior for Top {
     fn submachine_dispatch(
         &mut self,
         leaf: &mut Option<State>,
-        history: &mut (),
+        history: &mut History,
         event: Input,
         context: &mut Log,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
@@ -250,7 +264,7 @@ impl Behavior for Top {
     fn submachine_enter(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut (),
+        history: &mut History,
         context: &mut Log,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
@@ -267,7 +281,7 @@ impl Behavior for Top {
     fn submachine_exit(
         &mut self,
         leaf: &mut Option<State>,
-        history: &mut (),
+        history: &mut History,
         context: &mut Log,
     ) -> Result<(), Never> {
         match leaf {

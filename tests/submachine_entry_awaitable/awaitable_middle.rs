@@ -6,12 +6,12 @@
 
 use sotu::awaitable::Behavior;
 use sotu::prelude::*;
-use sotu::{CompositeNode, HistoryKind, StateKind, StateNode};
+use sotu::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
 
 use crate::Log;
 use crate::pending::suspend;
 
-pub use crate::blocking_middle::{Composite, Point, State};
+pub use crate::blocking_middle::{Composite, History, Point, State};
 
 #[derive(Default, Debug)]
 pub struct Middle;
@@ -21,7 +21,7 @@ impl Machine for Middle {
     type CompositeState = Composite;
     type Choice = Never;
     type SubmachineEntry = Never;
-    type History = ();
+    type History = History;
     type Event = Never;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
@@ -37,6 +37,7 @@ impl Machine for Middle {
         match entry_point {
             Point::Core => Target::state(State::Core).with("point.core"),
             Point::Shell => Target::composite(Composite::Shell).with("point.shell"),
+            Point::Recall => Target::history(Composite::Shell).with("point.recall"),
             Point::Initial => Self::initial(),
         }
     }
@@ -68,11 +69,21 @@ impl CompositeNode<Middle> for Composite {
     }
 
     fn history(self) -> Option<HistoryKind> {
-        None
+        Some(HistoryKind::Shallow)
     }
 
     fn history_default(self) -> Option<Target<Middle>> {
-        None
+        Some(Target::state(State::Core).with("shell.default"))
+    }
+}
+
+impl HistoryStore<Middle> for History {
+    fn record(&mut self, _composite: Composite, state: &State) {
+        self.shell = Some(*state);
+    }
+
+    fn take(&mut self, _composite: Composite) -> Option<State> {
+        self.shell.take()
     }
 }
 
