@@ -5,7 +5,7 @@ use sotu::Response;
 
 use super::middle::{self, Point};
 use super::top::{Input, State, Top};
-use super::{init, send};
+use super::{init, run, send};
 
 // uml[verify sm.entry.entry-point-effect-after-entry]
 // uml[verify sm.entry.entry-point-behavior-sequence]
@@ -90,6 +90,47 @@ fn an_entry_point_to_a_history_without_a_record_enters_the_default_history_targe
     assert_eq!(
         machine.state(),
         Some(&State::Dock(Some(middle::State::Core)))
+    );
+}
+
+#[test]
+fn an_entry_point_to_a_history_restores_the_leaf_that_the_last_exit_recorded() {
+    let (mut machine, _) = init(Top::default());
+
+    run(&mut machine, Input::Via(Point::Edge));
+    let left = run(&mut machine, Input::Leave);
+    let (result, trace) = send(&mut machine, Input::Via(Point::Recall));
+
+    // The exit of the child records `Edge` in the history of the parent.
+    assert_eq!(
+        left,
+        [
+            "edge.exit",
+            "shell.exit",
+            "dock.exit",
+            "frame.exit",
+            "top.leave",
+            "idle.entry",
+        ]
+    );
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The restored leaf enters without an initial effect or a default effect.
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "top.incoming",
+            "frame.entry",
+            "dock.entry",
+            "point.recall",
+            "shell.entry",
+            "edge.entry",
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::Dock(Some(middle::State::Edge)))
     );
 }
 
