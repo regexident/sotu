@@ -34,6 +34,10 @@ use super::{
     Submachine, SubmachineSuperstate, composite_target, entry_target, lift_entries,
 };
 
+mod blocking;
+
+pub use blocking::{ExitPointHandled, ExitPointHandler, ExitPointPolicy, ExitPointless};
+
 // MARK: Child Types
 
 /// The exit record of the machine that the mount `B` mounts in `P`.
