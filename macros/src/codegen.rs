@@ -1040,6 +1040,17 @@ fn exit_record_items(
         }
     });
 
+    let spent_arms = mounts.iter().map(|mount| {
+        let variant = &mount.variant;
+        let mount_set = child_mount_set(&mount.machine);
+
+        quote! {
+            ::core::option::Option::Some(#inner_type::#variant(#child_exits)) => {
+                #mount_set::is_spent(#child_exits)
+            }
+        }
+    });
+
     quote! {
         #[doc(hidden)]
         #visibility struct #mount_set;
@@ -1096,6 +1107,14 @@ fn exit_record_items(
                 };
 
                 inner_is_due || (#exits.own.is_some() && #progress.own_effect_is_due())
+            }
+
+            fn is_spent(#exits: &Self::Exits) -> bool {
+                #exits.own.is_none()
+                    && match &#exits.inner {
+                        #(#spent_arms)*
+                        ::core::option::Option::None => true,
+                    }
             }
 
             #entry_items
@@ -1371,17 +1390,6 @@ fn exit_runner_method(
     let child_exits = generated_ident("child_exits");
     let translated = generated_ident("child_progress");
 
-    // Every effect that is left in a record is due for a transition that keeps
-    // every level of the deepest possible leaf active, so this asks whether
-    // the record is spent without looking into it.
-    let any_effect = quote! {
-        ::sotu::private::ExitProgress {
-            active_depth: ::core::primitive::usize::MAX,
-            boundary_depth: ::core::primitive::usize::MAX,
-            outermost: true,
-        }
-    };
-
     let child_arms = mounts.iter().map(|mount| {
         let MountIr {
             variant,
@@ -1409,7 +1417,7 @@ fn exit_runner_method(
             &quote! {{
                 #run;
 
-                if !#mount_set::has_due_exit(#child_exits, #any_effect) {
+                if #mount_set::is_spent(#child_exits) {
                     #clear_inner;
                 }
             }},

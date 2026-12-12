@@ -230,6 +230,10 @@ impl Mounts<Tagged> for TaggedMounts {
         false
     }
 
+    fn is_spent(_exits: &()) -> bool {
+        true
+    }
+
     fn no_entries() -> u8 {
         0
     }
