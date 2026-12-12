@@ -232,7 +232,7 @@ pub struct StateTarget<M: Machine> {
 /// the depth by the depth of the mount, so the depth is always counted from
 /// the top of the outermost machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Vertex {
+pub enum Vertex {
     /// The leaf state itself.
     Leaf,
     /// The composite node at the given depth.

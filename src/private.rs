@@ -6,6 +6,7 @@
 mod bridge;
 mod mode;
 mod mounts;
+mod records;
 
 #[cfg(feature = "async")]
 pub use bridge::Bridge;
@@ -13,6 +14,7 @@ pub use bridge::Bridge;
 pub use mode::Awaitable;
 pub use mode::{Blocking, ModeTypes, SubmachineContext, SubmachineSuperstate};
 pub use mounts::{EntryStep, ExitProgress, Mounts};
+pub use records::{EntryVertex, MountEntry, MountExits, RecordEnd, RecordSum};
 
 use core::fmt;
 
