@@ -55,7 +55,7 @@ note: required for `Hall` to implement `sotu::blocking::IntoStateMachine`
 note: required by a bound in `Submachine::Mode`
    --> /src/private.rs:<ROW>:<COL>
     |
-419 |     type Mode: ModeTypes<Self>;
+423 |     type Mode: ModeTypes<Self>;
     |                ^^^^^^^^^^^^^^^ required by this bound in `Submachine::Mode`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -110,9 +110,9 @@ note: required for `Hall` to implement `sotu::blocking::IntoStateMachine`
 note: required by a bound in `BlockingSubmachine`
    --> /src/private.rs:<ROW>:<COL>
     |
-456 | pub trait BlockingSubmachine:
+460 | pub trait BlockingSubmachine:
     |           ------------------ required by a bound in this trait
-457 |     Submachine<Mode = Blocking> + crate::blocking::IntoStateMachine<Event = <Self as Submachine>::Event>
+461 |     Submachine<Mode = Blocking> + crate::blocking::IntoStateMachine<Event = <Self as Submachine>::Event>
     |                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
