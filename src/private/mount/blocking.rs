@@ -18,10 +18,10 @@ use super::{ChildExits, Mount, MountList, Route};
 use crate::blocking::{State, StateExt, Superstate};
 use crate::event::SubEvent;
 use crate::private::{
-    BlockingSubmachine, ExitPointlessSubmachine, NodeOutcome, Submachine, SubmachineContext,
-    SubmachineSuperstate,
+    BlockingSubmachine, Dispatched, ExitPointlessSubmachine, NodeOutcome, Submachine,
+    SubmachineContext, SubmachineSuperstate,
 };
-use crate::{Machine, Outcome};
+use crate::{Machine, Outcome, StateOrSuperstate};
 
 // MARK: Context Operations
 
@@ -248,20 +248,130 @@ pub trait BlockingMountOps<P: BlockingSubmachine>: BlockingMount<P> {
             Err(event) => (false, event),
         }
     }
+
+    /// Dispatch `event` to the child's `state` alone and return its outcome as
+    /// seen from `P`.
+    ///
+    /// The child's dispatch hooks surround the state, so they nest inside the
+    /// hooks of every enclosing machine. Without an instance, or when the
+    /// projection of `event` fails, the remaining child nodes are skipped by
+    /// deferring to the mount node, which lies as many levels above `state`
+    /// as `state` is deep inside the child. An exit point of the child is
+    /// answered by the policy of the mount.
+    fn dispatch_state(
+        state: &mut ChildState<Self, P>,
+        storage: &mut P,
+        event: ParentEvent<P>,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) -> Dispatched<P, ParentEvent<P>>
+    where
+        P::Mounts: MountList<P>,
+        Self::Position: Route<P, Self, P::Mounts>,
+    {
+        let mount_offset = Self::state_depth(state);
+
+        let Some(instance) = Self::instance(storage) else {
+            return Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset },
+                event,
+            };
+        };
+
+        let child_event = match <ChildEvent<Self, P> as SubEvent<ParentEvent<P>>>::project(event) {
+            Ok(child_event) => child_event,
+            Err(event) => {
+                return Dispatched {
+                    outcome: NodeOutcome::DeferToMount { mount_offset },
+                    event,
+                };
+            }
+        };
+
+        let (outcome, child_event) = Self::with_context(
+            context,
+            DispatchState {
+                instance,
+                state,
+                event: child_event,
+            },
+        );
+
+        let event = child_event.embed();
+
+        match outcome.lift::<P, Self>() {
+            Ok(outcome) => Dispatched { outcome, event },
+            Err((exit_point, child_exits)) => Dispatched {
+                outcome: <Self::ExitPoints as ExitPointPolicy<P, Self>>::answer(
+                    storage,
+                    exit_point,
+                    child_exits,
+                    mount_offset,
+                    context,
+                ),
+                event,
+            },
+        }
+    }
 }
 
 impl<P: BlockingSubmachine, B: BlockingMount<P>> BlockingMountOps<P> for B {}
 
+// MARK: Dispatch Operations
+
+/// The dispatch of an event to the child's leaf state, surrounded by the dispatch
+/// hooks of the child.
+struct DispatchState<'a, C: BlockingSubmachine> {
+    instance: &'a mut C,
+    state: &'a mut <C as Machine>::State,
+    event: <C as Submachine>::Event,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for DispatchState<'_, C> {
+    type Output = (NodeOutcome<C>, <C as Submachine>::Event);
+
+    fn run<'ctx, 'data: 'ctx>(
+        self,
+        context: &mut SubmachineContext<'ctx, 'data, C>,
+    ) -> Self::Output {
+        let Self {
+            instance,
+            state,
+            event,
+        } = self;
+
+        instance.before_dispatch(StateOrSuperstate::State(&*state), &event, context);
+
+        let Dispatched { outcome, event } = state.__dispatch(instance, event, context);
+
+        instance.after_dispatch(StateOrSuperstate::State(&*state), &event, context);
+
+        (outcome, event)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::fixtures::{
-        FrameEvent, FrameMountRight, LatchState, LatchSuperstate, PinState,
+        Frame, FrameEvent, FrameMountLeft, FrameMountRight, FrameState, Latch, LatchState,
+        LatchSuperstate, PinState,
     };
-    use crate::SubmachineNode;
     use crate::private::BlockingMountOps as _;
+    use crate::private::{Dispatched, MountExits, NodeOutcome, RecordSum, TransitionKind};
+    use crate::{StateTarget, SubmachineNode};
 
     fn held() -> LatchState {
         LatchState::Held(PinState::Idle)
+    }
+
+    fn frame_with_right() -> Frame {
+        Frame {
+            right: Some(Latch::default()),
+            ..Frame::default()
+        }
+    }
+
+    fn right_trace(frame: &Frame) -> Option<&[&'static str]> {
+        frame.right.as_ref().map(Latch::recorded)
     }
 
     #[test]
@@ -287,6 +397,101 @@ mod tests {
         assert_eq!(
             FrameMountRight::superstate_is_addressed(&superstate, FrameEvent::Other),
             (false, FrameEvent::Other)
+        );
+    }
+
+    #[test]
+    fn dispatch_defers_without_instance_or_projection() {
+        let mut vacant = Frame::default();
+        let vacant_result =
+            FrameMountRight::dispatch_state(&mut held(), &mut vacant, FrameEvent::Ping, &mut ());
+
+        assert_eq!(
+            vacant_result,
+            Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset: 2 },
+                event: FrameEvent::Ping,
+            }
+        );
+
+        // The offset is the depth of the state inside the child, which is not
+        // the depth of the mount node.
+        let left_result =
+            FrameMountLeft::dispatch_state(&mut held(), &mut vacant, FrameEvent::Ping, &mut ());
+
+        assert_eq!(
+            left_result,
+            Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset: 2 },
+                event: FrameEvent::Ping,
+            }
+        );
+
+        let mut filled = frame_with_right();
+        let unprojected =
+            FrameMountRight::dispatch_state(&mut held(), &mut filled, FrameEvent::Other, &mut ());
+
+        assert_eq!(
+            unprojected,
+            Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset: 2 },
+                event: FrameEvent::Other,
+            }
+        );
+        assert_eq!(right_trace(&filled), Some(&[][..]));
+    }
+
+    #[test]
+    fn exit_point_answer_wraps_child_exits() {
+        let mut frame = frame_with_right();
+        let dispatched =
+            FrameMountRight::dispatch_state(&mut held(), &mut frame, FrameEvent::Ping, &mut ());
+
+        assert_eq!(
+            dispatched,
+            Dispatched {
+                outcome: NodeOutcome::Transition {
+                    target: StateTarget::new(FrameState::Left(held())),
+                    kind: TransitionKind::External,
+                    handler_offset: 2,
+                    exits: MountExits {
+                        own: Some(64),
+                        inner: Some(RecordSum::There(RecordSum::Here(MountExits {
+                            own: Some(16),
+                            inner: None,
+                        }))),
+                    },
+                },
+                event: FrameEvent::Ping,
+            }
+        );
+        assert_eq!(
+            right_trace(&frame),
+            Some(
+                &[
+                    "latch before dispatch",
+                    "latch dispatch",
+                    "latch after dispatch"
+                ][..]
+            )
+        );
+    }
+
+    #[test]
+    fn exit_point_super_defers() {
+        let mut frame = Frame {
+            left: Some(Latch::default()),
+            ..Frame::default()
+        };
+        let dispatched =
+            FrameMountLeft::dispatch_state(&mut held(), &mut frame, FrameEvent::Ping, &mut ());
+
+        assert_eq!(
+            dispatched,
+            Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset: 2 },
+                event: FrameEvent::Ping,
+            }
         );
     }
 }
