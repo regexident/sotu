@@ -1,14 +1,14 @@
 //! The operations of the mounts of a blocking parent.
 //!
 //! A blocking parent reaches a mounted machine through the boundary type of the
-//! mount, which implements `BlockingMount` on top of [`Mount`]. The boundary
+//! mount, which implements [`BlockingMount`] on top of [`Mount`]. The boundary
 //! type states only what is specific to the mount: how the parent's context
 //! becomes the child's, how the instance is installed, and how an exit point
 //! of the child is answered. `BlockingMountOps` then provides every call
 //! that crosses the boundary, so the generated code of a parent is a thin
 //! match over its mount variants.
 //!
-//! Every call into the child's code runs as a `ContextOperation` through
+//! Every call into the child's code runs as a [`ContextOperation`] through
 //! [`BlockingMount::with_context`], which hands the operation the child's
 //! context for the duration of the call alone. A call is skipped while the
 //! instance field is vacant, which only user code can cause for an active
@@ -17,6 +17,52 @@
 use super::{ChildExits, Mount, MountList, Route};
 use crate::private::{BlockingSubmachine, ExitPointlessSubmachine, NodeOutcome, SubmachineContext};
 use crate::{Machine, Outcome};
+
+// MARK: Context Operations
+
+/// A call into a mounted machine that needs the machine's context.
+///
+/// The operation holds the borrowed instance, node and inputs of the call and
+/// runs once, with the context that [`BlockingMount::with_context`] builds for
+/// the child.
+pub trait ContextOperation<C: BlockingSubmachine> {
+    /// What the call returns.
+    type Output;
+
+    /// Run the call with the context of the child `C`.
+    fn run<'ctx, 'data: 'ctx>(
+        self,
+        context: &mut SubmachineContext<'ctx, 'data, C>,
+    ) -> Self::Output;
+}
+
+// MARK: Blocking Mounts
+
+/// A [`Mount`] of a blocking parent `P`.
+pub trait BlockingMount<P: BlockingSubmachine>:
+    Mount<P, Child: BlockingSubmachine> + Sized
+{
+    /// What happens when the mounted machine leaves through an exit point:
+    /// [`ExitPointless`] for a child without exit points and
+    /// [`ExitPointHandled`] for a mount with an exit point handler.
+    type ExitPoints: ExitPointPolicy<P, Self>;
+
+    /// Fill the instance field of the mount in `storage` with a new child if it
+    /// is vacant, and run the entry action of the mount node.
+    ///
+    /// An instance that the field already holds is kept.
+    fn install(storage: &mut P, context: &mut SubmachineContext<'_, '_, P>);
+
+    /// Run `operation` with the child's context, which the mount builds from
+    /// the parent's `context`.
+    ///
+    /// The child's context is dropped when the operation returns, so its
+    /// borrow of the parent's context ends before any parent code runs again.
+    fn with_context<O: ContextOperation<Self::Child>>(
+        context: &mut SubmachineContext<'_, '_, P>,
+        operation: O,
+    ) -> O::Output;
+}
 
 // MARK: Exit Points
 
@@ -119,4 +165,18 @@ impl<P: BlockingSubmachine, B: ExitPointHandler<P>> ExitPointPolicy<P, B> for Ex
             }
         }
     }
+}
+
+// MARK: Inner Exit Steps
+
+/// What one step of the inner record of an exit record did.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+pub enum InnerExitStep {
+    /// No effect of a mounted machine is due.
+    NotDue,
+    /// An effect of a mounted machine ran, and its record still holds effects.
+    Ran,
+    /// The record of a mounted machine holds no effect any more, or its
+    /// instance is vacant, so the parent drops the record.
+    Spent,
 }
