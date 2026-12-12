@@ -16,7 +16,7 @@ use crate::private::{
     ExitPointHandler, ExitPointlessSubmachine, First, Mount, Mounts, Next, Submachine,
     SubmachineSuperstate, composite_target,
 };
-use crate::{Machine, Outcome, StateTarget, SubmachineNode, Target, blocking};
+use crate::{Machine, Outcome, StateOrSuperstate, StateTarget, SubmachineNode, Target, blocking};
 
 // MARK: Pin
 
@@ -109,6 +109,11 @@ impl Latch {
             self.traced += 1;
         }
     }
+
+    /// Return the entries that were recorded, in order.
+    pub fn recorded(&self) -> &[&'static str] {
+        &self.trace[..self.traced]
+    }
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
@@ -172,19 +177,47 @@ impl blocking::IntoStateMachine for Latch {
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = LatchSuperstate<'sub>;
 
+    fn before_dispatch<'ctx, 'data: 'ctx>(
+        &mut self,
+        _node: StateOrSuperstate<'_, LatchState, LatchSuperstate<'_>>,
+        _event: &LatchEvent,
+        _context: &mut (),
+    ) {
+        self.record("latch before dispatch");
+    }
+
+    fn after_dispatch<'ctx, 'data: 'ctx>(
+        &mut self,
+        _node: StateOrSuperstate<'_, LatchState, LatchSuperstate<'_>>,
+        _event: &LatchEvent,
+        _context: &mut (),
+    ) {
+        self.record("latch after dispatch");
+    }
+
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &u16, _context: &mut ()) {
         self.effects = self.effects.wrapping_add(*effect);
     }
 }
 
+/// The leaf of `Latch` leaves the machine through its exit point when pinged,
+/// and sits inside the mount node of `Pin`.
 impl blocking::State<Latch> for LatchState {
     fn call_handler<'ctx, 'data: 'ctx>(
         &mut self,
-        _shared_storage: &mut Latch,
-        _event: &LatchEvent,
+        shared_storage: &mut Latch,
+        event: &LatchEvent,
         _context: &mut (),
     ) -> Outcome<Latch> {
-        Outcome::Super
+        shared_storage.record("latch dispatch");
+
+        match event {
+            LatchEvent::Ping => Outcome::Transition(Target::ExitPoint(LatchDone::Released), 16),
+        }
+    }
+
+    fn superstate(&mut self) -> Option<LatchSuperstate<'_>> {
+        Some(LatchSuperstate::Held(SubmachineNode::Mount))
     }
 }
 
