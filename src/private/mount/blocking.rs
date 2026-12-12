@@ -15,7 +15,7 @@
 //! mount node.
 
 use super::{ChildExits, Mount, MountList, Route};
-use crate::blocking::{State, StateExt, Superstate};
+use crate::blocking::{State, StateExt, Superstate, SuperstateExt};
 use crate::event::SubEvent;
 use crate::private::{
     BlockingSubmachine, Dispatched, ExitPointlessSubmachine, NodeOutcome, Submachine,
@@ -312,6 +312,68 @@ pub trait BlockingMountOps<P: BlockingSubmachine>: BlockingMount<P> {
             },
         }
     }
+
+    /// Dispatch `event` to the child's `superstate` alone and return its
+    /// outcome as seen from `P`.
+    ///
+    /// It follows the rules of [`dispatch_state`](BlockingMountOps::dispatch_state),
+    /// with the depth of `superstate` inside the child as the distance to the
+    /// mount node.
+    fn dispatch_superstate<'sub>(
+        superstate: &mut SubmachineSuperstate<'sub, Self::Child>,
+        storage: &mut P,
+        event: ParentEvent<P>,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) -> Dispatched<P, ParentEvent<P>>
+    where
+        Self::Child: 'sub,
+        P::Mounts: MountList<P>,
+        Self::Position: Route<P, Self, P::Mounts>,
+    {
+        let mount_offset = SuperstateExt::depth(superstate);
+
+        let Some(instance) = Self::instance(storage) else {
+            return Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset },
+                event,
+            };
+        };
+
+        let child_event = match <ChildEvent<Self, P> as SubEvent<ParentEvent<P>>>::project(event) {
+            Ok(child_event) => child_event,
+            Err(event) => {
+                return Dispatched {
+                    outcome: NodeOutcome::DeferToMount { mount_offset },
+                    event,
+                };
+            }
+        };
+
+        let (outcome, child_event) = Self::with_context(
+            context,
+            DispatchSuperstate {
+                instance,
+                superstate,
+                event: child_event,
+            },
+        );
+
+        let event = child_event.embed();
+
+        match outcome.lift::<P, Self>() {
+            Ok(outcome) => Dispatched { outcome, event },
+            Err((exit_point, child_exits)) => Dispatched {
+                outcome: <Self::ExitPoints as ExitPointPolicy<P, Self>>::answer(
+                    storage,
+                    exit_point,
+                    child_exits,
+                    mount_offset,
+                    context,
+                ),
+                event,
+            },
+        }
+    }
 }
 
 impl<P: BlockingSubmachine, B: BlockingMount<P>> BlockingMountOps<P> for B {}
@@ -344,6 +406,37 @@ impl<C: BlockingSubmachine> ContextOperation<C> for DispatchState<'_, C> {
         let Dispatched { outcome, event } = state.__dispatch(instance, event, context);
 
         instance.after_dispatch(StateOrSuperstate::State(&*state), &event, context);
+
+        (outcome, event)
+    }
+}
+
+/// The dispatch of an event to the child's superstate, surrounded by the
+/// dispatch hooks of the child.
+struct DispatchSuperstate<'a, 'sub, C: BlockingSubmachine + 'sub> {
+    instance: &'a mut C,
+    superstate: &'a mut SubmachineSuperstate<'sub, C>,
+    event: <C as Submachine>::Event,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for DispatchSuperstate<'_, '_, C> {
+    type Output = (NodeOutcome<C>, <C as Submachine>::Event);
+
+    fn run<'ctx, 'data: 'ctx>(
+        self,
+        context: &mut SubmachineContext<'ctx, 'data, C>,
+    ) -> Self::Output {
+        let Self {
+            instance,
+            superstate,
+            event,
+        } = self;
+
+        instance.before_dispatch(StateOrSuperstate::Superstate(&*superstate), &event, context);
+
+        let Dispatched { outcome, event } = superstate.__dispatch(instance, event, context);
+
+        instance.after_dispatch(StateOrSuperstate::Superstate(&*superstate), &event, context);
 
         (outcome, event)
     }
@@ -492,6 +585,47 @@ mod tests {
                 outcome: NodeOutcome::DeferToMount { mount_offset: 2 },
                 event: FrameEvent::Ping,
             }
+        );
+    }
+
+    #[test]
+    fn superstate_dispatch_lifts_and_defers() {
+        let mut superstate = LatchSuperstate::Held(SubmachineNode::Mount);
+        let mut vacant = Frame::default();
+        let deferred = FrameMountRight::dispatch_superstate(
+            &mut superstate,
+            &mut vacant,
+            FrameEvent::Ping,
+            &mut (),
+        );
+
+        // The superstate is one level deep inside the child.
+        assert_eq!(
+            deferred,
+            Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset: 1 },
+                event: FrameEvent::Ping,
+            }
+        );
+
+        let mut frame = frame_with_right();
+        let dispatched = FrameMountRight::dispatch_superstate(
+            &mut superstate,
+            &mut frame,
+            FrameEvent::Ping,
+            &mut (),
+        );
+
+        assert_eq!(
+            dispatched,
+            Dispatched {
+                outcome: NodeOutcome::Super,
+                event: FrameEvent::Ping,
+            }
+        );
+        assert_eq!(
+            right_trace(&frame),
+            Some(&["latch before dispatch", "latch after dispatch"][..])
         );
     }
 }
