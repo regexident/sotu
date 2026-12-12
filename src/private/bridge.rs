@@ -872,3 +872,222 @@ where
     }
 }
 
+// MARK: Tests
+
+#[cfg(test)]
+mod tests {
+    use core::convert::Infallible;
+
+    use futures::FutureExt;
+
+    use super::super::{Blocking, Submachine, TransitionKind};
+    use super::super::{AwaitableSubmachine, BlockingSubmachine, Dispatched, NodeOutcome};
+    use crate::{Machine, Outcome, StateTarget, Target};
+
+    // MARK: Lamp
+
+    #[derive(Default)]
+    struct Lamp {
+        entered: u8,
+        exited: u8,
+    }
+
+    #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+    enum LampEvent {
+        Toggle,
+    }
+
+    #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+    enum LampState {
+        On,
+        Off,
+    }
+
+    #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+    enum LampSuperstate {
+        Powered,
+    }
+
+    impl Machine for Lamp {
+        type State = LampState;
+        type ExitPoint = Infallible;
+        type Effect = ();
+        type Mounts = ();
+
+        fn initial() -> StateTarget<Self> {
+            StateTarget::new(LampState::Off)
+        }
+    }
+
+    impl crate::blocking::IntoStateMachine for Lamp {
+        type Event = LampEvent;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = LampSuperstate;
+    }
+
+    impl crate::blocking::State<Lamp> for LampState {
+        fn call_handler<'ctx, 'data: 'ctx>(
+            &mut self,
+            _shared_storage: &mut Lamp,
+            event: &LampEvent,
+            _context: &mut (),
+        ) -> Outcome<Lamp> {
+            match (self, event) {
+                (LampState::On, LampEvent::Toggle) => Outcome::Super,
+                (LampState::Off, LampEvent::Toggle) => {
+                    Outcome::Transition(Target::State(StateTarget::new(LampState::On)), ())
+                }
+            }
+        }
+
+        fn call_entry_action<'ctx, 'data: 'ctx>(
+            &mut self,
+            shared_storage: &mut Lamp,
+            _context: &mut (),
+        ) {
+            shared_storage.entered += 1;
+        }
+
+        fn call_exit_action<'ctx, 'data: 'ctx>(
+            &mut self,
+            shared_storage: &mut Lamp,
+            _context: &mut (),
+        ) {
+            shared_storage.exited += 1;
+        }
+
+        fn superstate(&mut self) -> Option<LampSuperstate> {
+            match self {
+                LampState::On => Some(LampSuperstate::Powered),
+                LampState::Off => None,
+            }
+        }
+    }
+
+    impl crate::blocking::Superstate<Lamp> for LampSuperstate {
+        fn call_handler<'ctx, 'data: 'ctx>(
+            &mut self,
+            _shared_storage: &mut Lamp,
+            _event: &LampEvent,
+            _context: &mut (),
+        ) -> Outcome<Lamp> {
+            Outcome::Transition(Target::State(StateTarget::new(LampState::Off)), ())
+        }
+
+        fn same_state(&self, _other: &LampSuperstate) -> bool {
+            true
+        }
+
+        fn __depth(&self) -> usize {
+            1
+        }
+    }
+
+    impl Submachine for Lamp {
+        type Event = LampEvent;
+        type Mode = Blocking;
+        type EntryPoint = Infallible;
+
+        fn __enter(entry_point: Infallible) -> (StateTarget<Self>, ()) {
+            match entry_point {}
+        }
+
+        fn __superstate_initial_entries<'sub>(_superstate: &LampSuperstate)
+        where
+            Self: 'sub,
+        {
+        }
+    }
+
+    impl BlockingSubmachine for Lamp {}
+
+    impl AwaitableSubmachine for Lamp {}
+
+    // MARK: Tests
+
+    #[test]
+    fn blocking_leaf_dispatch_is_ready() {
+        let dispatched = <Lamp as AwaitableSubmachine>::dispatch_state(
+            &mut LampState::On,
+            &mut Lamp::default(),
+            LampEvent::Toggle,
+            &mut (),
+        )
+        .now_or_never();
+
+        assert_eq!(
+            dispatched,
+            Some(Dispatched {
+                outcome: NodeOutcome::Super,
+                event: LampEvent::Toggle,
+            })
+        );
+    }
+
+    #[test]
+    fn blocking_superstate_chain() {
+        assert_eq!(
+            <Lamp as AwaitableSubmachine>::state_superstate(&mut LampState::On),
+            Some(LampSuperstate::Powered)
+        );
+        assert_eq!(
+            <Lamp as AwaitableSubmachine>::superstate_depth(&LampSuperstate::Powered),
+            1
+        );
+        assert_eq!(
+            <Lamp as AwaitableSubmachine>::superstate_parent(LampSuperstate::Powered),
+            None
+        );
+        assert_eq!(
+            <Lamp as AwaitableSubmachine>::state_depth(&mut LampState::On),
+            2
+        );
+        assert_eq!(
+            <Lamp as AwaitableSubmachine>::state_depth(&mut LampState::Off),
+            1
+        );
+    }
+
+    #[test]
+    fn blocking_superstate_dispatch() {
+        let mut lamp = Lamp::default();
+
+        let dispatched = <Lamp as AwaitableSubmachine>::dispatch_superstate(
+            &mut LampSuperstate::Powered,
+            &mut lamp,
+            LampEvent::Toggle,
+            &mut (),
+        )
+        .now_or_never();
+
+        assert_eq!(
+            dispatched,
+            Some(Dispatched {
+                outcome: NodeOutcome::Transition {
+                    target: StateTarget::new(LampState::Off),
+                    kind: TransitionKind::External,
+                    handler_offset: 0,
+                    exits: Some(()),
+                },
+                event: LampEvent::Toggle,
+            })
+        );
+    }
+
+    #[test]
+    fn blocking_actions_run() {
+        let mut lamp = Lamp::default();
+
+        let entered =
+            <Lamp as AwaitableSubmachine>::enter_state(&mut LampState::On, &mut lamp, &mut ())
+                .now_or_never();
+        let exited =
+            <Lamp as AwaitableSubmachine>::exit_state(&mut LampState::On, &mut lamp, &mut ())
+                .now_or_never();
+
+        assert_eq!(entered, Some(()));
+        assert_eq!(exited, Some(()));
+        assert_eq!(lamp.entered, 1);
+        assert_eq!(lamp.exited, 1);
+    }
+}
