@@ -5,6 +5,7 @@
 #[cfg(feature = "async")]
 mod bridge;
 mod mode;
+mod mount;
 mod mounts;
 mod records;
 
@@ -13,6 +14,7 @@ pub use bridge::Bridge;
 #[cfg(feature = "async")]
 pub use mode::Awaitable;
 pub use mode::{Blocking, ModeTypes, SubmachineContext, SubmachineSuperstate};
+pub use mount::{ChildEffect, ChildEntries, ChildExits, First, Mount, MountList, Next, Route};
 pub use mounts::{EntryStep, ExitProgress, Mounts};
 pub use records::{EntryVertex, MountEntry, MountExits, RecordEnd, RecordSum};
 
