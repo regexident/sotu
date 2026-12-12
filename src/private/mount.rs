@@ -27,11 +27,11 @@
 use core::marker::PhantomData;
 
 use crate::event::SubEvent;
-use crate::{Machine, SubmachineNode};
+use crate::{Machine, StateTarget, SubmachineNode};
 
 use super::{
-    EntryStep, ExitProgress, MountEntry, MountExits, Mounts, RecordEnd, RecordSum, Submachine,
-    SubmachineSuperstate,
+    EntryStep, EntryVertex, ExitProgress, MountEntry, MountExits, Mounts, RecordEnd, RecordSum,
+    Submachine, SubmachineSuperstate, composite_target, entry_target, lift_entries,
 };
 
 // MARK: Child Types
@@ -409,18 +409,109 @@ impl<P: Submachine, H: Mount<P>, T: MountList<P>> Mounts<P> for (H, T) {
     }
 }
 
+// MARK: Mount Operations
+
+/// The operations of a mount that do not depend on the mode of either machine.
+///
+/// The trait is implemented for every [`Mount`]. The operations that build or
+/// route records require the mount set of `P` to be a [`MountList`] in which
+/// the mount sits at its [`Position`](Mount::Position), so that the operations
+/// without records stay usable for a parent whose mount set is not a list.
+pub trait MountOps<P: Submachine>: Mount<P> + Sized {
+    /// Return the target that enters the mounted machine through its initial
+    /// transition.
+    ///
+    /// The target names the mount node and ends in the leaf of the mounted
+    /// machine's initial target.
+    fn initial_target() -> StateTarget<P> {
+        composite_target::<P>(
+            Self::wrap_state(StateTarget::into_leaf(<Self::Child as Machine>::initial())),
+            Self::DEPTH,
+        )
+    }
+
+    /// Return the target that enters the mounted machine through `entry_point`.
+    ///
+    /// The target names the mount node and carries the effect of the entry
+    /// point and the vertex of the target that the mounted machine's entry
+    /// point handler returns.
+    fn entry_point_target(entry_point: <Self::Child as Submachine>::EntryPoint) -> StateTarget<P>
+    where
+        P::Mounts: MountList<P>,
+        Self::Position: Route<P, Self, P::Mounts>,
+    {
+        let (target, effect) = <Self::Child as Submachine>::__enter(entry_point);
+        let (leaf, vertex, inner) = target.into_parts();
+        let entry = MountEntry {
+            effect: Some(effect),
+            vertex: EntryVertex::Named(vertex),
+            inner,
+        };
+
+        entry_target::<P>(
+            Self::wrap_state(leaf),
+            Self::DEPTH,
+            <P::Mounts as MountList<P>>::wrap_entries(<Self::Position as Route<
+                P,
+                Self,
+                P::Mounts,
+            >>::inner_entries(entry)),
+        )
+    }
+
+    /// Return the entry effects that entering `node` through its initial
+    /// transition carries.
+    ///
+    /// The mount node carries the entries of the mounted machine's initial
+    /// target, and a superstate of the mounted machine carries the entries of
+    /// its own initial target. The record is empty if the mounted machine
+    /// carries none.
+    fn initial_entries(
+        node: &SubmachineNode<SubmachineSuperstate<'_, Self::Child>>,
+    ) -> <P::Mounts as Mounts<P>>::Entries
+    where
+        P::Mounts: MountList<P>,
+        Self::Position: Route<P, Self, P::Mounts>,
+    {
+        let child_entries = match node {
+            SubmachineNode::Mount => {
+                let (_leaf, _vertex, entries) = <Self::Child as Machine>::initial().into_parts();
+
+                entries
+            }
+            SubmachineNode::Inner(superstate) => {
+                <Self::Child as Submachine>::__superstate_initial_entries(superstate)
+            }
+        };
+
+        lift_entries::<Self::Child, P>(child_entries, |inner| {
+            <P::Mounts as MountList<P>>::wrap_entries(<Self::Position as Route<
+                P,
+                Self,
+                P::Mounts,
+            >>::inner_entries(MountEntry {
+                effect: None,
+                vertex: EntryVertex::Inherit,
+                inner,
+            }))
+        })
+    }
+}
+
+impl<P: Submachine, B: Mount<P>> MountOps<P> for B {}
+
 #[cfg(test)]
 mod fixtures;
 
 #[cfg(test)]
 mod tests {
     use super::fixtures::{
-        Frame, FrameMountLeft, FrameMountRight, FrameState, Latch, LatchDone, LatchState, PinState,
+        Frame, FrameMountLeft, FrameMountRight, FrameState, Latch, LatchDone, LatchEntry,
+        LatchState, PinState,
     };
     use super::*;
-    use crate::StateTarget;
     use crate::outcome::Vertex;
-    use crate::private::{EntryVertex, NodeOutcome, TransitionKind, composite_target};
+    use crate::private::{NodeOutcome, TransitionKind};
 
     type FrameMounts = (FrameMountLeft, (FrameMountRight, ()));
 
@@ -795,6 +886,36 @@ mod tests {
                     }))),
                 },
             })
+        );
+    }
+
+    #[test]
+    fn neutral_targets_and_entries() {
+        assert_eq!(
+            <FrameMountRight as MountOps<Frame>>::initial_target(),
+            composite_target::<Frame>(FrameState::Right(LatchState::Held(PinState::Idle)), 2)
+        );
+        assert_eq!(
+            <FrameMountRight as MountOps<Frame>>::initial_entries(&SubmachineNode::Mount),
+            None
+        );
+    }
+
+    #[test]
+    fn entry_point_target_carries_the_entry_effect() {
+        let target = <FrameMountRight as MountOps<Frame>>::entry_point_target(LatchEntry::Resume);
+
+        assert_eq!(
+            target,
+            entry_target::<Frame>(
+                FrameState::Right(LatchState::Held(PinState::Idle)),
+                2,
+                Some(RecordSum::There(RecordSum::Here(MountEntry {
+                    effect: Some(7),
+                    vertex: EntryVertex::Named(Vertex::Composite { depth: 1 }),
+                    inner: None,
+                })))
+            )
         );
     }
 }

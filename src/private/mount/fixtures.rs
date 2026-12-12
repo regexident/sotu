@@ -13,7 +13,7 @@ use core::convert::Infallible;
 use crate::event::SubEvent;
 use crate::private::{
     Blocking, BlockingSubmachine, ExitPointlessSubmachine, First, Mount, Mounts, Next, Submachine,
-    SubmachineSuperstate,
+    SubmachineSuperstate, composite_target,
 };
 use crate::{Machine, Outcome, StateTarget, SubmachineNode, blocking};
 
@@ -149,6 +149,12 @@ pub enum LatchDone {
     Released,
 }
 
+/// The entry point through which a parent enters `Latch` at its mount node.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+pub enum LatchEntry {
+    Resume,
+}
+
 impl Machine for Latch {
     type State = LatchState;
     type ExitPoint = LatchDone;
@@ -201,10 +207,15 @@ impl blocking::Superstate<Latch> for LatchSuperstate<'_> {
 impl Submachine for Latch {
     type Event = LatchEvent;
     type Mode = Blocking;
-    type EntryPoint = Infallible;
+    type EntryPoint = LatchEntry;
 
-    fn __enter(entry_point: Infallible) -> (StateTarget<Self>, u16) {
-        match entry_point {}
+    fn __enter(entry_point: LatchEntry) -> (StateTarget<Self>, u16) {
+        match entry_point {
+            LatchEntry::Resume => (
+                composite_target::<Self>(LatchState::Held(PinState::Idle), 1),
+                7,
+            ),
+        }
     }
 
     fn __superstate_initial_entries<'sub>(
