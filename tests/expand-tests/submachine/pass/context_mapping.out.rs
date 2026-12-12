@@ -605,6 +605,19 @@ impl ::sotu::private::Mounts<Office> for __OfficeMounts {
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
     }
+    fn is_spent(exits: &Self::Exits) -> bool {
+        exits.own.is_none()
+            && match &exits.inner {
+                ::core::option::Option::Some(
+                    __OfficeInnerExits::Printing(child_exits),
+                ) => {
+                    <<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        printer::Printer,
+                    >>::is_spent(child_exits)
+                }
+                ::core::option::Option::None => true,
+            }
+    }
     type Entries = __OfficeEntries<
         <printer::Printer as ::sotu::Machine>::Effect,
         <<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
@@ -736,16 +749,9 @@ where
                                     &mut child_context,
                                 )
                             };
-                            if !<<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                            if <<printer::Printer as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                 printer::Printer,
-                            >>::has_due_exit(
-                                child_exits,
-                                ::sotu::private::ExitProgress {
-                                    active_depth: ::core::primitive::usize::MAX,
-                                    boundary_depth: ::core::primitive::usize::MAX,
-                                    outermost: true,
-                                },
-                            ) {
+                            >>::is_spent(child_exits) {
                                 exits.inner = ::core::option::Option::None;
                             }
                         }

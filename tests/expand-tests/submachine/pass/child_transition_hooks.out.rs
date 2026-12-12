@@ -534,6 +534,19 @@ impl ::sotu::private::Mounts<Station> for __StationMounts {
         };
         inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
     }
+    fn is_spent(exits: &Self::Exits) -> bool {
+        exits.own.is_none()
+            && match &exits.inner {
+                ::core::option::Option::Some(
+                    __StationInnerExits::Pumping(child_exits),
+                ) => {
+                    <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                        pump::Pump,
+                    >>::is_spent(child_exits)
+                }
+                ::core::option::Option::None => true,
+            }
+    }
     type Entries = __StationEntries<
         <pump::Pump as ::sotu::Machine>::Effect,
         <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
@@ -662,16 +675,9 @@ where
                                 child_progress,
                                 context,
                             );
-                            if !<<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
+                            if <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
                                 pump::Pump,
-                            >>::has_due_exit(
-                                child_exits,
-                                ::sotu::private::ExitProgress {
-                                    active_depth: ::core::primitive::usize::MAX,
-                                    boundary_depth: ::core::primitive::usize::MAX,
-                                    outermost: true,
-                                },
-                            ) {
+                            >>::is_spent(child_exits) {
                                 exits.inner = ::core::option::Option::None;
                             }
                         }
