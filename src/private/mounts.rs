@@ -50,6 +50,9 @@ pub trait Mounts<M: crate::Machine> {
     /// Return whether an effect of `exits` is due at `progress`.
     fn has_due_exit(exits: &Self::Exits, progress: ExitProgress) -> bool;
 
+    /// Return whether `exits` holds no effect that has not run.
+    fn is_spent(exits: &Self::Exits) -> bool;
+
     /// Return a record holding no entry effect.
     fn no_entries() -> Self::Entries;
 
@@ -154,6 +157,10 @@ impl<M: crate::Machine> Mounts<M> for () {
         <Self as Mounts<M>>::own_effect(exits).is_some() && progress.own_effect_is_due()
     }
 
+    fn is_spent(exits: &Self::Exits) -> bool {
+        exits.is_none()
+    }
+
     fn no_entries() -> Self::Entries {}
 
     fn has_no_entries(_entries: &Self::Entries) -> bool {
@@ -173,5 +180,30 @@ impl<M: crate::Machine> Mounts<M> for () {
         } else {
             EntryStep::Nothing
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::StateTarget;
+
+    struct TestMachine;
+
+    impl crate::Machine for TestMachine {
+        type State = ();
+        type ExitPoint = core::convert::Infallible;
+        type Effect = u8;
+        type Mounts = ();
+
+        fn initial() -> StateTarget<Self> {
+            StateTarget::new(())
+        }
+    }
+
+    #[test]
+    fn unit_record_is_spent_without_own_effect() {
+        assert!(<() as Mounts<TestMachine>>::is_spent(&None));
+        assert!(!<() as Mounts<TestMachine>>::is_spent(&Some(3)));
     }
 }
