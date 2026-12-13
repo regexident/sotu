@@ -1,6 +1,6 @@
 //! Turn the lowered machine into tokens.
 
-use proc_macro2::{Ident, Span, TokenStream};
+use proc_macro2::{Ident, TokenStream};
 use quote::{ToTokens, format_ident, quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{
@@ -10,10 +10,9 @@ use syn::{
 
 use crate::analyze::{HooksModel, InitialSource, Mode};
 use crate::lower::{
-    ActionArmIr, ActionDispatchIr, ArmIr, CallIr, DispatchIr, ExitRecordIr, ExitRecordNames,
-    FieldIr, Ir, MachineIr, MountActionIr, MountIr, NodeTypeIr, ParentArmIr, ParentDispatchIr,
-    ParentFieldIr, ParentIr, PatternIr, StateEnumIr, SuperstateIr, SuperstateVariantIr,
-    generated_ident,
+    ActionArmIr, ActionDispatchIr, ArmIr, CallIr, DispatchIr, FieldIr, Ir, MachineIr,
+    MountActionIr, MountIr, NodeTypeIr, ParentArmIr, ParentDispatchIr, ParentFieldIr, ParentIr,
+    PatternIr, StateEnumIr, SuperstateIr, SuperstateVariantIr, generated_ident,
 };
 
 // MARK: Generation
@@ -40,12 +39,7 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
         .as_ref()
         .map(|superstate| superstate_enum(superstate, mounts));
 
-    let exit_records = ir
-        .exit_records
-        .as_ref()
-        .map(|records| exit_record_items(&ir.machine, mounts, records));
-
-    let machine = machine_impl(&ir.machine, ir.exit_records.as_ref());
+    let machine = machine_impl(&ir.machine, mounts);
     let into_state_machine = into_state_machine_impl(ir);
     let dispatch = dispatch_impl(&ir.dispatch, mounts, mode);
 
@@ -55,7 +49,6 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
         .map(|superstate| superstate_dispatch_impl(superstate, mounts, mode));
 
     let submachine = submachine_impls(&ir.machine, mode);
-    let projection = projection_impl(&ir.machine, mounts, mode);
 
     let boundaries = mounts.iter().map(|mount| mount_boundary_items(ir, mount));
 
@@ -66,8 +59,6 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
 
         #superstate_enum
 
-        #exit_records
-
         #machine
 
         #into_state_machine
@@ -77,8 +68,6 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
         #superstate_dispatch
 
         #submachine
-
-        #projection
 
         #(#boundaries)*
     }
@@ -297,7 +286,6 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
                 .map(|mount| mount_variant(mount, &mount.superstate_type)),
         );
 
-    // A mount names itself and enters the initial state of the child.
     let state_name = &superstate.state.name;
 
     // A superstate constructor names the superstate itself and enters it at the
@@ -325,22 +313,18 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
         Some((constructor, body))
     });
 
+    // A mount names itself and enters the initial state of the child.
     let mount_states = mounts.iter().map(|mount| {
         let MountIr {
-            variant,
             constructor,
-            machine,
-            depth,
+            boundary,
             ..
         } = mount;
 
         let body = quote! {
-            ::sotu::private::composite_target::<#shared_storage>(
-                #state_name::#variant(
-                    ::sotu::StateTarget::into_leaf(<#machine as ::sotu::Machine>::initial())
-                ),
-                #depth,
-            )
+            use ::sotu::private::mount::MountOps as _;
+
+            #boundary::initial_target()
         };
 
         (constructor, body)
@@ -401,29 +385,22 @@ fn superstate_enum(superstate: &SuperstateIr, mounts: &[MountIr]) -> TokenStream
 /// composite nodes at or below that node are entered through their initial
 /// transitions. A target that names its leaf records a depth beyond every node,
 /// because without a depth the vertex of the whole target would apply inside the
-/// mounted machine, which is the mount node.
+/// mounted machine, which is the mount node. The boundary type of the mount
+/// builds the target.
 fn entry_point_constructor(superstate: &SuperstateIr, mount: &MountIr) -> TokenStream {
     let MountIr {
-        variant,
         constructor,
         machine,
-        depth,
+        boundary,
         ..
     } = mount;
 
     let shared_storage = &superstate.shared_storage;
-    let state_name = &superstate.state.name;
     let constructor_generics = &superstate.constructor_generics;
     let constructor_where_clause = &constructor_generics.where_clause;
     let visibility = &superstate.visibility;
-    let entries_type = ExitRecordNames::of(shared_storage).entries;
     let name = format_ident!("{}_via", constructor);
     let entry_point = generated_ident("entry_point");
-    let target = generated_ident("target");
-    let effect = generated_ident("effect");
-    let leaf = generated_ident("leaf");
-    let vertex = generated_ident("vertex");
-    let inner = generated_ident("inner");
 
     quote! {
         #[doc = " Return a target that enters the mounted machine through `entry_point`."]
@@ -439,22 +416,9 @@ fn entry_point_constructor(superstate: &SuperstateIr, mount: &MountIr) -> TokenS
         ) -> ::sotu::StateTarget<#shared_storage>
         #constructor_where_clause
         {
-            let (#target, #effect) =
-                <#machine as ::sotu::private::Submachine>::__enter(#entry_point);
-            let (#leaf, #vertex, #inner) = ::sotu::private::target_parts::<#machine>(#target);
+            use ::sotu::private::mount::MountOps as _;
 
-            ::sotu::private::entry_target::<#shared_storage>(
-                #state_name::#variant(#leaf),
-                #depth,
-                #entries_type::#variant {
-                    effect: ::core::option::Option::Some(#effect),
-                    vertex: ::core::option::Option::Some(::core::option::Option::unwrap_or(
-                        #vertex,
-                        ::core::primitive::usize::MAX,
-                    )),
-                    inner: #inner,
-                },
-            )
+            #boundary::entry_point_target(#entry_point)
         }
     }
 }
@@ -536,7 +500,7 @@ fn initial_function_target(
 /// The conversions are generated per machine because a blanket impl over
 /// `Machine::State` would overlap with the reflexive `From` impl. They sit next
 /// to the `Machine` impl so that a `custom` state enum receives them too.
-fn machine_impl(machine: &MachineIr, exit_records: Option<&ExitRecordIr>) -> TokenStream {
+fn machine_impl(machine: &MachineIr, mounts: &[MountIr]) -> TokenStream {
     let MachineIr {
         shared_storage,
         generics,
@@ -549,10 +513,14 @@ fn machine_impl(machine: &MachineIr, exit_records: Option<&ExitRecordIr>) -> Tok
 
     let (impl_generics, _, where_clause) = generics.split_for_impl();
     let state = state_type(state);
-    let mounts = match exit_records {
-        Some(records) => records.names.mounts.to_token_stream(),
-        None => quote!(()),
-    };
+
+    // The mount list nests to the right, so each boundary type sits at the
+    // position of its mount in declaration order.
+    let mounts = mounts.iter().rev().fold(quote!(()), |tail, mount| {
+        let boundary = &mount.boundary;
+
+        quote!((#boundary, #tail))
+    });
 
     // Without a function there is no effect, which keeps the `None` default of
     // the trait.
@@ -615,15 +583,9 @@ fn into_state_machine_impl(ir: &Ir) -> TokenStream {
     let effect = effect_method(machine, mode);
     let module = mode_module(mode);
 
-    let exit_runner = ir
-        .exit_records
-        .as_ref()
-        .map(|records| exit_runner_method(machine, &ir.mounts, records, mode));
-
-    let entry_runner = ir
-        .exit_records
-        .as_ref()
-        .map(|records| entry_runner_method(machine, &ir.mounts, records, mode));
+    let has_mounts = !ir.mounts.is_empty();
+    let exit_runner = has_mounts.then(|| exit_runner_method(machine, mode));
+    let entry_runner = has_mounts.then(|| entry_runner_method(machine, mode));
 
     quote! {
         impl #impl_generics #module::IntoStateMachine for #shared_storage #where_clause {
@@ -970,391 +932,28 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
     }
 }
 
-// MARK: Exit Records
-
-/// Return the type of the mount set of the mounted `machine`, through which
-/// every operation on its exit records goes.
-fn child_mount_set(machine: &Type) -> TokenStream {
-    quote! {
-        <<#machine as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<#machine>>
-    }
-}
-
-/// Generate `progress` of the parent as the machine mounted at `mount_depth`
-/// counts it, next to the parent's record `exits`.
-///
-/// The result has a meaning only while the active depth of the parent has not
-/// passed the mount node. The child's own effect is the outermost exactly when
-/// no enclosing record holds an own effect.
-fn child_progress(progress: &Ident, exits: &Ident, mount_depth: usize) -> TokenStream {
-    quote! {
-        ::sotu::private::ExitProgress {
-            active_depth: #progress.active_depth.saturating_sub(#mount_depth),
-            boundary_depth: #progress.boundary_depth.saturating_sub(#mount_depth),
-            outermost: #progress.outermost && #exits.own.is_none(),
-        }
-    }
-}
-
-/// Generate the mount set of a machine with mounts, its record types and its
-/// `Mounts` impl.
-///
-/// The record types take the records of the mounted machines as type
-/// parameters, so each derived trait applies exactly when those records
-/// implement it.
-fn exit_record_items(
-    machine: &MachineIr,
-    mounts: &[MountIr],
-    records: &ExitRecordIr,
-) -> TokenStream {
-    let shared_storage = &machine.shared_storage;
-    let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
-    let ExitRecordIr { visibility, names } = records;
-    let (entry_record, entry_items) = entry_record_items(machine, mounts, &names.entries);
-    let mount_set = &names.mounts;
-    let exits_type = &names.exits;
-    let inner_type = &names.inner_exits;
-    let exits = generated_ident("exits");
-    let progress = generated_ident("progress");
-    let effect = generated_ident("effect");
-    let child_exits = generated_ident("child_exits");
-    let effect_type = quote!(<#shared_storage as ::sotu::Machine>::Effect);
-    let variants: Vec<&Ident> = mounts.iter().map(|mount| &mount.variant).collect();
-
-    let child_types = mounts.iter().map(|mount| {
-        let mount_set = child_mount_set(&mount.machine);
-
-        quote!(#mount_set::Exits)
-    });
-
-    let due_arms = mounts.iter().map(|mount| {
-        let MountIr {
-            variant,
-            machine,
-            depth,
-            ..
-        } = mount;
-
-        let mount_set = child_mount_set(machine);
-        let translated = child_progress(&progress, &exits, *depth);
-
-        quote! {
-            ::core::option::Option::Some(#inner_type::#variant(#child_exits)) => {
-                #progress.active_depth >= #depth
-                    && #mount_set::has_due_exit(#child_exits, #translated)
-            }
-        }
-    });
-
-    let spent_arms = mounts.iter().map(|mount| {
-        let variant = &mount.variant;
-        let mount_set = child_mount_set(&mount.machine);
-
-        quote! {
-            ::core::option::Option::Some(#inner_type::#variant(#child_exits)) => {
-                #mount_set::is_spent(#child_exits)
-            }
-        }
-    });
-
-    quote! {
-        #[doc(hidden)]
-        #visibility struct #mount_set;
-
-        #[doc(hidden)]
-        #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
-        #visibility struct #exits_type<Own, Inner> {
-            pub own: ::core::option::Option<Own>,
-            pub inner: ::core::option::Option<Inner>,
-        }
-
-        #[doc(hidden)]
-        #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
-        #visibility enum #inner_type<#(#variants),*> {
-            #(#variants(#variants),)*
-        }
-
-        #entry_record
-
-        impl #impl_generics ::sotu::private::Mounts<#shared_storage> for #mount_set
-        #where_clause
-        {
-            type Exits = #exits_type<#effect_type, #inner_type<#(#child_types),*>>;
-
-            fn exits(#effect: #effect_type) -> Self::Exits {
-                #exits_type {
-                    own: ::core::option::Option::Some(#effect),
-                    inner: ::core::option::Option::None,
-                }
-            }
-
-            fn empty_exits() -> Self::Exits {
-                #exits_type {
-                    own: ::core::option::Option::None,
-                    inner: ::core::option::Option::None,
-                }
-            }
-
-            fn own_effect(#exits: &Self::Exits) -> ::core::option::Option<&#effect_type> {
-                #exits.own.as_ref()
-            }
-
-            fn clear_own_effect(#exits: &mut Self::Exits) {
-                #exits.own = ::core::option::Option::None;
-            }
-
-            fn has_due_exit(
-                #exits: &Self::Exits,
-                #progress: ::sotu::private::ExitProgress,
-            ) -> bool {
-                let inner_is_due = match &#exits.inner {
-                    #(#due_arms)*
-                    ::core::option::Option::None => false,
-                };
-
-                inner_is_due || (#exits.own.is_some() && #progress.own_effect_is_due())
-            }
-
-            fn is_spent(#exits: &Self::Exits) -> bool {
-                #exits.own.is_none()
-                    && match &#exits.inner {
-                        #(#spent_arms)*
-                        ::core::option::Option::None => true,
-                    }
-            }
-
-            #entry_items
-        }
-    }
-}
-
-/// Generate the entry record of a machine with mounts, and the items of its
-/// `Mounts` impl that concern the record.
-///
-/// The record takes the effects and the records of the mounted machines as type
-/// parameters, so each derived trait applies exactly when those implement it.
-///
-/// A mount variant holds the entry effect of its mounted machine, an optional
-/// depth counted in that machine, and the record of that machine. The mounted
-/// machine's composite nodes at or below the depth are entered through their
-/// initial transitions. Without a depth, the vertex of the whole target applies
-/// inside the mounted machine as well.
-///
-/// The name of the empty variant starts with two underscores, so that no mount
-/// variant can collide with it.
-fn entry_record_items(
-    machine: &MachineIr,
-    mounts: &[MountIr],
-    entries_type: &Ident,
-) -> (TokenStream, TokenStream) {
-    let shared_storage = &machine.shared_storage;
-    let entries = generated_ident("entries");
-    let depth = generated_ident("depth");
-    let vertex_depth = generated_ident("vertex_depth");
-    let leaf_depth = generated_ident("leaf_depth");
-    let child_vertex = generated_ident("child_vertex");
-    let inner = generated_ident("inner");
-    let added = generated_ident("added");
-    let current = generated_ident("current");
-    let added_inner = generated_ident("added_inner");
-
-    let parameters = mounts.iter().map(|mount| {
-        let effect = format_ident!("{}Effect", mount.variant);
-        let inner = format_ident!("{}Entries", mount.variant);
-
-        quote!(#effect, #inner)
-    });
-
-    let variants = mounts.iter().map(|mount| {
-        let variant = &mount.variant;
-        let effect = format_ident!("{}Effect", variant);
-        let inner = format_ident!("{}Entries", variant);
-
-        quote! {
-            #variant {
-                effect: ::core::option::Option<#effect>,
-                vertex: ::core::option::Option<::core::primitive::usize>,
-                inner: #inner,
-            }
-        }
-    });
-
-    let child_types = mounts.iter().map(|mount| {
-        let machine = &mount.machine;
-        let mount_set = child_mount_set(machine);
-
-        quote!(<#machine as ::sotu::Machine>::Effect, #mount_set::Entries)
-    });
-
-    let step_arms = mounts.iter().map(|mount| {
-        let MountIr {
-            variant,
-            machine,
-            depth: mount_depth,
-            ..
-        } = mount;
-
-        let mount_set = child_mount_set(machine);
-
-        quote! {
-            #entries_type::#variant { effect: ::core::option::Option::Some(_), .. }
-                if #depth == #mount_depth =>
-            {
-                ::sotu::private::EntryStep::EntryEffect
-            }
-            #entries_type::#variant { vertex: #child_vertex, inner: #inner, .. }
-                if #depth > #mount_depth =>
-            {
-                #mount_set::entry_step(
-                    #inner,
-                    #depth - #mount_depth,
-                    #child_vertex.unwrap_or(#vertex_depth.saturating_sub(#mount_depth)),
-                    #leaf_depth - #mount_depth,
-                )
-            }
-        }
-    });
-
-    let merge_arms = mounts.iter().map(|mount| {
-        let variant = &mount.variant;
-        let mount_set = child_mount_set(&mount.machine);
-
-        quote! {
-            (
-                #entries_type::#variant { inner: #current, .. },
-                #entries_type::#variant { inner: #added_inner, .. },
-            ) => #mount_set::merge_entries(#current, #added_inner),
-        }
-    });
-
-    let record = quote! {
-        #[doc(hidden)]
-        #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
-        pub enum #entries_type<#(#parameters),*> {
-            __Empty,
-            #(#variants,)*
-        }
-    };
-
-    // The levels that the record says nothing about are entered as those of a
-    // machine without mounts.
-    let items = quote! {
-        type Entries = #entries_type<#(#child_types),*>;
-
-        fn no_entries() -> Self::Entries {
-            #entries_type::__Empty
-        }
-
-        fn has_no_entries(#entries: &Self::Entries) -> bool {
-            ::core::matches!(#entries, #entries_type::__Empty)
-        }
-
-        fn merge_entries(#entries: &mut Self::Entries, #added: Self::Entries) {
-            if ::core::matches!(#entries, #entries_type::__Empty) {
-                *#entries = #added;
-            } else {
-                match (#entries, #added) {
-                    #(#merge_arms)*
-                    _ => {}
-                }
-            }
-        }
-
-        fn entry_step(
-            #entries: &Self::Entries,
-            #depth: usize,
-            #vertex_depth: usize,
-            #leaf_depth: usize,
-        ) -> ::sotu::private::EntryStep {
-            match #entries {
-                #(#step_arms)*
-                _ => <() as ::sotu::private::Mounts<#shared_storage>>::entry_step(
-                    &(),
-                    #depth,
-                    #vertex_depth,
-                    #leaf_depth,
-                ),
-            }
-        }
-    };
-
-    (record, items)
-}
+// MARK: Effect Runners
 
 /// Generate the `__run_entry_effect` override of a machine with mounts, which
 /// runs the entry effect that the record carries for a mount node, or hands a
 /// level inside a mounted machine to that machine.
 ///
-/// An effect runs through the effect handler of the mounted machine with its
-/// storage and context. The effect of an absent instance, which only user code
-/// can cause, is dropped.
-fn entry_runner_method(
-    machine: &MachineIr,
-    mounts: &[MountIr],
-    records: &ExitRecordIr,
-    mode: Mode,
-) -> TokenStream {
+/// The library function walks the mount list, so the method names no mount.
+fn entry_runner_method(machine: &MachineIr, mode: Mode) -> TokenStream {
     let context_type = &machine.context_type;
-    let entries_type = &records.names.entries;
-    let awaited = awaited(mode);
-    let receiver = Ident::new("self", Span::call_site());
     let entries = generated_ident("entries");
     let depth = generated_ident("depth");
     let context = generated_ident("context");
-    let effect = generated_ident("effect");
-    let effect_slot = generated_ident("effect_slot");
-    let submachine = generated_ident("submachine");
-    let inner = generated_ident("inner");
-
-    let arms = mounts.iter().map(|mount| {
-        let MountIr {
-            variant,
-            machine,
-            depth: mount_depth,
-            ..
-        } = mount;
-
-        let call_effect = child_call(machine, mode, ChildCall::Effect);
-        let run_deeper = child_call(machine, mode, ChildCall::EntryEffect);
-
-        let run = child_context_call(
-            mount,
-            |context| quote!(#call_effect(#submachine, #effect, #context)#awaited),
-        );
-
-        let delegate = child_context_call(mount, |context| {
-            quote!(#run_deeper(#submachine, #inner, #depth - #mount_depth, #context)#awaited)
-        });
-
-        let run = instance_call(mount, &receiver, &run, &quote!(()));
-        let delegate = instance_call(mount, &receiver, &delegate, &quote!(()));
-
-        // The effect leaves the record only after its call completed.
-        quote! {
-            #entries_type::#variant { effect: #effect_slot, inner: #inner, .. } => {
-                if #depth == #mount_depth {
-                    if let ::core::option::Option::Some(#effect) = #effect_slot {
-                        #run;
-                        *#effect_slot = ::core::option::Option::None;
-                    }
-                } else if #depth > #mount_depth {
-                    #delegate;
-                }
-            }
-        }
-    });
-
-    let body = method_body(
-        mode,
-        quote! {
-            match #entries {
-                #(#arms)*
-                #entries_type::__Empty => {}
-            }
-        },
-    );
-
     let output = method_output(mode, None);
+
+    let body = match mode {
+        Mode::Blocking => quote! {
+            ::sotu::private::run_entry_effect::<Self>(self, #entries, #depth, #context)
+        },
+        Mode::Awaitable => quote! {
+            ::sotu::private::await_entry_effect::<Self>(self, #entries, #depth, #context)
+        },
+    };
 
     quote! {
         #[doc(hidden)]
@@ -1376,94 +975,23 @@ fn entry_runner_method(
 ///
 /// The condition under which a mounted machine is called matches the one under
 /// which `has_due_exit` reports its record, so an engine that calls the method
-/// while that holds terminates.
-fn exit_runner_method(
-    machine: &MachineIr,
-    mounts: &[MountIr],
-    records: &ExitRecordIr,
-    mode: Mode,
-) -> TokenStream {
+/// while that holds terminates. The library function walks the mount list, so
+/// the method names no mount.
+fn exit_runner_method(machine: &MachineIr, mode: Mode) -> TokenStream {
     let context_type = &machine.context_type;
-    let inner_type = &records.names.inner_exits;
-    let module = mode_module(mode);
-    let awaited = awaited(mode);
-    let receiver = Ident::new("self", Span::call_site());
     let exits = generated_ident("exits");
     let progress = generated_ident("progress");
     let context = generated_ident("context");
-    let effect = generated_ident("effect");
-    let submachine = generated_ident("submachine");
-    let child_exits = generated_ident("child_exits");
-    let translated = generated_ident("child_progress");
-
-    let child_arms = mounts.iter().map(|mount| {
-        let MountIr {
-            variant,
-            machine,
-            depth,
-            ..
-        } = mount;
-
-        let mount_set = child_mount_set(machine);
-        let progress_of_child = child_progress(&progress, &exits, *depth);
-        let call = child_call(machine, mode, ChildCall::NextDueExit);
-
-        let run = child_context_call(
-            mount,
-            |context| quote!(#call(#submachine, #child_exits, #translated, #context)#awaited),
-        );
-
-        let clear_inner = quote!(#exits.inner = ::core::option::Option::None);
-
-        // Only user code can empty an active instance field, and the effects
-        // of the absent instance are then dropped.
-        let step = instance_call(
-            mount,
-            &receiver,
-            &quote! {{
-                #run;
-
-                if #mount_set::is_spent(#child_exits) {
-                    #clear_inner;
-                }
-            }},
-            &clear_inner,
-        );
-
-        quote! {
-            ::core::option::Option::Some(#inner_type::#variant(#child_exits)) => {
-                let #translated = #progress_of_child;
-
-                if #progress.active_depth >= #depth
-                    && #mount_set::has_due_exit(#child_exits, #translated)
-                {
-                    #step
-
-                    return;
-                }
-            }
-        }
-    });
-
-    let body = method_body(
-        mode,
-        quote! {
-            match &mut #exits.inner {
-                #(#child_arms)*
-                ::core::option::Option::None => {}
-            }
-
-            // The effect leaves the record only after its call completed.
-            if #progress.own_effect_is_due() {
-                if let ::core::option::Option::Some(#effect) = &#exits.own {
-                    #module::IntoStateMachine::call_effect(self, #effect, #context)#awaited;
-                    #exits.own = ::core::option::Option::None;
-                }
-            }
-        },
-    );
-
     let output = method_output(mode, None);
+
+    let body = match mode {
+        Mode::Blocking => quote! {
+            ::sotu::private::run_next_due_exit::<Self>(self, #exits, #progress, #context)
+        },
+        Mode::Awaitable => quote! {
+            ::sotu::private::await_next_due_exit::<Self>(self, #exits, #progress, #context)
+        },
+    };
 
     quote! {
         #[doc(hidden)]
@@ -1476,30 +1004,6 @@ fn exit_runner_method(
         ) #output {
             #body
         }
-    }
-}
-
-// MARK: Trait Paths
-
-/// Return the qualified path to the `State` trait of `mode` for the state
-/// type of `machine`, through which every call into a state goes.
-fn state_trait(machine: &Type, mode: Mode) -> TokenStream {
-    let module = mode_module(mode);
-
-    quote! {
-        <<#machine as ::sotu::Machine>::State as #module::State<#machine>>
-    }
-}
-
-/// Return the qualified path to the `Superstate` trait of `mode` for the
-/// superstate type of `machine`, through which every call into a superstate
-/// goes.
-fn superstate_trait(machine: &Type, mode: Mode) -> TokenStream {
-    let module = mode_module(mode);
-
-    quote! {
-        <<#machine as #module::IntoStateMachine>::Superstate<'_>
-            as #module::Superstate<#machine>>
     }
 }
 
@@ -1723,80 +1227,7 @@ fn state_same_state_method(
     }
 }
 
-// MARK: Child Calls
-
-/// A function through which a parent calls into one of its mounted children.
-///
-/// A blocking parent calls the blocking traits of the child, and an awaitable
-/// parent calls `AwaitableSubmachine`. A call takes the same arguments in both
-/// modes, so a call site differs between them only by the `.await` that
-/// [`awaited`] returns.
-#[derive(Clone, Copy)]
-enum ChildCall {
-    StateDepth,
-    SuperstateDepth,
-    StateDispatch,
-    SuperstateDispatch,
-    BeforeDispatch,
-    AfterDispatch,
-    /// Running an effect through the effect handler of the child.
-    Effect,
-    /// Running the entry effect that a record of the child carries.
-    EntryEffect,
-    /// Running the next due exit effect of a record of the child.
-    NextDueExit,
-}
-
-/// Return the path of the function that `call` names for the child `machine`
-/// in a parent of `mode`.
-fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
-    let state_trait = state_trait(machine, Mode::Blocking);
-    let superstate_trait = superstate_trait(machine, Mode::Blocking);
-    let machine_trait = quote!(<#machine as ::sotu::blocking::IntoStateMachine>);
-
-    let state_extension = quote! {
-        <<#machine as ::sotu::Machine>::State
-            as ::sotu::blocking::StateExt<#machine>>
-    };
-
-    let superstate_extension = quote! {
-        <<#machine as ::sotu::blocking::IntoStateMachine>::Superstate<'_>
-            as ::sotu::blocking::SuperstateExt<#machine>>
-    };
-
-    let (blocking, awaitable) = match call {
-        ChildCall::StateDepth => (quote!(#state_extension::depth), "state_depth"),
-        ChildCall::SuperstateDepth => (quote!(#superstate_extension::depth), "superstate_depth"),
-        ChildCall::StateDispatch => (quote!(#state_trait::__dispatch), "dispatch_state"),
-        ChildCall::SuperstateDispatch => {
-            (quote!(#superstate_trait::__dispatch), "dispatch_superstate")
-        }
-        ChildCall::BeforeDispatch => (quote!(#machine_trait::before_dispatch), "before_dispatch"),
-        ChildCall::AfterDispatch => (quote!(#machine_trait::after_dispatch), "after_dispatch"),
-        ChildCall::Effect => (quote!(#machine_trait::call_effect), "call_effect"),
-        ChildCall::EntryEffect => (
-            quote!(#machine_trait::__run_entry_effect),
-            "run_entry_effect",
-        ),
-        ChildCall::NextDueExit => (
-            quote!(#machine_trait::__run_next_due_exit),
-            "run_next_due_exit",
-        ),
-    };
-
-    match mode {
-        Mode::Blocking => blocking,
-        Mode::Awaitable => awaitable_call(machine, awaitable),
-    }
-}
-
-/// Return the path of the function `name` of `AwaitableSubmachine` for the
-/// child `machine`.
-fn awaitable_call(machine: &Type, name: &str) -> TokenStream {
-    let name = format_ident!("{name}");
-
-    quote!(<#machine as ::sotu::private::AwaitableSubmachine>::#name)
-}
+// MARK: Mount Operations
 
 /// Return the `.await` that follows a call into a child in an awaitable
 /// parent, or nothing in a blocking one.
@@ -2266,10 +1697,7 @@ fn superstate_initial_entries_method(superstate: &SuperstateIr, mounts: &[MountI
     let shared_storage = &superstate.shared_storage;
     let state_name = &superstate.state.name;
     let path = expression_path(shared_storage);
-    let entries_type = ExitRecordNames::of(shared_storage).entries;
     let target = generated_ident("target");
-    let child_entries = generated_ident("child_entries");
-    let inner = generated_ident("inner");
 
     let own_arms = superstate.variants.iter().filter_map(|variant| {
         let variant_name = &variant.name;
@@ -2313,34 +1741,11 @@ fn superstate_initial_entries_method(superstate: &SuperstateIr, mounts: &[MountI
 
     let mount_arms = mounts.iter().map(|mount| {
         let MountIr {
-            variant, machine, ..
+            variant, boundary, ..
         } = mount;
 
-        let lift = quote! {
-            ::sotu::private::lift_entries::<#machine, #shared_storage>(
-                #child_entries,
-                |#inner| #entries_type::#variant {
-                    effect: ::core::option::Option::None,
-                    vertex: ::core::option::Option::None,
-                    inner: #inner,
-                },
-            )
-        };
-
         quote! {
-            #name::#variant(::sotu::SubmachineNode::Mount) => {
-                let (_, _, #child_entries) = ::sotu::private::target_parts::<#machine>(
-                    <#machine as ::sotu::Machine>::initial()
-                );
-
-                #lift
-            }
-            #name::#variant(::sotu::SubmachineNode::Inner(state)) => {
-                let #child_entries =
-                    <#machine as ::sotu::private::Submachine>::__superstate_initial_entries(state);
-
-                #lift
-            }
+            #name::#variant(node) => #boundary::initial_entries(node),
         }
     });
 
@@ -2350,6 +1755,8 @@ fn superstate_initial_entries_method(superstate: &SuperstateIr, mounts: &[MountI
         ) -> <<#shared_storage as ::sotu::Machine>::Mounts
             as ::sotu::private::Mounts<#shared_storage>>::Entries
         {
+            use ::sotu::private::mount::MountOps as _;
+
             match self {
                 #(#own_arms)*
                 #(#mount_arms)*
@@ -3355,280 +2762,7 @@ fn mount_boundary_items(ir: &Ir, mount: &MountIr) -> TokenStream {
     }
 }
 
-// MARK: Mount Boundary
-
-/// Generate the hidden associated functions of the shared storage that move a
-/// parent event across each mount boundary, or nothing without mounts.
-///
-/// Each function projects the event into the child's event type, hands it to
-/// `visit` and embeds the event that `visit` returns. A parent event whose
-/// projection fails is returned unchanged as `Err`. Keeping every use of
-/// `SubEvent` for a mount in this one body reports a child event type that the
-/// parent does not list exactly once, at the value of the `machine` key.
-///
-/// An awaitable parent addresses its child nodes synchronously, which a
-/// closure that awaits the child can not do, so it generates a second function
-/// per mount whose `visit` is an async closure, for the dispatch of the child
-/// node.
-fn projection_impl(machine: &MachineIr, mounts: &[MountIr], mode: Mode) -> Option<TokenStream> {
-    if mounts.is_empty() {
-        return None;
-    }
-
-    let shared_storage = &machine.shared_storage;
-    let event_type = &machine.event_type;
-    let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
-    let event = generated_ident("event");
-    let visit = generated_ident("visit");
-
-    let functions = mounts.iter().flat_map(|mount| {
-        let MountIr {
-            machine: child,
-            projection,
-            awaited_projection,
-            ..
-        } = mount;
-
-        let child_event = quote!(<#child as ::sotu::private::Submachine>::Event);
-
-        let sub_event = quote_spanned! {child.span()=>
-            <<#child as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<#event_type>>
-        };
-
-        // A child whose event enum has no variants has an uninhabited event
-        // type, so the code after the visit is unreachable.
-        let function = |name: &Ident, visit_mode: Mode| {
-            let awaited = awaited(visit_mode);
-
-            let (asyncness, visit_trait) = match visit_mode {
-                Mode::Blocking => (None, quote!(::core::ops::FnOnce)),
-                Mode::Awaitable => (Some(quote!(async)), quote!(::core::ops::AsyncFnOnce)),
-            };
-
-            quote! {
-                #[doc(hidden)]
-                #[allow(unreachable_code)]
-                #asyncness fn #name<Visited>(
-                    #event: #event_type,
-                    #visit: impl #visit_trait(#child_event) -> (Visited, #child_event),
-                ) -> ::core::result::Result<(Visited, #event_type), #event_type> {
-                    match #sub_event::project(#event) {
-                        ::core::result::Result::Ok(child_event) => {
-                            let (visited, child_event) = #visit(child_event)#awaited;
-
-                            ::core::result::Result::Ok((visited, #sub_event::embed(child_event)))
-                        }
-                        ::core::result::Result::Err(#event) => ::core::result::Result::Err(#event),
-                    }
-                }
-            }
-        };
-
-        let awaited_function =
-            (mode == Mode::Awaitable).then(|| function(awaited_projection, Mode::Awaitable));
-
-        [Some(function(projection, Mode::Blocking)), awaited_function]
-    });
-
-    let functions: Vec<TokenStream> = functions.flatten().collect();
-
-    Some(quote! {
-        impl #impl_generics #shared_storage #where_clause {
-            #(#functions)*
-        }
-    })
-}
-
-/// Generate the expression that lifts `outcome`, a `NodeOutcome` of the child
-/// of `mount`, into the parent's terms.
-///
-/// The leaf of a target is wrapped in the mount's state variant and a composite
-/// vertex moves down by the depth of the mount. Offsets are kept, because they
-/// count levels above the visited node, which is the same node in both
-/// machines. An exit point of the child goes to the mount's exit point
-/// handler, and without one the child is exit pointless, so its exit point type
-/// is uninhabited. The terminate pseudostate passes the mount boundary without
-/// calling the exit point handler, and keeps its handler offset.
-///
-/// The child's exit record is wrapped into the parent's, which holds no own
-/// effect until an exit point handler answers with one. A non-empty entry record
-/// of a child's target is wrapped into the mount's variant of the parent's,
-/// which adds no entry effect of its own. An empty one leaves the parent's
-/// target with an empty record.
-fn lifted_outcome(
-    state_name: &Ident,
-    shared_storage: &Type,
-    mount: &MountIr,
-    outcome: &Ident,
-) -> TokenStream {
-    let variant = &mount.variant;
-    let machine = &mount.machine;
-    let mount_depth = mount.depth;
-    let child_exits = generated_ident("child_exits");
-    let child_entries = generated_ident("child_entries");
-    let ExitRecordNames {
-        exits: exits_type,
-        entries: entries_type,
-        ..
-    } = &ExitRecordNames::of(shared_storage);
-    let inner = wrapped_child_exits(shared_storage, mount, &child_exits);
-    let exits = quote! {
-        #exits_type {
-            own: ::core::option::Option::None,
-            inner: #inner,
-        }
-    };
-
-    let exit_point_arm = match &mount.exit_point_handler {
-        Some(exit_point_handler) => {
-            let exit_point = generated_ident("exit_point");
-            let answer =
-                exit_point_handler_answer(shared_storage, mount, exit_point_handler, &child_exits);
-
-            quote! {
-                ::sotu::private::NodeOutcome::ExitPoint(#exit_point, #child_exits) => #answer,
-            }
-        }
-        None => quote! {
-            ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => match exit_point {},
-        },
-    };
-
-    quote! {
-        match #outcome {
-            ::sotu::private::NodeOutcome::Handled => ::sotu::private::NodeOutcome::Handled,
-            ::sotu::private::NodeOutcome::Super => ::sotu::private::NodeOutcome::Super,
-            ::sotu::private::NodeOutcome::Transition {
-                target,
-                kind,
-                handler_offset,
-                exits: #child_exits,
-            } => ::sotu::private::NodeOutcome::Transition {
-                target: ::sotu::private::lift_target::<#machine, #shared_storage>(
-                    target,
-                    #state_name::#variant,
-                    #mount_depth,
-                    |#child_entries| #entries_type::#variant {
-                        effect: ::core::option::Option::None,
-                        vertex: ::core::option::Option::None,
-                        inner: #child_entries,
-                    },
-                ),
-                kind,
-                handler_offset,
-                exits: #exits,
-            },
-            #exit_point_arm
-            ::sotu::private::NodeOutcome::Terminate {
-                exits: #child_exits,
-                handler_offset,
-            } => ::sotu::private::NodeOutcome::Terminate {
-                exits: #exits,
-                handler_offset,
-            },
-            ::sotu::private::NodeOutcome::DeferToMount { mount_offset } => {
-                ::sotu::private::NodeOutcome::DeferToMount { mount_offset }
-            }
-        }
-    }
-}
-
-/// Generate the value of the inner part of a parent record that holds the
-/// record `child_exits` of the machine mounted by `mount`.
-fn wrapped_child_exits(shared_storage: &Type, mount: &MountIr, child_exits: &Ident) -> TokenStream {
-    let ExitRecordNames {
-        inner_exits: inner_type,
-        ..
-    } = &ExitRecordNames::of(shared_storage);
-    let variant = &mount.variant;
-
-    quote!(::core::option::Option::Some(#inner_type::#variant(#child_exits)))
-}
-
-/// Generate the call of `mount`'s exit point handler with the child's exit value
-/// and the expression that turns its answer into the parent's `NodeOutcome`.
-///
-/// The visited child node lies `mount_offset` levels below the mount node, so
-/// a transition is handled by the mount node, a termination exits the levels
-/// below the mount node first, and `Super` continues at the mount node,
-/// skipping the child nodes above the visited one. An exit of the parent stays
-/// an exit and leaves through the next mount boundary or terminates the root.
-/// The `submachine` input borrows the instance again after the child's dispatch
-/// returned, and without the instance, which only user code can empty, the exit
-/// point handler is skipped as if it returned `Super`.
-///
-/// The record `child_exits` of the child waits for the answer. An answer with a
-/// target holds it next to its own effect, while `Handled` and `Super` decline
-/// the crossing and drop it without running its effects.
-fn exit_point_handler_answer(
-    shared_storage: &Type,
-    mount: &MountIr,
-    exit_point_handler: &MountActionIr,
-    child_exits: &Ident,
-) -> TokenStream {
-    let handler = call(shared_storage, &exit_point_handler.call);
-    let deferred = quote!(::sotu::private::NodeOutcome::DeferToMount { mount_offset });
-    let catch_all = generated_ident("answer");
-    let outcome = generated_ident("answered");
-    let answered_exits = generated_ident("answered_exits");
-    let inner = wrapped_child_exits(shared_storage, mount, child_exits);
-
-    let answer = quote! {
-        match #handler {
-            ::sotu::Outcome::Super => #deferred,
-            #catch_all => {
-                let mut #outcome = ::sotu::private::NodeOutcome::from(#catch_all)
-                    .with_handler_offset(mount_offset);
-
-                if let ::sotu::private::NodeOutcome::Transition { exits: #answered_exits, .. }
-                | ::sotu::private::NodeOutcome::ExitPoint(_, #answered_exits)
-                | ::sotu::private::NodeOutcome::Terminate { exits: #answered_exits, .. } = &mut #outcome
-                {
-                    #answered_exits.inner = #inner;
-                }
-
-                #outcome
-            }
-        }
-    };
-
-    if exit_point_handler.takes_submachine {
-        instance_call(
-            mount,
-            &generated_ident("shared_storage"),
-            &answer,
-            &deferred,
-        )
-    } else {
-        answer
-    }
-}
-
-/// The parts of a node enum's trait impl that the boundary methods read.
-struct BoundaryContext<'ir> {
-    /// The name of the node enum whose impl receives the methods.
-    enum_name: &'ir Ident,
-    /// The name of the state enum, whose mount variants wrap lifted targets.
-    state_name: &'ir Ident,
-    shared_storage: &'ir Type,
-    event_type: &'ir Type,
-    context_type: &'ir Type,
-    /// The trait whose `call_handler` handles the variants without a child.
-    node_trait: TokenStream,
-    /// The mode of the parent, which decides how it calls its children.
-    mode: Mode,
-    /// The calls into a child that report whether it is addressed, dispatch
-    /// to it and measure its depth, for the kind of node that the methods
-    /// visit.
-    node_calls: NodeCalls,
-}
-
-/// The calls into a child with which a parent visits one kind of its nodes.
-#[derive(Clone, Copy)]
-struct NodeCalls {
-    dispatch: ChildCall,
-    depth: ChildCall,
-}
+// MARK: Mount Dispatch
 
 /// Generate the arm of `__is_addressed` for a child node bound as `node`,
 /// which asks the boundary type of `mount` to run its `operation`.
@@ -3642,107 +2776,23 @@ fn addressed_arm(mount: &MountIr, pattern: &TokenStream, operation: &str) -> Tok
     }
 }
 
-/// Generate the arm of `__dispatch` for a child node bound as `node`.
-///
-/// The child node is dispatched on the child's storage with the projected
-/// event, and its outcome is lifted. The child's own dispatch hooks surround
-/// the child node, seeing it as `child_node` and the event in the child's
-/// types, so they nest inside the hooks of every enclosing machine. Without an
-/// instance, or when the projection fails, the remaining child nodes are
-/// skipped by deferring to the mount node, which sits as many levels above
-/// `node` as `node` is deep inside the child.
-fn dispatch_arm_into_child(
-    context: &BoundaryContext<'_>,
+/// Generate the arm of `__dispatch` for a child node bound as `node`, which
+/// hands the event to the `operation` of the boundary type of `mount`.
+fn child_dispatch_arm(
     mount: &MountIr,
     pattern: &TokenStream,
-    child_node: &TokenStream,
+    operation: &str,
+    mode: Mode,
 ) -> TokenStream {
-    let storage = expression_path(context.shared_storage);
-    let machine = &mount.machine;
-    let field = &mount.field;
-    let mode = context.mode;
-    let awaited = awaited(mode);
+    let boundary = &mount.boundary;
+    let operation = format_ident!("{operation}");
     let shared_storage = generated_ident("shared_storage");
     let event = generated_ident("event");
-    let submachine = generated_ident("submachine");
-    let outcome = generated_ident("outcome");
-    let lifted = lifted_outcome(context.state_name, context.shared_storage, mount, &outcome);
-
-    // An awaitable parent visits through an async closure, so that the visit
-    // can await the child.
-    let (projection, closure) = match mode {
-        Mode::Blocking => (&mount.projection, quote!(|#event|)),
-        Mode::Awaitable => (&mount.awaited_projection, quote!(async |#event|)),
-    };
-
-    let before_dispatch = child_call(machine, mode, ChildCall::BeforeDispatch);
-    let after_dispatch = child_call(machine, mode, ChildCall::AfterDispatch);
-    let child_dispatch = child_call(machine, mode, context.node_calls.dispatch);
-    let child_depth = child_call(machine, mode, context.node_calls.depth);
-
-    let before_dispatch = child_context_call(mount, |context| {
-        quote! {
-            #before_dispatch(
-                #submachine,
-                #child_node,
-                &#event,
-                #context,
-            )#awaited
-        }
-    });
-
-    let dispatch = child_context_call(
-        mount,
-        |context| quote!(#child_dispatch(node, #submachine, #event, #context)#awaited),
-    );
-
-    let after_dispatch = child_context_call(mount, |context| {
-        quote! {
-            #after_dispatch(
-                #submachine,
-                #child_node,
-                &event,
-                #context,
-            )#awaited
-        }
-    });
-
-    let storage_access = quote_spanned! {field.span()=>
-        ::sotu::private::MountField::<#machine>::get_mut(&mut #shared_storage.#field)
-    };
+    let context = generated_ident("context");
+    let awaited = awaited(mode);
 
     quote! {
-        #pattern => {
-            let mount_offset = #child_depth(node);
-
-            let ::core::option::Option::Some(#submachine) = #storage_access else {
-                return ::sotu::private::Dispatched {
-                    outcome: ::sotu::private::NodeOutcome::DeferToMount { mount_offset },
-                    event: #event,
-                };
-            };
-
-            let visited = #storage::#projection(#event, #closure {
-                #before_dispatch;
-
-                let ::sotu::private::Dispatched { outcome, event } = #dispatch;
-
-                #after_dispatch;
-
-                (outcome, event)
-            })#awaited;
-
-            match visited {
-                ::core::result::Result::Ok((#outcome, #event)) => ::sotu::private::Dispatched {
-                    outcome: #lifted,
-                    event: #event,
-                },
-                ::core::result::Result::Err(#event) => ::sotu::private::Dispatched {
-                    outcome: ::sotu::private::NodeOutcome::DeferToMount { mount_offset },
-                    event: #event,
-                },
-            }
-        }
+        #pattern => #boundary::#operation(node, #shared_storage, #event, #context)#awaited,
     }
 }
 
@@ -3755,25 +2805,20 @@ fn dispatch_arm_into_child(
 /// wildcard arm without one would be reported as unreachable in the user's
 /// crate.
 fn boundary_methods(
-    context: &BoundaryContext<'_>,
+    shared_storage: &Type,
+    event_type: &Type,
+    context_type: &Type,
+    node_trait: &TokenStream,
+    mode: Mode,
     child_arms: Vec<(TokenStream, TokenStream)>,
     has_other_variants: bool,
 ) -> TokenStream {
-    let BoundaryContext {
-        shared_storage,
-        event_type,
-        context_type,
-        node_trait,
-        mode,
-        ..
-    } = context;
-
     let shared_storage_parameter = generated_ident("shared_storage");
     let event = generated_ident("event");
     let ctx = generated_ident("context");
     let (addressed_arms, dispatch_arms): (Vec<_>, Vec<_>) = child_arms.into_iter().unzip();
-    let awaited = awaited(*mode);
-    let operations = mount_operations_import(*mode);
+    let awaited = awaited(mode);
+    let operations = mount_operations_import(mode);
 
     let other_addressed = has_other_variants.then(|| quote!(_ => (true, #event),));
 
@@ -3796,11 +2841,13 @@ fn boundary_methods(
     });
 
     let dispatched = quote!(::sotu::private::Dispatched<#shared_storage, #event_type>);
-    let output = method_output(*mode, Some(&dispatched));
+    let output = method_output(mode, Some(&dispatched));
 
     let body = method_body(
-        *mode,
+        mode,
         quote! {
+            #operations
+
             match self {
                 #(#dispatch_arms)*
                 #other_dispatched
@@ -3808,8 +2855,6 @@ fn boundary_methods(
         },
     );
 
-    // A child whose event enum has no variants has an uninhabited event type,
-    // so the code after its dispatch is unreachable.
     quote! {
         fn __is_addressed(&self, #event: #event_type) -> (bool, #event_type) {
             #operations
@@ -3820,7 +2865,6 @@ fn boundary_methods(
             }
         }
 
-        #[allow(unreachable_code)]
         fn __dispatch<'ctx, 'data: 'ctx>(
             &mut self,
             #shared_storage_parameter: &mut #shared_storage,
@@ -3832,95 +2876,73 @@ fn boundary_methods(
     }
 }
 
-/// Generate `__is_addressed` and `__dispatch` of the state enum, which visit
-/// the child's leaf state inside each mount variant.
+/// Generate `__is_addressed` and `__dispatch` of the state enum, which hand the
+/// child's leaf state inside each mount variant to the boundary type.
 fn state_boundary_methods(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> TokenStream {
     let name = &dispatch.state.name;
     let shared_storage = &dispatch.shared_storage;
     let module = mode_module(mode);
 
-    let context = BoundaryContext {
-        enum_name: name,
-        state_name: name,
-        shared_storage,
-        event_type: &dispatch.event_type,
-        context_type: &dispatch.context_type,
-        node_trait: quote!(#module::State::<#shared_storage>),
-        mode,
-        node_calls: NodeCalls {
-            dispatch: ChildCall::StateDispatch,
-            depth: ChildCall::StateDepth,
-        },
-    };
-
     let child_arms = mounts
         .iter()
         .map(|mount| {
-            let enum_name = context.enum_name;
             let variant = &mount.variant;
-            let pattern = quote!(#enum_name::#variant(node));
+            let pattern = quote!(#name::#variant(node));
 
             (
                 addressed_arm(mount, &pattern, "state_is_addressed"),
-                dispatch_arm_into_child(
-                    &context,
-                    mount,
-                    &pattern,
-                    &quote!(::sotu::StateOrSuperstate::State(&*node)),
-                ),
+                child_dispatch_arm(mount, &pattern, "dispatch_state", mode),
             )
         })
         .collect();
 
-    boundary_methods(&context, child_arms, !leaf_variants(dispatch).is_empty())
+    boundary_methods(
+        shared_storage,
+        &dispatch.event_type,
+        &dispatch.context_type,
+        &quote!(#module::State::<#shared_storage>),
+        mode,
+        child_arms,
+        !leaf_variants(dispatch).is_empty(),
+    )
 }
 
 /// Generate `__is_addressed` and `__dispatch` of the superstate enum, which
-/// visit the child's superstate inside each mount variant. The mount node
-/// itself is handled by the mount handler like any other superstate.
+/// hand the child's superstate inside each mount variant to the boundary type.
+/// The mount node itself is handled by the mount handler like any other
+/// superstate.
 fn superstate_boundary_methods(
     superstate: &SuperstateIr,
     mounts: &[MountIr],
     mode: Mode,
 ) -> TokenStream {
+    let name = &superstate.ty.name;
     let shared_storage = &superstate.shared_storage;
     let module = mode_module(mode);
-
-    let context = BoundaryContext {
-        enum_name: &superstate.ty.name,
-        state_name: &superstate.state.name,
-        shared_storage,
-        event_type: &superstate.event_type,
-        context_type: &superstate.context_type,
-        node_trait: quote!(#module::Superstate::<#shared_storage>),
-        mode,
-        node_calls: NodeCalls {
-            dispatch: ChildCall::SuperstateDispatch,
-            depth: ChildCall::SuperstateDepth,
-        },
-    };
 
     let child_arms = mounts
         .iter()
         .map(|mount| {
-            let enum_name = context.enum_name;
             let variant = &mount.variant;
-            let pattern = quote!(#enum_name::#variant(::sotu::SubmachineNode::Inner(node)));
+            let pattern = quote!(#name::#variant(::sotu::SubmachineNode::Inner(node)));
 
             (
                 addressed_arm(mount, &pattern, "superstate_is_addressed"),
-                dispatch_arm_into_child(
-                    &context,
-                    mount,
-                    &pattern,
-                    &quote!(::sotu::StateOrSuperstate::Superstate(&*node)),
-                ),
+                child_dispatch_arm(mount, &pattern, "dispatch_superstate", mode),
             )
         })
         .collect();
 
     // The mount node of every mount is a variant without a child node.
-    boundary_methods(&context, child_arms, true)
+    boundary_methods(
+        shared_storage,
+        &superstate.event_type,
+        &superstate.context_type,
+        &quote!(#module::Superstate::<#shared_storage>),
+        mode,
+        child_arms,
+        true,
+    )
 }
 
 /// Generate `__internal_transition_nesting` and `__internal_transition_hook`
