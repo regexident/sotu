@@ -327,6 +327,73 @@ pub trait AwaitableMountOps<P: AwaitableParent>: AwaitableMount<P> {
             }
         }
     }
+
+    /// Dispatch `event` to the child's `superstate` alone and resolve to its
+    /// outcome as seen from `P`.
+    ///
+    /// It follows the rules of [`dispatch_state`](AwaitableMountOps::dispatch_state),
+    /// with the depth of `superstate` inside the child as the distance to the
+    /// mount node.
+    fn dispatch_superstate<'sub, 'ctx, 'data: 'ctx>(
+        superstate: &mut SubmachineSuperstate<'sub, Self::Child>,
+        storage: &mut P,
+        event: ParentEvent<P>,
+        context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) -> impl Future<Output = Dispatched<P, ParentEvent<P>>>
+    where
+        Self::Child: 'sub,
+        P::Mounts: MountList<P>,
+        Self::Position: Route<P, Self, P::Mounts>,
+    {
+        async move {
+            let mount_offset = <Self::Child as AwaitableSubmachine>::superstate_depth(superstate);
+
+            let Some(instance) = Self::instance(storage) else {
+                return Dispatched {
+                    outcome: NodeOutcome::DeferToMount { mount_offset },
+                    event,
+                };
+            };
+
+            let child_event =
+                match <ChildEvent<Self, P> as SubEvent<ParentEvent<P>>>::project(event) {
+                    Ok(child_event) => child_event,
+                    Err(event) => {
+                        return Dispatched {
+                            outcome: NodeOutcome::DeferToMount { mount_offset },
+                            event,
+                        };
+                    }
+                };
+
+            let (outcome, child_event) = Self::with_context(
+                context,
+                DispatchSuperstate {
+                    instance,
+                    superstate,
+                    event: child_event,
+                },
+            )
+            .await;
+
+            let event = child_event.embed();
+
+            match outcome.lift::<P, Self>() {
+                Ok(outcome) => Dispatched { outcome, event },
+                Err((exit_point, child_exits)) => Dispatched {
+                    outcome: <Self::ExitPoints as AwaitableExitPointPolicy<P, Self>>::answer(
+                        storage,
+                        exit_point,
+                        child_exits,
+                        mount_offset,
+                        context,
+                    )
+                    .await,
+                    event,
+                },
+            }
+        }
+    }
 }
 
 impl<P: AwaitableParent, B: AwaitableMount<P>> AwaitableMountOps<P> for B {}
@@ -360,6 +427,50 @@ impl<C: AwaitableSubmachine> AsyncContextOperation<C> for DispatchState<'_, C> {
             C::dispatch_state(state, instance, event, context).await;
 
         C::after_dispatch(instance, StateOrSuperstate::State(&*state), &event, context).await;
+
+        (outcome, event)
+    }
+}
+
+/// The dispatch of an event to the child's superstate, surrounded by the
+/// dispatch hooks of the child.
+struct DispatchSuperstate<'a, 'sub, C: AwaitableSubmachine + 'sub> {
+    instance: &'a mut C,
+    superstate: &'a mut SubmachineSuperstate<'sub, C>,
+    event: <C as Submachine>::Event,
+}
+
+impl<C: AwaitableSubmachine> AsyncContextOperation<C> for DispatchSuperstate<'_, '_, C> {
+    type Output = (NodeOutcome<C>, <C as Submachine>::Event);
+
+    async fn run<'ctx, 'data: 'ctx>(
+        self,
+        context: &mut SubmachineContext<'ctx, 'data, C>,
+    ) -> Self::Output {
+        let Self {
+            instance,
+            superstate,
+            event,
+        } = self;
+
+        C::before_dispatch(
+            instance,
+            StateOrSuperstate::Superstate(&*superstate),
+            &event,
+            context,
+        )
+        .await;
+
+        let Dispatched { outcome, event } =
+            C::dispatch_superstate(superstate, instance, event, context).await;
+
+        C::after_dispatch(
+            instance,
+            StateOrSuperstate::Superstate(&*superstate),
+            &event,
+            context,
+        )
+        .await;
 
         (outcome, event)
     }
@@ -483,6 +594,50 @@ mod tests {
                 outcome: NodeOutcome::DeferToMount { mount_offset: 2 },
                 event: RackEvent::Ping,
             }
+        );
+    }
+
+    #[test]
+    fn awaitable_superstate_dispatch_lifts_and_defers() {
+        let mut superstate = LatchSuperstate::Held(SubmachineNode::Mount);
+        let mut vacant = Rack::default();
+        let deferred = block_on(RackMountSlot::dispatch_superstate(
+            &mut superstate,
+            &mut vacant,
+            RackEvent::Ping,
+            &mut (),
+        ));
+
+        // The superstate is one level deep inside the child.
+        assert_eq!(
+            deferred,
+            Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset: 1 },
+                event: RackEvent::Ping,
+            }
+        );
+
+        let mut rack = Rack {
+            slot: Some(Latch::default()),
+            ..Rack::default()
+        };
+        let dispatched = block_on(RackMountSlot::dispatch_superstate(
+            &mut superstate,
+            &mut rack,
+            RackEvent::Ping,
+            &mut (),
+        ));
+
+        assert_eq!(
+            dispatched,
+            Dispatched {
+                outcome: NodeOutcome::Super,
+                event: RackEvent::Ping,
+            }
+        );
+        assert_eq!(
+            rack.slot.as_ref().map(Latch::recorded),
+            Some(&["latch before dispatch", "latch after dispatch"][..])
         );
     }
 
