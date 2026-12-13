@@ -15,6 +15,7 @@
 //! mount node.
 
 use super::{ChildExits, Mount, MountList, Route};
+use crate::SubmachineNode;
 use crate::blocking::{State, StateExt, Superstate, SuperstateExt};
 use crate::event::SubEvent;
 use crate::private::{
@@ -196,6 +197,10 @@ type ChildEvent<B, P> = <<B as Mount<P>>::Child as Submachine>::Event;
 
 /// The event type of the parent `P`.
 type ParentEvent<P> = <P as Submachine>::Event;
+
+/// A node of the machine that the mount `B` mounts in `P`, as the superstate
+/// of `P` holds it.
+type ChildNode<'sub, B, P> = SubmachineNode<SubmachineSuperstate<'sub, <B as Mount<P>>::Child>>;
 
 // MARK: Mount Operations
 
@@ -398,6 +403,79 @@ pub trait BlockingMountOps<P: BlockingSubmachine>: BlockingMount<P> {
             Self::with_context(context, ExitState { instance, state });
         }
     }
+
+    /// Run the entry action of `node`.
+    ///
+    /// The mount node installs the instance, and a superstate of the child runs
+    /// its own entry action on the mounted instance.
+    fn enter_superstate<'sub>(
+        node: &mut ChildNode<'sub, Self, P>,
+        storage: &mut P,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) where
+        Self::Child: 'sub,
+    {
+        match node {
+            SubmachineNode::Mount => Self::install(storage, context),
+            SubmachineNode::Inner(superstate) => {
+                if let Some(instance) = Self::instance(storage) {
+                    Self::with_context(
+                        context,
+                        EnterSuperstate {
+                            instance,
+                            superstate,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    /// Run the exit action of `node`.
+    ///
+    /// A superstate of the child runs its own exit action on the mounted
+    /// instance, and the mount node releases the instance.
+    fn exit_superstate<'sub>(
+        node: &mut ChildNode<'sub, Self, P>,
+        storage: &mut P,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) where
+        Self::Child: 'sub,
+    {
+        match node {
+            SubmachineNode::Mount => Self::release(storage),
+            SubmachineNode::Inner(superstate) => {
+                if let Some(instance) = Self::instance(storage) {
+                    Self::with_context(
+                        context,
+                        ExitSuperstate {
+                            instance,
+                            superstate,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    /// Leave `node` without running its exit action.
+    ///
+    /// The mount node releases the instance, and a superstate of the child
+    /// leaves silently on the mounted instance, so that the instances of nested
+    /// mounts are released as well.
+    fn leave_silently<'sub>(node: &mut ChildNode<'sub, Self, P>, storage: &mut P)
+    where
+        Self::Child: 'sub,
+    {
+        match node {
+            SubmachineNode::Mount => Self::release(storage),
+            SubmachineNode::Inner(superstate) => {
+                if let Some(instance) = Self::instance(storage) {
+                    Superstate::__leave_silently(superstate, instance);
+                }
+            }
+        }
+    }
 }
 
 impl<P: BlockingSubmachine, B: BlockingMount<P>> BlockingMountOps<P> for B {}
@@ -493,6 +571,34 @@ impl<C: BlockingSubmachine> ContextOperation<C> for ExitState<'_, C> {
 
     fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
         self.state.call_exit_action(self.instance, context);
+    }
+}
+
+/// The entry action of the child's superstate.
+struct EnterSuperstate<'a, 'sub, C: BlockingSubmachine + 'sub> {
+    instance: &'a mut C,
+    superstate: &'a mut SubmachineSuperstate<'sub, C>,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for EnterSuperstate<'_, '_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        self.superstate.call_entry_action(self.instance, context);
+    }
+}
+
+/// The exit action of the child's superstate.
+struct ExitSuperstate<'a, 'sub, C: BlockingSubmachine + 'sub> {
+    instance: &'a mut C,
+    superstate: &'a mut SubmachineSuperstate<'sub, C>,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for ExitSuperstate<'_, '_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        self.superstate.call_exit_action(self.instance, context);
     }
 }
 
@@ -700,6 +806,80 @@ mod tests {
 
         FrameMountRight::enter_state(&mut held(), &mut vacant, &mut ());
         FrameMountRight::exit_state(&mut held(), &mut vacant, &mut ());
+
+        assert_eq!(right_trace(&vacant), None);
+    }
+
+    #[test]
+    fn mount_node_installs_and_releases() {
+        let mut frame = Frame::default();
+        let mut node = SubmachineNode::Mount;
+
+        FrameMountRight::enter_superstate(&mut node, &mut frame, &mut ());
+
+        assert!(frame.right.is_some());
+
+        FrameMountRight::exit_superstate(&mut node, &mut frame, &mut ());
+
+        assert!(frame.right.is_none());
+
+        FrameMountRight::enter_superstate(&mut node, &mut frame, &mut ());
+        FrameMountRight::leave_silently(&mut node, &mut frame);
+
+        assert!(frame.right.is_none());
+        assert!(frame.left.is_none());
+    }
+
+    #[test]
+    fn mount_node_entry_keeps_an_existing_instance() {
+        let mut frame = Frame {
+            right: Some(Latch {
+                effects: 3,
+                ..Latch::default()
+            }),
+            ..Frame::default()
+        };
+
+        FrameMountRight::enter_superstate(&mut SubmachineNode::Mount, &mut frame, &mut ());
+
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(3));
+    }
+
+    #[test]
+    fn superstate_actions_run_on_the_instance() {
+        let mut frame = frame_with_right();
+        let mut node = SubmachineNode::Inner(LatchSuperstate::Held(SubmachineNode::Mount));
+
+        FrameMountRight::enter_superstate(&mut node, &mut frame, &mut ());
+        FrameMountRight::exit_superstate(&mut node, &mut frame, &mut ());
+
+        // The mounted instance stays: only the mount node releases it.
+        assert_eq!(
+            right_trace(&frame),
+            Some(&["latch enter held superstate", "latch exit held superstate"][..])
+        );
+
+        // Without an instance the actions are skipped.
+        let mut vacant = Frame::default();
+
+        FrameMountRight::enter_superstate(&mut node, &mut vacant, &mut ());
+        FrameMountRight::exit_superstate(&mut node, &mut vacant, &mut ());
+
+        assert_eq!(right_trace(&vacant), None);
+    }
+
+    #[test]
+    fn leaving_a_superstate_silently_reaches_the_instance() {
+        let mut frame = frame_with_right();
+        let mut node = SubmachineNode::Inner(LatchSuperstate::Held(SubmachineNode::Mount));
+
+        FrameMountRight::leave_silently(&mut node, &mut frame);
+
+        assert_eq!(right_trace(&frame), Some(&["latch leave silently"][..]));
+
+        let mut vacant = Frame::default();
+
+        FrameMountRight::leave_silently(&mut node, &mut vacant);
 
         assert_eq!(right_trace(&vacant), None);
     }

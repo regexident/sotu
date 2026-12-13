@@ -247,10 +247,30 @@ impl blocking::Superstate<Latch> for LatchSuperstate<'_> {
         Outcome::Super
     }
 
+    fn call_entry_action<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Latch,
+        _context: &mut (),
+    ) {
+        shared_storage.record("latch enter held superstate");
+    }
+
+    fn call_exit_action<'ctx, 'data: 'ctx>(
+        &mut self,
+        shared_storage: &mut Latch,
+        _context: &mut (),
+    ) {
+        shared_storage.record("latch exit held superstate");
+    }
+
     fn same_state(&self, other: &LatchSuperstate<'_>) -> bool {
         match (self, other) {
             (LatchSuperstate::Held(node), LatchSuperstate::Held(other_node)) => node == other_node,
         }
+    }
+
+    fn __leave_silently(&mut self, shared_storage: &mut Latch) {
+        shared_storage.record("latch leave silently");
     }
 }
 
