@@ -34,8 +34,15 @@ use super::{
     Submachine, SubmachineSuperstate, composite_target, entry_target, lift_entries,
 };
 
+#[cfg(feature = "async")]
+mod awaitable;
 mod blocking;
 
+#[cfg(feature = "async")]
+pub use awaitable::{
+    AsyncContextOperation, AwaitableExitPointHandler, AwaitableExitPointPolicy, AwaitableMount,
+    AwaitableParent,
+};
 pub use blocking::{
     BlockingMount, BlockingMountList, BlockingMountOps, ContextOperation, ExitPointHandled,
     ExitPointHandler, ExitPointPolicy, ExitPointless, InnerExitStep, run_entry_effect,

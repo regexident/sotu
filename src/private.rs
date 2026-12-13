@@ -14,6 +14,11 @@ pub use bridge::Bridge;
 #[cfg(feature = "async")]
 pub use mode::Awaitable;
 pub use mode::{Blocking, ModeTypes, SubmachineContext, SubmachineSuperstate};
+#[cfg(feature = "async")]
+pub use mount::{
+    AsyncContextOperation, AwaitableExitPointHandler, AwaitableExitPointPolicy, AwaitableMount,
+    AwaitableParent,
+};
 pub use mount::{
     BlockingMount, BlockingMountList, BlockingMountOps, ChildEffect, ChildEntries, ChildExits,
     ContextOperation, ExitPointHandled, ExitPointHandler, ExitPointPolicy, ExitPointless, First,
