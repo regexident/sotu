@@ -152,7 +152,6 @@ impl State {
     pub fn closed() -> Self {
         Self::Closed {}
     }
-    ///
     /// Return the state that enters the mounted machine at the arbitrary leaf
     /// `state`, bypassing its initial transition and its entry points.
     ///

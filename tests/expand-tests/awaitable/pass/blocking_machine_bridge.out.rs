@@ -175,7 +175,6 @@ impl State {
     pub fn idle(visits: u32) -> Self {
         Self::Idle { visits }
     }
-    ///
     /// Return the state that enters the mounted machine at the arbitrary leaf
     /// `state`, bypassing its initial transition and its entry points.
     ///
