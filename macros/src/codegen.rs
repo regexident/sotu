@@ -145,9 +145,11 @@ fn state_enum(state_enum: &StateEnumIr, mounts: &[MountIr]) -> TokenStream {
             ..
         } = mount;
 
+        let separator = (!docs.is_empty()).then(|| quote!(#[doc = ""]));
+
         quote! {
             #(#docs)*
-            #[doc = ""]
+            #separator
             #[doc = " Return the state that enters the mounted machine at the arbitrary leaf"]
             #[doc = " `state`, bypassing its initial transition and its entry points."]
             #[doc = ""]
