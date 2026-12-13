@@ -1503,32 +1503,6 @@ fn superstate_trait(machine: &Type, mode: Mode) -> TokenStream {
     }
 }
 
-/// Generate the statement that evaluates the initial effect of `machine` and,
-/// if there is one, runs it through the effect handler of `machine`, which
-/// runs in `mode`, with the `storage` and `context` expressions.
-fn machine_initial_effect_run(
-    machine: &Type,
-    mode: Mode,
-    storage: &TokenStream,
-    context: &TokenStream,
-) -> TokenStream {
-    let module = mode_module(mode);
-    let effect = generated_ident("effect");
-    let awaited = awaited(mode);
-
-    quote! {
-        if let ::core::option::Option::Some(#effect) =
-            <#machine as ::sotu::Machine>::initial_effect()
-        {
-            <#machine as #module::IntoStateMachine>::call_effect(
-                #storage,
-                &#effect,
-                #context,
-            )#awaited;
-        }
-    }
-}
-
 /// Generate the arms of a consuming `superstate` for `mounts`, each of which
 /// asks the child through the awaitable boundary for the parent of the child's
 /// superstate.
@@ -1796,15 +1770,6 @@ enum ChildCall {
     SuperstateIsAddressed,
     StateDispatch,
     SuperstateDispatch,
-    StateEntry,
-    StateExit,
-    SuperstateEntry,
-    SuperstateExit,
-    /// Running the initial effect of a child superstate.
-    SuperstateInitialEffect,
-    /// Leaving a child superstate without its exit action, which releases
-    /// the instance of a mount node.
-    SuperstateLeaveSilently,
     BeforeDispatch,
     AfterDispatch,
     BeforeTransition,
@@ -1856,24 +1821,6 @@ fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
         ChildCall::SuperstateDispatch => {
             (quote!(#superstate_trait::__dispatch), "dispatch_superstate")
         }
-        ChildCall::StateEntry => (quote!(#state_trait::call_entry_action), "enter_state"),
-        ChildCall::StateExit => (quote!(#state_trait::call_exit_action), "exit_state"),
-        ChildCall::SuperstateEntry => (
-            quote!(#superstate_trait::call_entry_action),
-            "enter_superstate",
-        ),
-        ChildCall::SuperstateExit => (
-            quote!(#superstate_trait::call_exit_action),
-            "exit_superstate",
-        ),
-        ChildCall::SuperstateInitialEffect => (
-            quote!(#superstate_trait::__run_initial_effect),
-            "run_superstate_initial_effect",
-        ),
-        ChildCall::SuperstateLeaveSilently => (
-            quote!(#superstate_trait::__leave_silently),
-            "leave_superstate_silently",
-        ),
         ChildCall::BeforeDispatch => (quote!(#machine_trait::before_dispatch), "before_dispatch"),
         ChildCall::AfterDispatch => (quote!(#machine_trait::after_dispatch), "after_dispatch"),
         ChildCall::BeforeTransition => (
@@ -1926,6 +1873,22 @@ fn awaitable_call(machine: &Type, name: &str) -> TokenStream {
 /// parent, or nothing in a blocking one.
 fn awaited(mode: Mode) -> Option<TokenStream> {
     (mode == Mode::Awaitable).then(|| quote!(.await))
+}
+
+/// Generate the `use` that brings the operations across a mount boundary of
+/// `mode` into scope for the arms of a generated method.
+///
+/// The trait is anonymous, so the method body can call its functions on the
+/// boundary types without a name that could clash with the user's.
+fn mount_operations_import(mode: Mode) -> TokenStream {
+    match mode {
+        Mode::Blocking => quote!(
+            use ::sotu::private::mount::BlockingMountOps as _;
+        ),
+        Mode::Awaitable => quote!(
+            use ::sotu::private::mount::AwaitableMountOps as _;
+        ),
+    }
 }
 
 /// Return `generics` with the bounds that every mounted machine must satisfy.
@@ -2315,13 +2278,16 @@ fn superstate_run_initial_effect_method(
     let awaited = awaited(mode);
 
     let arms = mounts.iter().map(|mount| {
-        let variant = &mount.variant;
-        let machine_effect = child_machine_initial_effect(mount, mode);
-        let superstate_effect = child_action(mount, ChildCall::SuperstateInitialEffect, mode);
+        let MountIr {
+            variant, boundary, ..
+        } = mount;
 
         quote! {
-            #name::#variant(::sotu::SubmachineNode::Mount) => #machine_effect,
-            #name::#variant(::sotu::SubmachineNode::Inner(state)) => #superstate_effect,
+            #name::#variant(node) => #boundary::run_initial_effect(
+                node,
+                #shared_storage_parameter,
+                #context_parameter,
+            )#awaited,
         }
     });
 
@@ -2344,10 +2310,13 @@ fn superstate_run_initial_effect_method(
     });
 
     let output = method_output(mode, None);
+    let operations = mount_operations_import(mode);
 
     let body = method_body(
         mode,
         quote! {
+            #operations
+
             match self {
                 #(#arms)*
                 #own_superstates
@@ -2492,28 +2461,24 @@ fn superstate_leave_silently_method(
     let name = &superstate.ty.name;
     let shared_storage = &superstate.shared_storage;
     let shared_storage_parameter = generated_ident("shared_storage");
-    let submachine = generated_ident("submachine");
 
     let arms = mounts.iter().map(|mount| {
-        let variant = &mount.variant;
-        let release = field_call(mount, "MountField", "release");
-        let storage = field_call(mount, "MountField", "get_mut");
-        let child_leave = child_call(&mount.machine, mode, ChildCall::SuperstateLeaveSilently);
+        let MountIr {
+            variant, boundary, ..
+        } = mount;
 
         quote! {
-            #name::#variant(::sotu::SubmachineNode::Mount) => #release,
-            #name::#variant(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(#submachine) = #storage {
-                    #child_leave(state, #submachine);
-                }
-            }
+            #name::#variant(node) => #boundary::leave_silently(node, #shared_storage_parameter),
         }
     });
 
     let other_variants = (!superstate.variants.is_empty()).then(|| quote!(_ => {}));
+    let operations = mount_operations_import(mode);
 
     quote! {
         fn __leave_silently(&mut self, #shared_storage_parameter: &mut #shared_storage) {
+            #operations
+
             match self {
                 #(#arms)*
                 #other_variants
@@ -2958,10 +2923,13 @@ fn lifecycle_method(
     };
 
     let output = method_output(mode, None);
+    let operations = mount_operations_import(mode);
 
     let body = method_body(
         mode,
         quote! {
+            #operations
+
             match self {
                 #(#arms)*
                 #(#mount_arms)*
@@ -2988,18 +2956,22 @@ fn state_lifecycle_arm(
     method: &Ident,
     mode: Mode,
 ) -> TokenStream {
-    let variant = &mount.variant;
+    let MountIr {
+        variant, boundary, ..
+    } = mount;
 
-    let call = if method == "call_entry_action" {
-        ChildCall::StateEntry
+    let operation = if method == "call_entry_action" {
+        format_ident!("enter_state")
     } else {
-        ChildCall::StateExit
+        format_ident!("exit_state")
     };
 
-    let child_action = child_action(mount, call, mode);
+    let shared_storage = generated_ident("shared_storage");
+    let context = generated_ident("context");
+    let awaited = awaited(mode);
 
     quote! {
-        #enum_name::#variant(state) => #child_action,
+        #enum_name::#variant(state) => #boundary::#operation(state, #shared_storage, #context)#awaited,
     }
 }
 
@@ -3020,55 +2992,57 @@ fn superstate_lifecycle_arms(
     method: &Ident,
     mode: Mode,
 ) -> TokenStream {
-    let variant = &mount.variant;
+    let MountIr {
+        variant, boundary, ..
+    } = mount;
 
     let is_entry = method == "call_entry_action";
+    let shared_storage_parameter = generated_ident("shared_storage");
+    let context = generated_ident("context");
+    let awaited = awaited(mode);
 
-    let instance = if is_entry {
-        match &mount.factory {
-            Some(factory) => factory_call(shared_storage, mount, factory),
-            None => field_call(mount, "DefaultInstance", "fill_default"),
-        }
+    let (operation, action) = if is_entry {
+        (format_ident!("enter_superstate"), &mount.entry_action)
     } else {
-        field_call(mount, "MountField", "release")
+        (format_ident!("exit_superstate"), &mount.exit_action)
     };
 
-    let action = if is_entry {
-        &mount.entry_action
-    } else {
-        &mount.exit_action
-    };
+    // Without an action the mount node falls through to the operation, which
+    // installs or releases the instance itself. The two calls around an action
+    // are qualified, since their traits are not those of the operations.
+    let mount_node = action.as_ref().map(|action| {
+        let action = mount_action(shared_storage, mount, action);
 
-    let mount_node = match action {
-        Some(action) => {
-            let action = mount_action(shared_storage, mount, action);
-
-            let steps = if is_entry {
-                [&instance, &action]
-            } else {
-                [&action, &instance]
+        if is_entry {
+            let mount_trait = match mode {
+                Mode::Blocking => quote!(::sotu::private::BlockingMount),
+                Mode::Awaitable => quote!(::sotu::private::AwaitableMount),
             };
 
             quote! {
-                {
-                    #(#steps;)*
+                #enum_name::#variant(::sotu::SubmachineNode::Mount) => {
+                    <#boundary as #mount_trait<#shared_storage>>::install(
+                        #shared_storage_parameter,
+                        #context,
+                    )#awaited;
+                    #action;
+                }
+            }
+        } else {
+            quote! {
+                #enum_name::#variant(::sotu::SubmachineNode::Mount) => {
+                    #action;
+                    <#boundary as ::sotu::private::Mount<#shared_storage>>::release(
+                        #shared_storage_parameter,
+                    );
                 }
             }
         }
-        None => instance,
-    };
-
-    let call = if is_entry {
-        ChildCall::SuperstateEntry
-    } else {
-        ChildCall::SuperstateExit
-    };
-
-    let child_action = child_action(mount, call, mode);
+    });
 
     quote! {
-        #enum_name::#variant(::sotu::SubmachineNode::Mount) => #mount_node,
-        #enum_name::#variant(::sotu::SubmachineNode::Inner(state)) => #child_action,
+        #mount_node
+        #enum_name::#variant(node) => #boundary::#operation(node, #shared_storage_parameter, #context)#awaited,
     }
 }
 
@@ -3133,59 +3107,6 @@ fn factory_path(shared_storage: &Type, factory: &Path) -> TokenStream {
             }
         }
         _ => factory.to_token_stream(),
-    }
-}
-
-/// Generate the call into the child of `mount` that `action` selects, which
-/// runs an entry action, an exit action or a superstate's initial effect on the
-/// node bound as `state`, with the child's storage and context.
-///
-/// The storage is absent only when user code emptied an active instance
-/// field, and the call is then skipped.
-fn child_action(mount: &MountIr, action: ChildCall, mode: Mode) -> TokenStream {
-    let submachine = generated_ident("submachine");
-    let storage = field_call(mount, "MountField", "get_mut");
-    let action = child_call(&mount.machine, mode, action);
-    let awaited = awaited(mode);
-
-    let call = child_context_call(
-        mount,
-        |context| quote!(#action(state, #submachine, #context)#awaited),
-    );
-
-    quote! {
-        if let ::core::option::Option::Some(#submachine) = #storage {
-            #call;
-        }
-    }
-}
-
-/// Generate the run of the machine-level initial effect of the child of
-/// `mount`, with the child's storage and context.
-///
-/// The storage is absent only when user code emptied an active instance
-/// field, and the effect is then skipped. A blocking parent evaluates the
-/// effect and calls the child's effect handler itself, and an awaitable one
-/// awaits `AwaitableSubmachine`, so the child can be of either mode.
-fn child_machine_initial_effect(mount: &MountIr, mode: Mode) -> TokenStream {
-    let submachine = generated_ident("submachine");
-    let storage = field_call(mount, "MountField", "get_mut");
-
-    let call = child_context_call(mount, |context| match mode {
-        Mode::Blocking => {
-            machine_initial_effect_run(&mount.machine, mode, &quote!(#submachine), context)
-        }
-        Mode::Awaitable => {
-            let run = awaitable_call(&mount.machine, "run_initial_effect");
-
-            quote!(#run(#submachine, #context).await)
-        }
-    });
-
-    quote! {
-        if let ::core::option::Option::Some(#submachine) = #storage {
-            #call
-        }
     }
 }
 
