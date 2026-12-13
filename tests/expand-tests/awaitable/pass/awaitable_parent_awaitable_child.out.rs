@@ -980,21 +980,9 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::AwaitableMountOps as _;
         match self {
-            State::Loading(node) => {
-                match Hall::__project_into_loading(
-                    event,
-                    |event| {
-                        <door::Door as ::sotu::private::AwaitableSubmachine>::state_is_addressed(
-                            node,
-                            event,
-                        )
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
-            }
+            State::Loading(node) => __HallMountLoading::state_is_addressed(node, event),
         }
     }
     #[allow(unreachable_code)]
@@ -1134,22 +1122,14 @@ where
         target: &mut Self,
         exit_levels: usize,
     ) -> usize {
+        use ::sotu::private::mount::AwaitableMountOps as _;
         match (self, target) {
             (State::Loading(source), State::Loading(target)) => {
-                if exit_levels
-                    <= <door::Door as ::sotu::private::AwaitableSubmachine>::state_depth(
-                        source,
-                    )
-                {
-                    1
-                        + <door::Door as ::sotu::private::AwaitableSubmachine>::internal_transition_nesting(
-                            source,
-                            target,
-                            exit_levels,
-                        )
-                } else {
-                    0
-                }
+                __HallMountLoading::internal_transition_nesting(
+                    source,
+                    target,
+                    exit_levels,
+                )
             }
         }
     }
@@ -1163,71 +1143,19 @@ where
         context: &mut (),
     ) -> impl ::core::future::Future<Output = ()> {
         async move {
+            use ::sotu::private::mount::AwaitableMountOps as _;
             match (self, target) {
                 (State::Loading(source), State::Loading(target)) => {
-                    if exit_levels
-                        > <door::Door as ::sotu::private::AwaitableSubmachine>::state_depth(
+                    __HallMountLoading::internal_transition_hook(
                             source,
+                            target,
+                            exit_levels,
+                            nesting,
+                            phase,
+                            shared_storage,
+                            context,
                         )
-                    {
-                        return;
-                    }
-                    let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        door::Door,
-                    >::get_mut(&mut shared_storage.door) else {
-                        return;
-                    };
-                    match nesting.checked_sub(1) {
-                        ::core::option::Option::Some(0) => {
-                            match phase {
-                                ::sotu::private::TransitionPhase::Before => {
-                                    <door::Door as ::sotu::private::AwaitableSubmachine>::before_transition(
-                                            submachine,
-                                            source,
-                                            target,
-                                            context,
-                                        )
-                                        .await
-                                }
-                                ::sotu::private::TransitionPhase::After => {
-                                    <door::Door as ::sotu::private::AwaitableSubmachine>::after_transition(
-                                            submachine,
-                                            source,
-                                            target,
-                                            context,
-                                        )
-                                        .await
-                                }
-                            };
-                        }
-                        ::core::option::Option::Some(deeper) => {
-                            match phase {
-                                ::sotu::private::TransitionPhase::Before => {
-                                    <door::Door as ::sotu::private::AwaitableSubmachine>::before_internal_transition(
-                                            source,
-                                            target,
-                                            exit_levels,
-                                            deeper,
-                                            submachine,
-                                            context,
-                                        )
-                                        .await
-                                }
-                                ::sotu::private::TransitionPhase::After => {
-                                    <door::Door as ::sotu::private::AwaitableSubmachine>::after_internal_transition(
-                                            source,
-                                            target,
-                                            exit_levels,
-                                            deeper,
-                                            submachine,
-                                            context,
-                                        )
-                                        .await
-                                }
-                            };
-                        }
-                        ::core::option::Option::None => {}
-                    }
+                        .await
                 }
             }
         }
@@ -1397,20 +1325,10 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::AwaitableMountOps as _;
         match self {
             Superstate::Loading(::sotu::SubmachineNode::Inner(node)) => {
-                match Hall::__project_into_loading(
-                    event,
-                    |event| {
-                        <door::Door as ::sotu::private::AwaitableSubmachine>::superstate_is_addressed(
-                            node,
-                            event,
-                        )
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __HallMountLoading::superstate_is_addressed(node, event)
             }
             _ => (true, event),
         }

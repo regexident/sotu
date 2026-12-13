@@ -1067,20 +1067,9 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Mode::Loading(node) => {
-                match Washer::__project_into_loading(
-                    event,
-                    |event| {
-                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
-            }
+            Mode::Loading(node) => __WasherMountLoading::state_is_addressed(node, event),
             _ => (true, event),
         }
     }
@@ -1270,20 +1259,14 @@ where
         target: &mut Self,
         exit_levels: usize,
     ) -> usize {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (Mode::Loading(source), Mode::Loading(target)) => {
-                if exit_levels
-                    <= <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        door::Door,
-                    >>::depth(source)
-                {
-                    1
-                        + <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::__internal_transition_nesting(source, target, exit_levels)
-                } else {
-                    0
-                }
+                __WasherMountLoading::internal_transition_nesting(
+                    source,
+                    target,
+                    exit_levels,
+                )
             }
             _ => 0,
         }
@@ -1297,62 +1280,18 @@ where
         shared_storage: &mut Washer,
         context: &mut Sink<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (Mode::Loading(source), Mode::Loading(target)) => {
-                if exit_levels
-                    > <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        door::Door,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            match phase {
-                                ::sotu::private::TransitionPhase::Before => {
-                                    <door::Door as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                        submachine,
-                                        source,
-                                        target,
-                                        &mut child_context,
-                                    )
-                                }
-                                ::sotu::private::TransitionPhase::After => {
-                                    <door::Door as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                        submachine,
-                                        source,
-                                        target,
-                                        &mut child_context,
-                                    )
-                                }
-                            }
-                        };
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                                door::Door,
-                            >>::__internal_transition_hook(
-                                source,
-                                target,
-                                exit_levels,
-                                deeper,
-                                phase,
-                                submachine,
-                                &mut child_context,
-                            )
-                        };
-                    }
-                    ::core::option::Option::None => {}
-                }
+                __WasherMountLoading::internal_transition_hook(
+                    source,
+                    target,
+                    exit_levels,
+                    nesting,
+                    phase,
+                    shared_storage,
+                    context,
+                )
             }
             _ => {}
         }
@@ -1484,21 +1423,10 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Group::Loading(::sotu::SubmachineNode::Inner(node)) => {
-                match Washer::__project_into_loading(
-                    event,
-                    |event| {
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __WasherMountLoading::superstate_is_addressed(node, event)
             }
             _ => (true, event),
         }

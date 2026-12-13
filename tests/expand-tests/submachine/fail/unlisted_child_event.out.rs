@@ -868,20 +868,9 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Ringing(node) => {
-                match House::__project_into_ringing(
-                    event,
-                    |event| {
-                        <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            bell::Bell,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
-            }
+            State::Ringing(node) => __HouseMountRinging::state_is_addressed(node, event),
             _ => (true, event),
         }
     }
@@ -1022,20 +1011,14 @@ where
         target: &mut Self,
         exit_levels: usize,
     ) -> usize {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Ringing(source), State::Ringing(target)) => {
-                if exit_levels
-                    <= <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        bell::Bell,
-                    >>::depth(source)
-                {
-                    1
-                        + <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            bell::Bell,
-                        >>::__internal_transition_nesting(source, target, exit_levels)
-                } else {
-                    0
-                }
+                __HouseMountRinging::internal_transition_nesting(
+                    source,
+                    target,
+                    exit_levels,
+                )
             }
             _ => 0,
         }
@@ -1049,56 +1032,18 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Ringing(source), State::Ringing(target)) => {
-                if exit_levels
-                    > <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        bell::Bell,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    bell::Bell,
-                >::get_mut(&mut shared_storage.bell) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        match phase {
-                            ::sotu::private::TransitionPhase::Before => {
-                                <bell::Bell as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                            ::sotu::private::TransitionPhase::After => {
-                                <bell::Bell as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                        };
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            bell::Bell,
-                        >>::__internal_transition_hook(
-                            source,
-                            target,
-                            exit_levels,
-                            deeper,
-                            phase,
-                            submachine,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::None => {}
-                }
+                __HouseMountRinging::internal_transition_hook(
+                    source,
+                    target,
+                    exit_levels,
+                    nesting,
+                    phase,
+                    shared_storage,
+                    context,
+                )
             }
             _ => {}
         }
@@ -1226,21 +1171,10 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Ringing(::sotu::SubmachineNode::Inner(node)) => {
-                match House::__project_into_ringing(
-                    event,
-                    |event| {
-                        <<bell::Bell as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            bell::Bell,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __HouseMountRinging::superstate_is_addressed(node, event)
             }
             _ => (true, event),
         }
