@@ -147,6 +147,8 @@ pub enum LatchState {
 #[derive(Eq, PartialEq, Debug)]
 pub enum LatchSuperstate<'sub> {
     Held(SubmachineNode<SubmachineSuperstate<'sub, Pin>>),
+    /// A superstate nested directly inside `Held`.
+    Nested,
 }
 
 /// The exit point of `Latch`.
@@ -263,9 +265,32 @@ impl blocking::Superstate<Latch> for LatchSuperstate<'_> {
         shared_storage.record("latch exit held superstate");
     }
 
+    fn superstate(&mut self) -> Option<LatchSuperstate<'_>> {
+        match self {
+            LatchSuperstate::Held(_) => None,
+            LatchSuperstate::Nested => Some(LatchSuperstate::Held(SubmachineNode::Mount)),
+        }
+    }
+
     fn same_state(&self, other: &LatchSuperstate<'_>) -> bool {
         match (self, other) {
             (LatchSuperstate::Held(node), LatchSuperstate::Held(other_node)) => node == other_node,
+            (LatchSuperstate::Nested, LatchSuperstate::Nested) => true,
+            _ => false,
+        }
+    }
+
+    fn __depth(&self) -> usize {
+        match self {
+            LatchSuperstate::Held(_) => 1,
+            LatchSuperstate::Nested => 2,
+        }
+    }
+
+    fn __into_parent(self) -> Option<Self> {
+        match self {
+            LatchSuperstate::Held(_) => None,
+            LatchSuperstate::Nested => Some(LatchSuperstate::Held(SubmachineNode::Mount)),
         }
     }
 

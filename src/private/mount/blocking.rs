@@ -476,6 +476,107 @@ pub trait BlockingMountOps<P: BlockingSubmachine>: BlockingMount<P> {
             }
         }
     }
+
+    /// Return the superstate of `P` that encloses the child's `state`.
+    ///
+    /// The superstate holds the child's superstate, or the mount node if
+    /// `state` lies at the top level of the child. It is always `Some`,
+    /// because the mount node encloses every state of the child.
+    fn state_superstate<'sub>(
+        state: &'sub mut ChildState<Self, P>,
+    ) -> Option<SubmachineSuperstate<'sub, P>>
+    where
+        P: 'sub,
+        Self::Child: 'sub,
+    {
+        let node = match State::superstate(state) {
+            Some(superstate) => SubmachineNode::Inner(superstate),
+            None => SubmachineNode::Mount,
+        };
+
+        Some(Self::wrap_superstate(node))
+    }
+
+    /// Return whether `first` and `second` are the same leaf state of the
+    /// child.
+    fn same_state(first: &ChildState<Self, P>, second: &ChildState<Self, P>) -> bool {
+        State::same_state(first, second)
+    }
+
+    /// Return the superstate of `P` that encloses the child's `superstate`,
+    /// borrowing from it.
+    ///
+    /// The superstate holds the child's parent of `superstate`, or the mount
+    /// node if `superstate` lies at the top level of the child. It is always
+    /// `Some`, because the mount node encloses every superstate of the child.
+    fn superstate_parent<'a, 'sub>(
+        superstate: &'a mut SubmachineSuperstate<'sub, Self::Child>,
+    ) -> Option<SubmachineSuperstate<'a, P>>
+    where
+        P: 'a,
+        Self::Child: 'a + 'sub,
+    {
+        let node = match Superstate::superstate(superstate) {
+            Some(parent) => SubmachineNode::Inner(parent),
+            None => SubmachineNode::Mount,
+        };
+
+        Some(Self::wrap_superstate(node))
+    }
+
+    /// Consume the child's `superstate` and return the superstate of `P` that
+    /// encloses it, moving the storage that `superstate` borrows into it.
+    ///
+    /// It is always `Some`, as for
+    /// [`superstate_parent`](BlockingMountOps::superstate_parent).
+    fn superstate_into_parent<'sub>(
+        superstate: SubmachineSuperstate<'sub, Self::Child>,
+    ) -> Option<SubmachineSuperstate<'sub, P>>
+    where
+        P: 'sub,
+        Self::Child: 'sub,
+    {
+        let node = match Superstate::__into_parent(superstate) {
+            Some(parent) => SubmachineNode::Inner(parent),
+            None => SubmachineNode::Mount,
+        };
+
+        Some(Self::wrap_superstate(node))
+    }
+
+    /// Return whether `first` and `second` are the same node of the mount.
+    ///
+    /// The mount node is the same node as itself, and two superstates of the
+    /// child are the same node exactly when the child says so.
+    fn same_superstate<'first, 'second>(
+        first: &ChildNode<'first, Self, P>,
+        second: &ChildNode<'second, Self, P>,
+    ) -> bool
+    where
+        Self::Child: 'first + 'second,
+    {
+        match (first, second) {
+            (SubmachineNode::Mount, SubmachineNode::Mount) => true,
+            (SubmachineNode::Inner(first), SubmachineNode::Inner(second)) => {
+                Superstate::same_state(first, second)
+            }
+            _ => false,
+        }
+    }
+
+    /// Return the depth of `node` inside `P`, counting itself.
+    ///
+    /// The mount node has the depth of the mount, and a superstate of the child
+    /// lies as many levels below it as it is deep inside the child.
+    fn superstate_depth<'sub>(node: &ChildNode<'sub, Self, P>) -> usize
+    where
+        Self::Child: 'sub,
+    {
+        match node {
+            SubmachineNode::Mount => Self::DEPTH,
+            SubmachineNode::Inner(superstate) => Self::DEPTH + Superstate::__depth(superstate),
+        }
+    }
 }
 
 impl<P: BlockingSubmachine, B: BlockingMount<P>> BlockingMountOps<P> for B {}
@@ -605,8 +706,8 @@ impl<C: BlockingSubmachine> ContextOperation<C> for ExitSuperstate<'_, '_, C> {
 #[cfg(test)]
 mod tests {
     use super::super::fixtures::{
-        Frame, FrameEvent, FrameMountLeft, FrameMountRight, FrameState, Latch, LatchState,
-        LatchSuperstate, PinState,
+        Frame, FrameEvent, FrameMountLeft, FrameMountRight, FrameState, FrameSuperstate, Latch,
+        LatchState, LatchSuperstate, PinState,
     };
     use crate::private::BlockingMountOps as _;
     use crate::private::{Dispatched, MountExits, NodeOutcome, RecordSum, TransitionKind};
@@ -882,5 +983,73 @@ mod tests {
         FrameMountRight::leave_silently(&mut node, &mut vacant);
 
         assert_eq!(right_trace(&vacant), None);
+    }
+
+    #[test]
+    fn superstate_structure() {
+        let mut state = held();
+
+        assert_eq!(
+            FrameMountRight::state_superstate(&mut state),
+            Some(FrameSuperstate::Right(SubmachineNode::Inner(
+                LatchSuperstate::Held(SubmachineNode::Mount)
+            )))
+        );
+
+        let mount: SubmachineNode<LatchSuperstate<'_>> = SubmachineNode::Mount;
+        let inner = SubmachineNode::Inner(LatchSuperstate::Held(SubmachineNode::Mount));
+
+        assert!(FrameMountRight::same_superstate(
+            &mount,
+            &SubmachineNode::Mount
+        ));
+        assert!(!FrameMountRight::same_superstate(&mount, &inner));
+        assert_eq!(FrameMountRight::superstate_depth(&mount), 2);
+
+        // The child's own depth of `Held` is 1 and of `Nested` is 2.
+        assert_eq!(FrameMountRight::superstate_depth(&inner), 3);
+        assert_eq!(
+            FrameMountRight::superstate_depth(&SubmachineNode::Inner(LatchSuperstate::Nested)),
+            4
+        );
+
+        let inner_again = SubmachineNode::Inner(LatchSuperstate::Held(SubmachineNode::Mount));
+        let nested = SubmachineNode::Inner(LatchSuperstate::Nested);
+
+        assert!(FrameMountRight::same_superstate(&inner, &inner_again));
+        assert!(!FrameMountRight::same_superstate(&inner, &nested));
+        assert!(!FrameMountRight::same_superstate(&inner, &mount));
+    }
+
+    #[test]
+    fn superstate_parents_end_at_the_mount_node() {
+        let mut superstate = LatchSuperstate::Held(SubmachineNode::Mount);
+
+        assert_eq!(
+            FrameMountRight::superstate_parent(&mut superstate),
+            Some(FrameSuperstate::Right(SubmachineNode::Mount))
+        );
+        assert_eq!(
+            FrameMountRight::superstate_into_parent(superstate),
+            Some(FrameSuperstate::Right(SubmachineNode::Mount))
+        );
+    }
+
+    #[test]
+    fn nested_superstate_parents_stay_inside_the_child() {
+        let mut nested = LatchSuperstate::Nested;
+
+        assert_eq!(
+            FrameMountRight::superstate_parent(&mut nested),
+            Some(FrameSuperstate::Right(SubmachineNode::Inner(
+                LatchSuperstate::Held(SubmachineNode::Mount)
+            )))
+        );
+        assert_eq!(
+            FrameMountRight::superstate_into_parent(nested),
+            Some(FrameSuperstate::Right(SubmachineNode::Inner(
+                LatchSuperstate::Held(SubmachineNode::Mount)
+            )))
+        );
     }
 }
