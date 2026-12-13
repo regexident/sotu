@@ -13,14 +13,18 @@
 //! context for the duration of the call alone. A call is skipped while the
 //! instance field is vacant, which only user code can cause for an active
 //! mount node.
+//!
+//! The mounts of a parent as a whole run their records through
+//! [`BlockingMountList`], with `run_next_due_exit` and `run_entry_effect`
+//! as the entry points that a parent's own runner methods delegate to.
 
 use super::{ChildExits, Mount, MountList, Route};
 use crate::SubmachineNode;
 use crate::blocking::{State, StateExt, Superstate, SuperstateExt};
 use crate::event::SubEvent;
 use crate::private::{
-    BlockingSubmachine, Dispatched, ExitPointlessSubmachine, NodeOutcome, Submachine,
-    SubmachineContext, SubmachineSuperstate,
+    BlockingSubmachine, Dispatched, ExitPointlessSubmachine, ExitProgress, Mounts, NodeOutcome,
+    RecordSum, Submachine, SubmachineContext, SubmachineSuperstate,
 };
 use crate::{Machine, Outcome, StateOrSuperstate};
 
@@ -766,6 +770,111 @@ impl<C: BlockingSubmachine> ContextOperation<C> for SuperstateInitialEffect<'_, 
     }
 }
 
+// MARK: Mount Lists
+
+/// A [`MountList`] of mounts of a blocking parent `P`.
+///
+/// The operations walk the sums of records of the list to the mounted machine
+/// that holds a due effect and run it through the mount.
+pub trait BlockingMountList<P: BlockingSubmachine>: MountList<P> {
+    /// Run the innermost effect of `inner` that is due at `progress`, with
+    /// `progress` counting the levels of `P`.
+    ///
+    /// The effect runs on the instance of the mount whose record holds it,
+    /// through the child's own runner, so that the innermost effect of the
+    /// child's records runs first. A vacant instance drops the record.
+    fn run_next_due_inner_exit(
+        storage: &mut P,
+        inner: &mut Self::InnerExits,
+        progress: ExitProgress,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) -> InnerExitStep;
+}
+
+/// The end of a mount list holds no mounted machine, so every sum of records
+/// is uninhabited.
+impl<P: BlockingSubmachine> BlockingMountList<P> for () {
+    fn run_next_due_inner_exit(
+        _storage: &mut P,
+        inner: &mut Self::InnerExits,
+        _progress: ExitProgress,
+        _context: &mut SubmachineContext<'_, '_, P>,
+    ) -> InnerExitStep {
+        match *inner {}
+    }
+}
+
+impl<P: BlockingSubmachine, H: BlockingMount<P>, T: BlockingMountList<P>> BlockingMountList<P>
+    for (H, T)
+{
+    fn run_next_due_inner_exit(
+        storage: &mut P,
+        inner: &mut Self::InnerExits,
+        progress: ExitProgress,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) -> InnerExitStep {
+        match inner {
+            RecordSum::Here(child_exits) => {
+                let child_progress = ExitProgress {
+                    active_depth: progress.active_depth.saturating_sub(H::DEPTH),
+                    boundary_depth: progress.boundary_depth.saturating_sub(H::DEPTH),
+                    outermost: progress.outermost,
+                };
+
+                let due = progress.active_depth >= H::DEPTH
+                    && <<H::Child as Machine>::Mounts as Mounts<H::Child>>::has_due_exit(
+                        child_exits,
+                        child_progress,
+                    );
+
+                if !due {
+                    return InnerExitStep::NotDue;
+                }
+
+                // Only user code can empty an active instance field, and the
+                // effects of the absent instance are then dropped.
+                let Some(instance) = H::instance(storage) else {
+                    return InnerExitStep::Spent;
+                };
+
+                H::with_context(
+                    context,
+                    NextDueExit {
+                        instance,
+                        exits: &mut *child_exits,
+                        progress: child_progress,
+                    },
+                );
+
+                if <<H::Child as Machine>::Mounts as Mounts<H::Child>>::is_spent(child_exits) {
+                    InnerExitStep::Spent
+                } else {
+                    InnerExitStep::Ran
+                }
+            }
+            RecordSum::There(tail) => T::run_next_due_inner_exit(storage, tail, progress, context),
+        }
+    }
+}
+
+// MARK: Record Operations
+
+/// The innermost due effect of the child's exit record.
+struct NextDueExit<'a, C: BlockingSubmachine> {
+    instance: &'a mut C,
+    exits: &'a mut <<C as Machine>::Mounts as Mounts<C>>::Exits,
+    progress: ExitProgress,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for NextDueExit<'_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        self.instance
+            .__run_next_due_exit(self.exits, self.progress, context);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::fixtures::{
@@ -773,8 +882,13 @@ mod tests {
         LatchState, LatchSuperstate, PinState,
     };
     use crate::private::BlockingMountOps as _;
-    use crate::private::{Dispatched, MountExits, NodeOutcome, RecordSum, TransitionKind};
-    use crate::{StateTarget, SubmachineNode};
+    use crate::private::{
+        BlockingMountList, Dispatched, ExitProgress, InnerExitStep, MountExits, MountList,
+        NodeOutcome, RecordSum, TransitionKind,
+    };
+    use crate::{Machine, StateTarget, SubmachineNode};
+
+    type FrameMounts = <Frame as Machine>::Mounts;
 
     fn held() -> LatchState {
         LatchState::Held(PinState::Idle)
@@ -1133,6 +1247,54 @@ mod tests {
 
         FrameMountRight::run_initial_effect(&mut SubmachineNode::Mount, &mut vacant, &mut ());
 
+        assert!(vacant.right.is_none());
+    }
+
+    #[test]
+    fn inner_exit_step_follows_the_child_record() {
+        type Inner = <FrameMounts as MountList<Frame>>::InnerExits;
+
+        let run = |frame: &mut Frame, inner: &mut Inner, active_depth| {
+            <FrameMounts as BlockingMountList<Frame>>::run_next_due_inner_exit(
+                frame,
+                inner,
+                ExitProgress {
+                    active_depth,
+                    boundary_depth: 0,
+                    outermost: false,
+                },
+                &mut (),
+            )
+        };
+        let right =
+            |own, inner| -> Inner { RecordSum::There(RecordSum::Here(MountExits { own, inner })) };
+
+        // Nothing is due while the mount node is not active.
+        let mut frame = frame_with_right();
+        let mut inner = right(Some(16), None);
+
+        assert_eq!(run(&mut frame, &mut inner, 1), InnerExitStep::NotDue);
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(0));
+        assert_eq!(inner, right(Some(16), None));
+
+        // The effect of the child runs, and its record holds nothing more.
+        assert_eq!(run(&mut frame, &mut inner, 2), InnerExitStep::Spent);
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(16));
+        assert_eq!(inner, right(None, None));
+
+        // The record of the grandchild still holds an effect.
+        let mut frame = frame_with_right();
+        let mut inner = right(Some(16), Some(RecordSum::Here(Some(8))));
+
+        assert_eq!(run(&mut frame, &mut inner, 2), InnerExitStep::Ran);
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(16));
+        assert_eq!(inner, right(None, Some(RecordSum::Here(Some(8)))));
+
+        // Without an instance the record is dropped without running anything.
+        let mut vacant = Frame::default();
+        let mut inner = right(Some(16), None);
+
+        assert_eq!(run(&mut vacant, &mut inner, 2), InnerExitStep::Spent);
         assert!(vacant.right.is_none());
     }
 }
