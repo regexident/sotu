@@ -61,15 +61,15 @@ pub trait BlockingMount<P: BlockingSubmachine>:
     /// is vacant, and run the entry action of the mount node.
     ///
     /// An instance that the field already holds is kept.
-    fn install(storage: &mut P, context: &mut SubmachineContext<'_, '_, P>);
+    fn install<'ctx, 'data: 'ctx>(storage: &mut P, context: &mut SubmachineContext<'ctx, 'data, P>);
 
     /// Run `operation` with the child's context, which the mount builds from
     /// the parent's `context`.
     ///
     /// The child's context is dropped when the operation returns, so its
     /// borrow of the parent's context ends before any parent code runs again.
-    fn with_context<O: ContextOperation<Self::Child>>(
-        context: &mut SubmachineContext<'_, '_, P>,
+    fn with_context<'ctx, 'data: 'ctx, O: ContextOperation<Self::Child>>(
+        context: &mut SubmachineContext<'ctx, 'data, P>,
         operation: O,
     ) -> O::Output;
 }
@@ -83,10 +83,10 @@ pub trait ExitPointHandler<P: BlockingSubmachine>: Mount<P> {
     ///
     /// The handler is skipped as if it returned [`Outcome::Super`] while the
     /// instance field is vacant, if it takes the instance as an input.
-    fn call_exit_point_handler(
+    fn call_exit_point_handler<'ctx, 'data: 'ctx>(
         storage: &mut P,
         exit_point: <Self::Child as Machine>::ExitPoint,
-        context: &mut SubmachineContext<'_, '_, P>,
+        context: &mut SubmachineContext<'ctx, 'data, P>,
     ) -> Outcome<P>;
 }
 
