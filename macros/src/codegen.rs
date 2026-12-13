@@ -3321,11 +3321,99 @@ fn mount_boundary_items(ir: &Ir, mount: &MountIr) -> TokenStream {
         }
     };
 
+    let context = generated_ident("context");
+
+    let handler_impl = mount.exit_point_handler.as_ref().map(|handler| {
+        let reads = |name: &str| {
+            handler
+                .call
+                .arguments
+                .iter()
+                .any(|argument| argument == name)
+        };
+
+        // A parameter that the handler does not take is underscored, so it is
+        // not reported as unused in the user's crate. The `submachine` input
+        // borrows the instance out of the shared storage.
+        let storage_parameter = if reads("shared_storage") || handler.takes_submachine {
+            storage.clone()
+        } else {
+            generated_ident("_shared_storage")
+        };
+
+        let exit_point_parameter = if reads("exit_point") {
+            generated_ident("exit_point")
+        } else {
+            generated_ident("_exit_point")
+        };
+
+        let context_parameter = if reads("context") {
+            context.clone()
+        } else {
+            generated_ident("_context")
+        };
+
+        let handler_call = call(shared_storage, &handler.call);
+
+        let body = if handler.takes_submachine {
+            instance_call(
+                mount,
+                &storage,
+                &handler_call,
+                &quote!(::sotu::Outcome::Super),
+            )
+        } else {
+            handler_call
+        };
+
+        let exit_point_type = quote!(<Self::Child as ::sotu::Machine>::ExitPoint);
+
+        match mode {
+            Mode::Blocking => quote! {
+                impl #impl_generics ::sotu::private::ExitPointHandler<#shared_storage> for #boundary
+                #where_clause
+                {
+                    fn call_exit_point_handler<'ctx, 'data: 'ctx>(
+                        #storage_parameter: &mut #shared_storage,
+                        #exit_point_parameter: #exit_point_type,
+                        #context_parameter: &mut ::sotu::private::SubmachineContext<
+                            'ctx,
+                            'data,
+                            #shared_storage,
+                        >,
+                    ) -> ::sotu::Outcome<#shared_storage> {
+                        #body
+                    }
+                }
+            },
+            Mode::Awaitable => quote! {
+                impl #impl_generics ::sotu::private::AwaitableExitPointHandler<#shared_storage>
+                    for #boundary
+                #where_clause
+                {
+                    async fn call_exit_point_handler<'ctx, 'data: 'ctx>(
+                        #storage_parameter: &mut #shared_storage,
+                        #exit_point_parameter: #exit_point_type,
+                        #context_parameter: &mut ::sotu::private::SubmachineContext<
+                            'ctx,
+                            'data,
+                            #shared_storage,
+                        >,
+                    ) -> ::sotu::Outcome<#shared_storage> {
+                        #body
+                    }
+                }
+            },
+        }
+    });
+
     quote! {
         #[doc(hidden)]
         #visibility struct #boundary;
 
         #mount_impl
+
+        #handler_impl
     }
 }
 
