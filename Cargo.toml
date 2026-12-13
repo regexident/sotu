@@ -32,6 +32,11 @@ tryexpand = "=0.14.0"
 name = "blocking"
 harness = false
 
+[[bench]]
+name = "awaitable"
+harness = false
+required-features = ["async"]
+
 [[example]]
 name = "async_blinky"
 required-features = ["async"]
