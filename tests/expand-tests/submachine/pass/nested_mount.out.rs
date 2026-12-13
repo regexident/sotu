@@ -731,15 +731,10 @@ mod outer {
             shared_storage: &mut Outer,
             context: &mut (),
         ) {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
                 State::Nested(state) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        inner::Inner,
-                    >::get_mut(&mut shared_storage.inner) {
-                        <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            inner::Inner,
-                        >>::call_entry_action(state, submachine, context);
-                    }
+                    __OuterMountNested::enter_state(state, shared_storage, context)
                 }
             }
         }
@@ -748,15 +743,10 @@ mod outer {
             shared_storage: &mut Outer,
             context: &mut (),
         ) {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
                 State::Nested(state) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        inner::Inner,
-                    >::get_mut(&mut shared_storage.inner) {
-                        <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            inner::Inner,
-                        >>::call_exit_action(state, submachine, context);
-                    }
+                    __OuterMountNested::exit_state(state, shared_storage, context)
                 }
             }
         }
@@ -1041,22 +1031,10 @@ mod outer {
             shared_storage: &mut Outer,
             context: &mut (),
         ) {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
-                Superstate::Nested(::sotu::SubmachineNode::Mount) => {
-                    ::sotu::private::DefaultInstance::<
-                        inner::Inner,
-                    >::fill_default(&mut shared_storage.inner)
-                }
-                Superstate::Nested(::sotu::SubmachineNode::Inner(state)) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        inner::Inner,
-                    >::get_mut(&mut shared_storage.inner) {
-                        <<inner::Inner as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            inner::Inner,
-                        >>::call_entry_action(state, submachine, context);
-                    }
+                Superstate::Nested(node) => {
+                    __OuterMountNested::enter_superstate(node, shared_storage, context)
                 }
             }
         }
@@ -1065,22 +1043,10 @@ mod outer {
             shared_storage: &mut Outer,
             context: &mut (),
         ) {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
-                Superstate::Nested(::sotu::SubmachineNode::Mount) => {
-                    ::sotu::private::MountField::<
-                        inner::Inner,
-                    >::release(&mut shared_storage.inner)
-                }
-                Superstate::Nested(::sotu::SubmachineNode::Inner(state)) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        inner::Inner,
-                    >::get_mut(&mut shared_storage.inner) {
-                        <<inner::Inner as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            inner::Inner,
-                        >>::call_exit_action(state, submachine, context);
-                    }
+                Superstate::Nested(node) => {
+                    __OuterMountNested::exit_superstate(node, shared_storage, context)
                 }
             }
         }
@@ -1089,30 +1055,10 @@ mod outer {
             shared_storage: &mut Outer,
             context: &mut (),
         ) {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
-                Superstate::Nested(::sotu::SubmachineNode::Mount) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        inner::Inner,
-                    >::get_mut(&mut shared_storage.inner) {
-                        if let ::core::option::Option::Some(effect) = <inner::Inner as ::sotu::Machine>::initial_effect() {
-                            <inner::Inner as ::sotu::blocking::IntoStateMachine>::call_effect(
-                                submachine,
-                                &effect,
-                                context,
-                            );
-                        }
-                    }
-                }
-                Superstate::Nested(::sotu::SubmachineNode::Inner(state)) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        inner::Inner,
-                    >::get_mut(&mut shared_storage.inner) {
-                        <<inner::Inner as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            inner::Inner,
-                        >>::__run_initial_effect(state, submachine, context);
-                    }
+                Superstate::Nested(node) => {
+                    __OuterMountNested::run_initial_effect(node, shared_storage, context)
                 }
             }
         }
@@ -1201,22 +1147,10 @@ mod outer {
             }
         }
         fn __leave_silently(&mut self, shared_storage: &mut Outer) {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
-                Superstate::Nested(::sotu::SubmachineNode::Mount) => {
-                    ::sotu::private::MountField::<
-                        inner::Inner,
-                    >::release(&mut shared_storage.inner)
-                }
-                Superstate::Nested(::sotu::SubmachineNode::Inner(state)) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        inner::Inner,
-                    >::get_mut(&mut shared_storage.inner) {
-                        <<inner::Inner as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            inner::Inner,
-                        >>::__leave_silently(state, submachine);
-                    }
+                Superstate::Nested(node) => {
+                    __OuterMountNested::leave_silently(node, shared_storage)
                 }
             }
         }
@@ -2117,15 +2051,10 @@ where
         shared_storage: &mut Nest,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Holding(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    outer::Outer,
-                >::get_mut(&mut shared_storage.outer) {
-                    <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        outer::Outer,
-                    >>::call_entry_action(state, submachine, context);
-                }
+                __NestMountHolding::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -2134,15 +2063,10 @@ where
         shared_storage: &mut Nest,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Holding(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    outer::Outer,
-                >::get_mut(&mut shared_storage.outer) {
-                    <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        outer::Outer,
-                    >>::call_exit_action(state, submachine, context);
-                }
+                __NestMountHolding::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -2421,22 +2345,10 @@ where
         shared_storage: &mut Nest,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Holding(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    outer::Outer,
-                >::fill_default(&mut shared_storage.outer)
-            }
-            Superstate::Holding(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    outer::Outer,
-                >::get_mut(&mut shared_storage.outer) {
-                    <<outer::Outer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        outer::Outer,
-                    >>::call_entry_action(state, submachine, context);
-                }
+            Superstate::Holding(node) => {
+                __NestMountHolding::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -2445,22 +2357,10 @@ where
         shared_storage: &mut Nest,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Holding(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    outer::Outer,
-                >::release(&mut shared_storage.outer)
-            }
-            Superstate::Holding(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    outer::Outer,
-                >::get_mut(&mut shared_storage.outer) {
-                    <<outer::Outer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        outer::Outer,
-                    >>::call_exit_action(state, submachine, context);
-                }
+            Superstate::Holding(node) => {
+                __NestMountHolding::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -2469,30 +2369,10 @@ where
         shared_storage: &mut Nest,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Holding(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    outer::Outer,
-                >::get_mut(&mut shared_storage.outer) {
-                    if let ::core::option::Option::Some(effect) = <outer::Outer as ::sotu::Machine>::initial_effect() {
-                        <outer::Outer as ::sotu::blocking::IntoStateMachine>::call_effect(
-                            submachine,
-                            &effect,
-                            context,
-                        );
-                    }
-                }
-            }
-            Superstate::Holding(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    outer::Outer,
-                >::get_mut(&mut shared_storage.outer) {
-                    <<outer::Outer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        outer::Outer,
-                    >>::__run_initial_effect(state, submachine, context);
-                }
+            Superstate::Holding(node) => {
+                __NestMountHolding::run_initial_effect(node, shared_storage, context)
             }
         }
     }
@@ -2577,22 +2457,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Nest) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Holding(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    outer::Outer,
-                >::release(&mut shared_storage.outer)
-            }
-            Superstate::Holding(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    outer::Outer,
-                >::get_mut(&mut shared_storage.outer) {
-                    <<outer::Outer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        outer::Outer,
-                    >>::__leave_silently(state, submachine);
-                }
+            Superstate::Holding(node) => {
+                __NestMountHolding::leave_silently(node, shared_storage)
             }
         }
     }

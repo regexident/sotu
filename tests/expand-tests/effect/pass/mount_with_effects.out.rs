@@ -904,16 +904,11 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Idle { .. } => {}
             State::Loading(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        door::Door,
-                    >>::call_entry_action(state, submachine, context);
-                }
+                __HouseMountLoading::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -922,16 +917,11 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Idle { .. } => {}
             State::Loading(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        door::Door,
-                    >>::call_exit_action(state, submachine, context);
-                }
+                __HouseMountLoading::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -1225,22 +1215,10 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    door::Door,
-                >::fill_default(&mut shared_storage.door)
-            }
-            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        door::Door,
-                    >>::call_entry_action(state, submachine, context);
-                }
+            Superstate::Loading(node) => {
+                __HouseMountLoading::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1249,22 +1227,10 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    door::Door,
-                >::release(&mut shared_storage.door)
-            }
-            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        door::Door,
-                    >>::call_exit_action(state, submachine, context);
-                }
+            Superstate::Loading(node) => {
+                __HouseMountLoading::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1273,30 +1239,10 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    if let ::core::option::Option::Some(effect) = <door::Door as ::sotu::Machine>::initial_effect() {
-                        <door::Door as ::sotu::blocking::IntoStateMachine>::call_effect(
-                            submachine,
-                            &effect,
-                            context,
-                        );
-                    }
-                }
-            }
-            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        door::Door,
-                    >>::__run_initial_effect(state, submachine, context);
-                }
+            Superstate::Loading(node) => {
+                __HouseMountLoading::run_initial_effect(node, shared_storage, context)
             }
         }
     }
@@ -1381,22 +1327,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut House) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    door::Door,
-                >::release(&mut shared_storage.door)
-            }
-            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        door::Door,
-                    >>::__leave_silently(state, submachine);
-                }
+            Superstate::Loading(node) => {
+                __HouseMountLoading::leave_silently(node, shared_storage)
             }
         }
     }

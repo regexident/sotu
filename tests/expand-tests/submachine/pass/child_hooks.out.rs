@@ -783,15 +783,10 @@ where
         shared_storage: &mut Desk,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Lighting(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        lamp::Lamp,
-                    >>::call_entry_action(state, submachine, context);
-                }
+                __DeskMountLighting::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -800,15 +795,10 @@ where
         shared_storage: &mut Desk,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Lighting(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        lamp::Lamp,
-                    >>::call_exit_action(state, submachine, context);
-                }
+                __DeskMountLighting::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -1087,22 +1077,10 @@ where
         shared_storage: &mut Desk,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Lighting(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    lamp::Lamp,
-                >::fill_default(&mut shared_storage.lamp)
-            }
-            Superstate::Lighting(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        lamp::Lamp,
-                    >>::call_entry_action(state, submachine, context);
-                }
+            Superstate::Lighting(node) => {
+                __DeskMountLighting::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1111,22 +1089,10 @@ where
         shared_storage: &mut Desk,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Lighting(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::release(&mut shared_storage.lamp)
-            }
-            Superstate::Lighting(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        lamp::Lamp,
-                    >>::call_exit_action(state, submachine, context);
-                }
+            Superstate::Lighting(node) => {
+                __DeskMountLighting::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1135,30 +1101,10 @@ where
         shared_storage: &mut Desk,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Lighting(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    if let ::core::option::Option::Some(effect) = <lamp::Lamp as ::sotu::Machine>::initial_effect() {
-                        <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::call_effect(
-                            submachine,
-                            &effect,
-                            context,
-                        );
-                    }
-                }
-            }
-            Superstate::Lighting(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        lamp::Lamp,
-                    >>::__run_initial_effect(state, submachine, context);
-                }
+            Superstate::Lighting(node) => {
+                __DeskMountLighting::run_initial_effect(node, shared_storage, context)
             }
         }
     }
@@ -1241,22 +1187,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Desk) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Lighting(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::release(&mut shared_storage.lamp)
-            }
-            Superstate::Lighting(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        lamp::Lamp,
-                    >>::__leave_silently(state, submachine);
-                }
+            Superstate::Lighting(node) => {
+                __DeskMountLighting::leave_silently(node, shared_storage)
             }
         }
     }

@@ -1028,19 +1028,11 @@ where
         shared_storage: &mut Washer,
         context: &mut Sink<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Mode::Idle { .. } => {}
             Mode::Loading(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::call_entry_action(state, submachine, &mut child_context)
-                    };
-                }
+                __WasherMountLoading::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -1049,19 +1041,11 @@ where
         shared_storage: &mut Washer,
         context: &mut Sink<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Mode::Idle { .. } => {}
             Mode::Loading(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::call_exit_action(state, submachine, &mut child_context)
-                    };
-                }
+                __WasherMountLoading::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -1416,25 +1400,10 @@ where
         shared_storage: &mut Washer,
         context: &mut Sink<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Group::Loading(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    door::Door,
-                >::fill_default(&mut shared_storage.door)
-            }
-            Group::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::call_entry_action(state, submachine, &mut child_context)
-                    };
-                }
+            Group::Loading(node) => {
+                __WasherMountLoading::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1443,25 +1412,10 @@ where
         shared_storage: &mut Washer,
         context: &mut Sink<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Group::Loading(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    door::Door,
-                >::release(&mut shared_storage.door)
-            }
-            Group::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::call_exit_action(state, submachine, &mut child_context)
-                    };
-                }
+            Group::Loading(node) => {
+                __WasherMountLoading::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1470,36 +1424,10 @@ where
         shared_storage: &mut Washer,
         context: &mut Sink<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Group::Loading(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        if let ::core::option::Option::Some(effect) = <door::Door as ::sotu::Machine>::initial_effect() {
-                            <door::Door as ::sotu::blocking::IntoStateMachine>::call_effect(
-                                submachine,
-                                &effect,
-                                &mut child_context,
-                            );
-                        }
-                    }
-                }
-            }
-            Group::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::__run_initial_effect(state, submachine, &mut child_context)
-                    };
-                }
+            Group::Loading(node) => {
+                __WasherMountLoading::run_initial_effect(node, shared_storage, context)
             }
         }
     }
@@ -1582,22 +1510,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Washer) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Group::Loading(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    door::Door,
-                >::release(&mut shared_storage.door)
-            }
-            Group::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        door::Door,
-                    >>::__leave_silently(state, submachine);
-                }
+            Group::Loading(node) => {
+                __WasherMountLoading::leave_silently(node, shared_storage)
             }
         }
     }

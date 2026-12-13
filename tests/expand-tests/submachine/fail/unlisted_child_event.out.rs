@@ -829,16 +829,11 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Idle { .. } => {}
             State::Ringing(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    bell::Bell,
-                >::get_mut(&mut shared_storage.bell) {
-                    <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        bell::Bell,
-                    >>::call_entry_action(state, submachine, context);
-                }
+                __HouseMountRinging::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -847,16 +842,11 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Idle { .. } => {}
             State::Ringing(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    bell::Bell,
-                >::get_mut(&mut shared_storage.bell) {
-                    <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        bell::Bell,
-                    >>::call_exit_action(state, submachine, context);
-                }
+                __HouseMountRinging::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -1150,22 +1140,10 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Ringing(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    bell::Bell,
-                >::fill_default(&mut shared_storage.bell)
-            }
-            Superstate::Ringing(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    bell::Bell,
-                >::get_mut(&mut shared_storage.bell) {
-                    <<bell::Bell as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        bell::Bell,
-                    >>::call_entry_action(state, submachine, context);
-                }
+            Superstate::Ringing(node) => {
+                __HouseMountRinging::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1174,22 +1152,10 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Ringing(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    bell::Bell,
-                >::release(&mut shared_storage.bell)
-            }
-            Superstate::Ringing(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    bell::Bell,
-                >::get_mut(&mut shared_storage.bell) {
-                    <<bell::Bell as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        bell::Bell,
-                    >>::call_exit_action(state, submachine, context);
-                }
+            Superstate::Ringing(node) => {
+                __HouseMountRinging::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1198,30 +1164,10 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Ringing(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    bell::Bell,
-                >::get_mut(&mut shared_storage.bell) {
-                    if let ::core::option::Option::Some(effect) = <bell::Bell as ::sotu::Machine>::initial_effect() {
-                        <bell::Bell as ::sotu::blocking::IntoStateMachine>::call_effect(
-                            submachine,
-                            &effect,
-                            context,
-                        );
-                    }
-                }
-            }
-            Superstate::Ringing(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    bell::Bell,
-                >::get_mut(&mut shared_storage.bell) {
-                    <<bell::Bell as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        bell::Bell,
-                    >>::__run_initial_effect(state, submachine, context);
-                }
+            Superstate::Ringing(node) => {
+                __HouseMountRinging::run_initial_effect(node, shared_storage, context)
             }
         }
     }
@@ -1306,22 +1252,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut House) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Ringing(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    bell::Bell,
-                >::release(&mut shared_storage.bell)
-            }
-            Superstate::Ringing(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    bell::Bell,
-                >::get_mut(&mut shared_storage.bell) {
-                    <<bell::Bell as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        bell::Bell,
-                    >>::__leave_silently(state, submachine);
-                }
+            Superstate::Ringing(node) => {
+                __HouseMountRinging::leave_silently(node, shared_storage)
             }
         }
     }

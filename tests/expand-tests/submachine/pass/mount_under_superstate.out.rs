@@ -766,16 +766,11 @@ where
         shared_storage: &mut Room,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Lit { .. } => {}
             State::Cooling(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    fan::Fan,
-                >::get_mut(&mut shared_storage.fan) {
-                    <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        fan::Fan,
-                    >>::call_entry_action(state, submachine, context);
-                }
+                __RoomMountCooling::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -784,16 +779,11 @@ where
         shared_storage: &mut Room,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Lit { .. } => {}
             State::Cooling(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    fan::Fan,
-                >::get_mut(&mut shared_storage.fan) {
-                    <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        fan::Fan,
-                    >>::call_exit_action(state, submachine, context);
-                }
+                __RoomMountCooling::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -1088,23 +1078,11 @@ where
         shared_storage: &mut Room,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Powered { .. } => {}
-            Superstate::Cooling(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    fan::Fan,
-                >::fill_default(&mut shared_storage.fan)
-            }
-            Superstate::Cooling(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    fan::Fan,
-                >::get_mut(&mut shared_storage.fan) {
-                    <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        fan::Fan,
-                    >>::call_entry_action(state, submachine, context);
-                }
+            Superstate::Cooling(node) => {
+                __RoomMountCooling::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1113,21 +1091,11 @@ where
         shared_storage: &mut Room,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Powered { .. } => {}
-            Superstate::Cooling(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<fan::Fan>::release(&mut shared_storage.fan)
-            }
-            Superstate::Cooling(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    fan::Fan,
-                >::get_mut(&mut shared_storage.fan) {
-                    <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        fan::Fan,
-                    >>::call_exit_action(state, submachine, context);
-                }
+            Superstate::Cooling(node) => {
+                __RoomMountCooling::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1136,30 +1104,10 @@ where
         shared_storage: &mut Room,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Cooling(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    fan::Fan,
-                >::get_mut(&mut shared_storage.fan) {
-                    if let ::core::option::Option::Some(effect) = <fan::Fan as ::sotu::Machine>::initial_effect() {
-                        <fan::Fan as ::sotu::blocking::IntoStateMachine>::call_effect(
-                            submachine,
-                            &effect,
-                            context,
-                        );
-                    }
-                }
-            }
-            Superstate::Cooling(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    fan::Fan,
-                >::get_mut(&mut shared_storage.fan) {
-                    <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        fan::Fan,
-                    >>::__run_initial_effect(state, submachine, context);
-                }
+            Superstate::Cooling(node) => {
+                __RoomMountCooling::run_initial_effect(node, shared_storage, context)
             }
             _ => {
                 if let ::core::option::Option::Some(effect) = <Self as ::sotu::blocking::Superstate<
@@ -1260,20 +1208,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Room) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Cooling(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<fan::Fan>::release(&mut shared_storage.fan)
-            }
-            Superstate::Cooling(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    fan::Fan,
-                >::get_mut(&mut shared_storage.fan) {
-                    <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        fan::Fan,
-                    >>::__leave_silently(state, submachine);
-                }
+            Superstate::Cooling(node) => {
+                __RoomMountCooling::leave_silently(node, shared_storage)
             }
             _ => {}
         }
