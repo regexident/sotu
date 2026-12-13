@@ -1851,6 +1851,84 @@ impl Washer {
         }
     }
 }
+#[doc(hidden)]
+pub(crate) struct __WasherMountLoading;
+impl ::sotu::private::Mount<Washer> for __WasherMountLoading
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+{
+    type Child = door::Door;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut Washer) -> ::core::option::Option<&mut door::Door> {
+        ::sotu::private::MountField::<door::Door>::get_mut(&mut shared_storage.door)
+    }
+    fn release(shared_storage: &mut Washer) {
+        ::sotu::private::MountField::<door::Door>::release(&mut shared_storage.door);
+    }
+    fn wrap_state(
+        state: <door::Door as ::sotu::Machine>::State,
+    ) -> <Washer as ::sotu::Machine>::State {
+        Mode::Loading(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, door::Door>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Washer>
+    where
+        Washer: 'sub,
+        door::Door: 'sub,
+    {
+        Group::Loading(node)
+    }
+}
+impl ::sotu::private::BlockingMount<Washer> for __WasherMountLoading
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointHandled;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Washer,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Washer>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            door::Door,
+        >::fill_default(&mut shared_storage.door);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Washer>,
+        operation: O,
+    ) -> O::Output {
+        {
+            let mut child_context = (sotu::event::unit_context)(context);
+            operation.run(&mut child_context)
+        }
+    }
+}
+impl ::sotu::private::ExitPointHandler<Washer> for __WasherMountLoading
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+{
+    fn call_exit_point_handler<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Washer,
+        exit_point: <Self::Child as ::sotu::Machine>::ExitPoint,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Washer>,
+    ) -> ::sotu::Outcome<Washer> {
+        match ::sotu::private::MountField::<
+            door::Door,
+        >::get_mut(&mut shared_storage.door) {
+            ::core::option::Option::Some(submachine) => {
+                Washer::door_exited(submachine, exit_point, context)
+            }
+            ::core::option::Option::None => ::sotu::Outcome::Super,
+        }
+    }
+}
 fn main() {
     let mut lines = Vec::new();
     let mut sink = Sink { output: &mut lines };

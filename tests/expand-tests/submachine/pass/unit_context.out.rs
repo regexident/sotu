@@ -1441,6 +1441,67 @@ impl Room {
         }
     }
 }
+#[doc(hidden)]
+pub struct __RoomMountLit;
+impl ::sotu::private::Mount<Room> for __RoomMountLit
+where
+    lamp::Lamp: ::sotu::private::BlockingSubmachine,
+    lamp::Lamp: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = lamp::Lamp;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut Room) -> ::core::option::Option<&mut lamp::Lamp> {
+        ::sotu::private::MountField::<lamp::Lamp>::get_mut(&mut shared_storage.lamp)
+    }
+    fn release(shared_storage: &mut Room) {
+        ::sotu::private::MountField::<lamp::Lamp>::release(&mut shared_storage.lamp);
+    }
+    fn wrap_state(
+        state: <lamp::Lamp as ::sotu::Machine>::State,
+    ) -> <Room as ::sotu::Machine>::State {
+        State::Lit(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, lamp::Lamp>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Room>
+    where
+        Room: 'sub,
+        lamp::Lamp: 'sub,
+    {
+        Superstate::Lit(node)
+    }
+}
+impl ::sotu::private::BlockingMount<Room> for __RoomMountLit
+where
+    lamp::Lamp: ::sotu::private::BlockingSubmachine,
+    lamp::Lamp: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Room,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Room>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            lamp::Lamp,
+        >::fill_default(&mut shared_storage.lamp);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Room>,
+        operation: O,
+    ) -> O::Output {
+        {
+            let mut child_context = (sotu::event::unit_context)(context);
+            operation.run(&mut child_context)
+        }
+    }
+}
 fn main() {
     let mut context = 0;
     let mut machine = Room::default().state_machine();

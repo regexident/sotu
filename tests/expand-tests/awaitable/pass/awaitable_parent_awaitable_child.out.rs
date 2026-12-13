@@ -1739,6 +1739,69 @@ impl Hall {
         }
     }
 }
+#[doc(hidden)]
+pub struct __HallMountLoading;
+impl ::sotu::private::Mount<Hall> for __HallMountLoading
+where
+    door::Door: ::sotu::private::AwaitableSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = door::Door;
+    const DEPTH: usize = 2usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut Hall) -> ::core::option::Option<&mut door::Door> {
+        ::sotu::private::MountField::<door::Door>::get_mut(&mut shared_storage.door)
+    }
+    fn release(shared_storage: &mut Hall) {
+        ::sotu::private::MountField::<door::Door>::release(&mut shared_storage.door);
+    }
+    fn wrap_state(
+        state: <door::Door as ::sotu::Machine>::State,
+    ) -> <Hall as ::sotu::Machine>::State {
+        State::Loading(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, door::Door>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Hall>
+    where
+        Hall: 'sub,
+        door::Door: 'sub,
+    {
+        Superstate::Loading(node)
+    }
+}
+impl ::sotu::private::AwaitableMount<Hall> for __HallMountLoading
+where
+    door::Door: ::sotu::private::AwaitableSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    async fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Hall,
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Hall>,
+    ) {
+        if ::sotu::private::FactoryInstance::<
+            door::Door,
+        >::is_vacant(&shared_storage.door) {
+            let instance = (Hall::make_door)(shared_storage, context);
+            ::sotu::private::FactoryInstance::<
+                door::Door,
+            >::install(&mut shared_storage.door, instance);
+        }
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::AsyncContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Hall>,
+        operation: O,
+    ) -> impl ::core::future::Future<Output = O::Output> {
+        async move { operation.run(context).await }
+    }
+}
 fn main() {
     let _machine = Hall {
         door: None,

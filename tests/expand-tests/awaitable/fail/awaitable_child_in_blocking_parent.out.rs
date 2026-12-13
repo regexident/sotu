@@ -1448,4 +1448,62 @@ impl Hall {
         }
     }
 }
+#[doc(hidden)]
+pub struct __HallMountLoading;
+impl ::sotu::private::Mount<Hall> for __HallMountLoading
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = door::Door;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut Hall) -> ::core::option::Option<&mut door::Door> {
+        ::sotu::private::MountField::<door::Door>::get_mut(&mut shared_storage.door)
+    }
+    fn release(shared_storage: &mut Hall) {
+        ::sotu::private::MountField::<door::Door>::release(&mut shared_storage.door);
+    }
+    fn wrap_state(
+        state: <door::Door as ::sotu::Machine>::State,
+    ) -> <Hall as ::sotu::Machine>::State {
+        State::Loading(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, door::Door>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Hall>
+    where
+        Hall: 'sub,
+        door::Door: 'sub,
+    {
+        Superstate::Loading(node)
+    }
+}
+impl ::sotu::private::BlockingMount<Hall> for __HallMountLoading
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Hall,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Hall>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            door::Door,
+        >::fill_default(&mut shared_storage.door);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Hall>,
+        operation: O,
+    ) -> O::Output {
+        operation.run(context)
+    }
+}
 fn main() {}

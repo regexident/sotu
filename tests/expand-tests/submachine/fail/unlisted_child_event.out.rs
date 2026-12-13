@@ -1527,4 +1527,62 @@ impl House {
         }
     }
 }
+#[doc(hidden)]
+pub struct __HouseMountRinging;
+impl ::sotu::private::Mount<House> for __HouseMountRinging
+where
+    bell::Bell: ::sotu::private::BlockingSubmachine,
+    bell::Bell: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = bell::Bell;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut House) -> ::core::option::Option<&mut bell::Bell> {
+        ::sotu::private::MountField::<bell::Bell>::get_mut(&mut shared_storage.bell)
+    }
+    fn release(shared_storage: &mut House) {
+        ::sotu::private::MountField::<bell::Bell>::release(&mut shared_storage.bell);
+    }
+    fn wrap_state(
+        state: <bell::Bell as ::sotu::Machine>::State,
+    ) -> <House as ::sotu::Machine>::State {
+        State::Ringing(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, bell::Bell>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, House>
+    where
+        House: 'sub,
+        bell::Bell: 'sub,
+    {
+        Superstate::Ringing(node)
+    }
+}
+impl ::sotu::private::BlockingMount<House> for __HouseMountRinging
+where
+    bell::Bell: ::sotu::private::BlockingSubmachine,
+    bell::Bell: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut House,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, House>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            bell::Bell,
+        >::fill_default(&mut shared_storage.bell);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, House>,
+        operation: O,
+    ) -> O::Output {
+        operation.run(context)
+    }
+}
 fn main() {}

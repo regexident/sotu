@@ -1433,6 +1433,64 @@ impl House {
         }
     }
 }
+#[doc(hidden)]
+pub struct __HouseMountLogging;
+impl ::sotu::private::Mount<House> for __HouseMountLogging
+where
+    log::Log: ::sotu::private::BlockingSubmachine,
+    log::Log: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = log::Log;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut House) -> ::core::option::Option<&mut log::Log> {
+        ::sotu::private::MountField::<log::Log>::get_mut(&mut shared_storage.log)
+    }
+    fn release(shared_storage: &mut House) {
+        ::sotu::private::MountField::<log::Log>::release(&mut shared_storage.log);
+    }
+    fn wrap_state(
+        state: <log::Log as ::sotu::Machine>::State,
+    ) -> <House as ::sotu::Machine>::State {
+        State::Logging(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, log::Log>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, House>
+    where
+        House: 'sub,
+        log::Log: 'sub,
+    {
+        Superstate::Logging(node)
+    }
+}
+impl ::sotu::private::BlockingMount<House> for __HouseMountLogging
+where
+    log::Log: ::sotu::private::BlockingSubmachine,
+    log::Log: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut House,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, House>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            log::Log,
+        >::fill_default(&mut shared_storage.log);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, House>,
+        operation: O,
+    ) -> O::Output {
+        operation.run(context)
+    }
+}
 fn main() {
     let mut machine = House {
         log: log::Log { entries: 0 },

@@ -1471,6 +1471,70 @@ mod door {
             }
         }
     }
+    #[doc(hidden)]
+    pub struct __DoorMountLatch;
+    impl ::sotu::private::Mount<Door> for __DoorMountLatch
+    where
+        latch::Latch: ::sotu::private::BlockingSubmachine,
+        latch::Latch: ::sotu::private::ExitPointlessSubmachine,
+    {
+        type Child = latch::Latch;
+        const DEPTH: usize = 1usize;
+        type Position = ::sotu::private::First;
+        fn instance(
+            shared_storage: &mut Door,
+        ) -> ::core::option::Option<&mut latch::Latch> {
+            ::sotu::private::MountField::<
+                latch::Latch,
+            >::get_mut(&mut shared_storage.latch)
+        }
+        fn release(shared_storage: &mut Door) {
+            ::sotu::private::MountField::<
+                latch::Latch,
+            >::release(&mut shared_storage.latch);
+        }
+        fn wrap_state(
+            state: <latch::Latch as ::sotu::Machine>::State,
+        ) -> <Door as ::sotu::Machine>::State {
+            State::Latch(state)
+        }
+        fn wrap_superstate<'sub>(
+            node: ::sotu::SubmachineNode<
+                ::sotu::private::SubmachineSuperstate<'sub, latch::Latch>,
+            >,
+        ) -> ::sotu::private::SubmachineSuperstate<'sub, Door>
+        where
+            Door: 'sub,
+            latch::Latch: 'sub,
+        {
+            Superstate::Latch(node)
+        }
+    }
+    impl ::sotu::private::BlockingMount<Door> for __DoorMountLatch
+    where
+        latch::Latch: ::sotu::private::BlockingSubmachine,
+        latch::Latch: ::sotu::private::ExitPointlessSubmachine,
+    {
+        type ExitPoints = ::sotu::private::ExitPointless;
+        fn install<'ctx, 'data: 'ctx>(
+            shared_storage: &mut Door,
+            _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Door>,
+        ) {
+            ::sotu::private::DefaultInstance::<
+                latch::Latch,
+            >::fill_default(&mut shared_storage.latch);
+        }
+        fn with_context<
+            'ctx,
+            'data: 'ctx,
+            O: ::sotu::private::ContextOperation<Self::Child>,
+        >(
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Door>,
+            operation: O,
+        ) -> O::Output {
+            operation.run(context)
+        }
+    }
 }
 pub struct Enter;
 pub struct Restore;
@@ -2897,6 +2961,64 @@ impl House {
             }
             ::core::result::Result::Err(event) => ::core::result::Result::Err(event),
         }
+    }
+}
+#[doc(hidden)]
+pub struct __HouseMountDoor;
+impl ::sotu::private::Mount<House> for __HouseMountDoor
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = door::Door;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut House) -> ::core::option::Option<&mut door::Door> {
+        ::sotu::private::MountField::<door::Door>::get_mut(&mut shared_storage.door)
+    }
+    fn release(shared_storage: &mut House) {
+        ::sotu::private::MountField::<door::Door>::release(&mut shared_storage.door);
+    }
+    fn wrap_state(
+        state: <door::Door as ::sotu::Machine>::State,
+    ) -> <House as ::sotu::Machine>::State {
+        State::Door(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, door::Door>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, House>
+    where
+        House: 'sub,
+        door::Door: 'sub,
+    {
+        Superstate::Door(node)
+    }
+}
+impl ::sotu::private::BlockingMount<House> for __HouseMountDoor
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+    door::Door: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut House,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, House>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            door::Door,
+        >::fill_default(&mut shared_storage.door);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, House>,
+        operation: O,
+    ) -> O::Output {
+        operation.run(context)
     }
 }
 fn main() {

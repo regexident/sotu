@@ -1462,6 +1462,64 @@ impl Desk {
         }
     }
 }
+#[doc(hidden)]
+pub struct __DeskMountLighting;
+impl ::sotu::private::Mount<Desk> for __DeskMountLighting
+where
+    lamp::Lamp: ::sotu::private::BlockingSubmachine,
+    lamp::Lamp: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = lamp::Lamp;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut Desk) -> ::core::option::Option<&mut lamp::Lamp> {
+        ::sotu::private::MountField::<lamp::Lamp>::get_mut(&mut shared_storage.lamp)
+    }
+    fn release(shared_storage: &mut Desk) {
+        ::sotu::private::MountField::<lamp::Lamp>::release(&mut shared_storage.lamp);
+    }
+    fn wrap_state(
+        state: <lamp::Lamp as ::sotu::Machine>::State,
+    ) -> <Desk as ::sotu::Machine>::State {
+        State::Lighting(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, lamp::Lamp>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Desk>
+    where
+        Desk: 'sub,
+        lamp::Lamp: 'sub,
+    {
+        Superstate::Lighting(node)
+    }
+}
+impl ::sotu::private::BlockingMount<Desk> for __DeskMountLighting
+where
+    lamp::Lamp: ::sotu::private::BlockingSubmachine,
+    lamp::Lamp: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Desk,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Desk>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            lamp::Lamp,
+        >::fill_default(&mut shared_storage.lamp);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Desk>,
+        operation: O,
+    ) -> O::Output {
+        operation.run(context)
+    }
+}
 fn main() {
     let mut machine = Desk::default().state_machine();
     machine.step(&mut ());
