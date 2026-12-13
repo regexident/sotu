@@ -177,16 +177,8 @@ mod door {
     }
     impl Superstate<'_> {
         pub fn latch() -> ::sotu::StateTarget<Door> {
-            ::sotu::private::composite_target::<
-                Door,
-            >(
-                State::Latch(
-                    ::sotu::StateTarget::into_leaf(
-                        <latch::Latch as ::sotu::Machine>::initial(),
-                    ),
-                ),
-                1usize,
-            )
+            use ::sotu::private::mount::MountOps as _;
+            __DoorMountLatch::initial_target()
         }
         /// Return a target that enters the mounted machine through `entry_point`.
         ///
@@ -199,441 +191,15 @@ mod door {
         pub fn latch_via(
             entry_point: <latch::Latch as ::sotu::private::Submachine>::EntryPoint,
         ) -> ::sotu::StateTarget<Door> {
-            let (target, effect) = <latch::Latch as ::sotu::private::Submachine>::__enter(
-                entry_point,
-            );
-            let (leaf, vertex, inner) = ::sotu::private::target_parts::<
-                latch::Latch,
-            >(target);
-            ::sotu::private::entry_target::<
-                Door,
-            >(
-                State::Latch(leaf),
-                1usize,
-                __DoorEntries::Latch {
-                    effect: ::core::option::Option::Some(effect),
-                    vertex: ::core::option::Option::Some(
-                        ::core::option::Option::unwrap_or(
-                            vertex,
-                            ::core::primitive::usize::MAX,
-                        ),
-                    ),
-                    inner: inner,
-                },
-            )
-        }
-    }
-    #[doc(hidden)]
-    pub struct __DoorMounts;
-    #[doc(hidden)]
-    pub struct __DoorExits<Own, Inner> {
-        pub own: ::core::option::Option<Own>,
-        pub inner: ::core::option::Option<Inner>,
-    }
-    #[automatically_derived]
-    impl<Own: ::core::marker::Copy, Inner: ::core::marker::Copy> ::core::marker::Copy
-    for __DoorExits<Own, Inner> {}
-    #[automatically_derived]
-    impl<Own: ::core::clone::Clone, Inner: ::core::clone::Clone> ::core::clone::Clone
-    for __DoorExits<Own, Inner> {
-        #[inline]
-        fn clone(&self) -> __DoorExits<Own, Inner> {
-            __DoorExits {
-                own: ::core::clone::Clone::clone(&self.own),
-                inner: ::core::clone::Clone::clone(&self.inner),
-            }
-        }
-    }
-    #[automatically_derived]
-    impl<Own: ::core::cmp::Eq, Inner: ::core::cmp::Eq> ::core::cmp::Eq
-    for __DoorExits<Own, Inner> {
-        #[inline]
-        #[doc(hidden)]
-        #[coverage(off)]
-        fn assert_receiver_is_total_eq(&self) -> () {
-            let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Own>>;
-            let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Inner>>;
-        }
-    }
-    #[automatically_derived]
-    impl<Own, Inner> ::core::marker::StructuralPartialEq for __DoorExits<Own, Inner> {}
-    #[automatically_derived]
-    impl<
-        Own: ::core::cmp::PartialEq,
-        Inner: ::core::cmp::PartialEq,
-    > ::core::cmp::PartialEq for __DoorExits<Own, Inner> {
-        #[inline]
-        fn eq(&self, other: &__DoorExits<Own, Inner>) -> bool {
-            self.own == other.own && self.inner == other.inner
-        }
-    }
-    #[automatically_derived]
-    impl<Own: ::core::hash::Hash, Inner: ::core::hash::Hash> ::core::hash::Hash
-    for __DoorExits<Own, Inner> {
-        #[inline]
-        fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
-            ::core::hash::Hash::hash(&self.own, state);
-            ::core::hash::Hash::hash(&self.inner, state)
-        }
-    }
-    #[automatically_derived]
-    impl<Own: ::core::fmt::Debug, Inner: ::core::fmt::Debug> ::core::fmt::Debug
-    for __DoorExits<Own, Inner> {
-        #[inline]
-        fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
-            ::core::fmt::Formatter::debug_struct_field2_finish(
-                f,
-                "__DoorExits",
-                "own",
-                &self.own,
-                "inner",
-                &&self.inner,
-            )
-        }
-    }
-    #[doc(hidden)]
-    pub enum __DoorInnerExits<Latch> {
-        Latch(Latch),
-    }
-    #[automatically_derived]
-    impl<Latch: ::core::marker::Copy> ::core::marker::Copy for __DoorInnerExits<Latch> {}
-    #[automatically_derived]
-    impl<Latch: ::core::clone::Clone> ::core::clone::Clone for __DoorInnerExits<Latch> {
-        #[inline]
-        fn clone(&self) -> __DoorInnerExits<Latch> {
-            match self {
-                __DoorInnerExits::Latch(__self_0) => {
-                    __DoorInnerExits::Latch(::core::clone::Clone::clone(__self_0))
-                }
-            }
-        }
-    }
-    #[automatically_derived]
-    impl<Latch: ::core::cmp::Eq> ::core::cmp::Eq for __DoorInnerExits<Latch> {
-        #[inline]
-        #[doc(hidden)]
-        #[coverage(off)]
-        fn assert_receiver_is_total_eq(&self) -> () {
-            let _: ::core::cmp::AssertParamIsEq<Latch>;
-        }
-    }
-    #[automatically_derived]
-    impl<Latch> ::core::marker::StructuralPartialEq for __DoorInnerExits<Latch> {}
-    #[automatically_derived]
-    impl<Latch: ::core::cmp::PartialEq> ::core::cmp::PartialEq
-    for __DoorInnerExits<Latch> {
-        #[inline]
-        fn eq(&self, other: &__DoorInnerExits<Latch>) -> bool {
-            match (self, other) {
-                (
-                    __DoorInnerExits::Latch(__self_0),
-                    __DoorInnerExits::Latch(__arg1_0),
-                ) => __self_0 == __arg1_0,
-            }
-        }
-    }
-    #[automatically_derived]
-    impl<Latch: ::core::hash::Hash> ::core::hash::Hash for __DoorInnerExits<Latch> {
-        #[inline]
-        fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
-            match self {
-                __DoorInnerExits::Latch(__self_0) => {
-                    ::core::hash::Hash::hash(__self_0, state)
-                }
-            }
-        }
-    }
-    #[automatically_derived]
-    impl<Latch: ::core::fmt::Debug> ::core::fmt::Debug for __DoorInnerExits<Latch> {
-        #[inline]
-        fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
-            match self {
-                __DoorInnerExits::Latch(__self_0) => {
-                    ::core::fmt::Formatter::debug_tuple_field1_finish(
-                        f,
-                        "Latch",
-                        &__self_0,
-                    )
-                }
-            }
-        }
-    }
-    #[doc(hidden)]
-    pub enum __DoorEntries<LatchEffect, LatchEntries> {
-        __Empty,
-        Latch {
-            effect: ::core::option::Option<LatchEffect>,
-            vertex: ::core::option::Option<::core::primitive::usize>,
-            inner: LatchEntries,
-        },
-    }
-    #[automatically_derived]
-    impl<
-        LatchEffect: ::core::marker::Copy,
-        LatchEntries: ::core::marker::Copy,
-    > ::core::marker::Copy for __DoorEntries<LatchEffect, LatchEntries> {}
-    #[automatically_derived]
-    impl<
-        LatchEffect: ::core::clone::Clone,
-        LatchEntries: ::core::clone::Clone,
-    > ::core::clone::Clone for __DoorEntries<LatchEffect, LatchEntries> {
-        #[inline]
-        fn clone(&self) -> __DoorEntries<LatchEffect, LatchEntries> {
-            match self {
-                __DoorEntries::__Empty => __DoorEntries::__Empty,
-                __DoorEntries::Latch {
-                    effect: __self_0,
-                    vertex: __self_1,
-                    inner: __self_2,
-                } => {
-                    __DoorEntries::Latch {
-                        effect: ::core::clone::Clone::clone(__self_0),
-                        vertex: ::core::clone::Clone::clone(__self_1),
-                        inner: ::core::clone::Clone::clone(__self_2),
-                    }
-                }
-            }
-        }
-    }
-    #[automatically_derived]
-    impl<LatchEffect: ::core::cmp::Eq, LatchEntries: ::core::cmp::Eq> ::core::cmp::Eq
-    for __DoorEntries<LatchEffect, LatchEntries> {
-        #[inline]
-        #[doc(hidden)]
-        #[coverage(off)]
-        fn assert_receiver_is_total_eq(&self) -> () {
-            let _: ::core::cmp::AssertParamIsEq<::core::option::Option<LatchEffect>>;
-            let _: ::core::cmp::AssertParamIsEq<
-                ::core::option::Option<::core::primitive::usize>,
-            >;
-            let _: ::core::cmp::AssertParamIsEq<LatchEntries>;
-        }
-    }
-    #[automatically_derived]
-    impl<LatchEffect, LatchEntries> ::core::marker::StructuralPartialEq
-    for __DoorEntries<LatchEffect, LatchEntries> {}
-    #[automatically_derived]
-    impl<
-        LatchEffect: ::core::cmp::PartialEq,
-        LatchEntries: ::core::cmp::PartialEq,
-    > ::core::cmp::PartialEq for __DoorEntries<LatchEffect, LatchEntries> {
-        #[inline]
-        fn eq(&self, other: &__DoorEntries<LatchEffect, LatchEntries>) -> bool {
-            let __self_discr = ::core::intrinsics::discriminant_value(self);
-            let __arg1_discr = ::core::intrinsics::discriminant_value(other);
-            __self_discr == __arg1_discr
-                && match (self, other) {
-                    (
-                        __DoorEntries::Latch {
-                            effect: __self_0,
-                            vertex: __self_1,
-                            inner: __self_2,
-                        },
-                        __DoorEntries::Latch {
-                            effect: __arg1_0,
-                            vertex: __arg1_1,
-                            inner: __arg1_2,
-                        },
-                    ) => {
-                        __self_0 == __arg1_0 && __self_1 == __arg1_1
-                            && __self_2 == __arg1_2
-                    }
-                    _ => true,
-                }
-        }
-    }
-    #[automatically_derived]
-    impl<
-        LatchEffect: ::core::hash::Hash,
-        LatchEntries: ::core::hash::Hash,
-    > ::core::hash::Hash for __DoorEntries<LatchEffect, LatchEntries> {
-        #[inline]
-        fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
-            let __self_discr = ::core::intrinsics::discriminant_value(self);
-            ::core::hash::Hash::hash(&__self_discr, state);
-            match self {
-                __DoorEntries::Latch {
-                    effect: __self_0,
-                    vertex: __self_1,
-                    inner: __self_2,
-                } => {
-                    ::core::hash::Hash::hash(__self_0, state);
-                    ::core::hash::Hash::hash(__self_1, state);
-                    ::core::hash::Hash::hash(__self_2, state)
-                }
-                _ => {}
-            }
-        }
-    }
-    #[automatically_derived]
-    impl<
-        LatchEffect: ::core::fmt::Debug,
-        LatchEntries: ::core::fmt::Debug,
-    > ::core::fmt::Debug for __DoorEntries<LatchEffect, LatchEntries> {
-        #[inline]
-        fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
-            match self {
-                __DoorEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
-                __DoorEntries::Latch {
-                    effect: __self_0,
-                    vertex: __self_1,
-                    inner: __self_2,
-                } => {
-                    ::core::fmt::Formatter::debug_struct_field3_finish(
-                        f,
-                        "Latch",
-                        "effect",
-                        __self_0,
-                        "vertex",
-                        __self_1,
-                        "inner",
-                        &__self_2,
-                    )
-                }
-            }
-        }
-    }
-    impl ::sotu::private::Mounts<Door> for __DoorMounts {
-        type Exits = __DoorExits<
-            <Door as ::sotu::Machine>::Effect,
-            __DoorInnerExits<
-                <<latch::Latch as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                    latch::Latch,
-                >>::Exits,
-            >,
-        >;
-        fn exits(effect: <Door as ::sotu::Machine>::Effect) -> Self::Exits {
-            __DoorExits {
-                own: ::core::option::Option::Some(effect),
-                inner: ::core::option::Option::None,
-            }
-        }
-        fn empty_exits() -> Self::Exits {
-            __DoorExits {
-                own: ::core::option::Option::None,
-                inner: ::core::option::Option::None,
-            }
-        }
-        fn own_effect(
-            exits: &Self::Exits,
-        ) -> ::core::option::Option<&<Door as ::sotu::Machine>::Effect> {
-            exits.own.as_ref()
-        }
-        fn clear_own_effect(exits: &mut Self::Exits) {
-            exits.own = ::core::option::Option::None;
-        }
-        fn has_due_exit(
-            exits: &Self::Exits,
-            progress: ::sotu::private::ExitProgress,
-        ) -> bool {
-            let inner_is_due = match &exits.inner {
-                ::core::option::Option::Some(__DoorInnerExits::Latch(child_exits)) => {
-                    progress.active_depth >= 1usize
-                        && <<latch::Latch as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                            latch::Latch,
-                        >>::has_due_exit(
-                            child_exits,
-                            ::sotu::private::ExitProgress {
-                                active_depth: progress.active_depth.saturating_sub(1usize),
-                                boundary_depth: progress
-                                    .boundary_depth
-                                    .saturating_sub(1usize),
-                                outermost: progress.outermost && exits.own.is_none(),
-                            },
-                        )
-                }
-                ::core::option::Option::None => false,
-            };
-            inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
-        }
-        fn is_spent(exits: &Self::Exits) -> bool {
-            exits.own.is_none()
-                && match &exits.inner {
-                    ::core::option::Option::Some(
-                        __DoorInnerExits::Latch(child_exits),
-                    ) => {
-                        <<latch::Latch as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                            latch::Latch,
-                        >>::is_spent(child_exits)
-                    }
-                    ::core::option::Option::None => true,
-                }
-        }
-        type Entries = __DoorEntries<
-            <latch::Latch as ::sotu::Machine>::Effect,
-            <<latch::Latch as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                latch::Latch,
-            >>::Entries,
-        >;
-        fn no_entries() -> Self::Entries {
-            __DoorEntries::__Empty
-        }
-        fn has_no_entries(entries: &Self::Entries) -> bool {
-            #[allow(non_exhaustive_omitted_patterns)]
-            match entries {
-                __DoorEntries::__Empty => true,
-                _ => false,
-            }
-        }
-        fn merge_entries(entries: &mut Self::Entries, added: Self::Entries) {
-            if #[allow(non_exhaustive_omitted_patterns)]
-            match entries {
-                __DoorEntries::__Empty => true,
-                _ => false,
-            } {
-                *entries = added;
-            } else {
-                match (entries, added) {
-                    (
-                        __DoorEntries::Latch { inner: current, .. },
-                        __DoorEntries::Latch { inner: added_inner, .. },
-                    ) => {
-                        <<latch::Latch as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                            latch::Latch,
-                        >>::merge_entries(current, added_inner)
-                    }
-                    _ => {}
-                }
-            }
-        }
-        fn entry_step(
-            entries: &Self::Entries,
-            depth: usize,
-            vertex_depth: usize,
-            leaf_depth: usize,
-        ) -> ::sotu::private::EntryStep {
-            match entries {
-                __DoorEntries::Latch {
-                    effect: ::core::option::Option::Some(_),
-                    ..
-                } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
-                __DoorEntries::Latch {
-                    vertex: child_vertex,
-                    inner: inner,
-                    ..
-                } if depth > 1usize => {
-                    <<latch::Latch as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                        latch::Latch,
-                    >>::entry_step(
-                        inner,
-                        depth - 1usize,
-                        child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
-                        leaf_depth - 1usize,
-                    )
-                }
-                _ => {
-                    <() as ::sotu::private::Mounts<
-                        Door,
-                    >>::entry_step(&(), depth, vertex_depth, leaf_depth)
-                }
-            }
+            use ::sotu::private::mount::MountOps as _;
+            __DoorMountLatch::entry_point_target(entry_point)
         }
     }
     impl ::sotu::Machine for Door {
         type State = State;
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
-        type Mounts = __DoorMounts;
+        type Mounts = (__DoorMountLatch, ());
         fn initial() -> ::sotu::StateTarget<Self> {
             ::core::convert::Into::into(Superstate::latch())
         }
@@ -665,53 +231,7 @@ mod door {
             progress: ::sotu::private::ExitProgress,
             context: &mut (),
         ) {
-            match &mut exits.inner {
-                ::core::option::Option::Some(__DoorInnerExits::Latch(child_exits)) => {
-                    let child_progress = ::sotu::private::ExitProgress {
-                        active_depth: progress.active_depth.saturating_sub(1usize),
-                        boundary_depth: progress.boundary_depth.saturating_sub(1usize),
-                        outermost: progress.outermost && exits.own.is_none(),
-                    };
-                    if progress.active_depth >= 1usize
-                        && <<latch::Latch as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                            latch::Latch,
-                        >>::has_due_exit(child_exits, child_progress)
-                    {
-                        match ::sotu::private::MountField::<
-                            latch::Latch,
-                        >::get_mut(&mut self.latch) {
-                            ::core::option::Option::Some(submachine) => {
-                                <latch::Latch as ::sotu::blocking::IntoStateMachine>::__run_next_due_exit(
-                                    submachine,
-                                    child_exits,
-                                    child_progress,
-                                    context,
-                                );
-                                if <<latch::Latch as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                    latch::Latch,
-                                >>::is_spent(child_exits) {
-                                    exits.inner = ::core::option::Option::None;
-                                }
-                            }
-                            ::core::option::Option::None => {
-                                exits.inner = ::core::option::Option::None;
-                            }
-                        }
-                        return;
-                    }
-                }
-                ::core::option::Option::None => {}
-            }
-            if progress.own_effect_is_due() {
-                if let ::core::option::Option::Some(effect) = &exits.own {
-                    ::sotu::blocking::IntoStateMachine::call_effect(
-                        self,
-                        effect,
-                        context,
-                    );
-                    exits.own = ::core::option::Option::None;
-                }
-            }
+            ::sotu::private::run_next_due_exit::<Self>(self, exits, progress, context)
         }
         #[doc(hidden)]
         fn __run_entry_effect<'ctx, 'data: 'ctx>(
@@ -722,42 +242,7 @@ mod door {
             depth: usize,
             context: &mut (),
         ) {
-            match entries {
-                __DoorEntries::Latch { effect: effect_slot, inner: inner, .. } => {
-                    if depth == 1usize {
-                        if let ::core::option::Option::Some(effect) = effect_slot {
-                            match ::sotu::private::MountField::<
-                                latch::Latch,
-                            >::get_mut(&mut self.latch) {
-                                ::core::option::Option::Some(submachine) => {
-                                    <latch::Latch as ::sotu::blocking::IntoStateMachine>::call_effect(
-                                        submachine,
-                                        effect,
-                                        context,
-                                    )
-                                }
-                                ::core::option::Option::None => {}
-                            };
-                            *effect_slot = ::core::option::Option::None;
-                        }
-                    } else if depth > 1usize {
-                        match ::sotu::private::MountField::<
-                            latch::Latch,
-                        >::get_mut(&mut self.latch) {
-                            ::core::option::Option::Some(submachine) => {
-                                <latch::Latch as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
-                                    submachine,
-                                    inner,
-                                    depth - 1usize,
-                                    context,
-                                )
-                            }
-                            ::core::option::Option::None => {}
-                        };
-                    }
-                }
-                __DoorEntries::__Empty => {}
-            }
+            ::sotu::private::run_entry_effect::<Self>(self, entries, depth, context)
         }
     }
     impl ::sotu::blocking::State<Door> for State
@@ -819,126 +304,21 @@ mod door {
                 State::Latch(node) => __DoorMountLatch::state_is_addressed(node, event),
             }
         }
-        #[allow(unreachable_code)]
         fn __dispatch<'ctx, 'data: 'ctx>(
             &mut self,
             shared_storage: &mut Door,
             event: Event,
             context: &mut (),
         ) -> ::sotu::private::Dispatched<Door, Event> {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
                 State::Latch(node) => {
-                    let mount_offset = <<latch::Latch as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        latch::Latch,
-                    >>::depth(node);
-                    let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        latch::Latch,
-                    >::get_mut(&mut shared_storage.latch) else {
-                        return ::sotu::private::Dispatched {
-                            outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                                mount_offset,
-                            },
-                            event: event,
-                        };
-                    };
-                    let visited = Door::__project_into_latch(
+                    __DoorMountLatch::dispatch_state(
+                        node,
+                        shared_storage,
                         event,
-                        |event| {
-                            <latch::Latch as ::sotu::blocking::IntoStateMachine>::before_dispatch(
-                                submachine,
-                                ::sotu::StateOrSuperstate::State(&*node),
-                                &event,
-                                context,
-                            );
-                            let ::sotu::private::Dispatched { outcome, event } = <<latch::Latch as ::sotu::Machine>::State as ::sotu::blocking::State<
-                                latch::Latch,
-                            >>::__dispatch(node, submachine, event, context);
-                            <latch::Latch as ::sotu::blocking::IntoStateMachine>::after_dispatch(
-                                submachine,
-                                ::sotu::StateOrSuperstate::State(&*node),
-                                &event,
-                                context,
-                            );
-                            (outcome, event)
-                        },
-                    );
-                    match visited {
-                        ::core::result::Result::Ok((outcome, event)) => {
-                            ::sotu::private::Dispatched {
-                                outcome: match outcome {
-                                    ::sotu::private::NodeOutcome::Handled => {
-                                        ::sotu::private::NodeOutcome::Handled
-                                    }
-                                    ::sotu::private::NodeOutcome::Super => {
-                                        ::sotu::private::NodeOutcome::Super
-                                    }
-                                    ::sotu::private::NodeOutcome::Transition {
-                                        target,
-                                        kind,
-                                        handler_offset,
-                                        exits: child_exits,
-                                    } => {
-                                        ::sotu::private::NodeOutcome::Transition {
-                                            target: ::sotu::private::lift_target::<
-                                                latch::Latch,
-                                                Door,
-                                            >(
-                                                target,
-                                                State::Latch,
-                                                1usize,
-                                                |child_entries| __DoorEntries::Latch {
-                                                    effect: ::core::option::Option::None,
-                                                    vertex: ::core::option::Option::None,
-                                                    inner: child_entries,
-                                                },
-                                            ),
-                                            kind,
-                                            handler_offset,
-                                            exits: __DoorExits {
-                                                own: ::core::option::Option::None,
-                                                inner: ::core::option::Option::Some(
-                                                    __DoorInnerExits::Latch(child_exits),
-                                                ),
-                                            },
-                                        }
-                                    }
-                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
-                                        match exit_point {}
-                                    }
-                                    ::sotu::private::NodeOutcome::Terminate {
-                                        exits: child_exits,
-                                        handler_offset,
-                                    } => {
-                                        ::sotu::private::NodeOutcome::Terminate {
-                                            exits: __DoorExits {
-                                                own: ::core::option::Option::None,
-                                                inner: ::core::option::Option::Some(
-                                                    __DoorInnerExits::Latch(child_exits),
-                                                ),
-                                            },
-                                            handler_offset,
-                                        }
-                                    }
-                                    ::sotu::private::NodeOutcome::DeferToMount {
-                                        mount_offset,
-                                    } => {
-                                        ::sotu::private::NodeOutcome::DeferToMount {
-                                            mount_offset,
-                                        }
-                                    }
-                                },
-                                event: event,
-                            }
-                        }
-                        ::core::result::Result::Err(event) => {
-                            ::sotu::private::Dispatched {
-                                outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                                    mount_offset,
-                                },
-                                event: event,
-                            }
-                        }
-                    }
+                        context,
+                    )
                 }
             }
         }
@@ -1042,39 +422,9 @@ mod door {
         ) -> <<Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
             Door,
         >>::Entries {
+            use ::sotu::private::mount::MountOps as _;
             match self {
-                Superstate::Latch(::sotu::SubmachineNode::Mount) => {
-                    let (_, _, child_entries) = ::sotu::private::target_parts::<
-                        latch::Latch,
-                    >(<latch::Latch as ::sotu::Machine>::initial());
-                    ::sotu::private::lift_entries::<
-                        latch::Latch,
-                        Door,
-                    >(
-                        child_entries,
-                        |inner| __DoorEntries::Latch {
-                            effect: ::core::option::Option::None,
-                            vertex: ::core::option::Option::None,
-                            inner: inner,
-                        },
-                    )
-                }
-                Superstate::Latch(::sotu::SubmachineNode::Inner(state)) => {
-                    let child_entries = <latch::Latch as ::sotu::private::Submachine>::__superstate_initial_entries(
-                        state,
-                    );
-                    ::sotu::private::lift_entries::<
-                        latch::Latch,
-                        Door,
-                    >(
-                        child_entries,
-                        |inner| __DoorEntries::Latch {
-                            effect: ::core::option::Option::None,
-                            vertex: ::core::option::Option::None,
-                            inner: inner,
-                        },
-                    )
-                }
+                Superstate::Latch(node) => __DoorMountLatch::initial_entries(node),
             }
         }
         fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
@@ -1113,128 +463,21 @@ mod door {
                 _ => (true, event),
             }
         }
-        #[allow(unreachable_code)]
         fn __dispatch<'ctx, 'data: 'ctx>(
             &mut self,
             shared_storage: &mut Door,
             event: Event,
             context: &mut (),
         ) -> ::sotu::private::Dispatched<Door, Event> {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
                 Superstate::Latch(::sotu::SubmachineNode::Inner(node)) => {
-                    let mount_offset = <<latch::Latch as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::SuperstateExt<latch::Latch>>::depth(node);
-                    let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        latch::Latch,
-                    >::get_mut(&mut shared_storage.latch) else {
-                        return ::sotu::private::Dispatched {
-                            outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                                mount_offset,
-                            },
-                            event: event,
-                        };
-                    };
-                    let visited = Door::__project_into_latch(
+                    __DoorMountLatch::dispatch_superstate(
+                        node,
+                        shared_storage,
                         event,
-                        |event| {
-                            <latch::Latch as ::sotu::blocking::IntoStateMachine>::before_dispatch(
-                                submachine,
-                                ::sotu::StateOrSuperstate::Superstate(&*node),
-                                &event,
-                                context,
-                            );
-                            let ::sotu::private::Dispatched { outcome, event } = <<latch::Latch as ::sotu::blocking::IntoStateMachine>::Superstate<
-                                '_,
-                            > as ::sotu::blocking::Superstate<
-                                latch::Latch,
-                            >>::__dispatch(node, submachine, event, context);
-                            <latch::Latch as ::sotu::blocking::IntoStateMachine>::after_dispatch(
-                                submachine,
-                                ::sotu::StateOrSuperstate::Superstate(&*node),
-                                &event,
-                                context,
-                            );
-                            (outcome, event)
-                        },
-                    );
-                    match visited {
-                        ::core::result::Result::Ok((outcome, event)) => {
-                            ::sotu::private::Dispatched {
-                                outcome: match outcome {
-                                    ::sotu::private::NodeOutcome::Handled => {
-                                        ::sotu::private::NodeOutcome::Handled
-                                    }
-                                    ::sotu::private::NodeOutcome::Super => {
-                                        ::sotu::private::NodeOutcome::Super
-                                    }
-                                    ::sotu::private::NodeOutcome::Transition {
-                                        target,
-                                        kind,
-                                        handler_offset,
-                                        exits: child_exits,
-                                    } => {
-                                        ::sotu::private::NodeOutcome::Transition {
-                                            target: ::sotu::private::lift_target::<
-                                                latch::Latch,
-                                                Door,
-                                            >(
-                                                target,
-                                                State::Latch,
-                                                1usize,
-                                                |child_entries| __DoorEntries::Latch {
-                                                    effect: ::core::option::Option::None,
-                                                    vertex: ::core::option::Option::None,
-                                                    inner: child_entries,
-                                                },
-                                            ),
-                                            kind,
-                                            handler_offset,
-                                            exits: __DoorExits {
-                                                own: ::core::option::Option::None,
-                                                inner: ::core::option::Option::Some(
-                                                    __DoorInnerExits::Latch(child_exits),
-                                                ),
-                                            },
-                                        }
-                                    }
-                                    ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
-                                        match exit_point {}
-                                    }
-                                    ::sotu::private::NodeOutcome::Terminate {
-                                        exits: child_exits,
-                                        handler_offset,
-                                    } => {
-                                        ::sotu::private::NodeOutcome::Terminate {
-                                            exits: __DoorExits {
-                                                own: ::core::option::Option::None,
-                                                inner: ::core::option::Option::Some(
-                                                    __DoorInnerExits::Latch(child_exits),
-                                                ),
-                                            },
-                                            handler_offset,
-                                        }
-                                    }
-                                    ::sotu::private::NodeOutcome::DeferToMount {
-                                        mount_offset,
-                                    } => {
-                                        ::sotu::private::NodeOutcome::DeferToMount {
-                                            mount_offset,
-                                        }
-                                    }
-                                },
-                                event: event,
-                            }
-                        }
-                        ::core::result::Result::Err(event) => {
-                            ::sotu::private::Dispatched {
-                                outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                                    mount_offset,
-                                },
-                                event: event,
-                            }
-                        }
-                    }
+                        context,
+                    )
                 }
                 _ => {
                     let outcome = ::sotu::blocking::Superstate::<
@@ -1270,31 +513,6 @@ mod door {
     }
     impl ::sotu::private::BlockingSubmachine for Door {}
     impl ::sotu::private::ExitPointlessSubmachine for Door {}
-    impl Door {
-        #[doc(hidden)]
-        #[allow(unreachable_code)]
-        fn __project_into_latch<Visited>(
-            event: Event,
-            visit: impl ::core::ops::FnOnce(
-                <latch::Latch as ::sotu::private::Submachine>::Event,
-            ) -> (Visited, <latch::Latch as ::sotu::private::Submachine>::Event),
-        ) -> ::core::result::Result<(Visited, Event), Event> {
-            match <<latch::Latch as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-                Event,
-            >>::project(event) {
-                ::core::result::Result::Ok(child_event) => {
-                    let (visited, child_event) = visit(child_event);
-                    ::core::result::Result::Ok((
-                        visited,
-                        <<latch::Latch as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-                            Event,
-                        >>::embed(child_event),
-                    ))
-                }
-                ::core::result::Result::Err(event) => ::core::result::Result::Err(event),
-            }
-        }
-    }
     #[doc(hidden)]
     pub struct __DoorMountLatch;
     impl ::sotu::private::Mount<Door> for __DoorMountLatch
@@ -1510,16 +728,8 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn door() -> ::sotu::StateTarget<House> {
-        ::sotu::private::composite_target::<
-            House,
-        >(
-            State::Door(
-                ::sotu::StateTarget::into_leaf(
-                    <door::Door as ::sotu::Machine>::initial(),
-                ),
-            ),
-            1usize,
-        )
+        use ::sotu::private::mount::MountOps as _;
+        __HouseMountDoor::initial_target()
     }
     /// Return a target that enters the mounted machine through `entry_point`.
     ///
@@ -1532,422 +742,15 @@ impl Superstate<'_> {
     pub fn door_via(
         entry_point: <door::Door as ::sotu::private::Submachine>::EntryPoint,
     ) -> ::sotu::StateTarget<House> {
-        let (target, effect) = <door::Door as ::sotu::private::Submachine>::__enter(
-            entry_point,
-        );
-        let (leaf, vertex, inner) = ::sotu::private::target_parts::<door::Door>(target);
-        ::sotu::private::entry_target::<
-            House,
-        >(
-            State::Door(leaf),
-            1usize,
-            __HouseEntries::Door {
-                effect: ::core::option::Option::Some(effect),
-                vertex: ::core::option::Option::Some(
-                    ::core::option::Option::unwrap_or(
-                        vertex,
-                        ::core::primitive::usize::MAX,
-                    ),
-                ),
-                inner: inner,
-            },
-        )
-    }
-}
-#[doc(hidden)]
-pub struct __HouseMounts;
-#[doc(hidden)]
-pub struct __HouseExits<Own, Inner> {
-    pub own: ::core::option::Option<Own>,
-    pub inner: ::core::option::Option<Inner>,
-}
-#[automatically_derived]
-impl<Own: ::core::marker::Copy, Inner: ::core::marker::Copy> ::core::marker::Copy
-for __HouseExits<Own, Inner> {}
-#[automatically_derived]
-impl<Own: ::core::clone::Clone, Inner: ::core::clone::Clone> ::core::clone::Clone
-for __HouseExits<Own, Inner> {
-    #[inline]
-    fn clone(&self) -> __HouseExits<Own, Inner> {
-        __HouseExits {
-            own: ::core::clone::Clone::clone(&self.own),
-            inner: ::core::clone::Clone::clone(&self.inner),
-        }
-    }
-}
-#[automatically_derived]
-impl<Own: ::core::cmp::Eq, Inner: ::core::cmp::Eq> ::core::cmp::Eq
-for __HouseExits<Own, Inner> {
-    #[inline]
-    #[doc(hidden)]
-    #[coverage(off)]
-    fn assert_receiver_is_total_eq(&self) -> () {
-        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Own>>;
-        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Inner>>;
-    }
-}
-#[automatically_derived]
-impl<Own, Inner> ::core::marker::StructuralPartialEq for __HouseExits<Own, Inner> {}
-#[automatically_derived]
-impl<Own: ::core::cmp::PartialEq, Inner: ::core::cmp::PartialEq> ::core::cmp::PartialEq
-for __HouseExits<Own, Inner> {
-    #[inline]
-    fn eq(&self, other: &__HouseExits<Own, Inner>) -> bool {
-        self.own == other.own && self.inner == other.inner
-    }
-}
-#[automatically_derived]
-impl<Own: ::core::hash::Hash, Inner: ::core::hash::Hash> ::core::hash::Hash
-for __HouseExits<Own, Inner> {
-    #[inline]
-    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
-        ::core::hash::Hash::hash(&self.own, state);
-        ::core::hash::Hash::hash(&self.inner, state)
-    }
-}
-#[automatically_derived]
-impl<Own: ::core::fmt::Debug, Inner: ::core::fmt::Debug> ::core::fmt::Debug
-for __HouseExits<Own, Inner> {
-    #[inline]
-    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
-        ::core::fmt::Formatter::debug_struct_field2_finish(
-            f,
-            "__HouseExits",
-            "own",
-            &self.own,
-            "inner",
-            &&self.inner,
-        )
-    }
-}
-#[doc(hidden)]
-pub enum __HouseInnerExits<Door> {
-    Door(Door),
-}
-#[automatically_derived]
-impl<Door: ::core::marker::Copy> ::core::marker::Copy for __HouseInnerExits<Door> {}
-#[automatically_derived]
-impl<Door: ::core::clone::Clone> ::core::clone::Clone for __HouseInnerExits<Door> {
-    #[inline]
-    fn clone(&self) -> __HouseInnerExits<Door> {
-        match self {
-            __HouseInnerExits::Door(__self_0) => {
-                __HouseInnerExits::Door(::core::clone::Clone::clone(__self_0))
-            }
-        }
-    }
-}
-#[automatically_derived]
-impl<Door: ::core::cmp::Eq> ::core::cmp::Eq for __HouseInnerExits<Door> {
-    #[inline]
-    #[doc(hidden)]
-    #[coverage(off)]
-    fn assert_receiver_is_total_eq(&self) -> () {
-        let _: ::core::cmp::AssertParamIsEq<Door>;
-    }
-}
-#[automatically_derived]
-impl<Door> ::core::marker::StructuralPartialEq for __HouseInnerExits<Door> {}
-#[automatically_derived]
-impl<Door: ::core::cmp::PartialEq> ::core::cmp::PartialEq for __HouseInnerExits<Door> {
-    #[inline]
-    fn eq(&self, other: &__HouseInnerExits<Door>) -> bool {
-        match (self, other) {
-            (__HouseInnerExits::Door(__self_0), __HouseInnerExits::Door(__arg1_0)) => {
-                __self_0 == __arg1_0
-            }
-        }
-    }
-}
-#[automatically_derived]
-impl<Door: ::core::hash::Hash> ::core::hash::Hash for __HouseInnerExits<Door> {
-    #[inline]
-    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
-        match self {
-            __HouseInnerExits::Door(__self_0) => {
-                ::core::hash::Hash::hash(__self_0, state)
-            }
-        }
-    }
-}
-#[automatically_derived]
-impl<Door: ::core::fmt::Debug> ::core::fmt::Debug for __HouseInnerExits<Door> {
-    #[inline]
-    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
-        match self {
-            __HouseInnerExits::Door(__self_0) => {
-                ::core::fmt::Formatter::debug_tuple_field1_finish(f, "Door", &__self_0)
-            }
-        }
-    }
-}
-#[doc(hidden)]
-pub enum __HouseEntries<DoorEffect, DoorEntries> {
-    __Empty,
-    Door {
-        effect: ::core::option::Option<DoorEffect>,
-        vertex: ::core::option::Option<::core::primitive::usize>,
-        inner: DoorEntries,
-    },
-}
-#[automatically_derived]
-impl<
-    DoorEffect: ::core::marker::Copy,
-    DoorEntries: ::core::marker::Copy,
-> ::core::marker::Copy for __HouseEntries<DoorEffect, DoorEntries> {}
-#[automatically_derived]
-impl<
-    DoorEffect: ::core::clone::Clone,
-    DoorEntries: ::core::clone::Clone,
-> ::core::clone::Clone for __HouseEntries<DoorEffect, DoorEntries> {
-    #[inline]
-    fn clone(&self) -> __HouseEntries<DoorEffect, DoorEntries> {
-        match self {
-            __HouseEntries::__Empty => __HouseEntries::__Empty,
-            __HouseEntries::Door {
-                effect: __self_0,
-                vertex: __self_1,
-                inner: __self_2,
-            } => {
-                __HouseEntries::Door {
-                    effect: ::core::clone::Clone::clone(__self_0),
-                    vertex: ::core::clone::Clone::clone(__self_1),
-                    inner: ::core::clone::Clone::clone(__self_2),
-                }
-            }
-        }
-    }
-}
-#[automatically_derived]
-impl<DoorEffect: ::core::cmp::Eq, DoorEntries: ::core::cmp::Eq> ::core::cmp::Eq
-for __HouseEntries<DoorEffect, DoorEntries> {
-    #[inline]
-    #[doc(hidden)]
-    #[coverage(off)]
-    fn assert_receiver_is_total_eq(&self) -> () {
-        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<DoorEffect>>;
-        let _: ::core::cmp::AssertParamIsEq<
-            ::core::option::Option<::core::primitive::usize>,
-        >;
-        let _: ::core::cmp::AssertParamIsEq<DoorEntries>;
-    }
-}
-#[automatically_derived]
-impl<DoorEffect, DoorEntries> ::core::marker::StructuralPartialEq
-for __HouseEntries<DoorEffect, DoorEntries> {}
-#[automatically_derived]
-impl<
-    DoorEffect: ::core::cmp::PartialEq,
-    DoorEntries: ::core::cmp::PartialEq,
-> ::core::cmp::PartialEq for __HouseEntries<DoorEffect, DoorEntries> {
-    #[inline]
-    fn eq(&self, other: &__HouseEntries<DoorEffect, DoorEntries>) -> bool {
-        let __self_discr = ::core::intrinsics::discriminant_value(self);
-        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
-        __self_discr == __arg1_discr
-            && match (self, other) {
-                (
-                    __HouseEntries::Door {
-                        effect: __self_0,
-                        vertex: __self_1,
-                        inner: __self_2,
-                    },
-                    __HouseEntries::Door {
-                        effect: __arg1_0,
-                        vertex: __arg1_1,
-                        inner: __arg1_2,
-                    },
-                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
-                _ => true,
-            }
-    }
-}
-#[automatically_derived]
-impl<DoorEffect: ::core::hash::Hash, DoorEntries: ::core::hash::Hash> ::core::hash::Hash
-for __HouseEntries<DoorEffect, DoorEntries> {
-    #[inline]
-    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
-        let __self_discr = ::core::intrinsics::discriminant_value(self);
-        ::core::hash::Hash::hash(&__self_discr, state);
-        match self {
-            __HouseEntries::Door {
-                effect: __self_0,
-                vertex: __self_1,
-                inner: __self_2,
-            } => {
-                ::core::hash::Hash::hash(__self_0, state);
-                ::core::hash::Hash::hash(__self_1, state);
-                ::core::hash::Hash::hash(__self_2, state)
-            }
-            _ => {}
-        }
-    }
-}
-#[automatically_derived]
-impl<DoorEffect: ::core::fmt::Debug, DoorEntries: ::core::fmt::Debug> ::core::fmt::Debug
-for __HouseEntries<DoorEffect, DoorEntries> {
-    #[inline]
-    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
-        match self {
-            __HouseEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
-            __HouseEntries::Door {
-                effect: __self_0,
-                vertex: __self_1,
-                inner: __self_2,
-            } => {
-                ::core::fmt::Formatter::debug_struct_field3_finish(
-                    f,
-                    "Door",
-                    "effect",
-                    __self_0,
-                    "vertex",
-                    __self_1,
-                    "inner",
-                    &__self_2,
-                )
-            }
-        }
-    }
-}
-impl ::sotu::private::Mounts<House> for __HouseMounts {
-    type Exits = __HouseExits<
-        <House as ::sotu::Machine>::Effect,
-        __HouseInnerExits<
-            <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                door::Door,
-            >>::Exits,
-        >,
-    >;
-    fn exits(effect: <House as ::sotu::Machine>::Effect) -> Self::Exits {
-        __HouseExits {
-            own: ::core::option::Option::Some(effect),
-            inner: ::core::option::Option::None,
-        }
-    }
-    fn empty_exits() -> Self::Exits {
-        __HouseExits {
-            own: ::core::option::Option::None,
-            inner: ::core::option::Option::None,
-        }
-    }
-    fn own_effect(
-        exits: &Self::Exits,
-    ) -> ::core::option::Option<&<House as ::sotu::Machine>::Effect> {
-        exits.own.as_ref()
-    }
-    fn clear_own_effect(exits: &mut Self::Exits) {
-        exits.own = ::core::option::Option::None;
-    }
-    fn has_due_exit(
-        exits: &Self::Exits,
-        progress: ::sotu::private::ExitProgress,
-    ) -> bool {
-        let inner_is_due = match &exits.inner {
-            ::core::option::Option::Some(__HouseInnerExits::Door(child_exits)) => {
-                progress.active_depth >= 1usize
-                    && <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                        door::Door,
-                    >>::has_due_exit(
-                        child_exits,
-                        ::sotu::private::ExitProgress {
-                            active_depth: progress.active_depth.saturating_sub(1usize),
-                            boundary_depth: progress
-                                .boundary_depth
-                                .saturating_sub(1usize),
-                            outermost: progress.outermost && exits.own.is_none(),
-                        },
-                    )
-            }
-            ::core::option::Option::None => false,
-        };
-        inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
-    }
-    fn is_spent(exits: &Self::Exits) -> bool {
-        exits.own.is_none()
-            && match &exits.inner {
-                ::core::option::Option::Some(__HouseInnerExits::Door(child_exits)) => {
-                    <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                        door::Door,
-                    >>::is_spent(child_exits)
-                }
-                ::core::option::Option::None => true,
-            }
-    }
-    type Entries = __HouseEntries<
-        <door::Door as ::sotu::Machine>::Effect,
-        <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-            door::Door,
-        >>::Entries,
-    >;
-    fn no_entries() -> Self::Entries {
-        __HouseEntries::__Empty
-    }
-    fn has_no_entries(entries: &Self::Entries) -> bool {
-        #[allow(non_exhaustive_omitted_patterns)]
-        match entries {
-            __HouseEntries::__Empty => true,
-            _ => false,
-        }
-    }
-    fn merge_entries(entries: &mut Self::Entries, added: Self::Entries) {
-        if #[allow(non_exhaustive_omitted_patterns)]
-        match entries {
-            __HouseEntries::__Empty => true,
-            _ => false,
-        } {
-            *entries = added;
-        } else {
-            match (entries, added) {
-                (
-                    __HouseEntries::Door { inner: current, .. },
-                    __HouseEntries::Door { inner: added_inner, .. },
-                ) => {
-                    <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                        door::Door,
-                    >>::merge_entries(current, added_inner)
-                }
-                _ => {}
-            }
-        }
-    }
-    fn entry_step(
-        entries: &Self::Entries,
-        depth: usize,
-        vertex_depth: usize,
-        leaf_depth: usize,
-    ) -> ::sotu::private::EntryStep {
-        match entries {
-            __HouseEntries::Door {
-                effect: ::core::option::Option::Some(_),
-                ..
-            } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
-            __HouseEntries::Door {
-                vertex: child_vertex,
-                inner: inner,
-                ..
-            } if depth > 1usize => {
-                <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                    door::Door,
-                >>::entry_step(
-                    inner,
-                    depth - 1usize,
-                    child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
-                    leaf_depth - 1usize,
-                )
-            }
-            _ => {
-                <() as ::sotu::private::Mounts<
-                    House,
-                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
-            }
-        }
+        use ::sotu::private::mount::MountOps as _;
+        __HouseMountDoor::entry_point_target(entry_point)
     }
 }
 impl ::sotu::Machine for House {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
-    type Mounts = __HouseMounts;
+    type Mounts = (__HouseMountDoor, ());
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(State::outside())
     }
@@ -1979,49 +782,7 @@ where
         progress: ::sotu::private::ExitProgress,
         context: &mut (),
     ) {
-        match &mut exits.inner {
-            ::core::option::Option::Some(__HouseInnerExits::Door(child_exits)) => {
-                let child_progress = ::sotu::private::ExitProgress {
-                    active_depth: progress.active_depth.saturating_sub(1usize),
-                    boundary_depth: progress.boundary_depth.saturating_sub(1usize),
-                    outermost: progress.outermost && exits.own.is_none(),
-                };
-                if progress.active_depth >= 1usize
-                    && <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                        door::Door,
-                    >>::has_due_exit(child_exits, child_progress)
-                {
-                    match ::sotu::private::MountField::<
-                        door::Door,
-                    >::get_mut(&mut self.door) {
-                        ::core::option::Option::Some(submachine) => {
-                            <door::Door as ::sotu::blocking::IntoStateMachine>::__run_next_due_exit(
-                                submachine,
-                                child_exits,
-                                child_progress,
-                                context,
-                            );
-                            if <<door::Door as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                door::Door,
-                            >>::is_spent(child_exits) {
-                                exits.inner = ::core::option::Option::None;
-                            }
-                        }
-                        ::core::option::Option::None => {
-                            exits.inner = ::core::option::Option::None;
-                        }
-                    }
-                    return;
-                }
-            }
-            ::core::option::Option::None => {}
-        }
-        if progress.own_effect_is_due() {
-            if let ::core::option::Option::Some(effect) = &exits.own {
-                ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
-                exits.own = ::core::option::Option::None;
-            }
-        }
+        ::sotu::private::run_next_due_exit::<Self>(self, exits, progress, context)
     }
     #[doc(hidden)]
     fn __run_entry_effect<'ctx, 'data: 'ctx>(
@@ -2032,42 +793,7 @@ where
         depth: usize,
         context: &mut (),
     ) {
-        match entries {
-            __HouseEntries::Door { effect: effect_slot, inner: inner, .. } => {
-                if depth == 1usize {
-                    if let ::core::option::Option::Some(effect) = effect_slot {
-                        match ::sotu::private::MountField::<
-                            door::Door,
-                        >::get_mut(&mut self.door) {
-                            ::core::option::Option::Some(submachine) => {
-                                <door::Door as ::sotu::blocking::IntoStateMachine>::call_effect(
-                                    submachine,
-                                    effect,
-                                    context,
-                                )
-                            }
-                            ::core::option::Option::None => {}
-                        };
-                        *effect_slot = ::core::option::Option::None;
-                    }
-                } else if depth > 1usize {
-                    match ::sotu::private::MountField::<
-                        door::Door,
-                    >::get_mut(&mut self.door) {
-                        ::core::option::Option::Some(submachine) => {
-                            <door::Door as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
-                                submachine,
-                                inner,
-                                depth - 1usize,
-                                context,
-                            )
-                        }
-                        ::core::option::Option::None => {}
-                    };
-                }
-            }
-            __HouseEntries::__Empty => {}
-        }
+        ::sotu::private::run_entry_effect::<Self>(self, entries, depth, context)
     }
 }
 impl ::sotu::blocking::State<House> for State
@@ -2136,126 +862,16 @@ where
             _ => (true, event),
         }
     }
-    #[allow(unreachable_code)]
     fn __dispatch<'ctx, 'data: 'ctx>(
         &mut self,
         shared_storage: &mut House,
         event: Event,
         context: &mut (),
     ) -> ::sotu::private::Dispatched<House, Event> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Door(node) => {
-                let mount_offset = <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                    door::Door,
-                >>::depth(node);
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) else {
-                    return ::sotu::private::Dispatched {
-                        outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                            mount_offset,
-                        },
-                        event: event,
-                    };
-                };
-                let visited = House::__project_into_door(
-                    event,
-                    |event| {
-                        <door::Door as ::sotu::blocking::IntoStateMachine>::before_dispatch(
-                            submachine,
-                            ::sotu::StateOrSuperstate::State(&*node),
-                            &event,
-                            context,
-                        );
-                        let ::sotu::private::Dispatched { outcome, event } = <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::__dispatch(node, submachine, event, context);
-                        <door::Door as ::sotu::blocking::IntoStateMachine>::after_dispatch(
-                            submachine,
-                            ::sotu::StateOrSuperstate::State(&*node),
-                            &event,
-                            context,
-                        );
-                        (outcome, event)
-                    },
-                );
-                match visited {
-                    ::core::result::Result::Ok((outcome, event)) => {
-                        ::sotu::private::Dispatched {
-                            outcome: match outcome {
-                                ::sotu::private::NodeOutcome::Handled => {
-                                    ::sotu::private::NodeOutcome::Handled
-                                }
-                                ::sotu::private::NodeOutcome::Super => {
-                                    ::sotu::private::NodeOutcome::Super
-                                }
-                                ::sotu::private::NodeOutcome::Transition {
-                                    target,
-                                    kind,
-                                    handler_offset,
-                                    exits: child_exits,
-                                } => {
-                                    ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target::<
-                                            door::Door,
-                                            House,
-                                        >(
-                                            target,
-                                            State::Door,
-                                            1usize,
-                                            |child_entries| __HouseEntries::Door {
-                                                effect: ::core::option::Option::None,
-                                                vertex: ::core::option::Option::None,
-                                                inner: child_entries,
-                                            },
-                                        ),
-                                        kind,
-                                        handler_offset,
-                                        exits: __HouseExits {
-                                            own: ::core::option::Option::None,
-                                            inner: ::core::option::Option::Some(
-                                                __HouseInnerExits::Door(child_exits),
-                                            ),
-                                        },
-                                    }
-                                }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
-                                    match exit_point {}
-                                }
-                                ::sotu::private::NodeOutcome::Terminate {
-                                    exits: child_exits,
-                                    handler_offset,
-                                } => {
-                                    ::sotu::private::NodeOutcome::Terminate {
-                                        exits: __HouseExits {
-                                            own: ::core::option::Option::None,
-                                            inner: ::core::option::Option::Some(
-                                                __HouseInnerExits::Door(child_exits),
-                                            ),
-                                        },
-                                        handler_offset,
-                                    }
-                                }
-                                ::sotu::private::NodeOutcome::DeferToMount {
-                                    mount_offset,
-                                } => {
-                                    ::sotu::private::NodeOutcome::DeferToMount {
-                                        mount_offset,
-                                    }
-                                }
-                            },
-                            event: event,
-                        }
-                    }
-                    ::core::result::Result::Err(event) => {
-                        ::sotu::private::Dispatched {
-                            outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                                mount_offset,
-                            },
-                            event: event,
-                        }
-                    }
-                }
+                __HouseMountDoor::dispatch_state(node, shared_storage, event, context)
             }
             _ => {
                 let outcome = ::sotu::blocking::State::<
@@ -2368,39 +984,9 @@ where
     ) -> <<House as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
         House,
     >>::Entries {
+        use ::sotu::private::mount::MountOps as _;
         match self {
-            Superstate::Door(::sotu::SubmachineNode::Mount) => {
-                let (_, _, child_entries) = ::sotu::private::target_parts::<
-                    door::Door,
-                >(<door::Door as ::sotu::Machine>::initial());
-                ::sotu::private::lift_entries::<
-                    door::Door,
-                    House,
-                >(
-                    child_entries,
-                    |inner| __HouseEntries::Door {
-                        effect: ::core::option::Option::None,
-                        vertex: ::core::option::Option::None,
-                        inner: inner,
-                    },
-                )
-            }
-            Superstate::Door(::sotu::SubmachineNode::Inner(state)) => {
-                let child_entries = <door::Door as ::sotu::private::Submachine>::__superstate_initial_entries(
-                    state,
-                );
-                ::sotu::private::lift_entries::<
-                    door::Door,
-                    House,
-                >(
-                    child_entries,
-                    |inner| __HouseEntries::Door {
-                        effect: ::core::option::Option::None,
-                        vertex: ::core::option::Option::None,
-                        inner: inner,
-                    },
-                )
-            }
+            Superstate::Door(node) => __HouseMountDoor::initial_entries(node),
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
@@ -2439,128 +1025,21 @@ where
             _ => (true, event),
         }
     }
-    #[allow(unreachable_code)]
     fn __dispatch<'ctx, 'data: 'ctx>(
         &mut self,
         shared_storage: &mut House,
         event: Event,
         context: &mut (),
     ) -> ::sotu::private::Dispatched<House, Event> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Door(::sotu::SubmachineNode::Inner(node)) => {
-                let mount_offset = <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::SuperstateExt<door::Door>>::depth(node);
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) else {
-                    return ::sotu::private::Dispatched {
-                        outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                            mount_offset,
-                        },
-                        event: event,
-                    };
-                };
-                let visited = House::__project_into_door(
+                __HouseMountDoor::dispatch_superstate(
+                    node,
+                    shared_storage,
                     event,
-                    |event| {
-                        <door::Door as ::sotu::blocking::IntoStateMachine>::before_dispatch(
-                            submachine,
-                            ::sotu::StateOrSuperstate::Superstate(&*node),
-                            &event,
-                            context,
-                        );
-                        let ::sotu::private::Dispatched { outcome, event } = <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::__dispatch(node, submachine, event, context);
-                        <door::Door as ::sotu::blocking::IntoStateMachine>::after_dispatch(
-                            submachine,
-                            ::sotu::StateOrSuperstate::Superstate(&*node),
-                            &event,
-                            context,
-                        );
-                        (outcome, event)
-                    },
-                );
-                match visited {
-                    ::core::result::Result::Ok((outcome, event)) => {
-                        ::sotu::private::Dispatched {
-                            outcome: match outcome {
-                                ::sotu::private::NodeOutcome::Handled => {
-                                    ::sotu::private::NodeOutcome::Handled
-                                }
-                                ::sotu::private::NodeOutcome::Super => {
-                                    ::sotu::private::NodeOutcome::Super
-                                }
-                                ::sotu::private::NodeOutcome::Transition {
-                                    target,
-                                    kind,
-                                    handler_offset,
-                                    exits: child_exits,
-                                } => {
-                                    ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target::<
-                                            door::Door,
-                                            House,
-                                        >(
-                                            target,
-                                            State::Door,
-                                            1usize,
-                                            |child_entries| __HouseEntries::Door {
-                                                effect: ::core::option::Option::None,
-                                                vertex: ::core::option::Option::None,
-                                                inner: child_entries,
-                                            },
-                                        ),
-                                        kind,
-                                        handler_offset,
-                                        exits: __HouseExits {
-                                            own: ::core::option::Option::None,
-                                            inner: ::core::option::Option::Some(
-                                                __HouseInnerExits::Door(child_exits),
-                                            ),
-                                        },
-                                    }
-                                }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
-                                    match exit_point {}
-                                }
-                                ::sotu::private::NodeOutcome::Terminate {
-                                    exits: child_exits,
-                                    handler_offset,
-                                } => {
-                                    ::sotu::private::NodeOutcome::Terminate {
-                                        exits: __HouseExits {
-                                            own: ::core::option::Option::None,
-                                            inner: ::core::option::Option::Some(
-                                                __HouseInnerExits::Door(child_exits),
-                                            ),
-                                        },
-                                        handler_offset,
-                                    }
-                                }
-                                ::sotu::private::NodeOutcome::DeferToMount {
-                                    mount_offset,
-                                } => {
-                                    ::sotu::private::NodeOutcome::DeferToMount {
-                                        mount_offset,
-                                    }
-                                }
-                            },
-                            event: event,
-                        }
-                    }
-                    ::core::result::Result::Err(event) => {
-                        ::sotu::private::Dispatched {
-                            outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                                mount_offset,
-                            },
-                            event: event,
-                        }
-                    }
-                }
+                    context,
+                )
             }
             _ => {
                 let outcome = ::sotu::blocking::Superstate::<
@@ -2596,31 +1075,6 @@ impl ::sotu::private::Submachine for House {
 }
 impl ::sotu::private::BlockingSubmachine for House {}
 impl ::sotu::private::ExitPointlessSubmachine for House {}
-impl House {
-    #[doc(hidden)]
-    #[allow(unreachable_code)]
-    fn __project_into_door<Visited>(
-        event: Event,
-        visit: impl ::core::ops::FnOnce(
-            <door::Door as ::sotu::private::Submachine>::Event,
-        ) -> (Visited, <door::Door as ::sotu::private::Submachine>::Event),
-    ) -> ::core::result::Result<(Visited, Event), Event> {
-        match <<door::Door as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            Event,
-        >>::project(event) {
-            ::core::result::Result::Ok(child_event) => {
-                let (visited, child_event) = visit(child_event);
-                ::core::result::Result::Ok((
-                    visited,
-                    <<door::Door as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-                        Event,
-                    >>::embed(child_event),
-                ))
-            }
-            ::core::result::Result::Err(event) => ::core::result::Result::Err(event),
-        }
-    }
-}
 #[doc(hidden)]
 pub struct __HouseMountDoor;
 impl ::sotu::private::Mount<House> for __HouseMountDoor

@@ -169,16 +169,8 @@ pub enum Superstate<'sub> {
 }
 impl Superstate<'_> {
     pub fn pumping() -> ::sotu::StateTarget<Station> {
-        ::sotu::private::composite_target::<
-            Station,
-        >(
-            State::Pumping(
-                ::sotu::StateTarget::into_leaf(
-                    <pump::Pump as ::sotu::Machine>::initial(),
-                ),
-            ),
-            1usize,
-        )
+        use ::sotu::private::mount::MountOps as _;
+        __StationMountPumping::initial_target()
     }
     /// Return a target that enters the mounted machine through `entry_point`.
     ///
@@ -191,436 +183,15 @@ impl Superstate<'_> {
     pub fn pumping_via(
         entry_point: <pump::Pump as ::sotu::private::Submachine>::EntryPoint,
     ) -> ::sotu::StateTarget<Station> {
-        let (target, effect) = <pump::Pump as ::sotu::private::Submachine>::__enter(
-            entry_point,
-        );
-        let (leaf, vertex, inner) = ::sotu::private::target_parts::<pump::Pump>(target);
-        ::sotu::private::entry_target::<
-            Station,
-        >(
-            State::Pumping(leaf),
-            1usize,
-            __StationEntries::Pumping {
-                effect: ::core::option::Option::Some(effect),
-                vertex: ::core::option::Option::Some(
-                    ::core::option::Option::unwrap_or(
-                        vertex,
-                        ::core::primitive::usize::MAX,
-                    ),
-                ),
-                inner: inner,
-            },
-        )
-    }
-}
-#[doc(hidden)]
-pub struct __StationMounts;
-#[doc(hidden)]
-pub struct __StationExits<Own, Inner> {
-    pub own: ::core::option::Option<Own>,
-    pub inner: ::core::option::Option<Inner>,
-}
-#[automatically_derived]
-impl<Own: ::core::marker::Copy, Inner: ::core::marker::Copy> ::core::marker::Copy
-for __StationExits<Own, Inner> {}
-#[automatically_derived]
-impl<Own: ::core::clone::Clone, Inner: ::core::clone::Clone> ::core::clone::Clone
-for __StationExits<Own, Inner> {
-    #[inline]
-    fn clone(&self) -> __StationExits<Own, Inner> {
-        __StationExits {
-            own: ::core::clone::Clone::clone(&self.own),
-            inner: ::core::clone::Clone::clone(&self.inner),
-        }
-    }
-}
-#[automatically_derived]
-impl<Own: ::core::cmp::Eq, Inner: ::core::cmp::Eq> ::core::cmp::Eq
-for __StationExits<Own, Inner> {
-    #[inline]
-    #[doc(hidden)]
-    #[coverage(off)]
-    fn assert_receiver_is_total_eq(&self) -> () {
-        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Own>>;
-        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<Inner>>;
-    }
-}
-#[automatically_derived]
-impl<Own, Inner> ::core::marker::StructuralPartialEq for __StationExits<Own, Inner> {}
-#[automatically_derived]
-impl<Own: ::core::cmp::PartialEq, Inner: ::core::cmp::PartialEq> ::core::cmp::PartialEq
-for __StationExits<Own, Inner> {
-    #[inline]
-    fn eq(&self, other: &__StationExits<Own, Inner>) -> bool {
-        self.own == other.own && self.inner == other.inner
-    }
-}
-#[automatically_derived]
-impl<Own: ::core::hash::Hash, Inner: ::core::hash::Hash> ::core::hash::Hash
-for __StationExits<Own, Inner> {
-    #[inline]
-    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
-        ::core::hash::Hash::hash(&self.own, state);
-        ::core::hash::Hash::hash(&self.inner, state)
-    }
-}
-#[automatically_derived]
-impl<Own: ::core::fmt::Debug, Inner: ::core::fmt::Debug> ::core::fmt::Debug
-for __StationExits<Own, Inner> {
-    #[inline]
-    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
-        ::core::fmt::Formatter::debug_struct_field2_finish(
-            f,
-            "__StationExits",
-            "own",
-            &self.own,
-            "inner",
-            &&self.inner,
-        )
-    }
-}
-#[doc(hidden)]
-pub enum __StationInnerExits<Pumping> {
-    Pumping(Pumping),
-}
-#[automatically_derived]
-impl<Pumping: ::core::marker::Copy> ::core::marker::Copy
-for __StationInnerExits<Pumping> {}
-#[automatically_derived]
-impl<Pumping: ::core::clone::Clone> ::core::clone::Clone
-for __StationInnerExits<Pumping> {
-    #[inline]
-    fn clone(&self) -> __StationInnerExits<Pumping> {
-        match self {
-            __StationInnerExits::Pumping(__self_0) => {
-                __StationInnerExits::Pumping(::core::clone::Clone::clone(__self_0))
-            }
-        }
-    }
-}
-#[automatically_derived]
-impl<Pumping: ::core::cmp::Eq> ::core::cmp::Eq for __StationInnerExits<Pumping> {
-    #[inline]
-    #[doc(hidden)]
-    #[coverage(off)]
-    fn assert_receiver_is_total_eq(&self) -> () {
-        let _: ::core::cmp::AssertParamIsEq<Pumping>;
-    }
-}
-#[automatically_derived]
-impl<Pumping> ::core::marker::StructuralPartialEq for __StationInnerExits<Pumping> {}
-#[automatically_derived]
-impl<Pumping: ::core::cmp::PartialEq> ::core::cmp::PartialEq
-for __StationInnerExits<Pumping> {
-    #[inline]
-    fn eq(&self, other: &__StationInnerExits<Pumping>) -> bool {
-        match (self, other) {
-            (
-                __StationInnerExits::Pumping(__self_0),
-                __StationInnerExits::Pumping(__arg1_0),
-            ) => __self_0 == __arg1_0,
-        }
-    }
-}
-#[automatically_derived]
-impl<Pumping: ::core::hash::Hash> ::core::hash::Hash for __StationInnerExits<Pumping> {
-    #[inline]
-    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
-        match self {
-            __StationInnerExits::Pumping(__self_0) => {
-                ::core::hash::Hash::hash(__self_0, state)
-            }
-        }
-    }
-}
-#[automatically_derived]
-impl<Pumping: ::core::fmt::Debug> ::core::fmt::Debug for __StationInnerExits<Pumping> {
-    #[inline]
-    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
-        match self {
-            __StationInnerExits::Pumping(__self_0) => {
-                ::core::fmt::Formatter::debug_tuple_field1_finish(
-                    f,
-                    "Pumping",
-                    &__self_0,
-                )
-            }
-        }
-    }
-}
-#[doc(hidden)]
-pub enum __StationEntries<PumpingEffect, PumpingEntries> {
-    __Empty,
-    Pumping {
-        effect: ::core::option::Option<PumpingEffect>,
-        vertex: ::core::option::Option<::core::primitive::usize>,
-        inner: PumpingEntries,
-    },
-}
-#[automatically_derived]
-impl<
-    PumpingEffect: ::core::marker::Copy,
-    PumpingEntries: ::core::marker::Copy,
-> ::core::marker::Copy for __StationEntries<PumpingEffect, PumpingEntries> {}
-#[automatically_derived]
-impl<
-    PumpingEffect: ::core::clone::Clone,
-    PumpingEntries: ::core::clone::Clone,
-> ::core::clone::Clone for __StationEntries<PumpingEffect, PumpingEntries> {
-    #[inline]
-    fn clone(&self) -> __StationEntries<PumpingEffect, PumpingEntries> {
-        match self {
-            __StationEntries::__Empty => __StationEntries::__Empty,
-            __StationEntries::Pumping {
-                effect: __self_0,
-                vertex: __self_1,
-                inner: __self_2,
-            } => {
-                __StationEntries::Pumping {
-                    effect: ::core::clone::Clone::clone(__self_0),
-                    vertex: ::core::clone::Clone::clone(__self_1),
-                    inner: ::core::clone::Clone::clone(__self_2),
-                }
-            }
-        }
-    }
-}
-#[automatically_derived]
-impl<PumpingEffect: ::core::cmp::Eq, PumpingEntries: ::core::cmp::Eq> ::core::cmp::Eq
-for __StationEntries<PumpingEffect, PumpingEntries> {
-    #[inline]
-    #[doc(hidden)]
-    #[coverage(off)]
-    fn assert_receiver_is_total_eq(&self) -> () {
-        let _: ::core::cmp::AssertParamIsEq<::core::option::Option<PumpingEffect>>;
-        let _: ::core::cmp::AssertParamIsEq<
-            ::core::option::Option<::core::primitive::usize>,
-        >;
-        let _: ::core::cmp::AssertParamIsEq<PumpingEntries>;
-    }
-}
-#[automatically_derived]
-impl<PumpingEffect, PumpingEntries> ::core::marker::StructuralPartialEq
-for __StationEntries<PumpingEffect, PumpingEntries> {}
-#[automatically_derived]
-impl<
-    PumpingEffect: ::core::cmp::PartialEq,
-    PumpingEntries: ::core::cmp::PartialEq,
-> ::core::cmp::PartialEq for __StationEntries<PumpingEffect, PumpingEntries> {
-    #[inline]
-    fn eq(&self, other: &__StationEntries<PumpingEffect, PumpingEntries>) -> bool {
-        let __self_discr = ::core::intrinsics::discriminant_value(self);
-        let __arg1_discr = ::core::intrinsics::discriminant_value(other);
-        __self_discr == __arg1_discr
-            && match (self, other) {
-                (
-                    __StationEntries::Pumping {
-                        effect: __self_0,
-                        vertex: __self_1,
-                        inner: __self_2,
-                    },
-                    __StationEntries::Pumping {
-                        effect: __arg1_0,
-                        vertex: __arg1_1,
-                        inner: __arg1_2,
-                    },
-                ) => __self_0 == __arg1_0 && __self_1 == __arg1_1 && __self_2 == __arg1_2,
-                _ => true,
-            }
-    }
-}
-#[automatically_derived]
-impl<
-    PumpingEffect: ::core::hash::Hash,
-    PumpingEntries: ::core::hash::Hash,
-> ::core::hash::Hash for __StationEntries<PumpingEffect, PumpingEntries> {
-    #[inline]
-    fn hash<__H: ::core::hash::Hasher>(&self, state: &mut __H) -> () {
-        let __self_discr = ::core::intrinsics::discriminant_value(self);
-        ::core::hash::Hash::hash(&__self_discr, state);
-        match self {
-            __StationEntries::Pumping {
-                effect: __self_0,
-                vertex: __self_1,
-                inner: __self_2,
-            } => {
-                ::core::hash::Hash::hash(__self_0, state);
-                ::core::hash::Hash::hash(__self_1, state);
-                ::core::hash::Hash::hash(__self_2, state)
-            }
-            _ => {}
-        }
-    }
-}
-#[automatically_derived]
-impl<
-    PumpingEffect: ::core::fmt::Debug,
-    PumpingEntries: ::core::fmt::Debug,
-> ::core::fmt::Debug for __StationEntries<PumpingEffect, PumpingEntries> {
-    #[inline]
-    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
-        match self {
-            __StationEntries::__Empty => ::core::fmt::Formatter::write_str(f, "__Empty"),
-            __StationEntries::Pumping {
-                effect: __self_0,
-                vertex: __self_1,
-                inner: __self_2,
-            } => {
-                ::core::fmt::Formatter::debug_struct_field3_finish(
-                    f,
-                    "Pumping",
-                    "effect",
-                    __self_0,
-                    "vertex",
-                    __self_1,
-                    "inner",
-                    &__self_2,
-                )
-            }
-        }
-    }
-}
-impl ::sotu::private::Mounts<Station> for __StationMounts {
-    type Exits = __StationExits<
-        <Station as ::sotu::Machine>::Effect,
-        __StationInnerExits<
-            <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                pump::Pump,
-            >>::Exits,
-        >,
-    >;
-    fn exits(effect: <Station as ::sotu::Machine>::Effect) -> Self::Exits {
-        __StationExits {
-            own: ::core::option::Option::Some(effect),
-            inner: ::core::option::Option::None,
-        }
-    }
-    fn empty_exits() -> Self::Exits {
-        __StationExits {
-            own: ::core::option::Option::None,
-            inner: ::core::option::Option::None,
-        }
-    }
-    fn own_effect(
-        exits: &Self::Exits,
-    ) -> ::core::option::Option<&<Station as ::sotu::Machine>::Effect> {
-        exits.own.as_ref()
-    }
-    fn clear_own_effect(exits: &mut Self::Exits) {
-        exits.own = ::core::option::Option::None;
-    }
-    fn has_due_exit(
-        exits: &Self::Exits,
-        progress: ::sotu::private::ExitProgress,
-    ) -> bool {
-        let inner_is_due = match &exits.inner {
-            ::core::option::Option::Some(__StationInnerExits::Pumping(child_exits)) => {
-                progress.active_depth >= 1usize
-                    && <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                        pump::Pump,
-                    >>::has_due_exit(
-                        child_exits,
-                        ::sotu::private::ExitProgress {
-                            active_depth: progress.active_depth.saturating_sub(1usize),
-                            boundary_depth: progress
-                                .boundary_depth
-                                .saturating_sub(1usize),
-                            outermost: progress.outermost && exits.own.is_none(),
-                        },
-                    )
-            }
-            ::core::option::Option::None => false,
-        };
-        inner_is_due || (exits.own.is_some() && progress.own_effect_is_due())
-    }
-    fn is_spent(exits: &Self::Exits) -> bool {
-        exits.own.is_none()
-            && match &exits.inner {
-                ::core::option::Option::Some(
-                    __StationInnerExits::Pumping(child_exits),
-                ) => {
-                    <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                        pump::Pump,
-                    >>::is_spent(child_exits)
-                }
-                ::core::option::Option::None => true,
-            }
-    }
-    type Entries = __StationEntries<
-        <pump::Pump as ::sotu::Machine>::Effect,
-        <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-            pump::Pump,
-        >>::Entries,
-    >;
-    fn no_entries() -> Self::Entries {
-        __StationEntries::__Empty
-    }
-    fn has_no_entries(entries: &Self::Entries) -> bool {
-        #[allow(non_exhaustive_omitted_patterns)]
-        match entries {
-            __StationEntries::__Empty => true,
-            _ => false,
-        }
-    }
-    fn merge_entries(entries: &mut Self::Entries, added: Self::Entries) {
-        if #[allow(non_exhaustive_omitted_patterns)]
-        match entries {
-            __StationEntries::__Empty => true,
-            _ => false,
-        } {
-            *entries = added;
-        } else {
-            match (entries, added) {
-                (
-                    __StationEntries::Pumping { inner: current, .. },
-                    __StationEntries::Pumping { inner: added_inner, .. },
-                ) => {
-                    <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                        pump::Pump,
-                    >>::merge_entries(current, added_inner)
-                }
-                _ => {}
-            }
-        }
-    }
-    fn entry_step(
-        entries: &Self::Entries,
-        depth: usize,
-        vertex_depth: usize,
-        leaf_depth: usize,
-    ) -> ::sotu::private::EntryStep {
-        match entries {
-            __StationEntries::Pumping {
-                effect: ::core::option::Option::Some(_),
-                ..
-            } if depth == 1usize => ::sotu::private::EntryStep::EntryEffect,
-            __StationEntries::Pumping {
-                vertex: child_vertex,
-                inner: inner,
-                ..
-            } if depth > 1usize => {
-                <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                    pump::Pump,
-                >>::entry_step(
-                    inner,
-                    depth - 1usize,
-                    child_vertex.unwrap_or(vertex_depth.saturating_sub(1usize)),
-                    leaf_depth - 1usize,
-                )
-            }
-            _ => {
-                <() as ::sotu::private::Mounts<
-                    Station,
-                >>::entry_step(&(), depth, vertex_depth, leaf_depth)
-            }
-        }
+        use ::sotu::private::mount::MountOps as _;
+        __StationMountPumping::entry_point_target(entry_point)
     }
 }
 impl ::sotu::Machine for Station {
     type State = State;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
-    type Mounts = __StationMounts;
+    type Mounts = (__StationMountPumping, ());
     fn initial() -> ::sotu::StateTarget<Self> {
         ::core::convert::Into::into(Superstate::pumping())
     }
@@ -652,49 +223,7 @@ where
         progress: ::sotu::private::ExitProgress,
         context: &mut (),
     ) {
-        match &mut exits.inner {
-            ::core::option::Option::Some(__StationInnerExits::Pumping(child_exits)) => {
-                let child_progress = ::sotu::private::ExitProgress {
-                    active_depth: progress.active_depth.saturating_sub(1usize),
-                    boundary_depth: progress.boundary_depth.saturating_sub(1usize),
-                    outermost: progress.outermost && exits.own.is_none(),
-                };
-                if progress.active_depth >= 1usize
-                    && <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                        pump::Pump,
-                    >>::has_due_exit(child_exits, child_progress)
-                {
-                    match ::sotu::private::MountField::<
-                        pump::Pump,
-                    >::get_mut(&mut self.pump) {
-                        ::core::option::Option::Some(submachine) => {
-                            <pump::Pump as ::sotu::blocking::IntoStateMachine>::__run_next_due_exit(
-                                submachine,
-                                child_exits,
-                                child_progress,
-                                context,
-                            );
-                            if <<pump::Pump as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
-                                pump::Pump,
-                            >>::is_spent(child_exits) {
-                                exits.inner = ::core::option::Option::None;
-                            }
-                        }
-                        ::core::option::Option::None => {
-                            exits.inner = ::core::option::Option::None;
-                        }
-                    }
-                    return;
-                }
-            }
-            ::core::option::Option::None => {}
-        }
-        if progress.own_effect_is_due() {
-            if let ::core::option::Option::Some(effect) = &exits.own {
-                ::sotu::blocking::IntoStateMachine::call_effect(self, effect, context);
-                exits.own = ::core::option::Option::None;
-            }
-        }
+        ::sotu::private::run_next_due_exit::<Self>(self, exits, progress, context)
     }
     #[doc(hidden)]
     fn __run_entry_effect<'ctx, 'data: 'ctx>(
@@ -705,42 +234,7 @@ where
         depth: usize,
         context: &mut (),
     ) {
-        match entries {
-            __StationEntries::Pumping { effect: effect_slot, inner: inner, .. } => {
-                if depth == 1usize {
-                    if let ::core::option::Option::Some(effect) = effect_slot {
-                        match ::sotu::private::MountField::<
-                            pump::Pump,
-                        >::get_mut(&mut self.pump) {
-                            ::core::option::Option::Some(submachine) => {
-                                <pump::Pump as ::sotu::blocking::IntoStateMachine>::call_effect(
-                                    submachine,
-                                    effect,
-                                    context,
-                                )
-                            }
-                            ::core::option::Option::None => {}
-                        };
-                        *effect_slot = ::core::option::Option::None;
-                    }
-                } else if depth > 1usize {
-                    match ::sotu::private::MountField::<
-                        pump::Pump,
-                    >::get_mut(&mut self.pump) {
-                        ::core::option::Option::Some(submachine) => {
-                            <pump::Pump as ::sotu::blocking::IntoStateMachine>::__run_entry_effect(
-                                submachine,
-                                inner,
-                                depth - 1usize,
-                                context,
-                            )
-                        }
-                        ::core::option::Option::None => {}
-                    };
-                }
-            }
-            __StationEntries::__Empty => {}
-        }
+        ::sotu::private::run_entry_effect::<Self>(self, entries, depth, context)
     }
 }
 impl ::sotu::blocking::State<Station> for State
@@ -811,126 +305,21 @@ where
             _ => (true, event),
         }
     }
-    #[allow(unreachable_code)]
     fn __dispatch<'ctx, 'data: 'ctx>(
         &mut self,
         shared_storage: &mut Station,
         event: (),
         context: &mut (),
     ) -> ::sotu::private::Dispatched<Station, ()> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Pumping(node) => {
-                let mount_offset = <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                    pump::Pump,
-                >>::depth(node);
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) else {
-                    return ::sotu::private::Dispatched {
-                        outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                            mount_offset,
-                        },
-                        event: event,
-                    };
-                };
-                let visited = Station::__project_into_pumping(
+                __StationMountPumping::dispatch_state(
+                    node,
+                    shared_storage,
                     event,
-                    |event| {
-                        <pump::Pump as ::sotu::blocking::IntoStateMachine>::before_dispatch(
-                            submachine,
-                            ::sotu::StateOrSuperstate::State(&*node),
-                            &event,
-                            context,
-                        );
-                        let ::sotu::private::Dispatched { outcome, event } = <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            pump::Pump,
-                        >>::__dispatch(node, submachine, event, context);
-                        <pump::Pump as ::sotu::blocking::IntoStateMachine>::after_dispatch(
-                            submachine,
-                            ::sotu::StateOrSuperstate::State(&*node),
-                            &event,
-                            context,
-                        );
-                        (outcome, event)
-                    },
-                );
-                match visited {
-                    ::core::result::Result::Ok((outcome, event)) => {
-                        ::sotu::private::Dispatched {
-                            outcome: match outcome {
-                                ::sotu::private::NodeOutcome::Handled => {
-                                    ::sotu::private::NodeOutcome::Handled
-                                }
-                                ::sotu::private::NodeOutcome::Super => {
-                                    ::sotu::private::NodeOutcome::Super
-                                }
-                                ::sotu::private::NodeOutcome::Transition {
-                                    target,
-                                    kind,
-                                    handler_offset,
-                                    exits: child_exits,
-                                } => {
-                                    ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target::<
-                                            pump::Pump,
-                                            Station,
-                                        >(
-                                            target,
-                                            State::Pumping,
-                                            1usize,
-                                            |child_entries| __StationEntries::Pumping {
-                                                effect: ::core::option::Option::None,
-                                                vertex: ::core::option::Option::None,
-                                                inner: child_entries,
-                                            },
-                                        ),
-                                        kind,
-                                        handler_offset,
-                                        exits: __StationExits {
-                                            own: ::core::option::Option::None,
-                                            inner: ::core::option::Option::Some(
-                                                __StationInnerExits::Pumping(child_exits),
-                                            ),
-                                        },
-                                    }
-                                }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
-                                    match exit_point {}
-                                }
-                                ::sotu::private::NodeOutcome::Terminate {
-                                    exits: child_exits,
-                                    handler_offset,
-                                } => {
-                                    ::sotu::private::NodeOutcome::Terminate {
-                                        exits: __StationExits {
-                                            own: ::core::option::Option::None,
-                                            inner: ::core::option::Option::Some(
-                                                __StationInnerExits::Pumping(child_exits),
-                                            ),
-                                        },
-                                        handler_offset,
-                                    }
-                                }
-                                ::sotu::private::NodeOutcome::DeferToMount {
-                                    mount_offset,
-                                } => {
-                                    ::sotu::private::NodeOutcome::DeferToMount {
-                                        mount_offset,
-                                    }
-                                }
-                            },
-                            event: event,
-                        }
-                    }
-                    ::core::result::Result::Err(event) => {
-                        ::sotu::private::Dispatched {
-                            outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                                mount_offset,
-                            },
-                            event: event,
-                        }
-                    }
-                }
+                    context,
+                )
             }
             _ => {
                 let outcome = ::sotu::blocking::State::<
@@ -1045,39 +434,9 @@ where
     ) -> <<Station as ::sotu::Machine>::Mounts as ::sotu::private::Mounts<
         Station,
     >>::Entries {
+        use ::sotu::private::mount::MountOps as _;
         match self {
-            Superstate::Pumping(::sotu::SubmachineNode::Mount) => {
-                let (_, _, child_entries) = ::sotu::private::target_parts::<
-                    pump::Pump,
-                >(<pump::Pump as ::sotu::Machine>::initial());
-                ::sotu::private::lift_entries::<
-                    pump::Pump,
-                    Station,
-                >(
-                    child_entries,
-                    |inner| __StationEntries::Pumping {
-                        effect: ::core::option::Option::None,
-                        vertex: ::core::option::Option::None,
-                        inner: inner,
-                    },
-                )
-            }
-            Superstate::Pumping(::sotu::SubmachineNode::Inner(state)) => {
-                let child_entries = <pump::Pump as ::sotu::private::Submachine>::__superstate_initial_entries(
-                    state,
-                );
-                ::sotu::private::lift_entries::<
-                    pump::Pump,
-                    Station,
-                >(
-                    child_entries,
-                    |inner| __StationEntries::Pumping {
-                        effect: ::core::option::Option::None,
-                        vertex: ::core::option::Option::None,
-                        inner: inner,
-                    },
-                )
-            }
+            Superstate::Pumping(node) => __StationMountPumping::initial_entries(node),
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
@@ -1116,128 +475,21 @@ where
             _ => (true, event),
         }
     }
-    #[allow(unreachable_code)]
     fn __dispatch<'ctx, 'data: 'ctx>(
         &mut self,
         shared_storage: &mut Station,
         event: (),
         context: &mut (),
     ) -> ::sotu::private::Dispatched<Station, ()> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Pumping(::sotu::SubmachineNode::Inner(node)) => {
-                let mount_offset = <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::SuperstateExt<pump::Pump>>::depth(node);
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) else {
-                    return ::sotu::private::Dispatched {
-                        outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                            mount_offset,
-                        },
-                        event: event,
-                    };
-                };
-                let visited = Station::__project_into_pumping(
+                __StationMountPumping::dispatch_superstate(
+                    node,
+                    shared_storage,
                     event,
-                    |event| {
-                        <pump::Pump as ::sotu::blocking::IntoStateMachine>::before_dispatch(
-                            submachine,
-                            ::sotu::StateOrSuperstate::Superstate(&*node),
-                            &event,
-                            context,
-                        );
-                        let ::sotu::private::Dispatched { outcome, event } = <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            pump::Pump,
-                        >>::__dispatch(node, submachine, event, context);
-                        <pump::Pump as ::sotu::blocking::IntoStateMachine>::after_dispatch(
-                            submachine,
-                            ::sotu::StateOrSuperstate::Superstate(&*node),
-                            &event,
-                            context,
-                        );
-                        (outcome, event)
-                    },
-                );
-                match visited {
-                    ::core::result::Result::Ok((outcome, event)) => {
-                        ::sotu::private::Dispatched {
-                            outcome: match outcome {
-                                ::sotu::private::NodeOutcome::Handled => {
-                                    ::sotu::private::NodeOutcome::Handled
-                                }
-                                ::sotu::private::NodeOutcome::Super => {
-                                    ::sotu::private::NodeOutcome::Super
-                                }
-                                ::sotu::private::NodeOutcome::Transition {
-                                    target,
-                                    kind,
-                                    handler_offset,
-                                    exits: child_exits,
-                                } => {
-                                    ::sotu::private::NodeOutcome::Transition {
-                                        target: ::sotu::private::lift_target::<
-                                            pump::Pump,
-                                            Station,
-                                        >(
-                                            target,
-                                            State::Pumping,
-                                            1usize,
-                                            |child_entries| __StationEntries::Pumping {
-                                                effect: ::core::option::Option::None,
-                                                vertex: ::core::option::Option::None,
-                                                inner: child_entries,
-                                            },
-                                        ),
-                                        kind,
-                                        handler_offset,
-                                        exits: __StationExits {
-                                            own: ::core::option::Option::None,
-                                            inner: ::core::option::Option::Some(
-                                                __StationInnerExits::Pumping(child_exits),
-                                            ),
-                                        },
-                                    }
-                                }
-                                ::sotu::private::NodeOutcome::ExitPoint(exit_point, _) => {
-                                    match exit_point {}
-                                }
-                                ::sotu::private::NodeOutcome::Terminate {
-                                    exits: child_exits,
-                                    handler_offset,
-                                } => {
-                                    ::sotu::private::NodeOutcome::Terminate {
-                                        exits: __StationExits {
-                                            own: ::core::option::Option::None,
-                                            inner: ::core::option::Option::Some(
-                                                __StationInnerExits::Pumping(child_exits),
-                                            ),
-                                        },
-                                        handler_offset,
-                                    }
-                                }
-                                ::sotu::private::NodeOutcome::DeferToMount {
-                                    mount_offset,
-                                } => {
-                                    ::sotu::private::NodeOutcome::DeferToMount {
-                                        mount_offset,
-                                    }
-                                }
-                            },
-                            event: event,
-                        }
-                    }
-                    ::core::result::Result::Err(event) => {
-                        ::sotu::private::Dispatched {
-                            outcome: ::sotu::private::NodeOutcome::DeferToMount {
-                                mount_offset,
-                            },
-                            event: event,
-                        }
-                    }
-                }
+                    context,
+                )
             }
             _ => {
                 let outcome = ::sotu::blocking::Superstate::<
@@ -1273,31 +525,6 @@ impl ::sotu::private::Submachine for Station {
 }
 impl ::sotu::private::BlockingSubmachine for Station {}
 impl ::sotu::private::ExitPointlessSubmachine for Station {}
-impl Station {
-    #[doc(hidden)]
-    #[allow(unreachable_code)]
-    fn __project_into_pumping<Visited>(
-        event: (),
-        visit: impl ::core::ops::FnOnce(
-            <pump::Pump as ::sotu::private::Submachine>::Event,
-        ) -> (Visited, <pump::Pump as ::sotu::private::Submachine>::Event),
-    ) -> ::core::result::Result<(Visited, ()), ()> {
-        match <<pump::Pump as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-            (),
-        >>::project(event) {
-            ::core::result::Result::Ok(child_event) => {
-                let (visited, child_event) = visit(child_event);
-                ::core::result::Result::Ok((
-                    visited,
-                    <<pump::Pump as ::sotu::private::Submachine>::Event as ::sotu::event::SubEvent<
-                        (),
-                    >>::embed(child_event),
-                ))
-            }
-            ::core::result::Result::Err(event) => ::core::result::Result::Err(event),
-        }
-    }
-}
 #[doc(hidden)]
 pub struct __StationMountPumping;
 impl ::sotu::private::Mount<Station> for __StationMountPumping

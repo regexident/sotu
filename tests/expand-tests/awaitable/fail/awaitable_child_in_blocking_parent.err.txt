@@ -1,4 +1,66 @@
 error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+  7 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: add `awaitable` to the parent's `#[state_machine]`
+    = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 30 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+    = note: required for `(__HallMountLoading, ())` to implement `Mounts<Hall>`
+note: required by a bound in `sotu::Machine::Mounts`
+   --> /src/machine.rs:<ROW>:<COL>
+    |
+137 |     type Mounts: crate::private::Mounts<Self>;
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Machine::Mounts`
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+  7 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: add `awaitable` to the parent's `#[state_machine]`
+    = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 30 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<Hall>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+note: required by a bound in `From`
+   --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
+    |
+587 | pub const trait From<T>: Sized {
+    |                          ^^^^^ required by this bound in `From`
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 30 |     #[submachine(machine = door::Door, field = door)]
@@ -60,6 +122,35 @@ note: required by a bound in `Submachine::Mode`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+  7 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: add `awaitable` to the parent's `#[state_machine]`
+    = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 30 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<Hall>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: only the last element of a tuple may have a dynamically sized type
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
@@ -117,6 +208,35 @@ note: required by a bound in `BlockingSubmachine`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+  7 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: add `awaitable` to the parent's `#[state_machine]`
+    = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 30 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<Hall>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: the return type of a function must have a statically known size
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
@@ -142,144 +262,161 @@ note: required for `Hall` to implement `sotu::blocking::IntoStateMachine`
    = note: required for `Blocking` to implement `ModeTypes<Hall>`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0308]: mismatched types
+error[E0277]: the trait bound `Target<Hall>: From<&StateTarget<Hall>>` is not satisfied
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+   |
+27 |         Transition(Superstate::loading().into(), ())
+   |                                          ^^^^ the trait `From<&StateTarget<Hall>>` is not implemented for `Target<Hall>`
+   |
+   = help: the trait `From<&StateTarget<Hall>>` is not implemented for `Target<Hall>`
+           but trait `From<State>` is implemented for it
+   = help: for that trait implementation, expected `State`, found `&StateTarget<Hall>`
+   = note: required for `&StateTarget<Hall>` to implement `Into<Target<Hall>>`
+
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 27 |         Transition(Superstate::loading().into(), ())
+    |                    ^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+  7 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: add `awaitable` to the parent's `#[state_machine]`
+    = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>`
    --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
     |
  23 | #[state_machine(initial = State::idle())]
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    | |
-    | expected `&mut ...`, found `&mut ()`
-    | arguments to this function are incorrect
+...
+ 30 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<Hall>`
+   --> /src/outcome.rs:<ROW>:<COL>
     |
-    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-               found mutable reference `&mut ()`
-    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-    |
-133 |     fn __run_next_due_exit<'ctx, 'data: 'ctx>(
-    |        ^^^^^^^^^^^^^^^^^^^
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: the return type of a function must have a statically known size
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0308]: mismatched types
-   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
-    |
- 23 | #[state_machine(initial = State::idle())]
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    | |
-    | expected `&mut ...`, found `&mut ()`
-    | arguments to this function are incorrect
-    |
-    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-               found mutable reference `&mut ()`
-    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-    |
-109 |     fn call_effect<'ctx, 'data: 'ctx>(
-    |        ^^^^^^^^^^^
-    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
-   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
-    |
- 23 | #[state_machine(initial = State::idle())]
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    | |
-    | expected `&mut ...`, found `&mut ()`
-    | arguments to this function are incorrect
-    |
-    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-               found mutable reference `&mut ()`
-    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
-    |
-122 |     fn __run_entry_effect<'ctx, 'data: 'ctx>(
-    |        ^^^^^^^^^^^^^^^^^^
-    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
+error[E0599]: the function or associated item `initial_target` exists for struct `__HallMountLoading`, but its trait bounds were not satisfied
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    | |
-   | expected `&mut ...`, found `&mut ()`
-   | arguments to this function are incorrect
+   | function or associated item cannot be called on `__HallMountLoading` due to unsatisfied trait bounds
+   | function or associated item `initial_target` not found for this struct because it doesn't satisfy `__HallMountLoading: MountOps<_>` or `__HallMountLoading: sotu::private::Mount<_>`
    |
-   = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-              found mutable reference `&mut ()`
-   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()`
-   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
+   = note: the following trait bounds were not satisfied:
+           `__HallMountLoading: sotu::private::Mount<_>`
+           which is required by `__HallMountLoading: MountOps<_>`
+           `&__HallMountLoading: sotu::private::Mount<_>`
+           which is required by `&__HallMountLoading: MountOps<_>`
+           `&mut __HallMountLoading: sotu::private::Mount<_>`
+           which is required by `&mut __HallMountLoading: MountOps<_>`
+note: the trait `sotu::private::Mount` must be implemented
+  --> /src/private/mount.rs:<ROW>:<COL>
    |
-43 |     fn before_dispatch<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^^^^^^
+72 | pub trait Mount<P: Submachine> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: items from traits can only be used if the trait is implemented and in scope
+   = note: the following trait defines an item `initial_target`, perhaps you need to implement it:
+           candidate #1: `MountOps`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0308]: mismatched types
-   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
-    |
- 23 | #[state_machine(initial = State::idle())]
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    | |
-    | expected `&mut ...`, found `&mut ()`
-    | arguments to this function are incorrect
-    |
-    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-               found mutable reference `&mut ()`
-    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()`
-    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-   --> /src/blocking/state.rs:<ROW>:<COL>
-    |
-100 |     fn __dispatch<'ctx, 'data: 'ctx>(
-    |        ^^^^^^^^^^
-    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
+error[E0599]: the function or associated item `entry_point_target` exists for struct `__HallMountLoading`, but its trait bounds were not satisfied
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
    |
 23 | #[state_machine(initial = State::idle())]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    | |
-   | expected `&mut ...`, found `&mut ()`
-   | arguments to this function are incorrect
+   | function or associated item cannot be called on `__HallMountLoading` due to unsatisfied trait bounds
+   | function or associated item `entry_point_target` not found for this struct because it doesn't satisfy `__HallMountLoading: MountOps<_>` or `__HallMountLoading: sotu::private::Mount<_>`
    |
-   = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-              found mutable reference `&mut ()`
-   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()`
-   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-  --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
+   = note: the following trait bounds were not satisfied:
+           `__HallMountLoading: sotu::private::Mount<_>`
+           which is required by `__HallMountLoading: MountOps<_>`
+           `&__HallMountLoading: sotu::private::Mount<_>`
+           which is required by `&__HallMountLoading: MountOps<_>`
+           `&mut __HallMountLoading: sotu::private::Mount<_>`
+           which is required by `&mut __HallMountLoading: MountOps<_>`
+note: the trait `sotu::private::Mount` must be implemented
+  --> /src/private/mount.rs:<ROW>:<COL>
    |
-52 |     fn after_dispatch<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^^^^^
+72 | pub trait Mount<P: Submachine> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: items from traits can only be used if the trait is implemented and in scope
+   = note: the following trait defines an item `entry_point_target`, perhaps you need to implement it:
+           candidate #1: `MountOps`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0308]: mismatched types
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+  7 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: add `awaitable` to the parent's `#[state_machine]`
+    = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>`
    --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
     |
  23 | #[state_machine(initial = State::idle())]
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    | |
-    | expected `&mut ...`, found `&mut ()`
-    | arguments to this function are incorrect
+...
+ 30 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<Hall>`
+   --> /src/outcome.rs:<ROW>:<COL>
     |
-    = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-               found mutable reference `&mut ()`
-    = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()`
-    = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-   --> /src/blocking/superstate.rs:<ROW>:<COL>
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+note: required by a bound in `into`
+   --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
     |
-125 |     fn __dispatch<'ctx, 'data: 'ctx>(
-    |        ^^^^^^^^^^
+451 | pub const trait Into<T>: Sized {
+    |                      ^ required by this bound in `Into::into`
+...
+455 |     fn into(self) -> T;
+    |        ---- required by a bound in this associated function
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+  7 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: add `awaitable` to the parent's `#[state_machine]`
+    = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>`
+   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+    |
+ 23 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 30 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<Hall>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: all function arguments must have a statically known size
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
@@ -302,6 +439,52 @@ note: method defined here
    |        ^^^
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-Some errors have detailed explanations: E0277, E0308.
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+   |
+31 |     fn loading() -> Outcome<Self> {
+   |                     ^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+   |
+ 7 |     pub struct Door;
+   |     ^^^^^^^^^^^^^^^
+   = note: add `awaitable` to the parent's `#[state_machine]`
+   = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>`
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+   |
+23 | #[state_machine(initial = State::idle())]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+30 |     #[submachine(machine = door::Door, field = door)]
+   |                            ---- unsatisfied trait bound introduced here
+   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+   |
+23 | #[state_machine(initial = State::idle())]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `BlockingSubmachine` is not implemented for `Door`
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+   |
+ 7 |     pub struct Door;
+   |     ^^^^^^^^^^^^^^^
+   = note: add `awaitable` to the parent's `#[state_machine]`
+   = help: the trait `BlockingSubmachine` is implemented for `Hall`
+note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>`
+  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
+   |
+23 | #[state_machine(initial = State::idle())]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+30 |     #[submachine(machine = door::Door, field = door)]
+   |                            ---- unsatisfied trait bound introduced here
+   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+Some errors have detailed explanations: E0277, E0308, E0599.
 For more information about an error, try `rustc --explain E0277`.
 error: could not compile `<CRATE>` (bin "<BIN>") due to <N> previous errors
