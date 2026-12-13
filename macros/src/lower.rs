@@ -34,32 +34,6 @@ pub(crate) struct Ir {
     pub(crate) superstate: Option<SuperstateIr>,
     /// The mounted submachines in declaration order.
     pub(crate) mounts: Vec<MountIr>,
-    /// The hidden types that carry the effects of the transitions of the
-    /// machine, or `None` if it has no mounts and `()` serves as its mount
-    /// set.
-    pub(crate) exit_records: Option<ExitRecordIr>,
-}
-
-/// The hidden types that carry the effects of the transitions of a machine with
-/// mounts.
-pub(crate) struct ExitRecordIr {
-    /// The visibility of the types, which is that of the state enum.
-    pub(crate) visibility: Visibility,
-    /// The names of the types.
-    pub(crate) names: ExitRecordNames,
-}
-
-/// The names of the types that carry the effects of the transitions of a
-/// machine.
-pub(crate) struct ExitRecordNames {
-    /// The mount set, which implements `sotu::private::Mounts`.
-    pub(crate) mounts: Ident,
-    /// The record of one transition.
-    pub(crate) exits: Ident,
-    /// The enum of the records of the mounted machines.
-    pub(crate) inner_exits: Ident,
-    /// The record of the entry effects that a target carries.
-    pub(crate) entries: Ident,
 }
 
 /// A submachine mounted as a composite node.
@@ -102,13 +76,6 @@ pub(crate) struct MountIr {
     /// The exit point handler that answers an exit of the child with an outcome of
     /// the parent, or `None` if the child can not exit.
     pub(crate) exit_point_handler: Option<MountActionIr>,
-    /// The hidden associated function of the shared storage that projects a
-    /// parent event into the child's event type for the duration of a visit.
-    pub(crate) projection: Ident,
-    /// The hidden associated function of the shared storage that projects a
-    /// parent event for a visit that awaits the child, which only an
-    /// awaitable parent generates.
-    pub(crate) awaited_projection: Ident,
     /// The node enclosing the mount node, or `None` for a top-level mount.
     pub(crate) parent: Option<ParentIr>,
     /// The depth of the mount node, counting itself, where a top-level mount
@@ -517,32 +484,14 @@ pub(crate) fn lower(model: &Model) -> Ir {
             .enumerate()
             .map(|(position, mount)| lower_mount(model, mount, position))
             .collect(),
-        exit_records: (!model.mounts.is_empty()).then(|| ExitRecordIr {
-            visibility: model.visibility.clone(),
-            names: ExitRecordNames::of(&model.shared_storage),
-        }),
     }
 }
 
-// MARK: Exit Records
-
-impl ExitRecordNames {
-    /// Derive the names from the last path segment of `shared_storage`, so
-    /// machines whose storage types differ in that segment can share a module.
-    pub(crate) fn of(shared_storage: &Type) -> Self {
-        let name = machine_name(shared_storage);
-
-        Self {
-            mounts: format_ident!("__{name}Mounts"),
-            exits: format_ident!("__{name}Exits"),
-            inner_exits: format_ident!("__{name}InnerExits"),
-            entries: format_ident!("__{name}Entries"),
-        }
-    }
-}
+// MARK: Hidden Type Names
 
 /// Return the last path segment of `shared_storage`, which the names of the
-/// hidden types of a machine derive from.
+/// hidden types of a machine derive from, so machines whose storage types
+/// differ in that segment can share a module.
 pub(crate) fn machine_name(shared_storage: &Type) -> Ident {
     let mut ty = shared_storage;
 
@@ -591,8 +540,6 @@ fn lower_mount(model: &Model, mount: &MountModel, position: usize) -> MountIr {
         entry_action: lower_mount_action(&model.actions, mount.entry_action.as_ref()),
         exit_action: lower_mount_action(&model.actions, mount.exit_action.as_ref()),
         exit_point_handler: lower_exit_point_handler(model, mount.exit_point_handler.as_ref()),
-        projection: format_ident!("__project_into_{}", mount.constructor),
-        awaited_projection: format_ident!("__project_awaited_into_{}", mount.constructor),
         parent: parent.map(|parent| lower_parent(parent, |_| None)),
         depth: node_depth(model, mount.superstate.as_ref()),
         boundary: format_ident!("__{machine_name}Mount{variant}"),
