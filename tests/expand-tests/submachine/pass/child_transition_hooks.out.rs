@@ -1462,6 +1462,66 @@ impl Station {
         }
     }
 }
+#[doc(hidden)]
+pub struct __StationMountPumping;
+impl ::sotu::private::Mount<Station> for __StationMountPumping
+where
+    pump::Pump: ::sotu::private::BlockingSubmachine,
+    pump::Pump: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = pump::Pump;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(
+        shared_storage: &mut Station,
+    ) -> ::core::option::Option<&mut pump::Pump> {
+        ::sotu::private::MountField::<pump::Pump>::get_mut(&mut shared_storage.pump)
+    }
+    fn release(shared_storage: &mut Station) {
+        ::sotu::private::MountField::<pump::Pump>::release(&mut shared_storage.pump);
+    }
+    fn wrap_state(
+        state: <pump::Pump as ::sotu::Machine>::State,
+    ) -> <Station as ::sotu::Machine>::State {
+        State::Pumping(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, pump::Pump>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Station>
+    where
+        Station: 'sub,
+        pump::Pump: 'sub,
+    {
+        Superstate::Pumping(node)
+    }
+}
+impl ::sotu::private::BlockingMount<Station> for __StationMountPumping
+where
+    pump::Pump: ::sotu::private::BlockingSubmachine,
+    pump::Pump: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Station,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Station>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            pump::Pump,
+        >::fill_default(&mut shared_storage.pump);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Station>,
+        operation: O,
+    ) -> O::Output {
+        operation.run(context)
+    }
+}
 fn main() {
     let mut machine = Station::default().state_machine();
     machine.step(&mut ());

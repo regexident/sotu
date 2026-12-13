@@ -1969,6 +1969,79 @@ impl Hall {
         }
     }
 }
+#[doc(hidden)]
+pub struct __HallMountLoading;
+impl ::sotu::private::Mount<Hall> for __HallMountLoading
+where
+    door::Door: ::sotu::private::AwaitableSubmachine,
+{
+    type Child = door::Door;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut Hall) -> ::core::option::Option<&mut door::Door> {
+        ::sotu::private::MountField::<door::Door>::get_mut(&mut shared_storage.door)
+    }
+    fn release(shared_storage: &mut Hall) {
+        ::sotu::private::MountField::<door::Door>::release(&mut shared_storage.door);
+    }
+    fn wrap_state(
+        state: <door::Door as ::sotu::Machine>::State,
+    ) -> <Hall as ::sotu::Machine>::State {
+        State::Loading(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, door::Door>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Hall>
+    where
+        Hall: 'sub,
+        door::Door: 'sub,
+    {
+        Superstate::Loading(node)
+    }
+}
+impl ::sotu::private::AwaitableMount<Hall> for __HallMountLoading
+where
+    door::Door: ::sotu::private::AwaitableSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointHandled;
+    async fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Hall,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Hall>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            door::Door,
+        >::fill_default(&mut shared_storage.door);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::AsyncContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Hall>,
+        operation: O,
+    ) -> impl ::core::future::Future<Output = O::Output> {
+        async move {
+            {
+                let mut child_context = (sotu::event::unit_context)(context);
+                operation.run(&mut child_context).await
+            }
+        }
+    }
+}
+impl ::sotu::private::AwaitableExitPointHandler<Hall> for __HallMountLoading
+where
+    door::Door: ::sotu::private::AwaitableSubmachine,
+{
+    async fn call_exit_point_handler<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Hall,
+        exit_point: <Self::Child as ::sotu::Machine>::ExitPoint,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Hall>,
+    ) -> ::sotu::Outcome<Hall> {
+        Hall::door_exited(shared_storage, exit_point).await
+    }
+}
 fn main() {
     let _machine = Hall::default().state_machine();
 }

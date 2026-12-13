@@ -1564,6 +1564,73 @@ impl Office {
         }
     }
 }
+#[doc(hidden)]
+pub struct __OfficeMountPrinting;
+impl ::sotu::private::Mount<Office> for __OfficeMountPrinting
+where
+    printer::Printer: ::sotu::private::BlockingSubmachine,
+    printer::Printer: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = printer::Printer;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(
+        shared_storage: &mut Office,
+    ) -> ::core::option::Option<&mut printer::Printer> {
+        ::sotu::private::MountField::<
+            printer::Printer,
+        >::get_mut(&mut shared_storage.printer)
+    }
+    fn release(shared_storage: &mut Office) {
+        ::sotu::private::MountField::<
+            printer::Printer,
+        >::release(&mut shared_storage.printer);
+    }
+    fn wrap_state(
+        state: <printer::Printer as ::sotu::Machine>::State,
+    ) -> <Office as ::sotu::Machine>::State {
+        State::Printing(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, printer::Printer>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Office>
+    where
+        Office: 'sub,
+        printer::Printer: 'sub,
+    {
+        Superstate::Printing(node)
+    }
+}
+impl ::sotu::private::BlockingMount<Office> for __OfficeMountPrinting
+where
+    printer::Printer: ::sotu::private::BlockingSubmachine,
+    printer::Printer: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Office,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Office>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            printer::Printer,
+        >::fill_default(&mut shared_storage.printer);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Office>,
+        operation: O,
+    ) -> O::Output {
+        {
+            let mut child_context = (map_context)(context);
+            operation.run(&mut child_context)
+        }
+    }
+}
 fn main() {
     let mut lines = Vec::new();
     let mut machine = Office::default().state_machine();

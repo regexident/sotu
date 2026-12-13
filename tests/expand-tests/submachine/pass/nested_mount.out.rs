@@ -1422,6 +1422,70 @@ mod outer {
             }
         }
     }
+    #[doc(hidden)]
+    pub struct __OuterMountNested;
+    impl ::sotu::private::Mount<Outer> for __OuterMountNested
+    where
+        inner::Inner: ::sotu::private::BlockingSubmachine,
+        inner::Inner: ::sotu::private::ExitPointlessSubmachine,
+    {
+        type Child = inner::Inner;
+        const DEPTH: usize = 1usize;
+        type Position = ::sotu::private::First;
+        fn instance(
+            shared_storage: &mut Outer,
+        ) -> ::core::option::Option<&mut inner::Inner> {
+            ::sotu::private::MountField::<
+                inner::Inner,
+            >::get_mut(&mut shared_storage.inner)
+        }
+        fn release(shared_storage: &mut Outer) {
+            ::sotu::private::MountField::<
+                inner::Inner,
+            >::release(&mut shared_storage.inner);
+        }
+        fn wrap_state(
+            state: <inner::Inner as ::sotu::Machine>::State,
+        ) -> <Outer as ::sotu::Machine>::State {
+            State::Nested(state)
+        }
+        fn wrap_superstate<'sub>(
+            node: ::sotu::SubmachineNode<
+                ::sotu::private::SubmachineSuperstate<'sub, inner::Inner>,
+            >,
+        ) -> ::sotu::private::SubmachineSuperstate<'sub, Outer>
+        where
+            Outer: 'sub,
+            inner::Inner: 'sub,
+        {
+            Superstate::Nested(node)
+        }
+    }
+    impl ::sotu::private::BlockingMount<Outer> for __OuterMountNested
+    where
+        inner::Inner: ::sotu::private::BlockingSubmachine,
+        inner::Inner: ::sotu::private::ExitPointlessSubmachine,
+    {
+        type ExitPoints = ::sotu::private::ExitPointless;
+        fn install<'ctx, 'data: 'ctx>(
+            shared_storage: &mut Outer,
+            _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Outer>,
+        ) {
+            ::sotu::private::DefaultInstance::<
+                inner::Inner,
+            >::fill_default(&mut shared_storage.inner);
+        }
+        fn with_context<
+            'ctx,
+            'data: 'ctx,
+            O: ::sotu::private::ContextOperation<Self::Child>,
+        >(
+            context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Outer>,
+            operation: O,
+        ) -> O::Output {
+            operation.run(context)
+        }
+    }
 }
 pub struct Nest {
     outer: Option<outer::Outer>,
@@ -2732,6 +2796,64 @@ impl Nest {
             }
             ::core::result::Result::Err(event) => ::core::result::Result::Err(event),
         }
+    }
+}
+#[doc(hidden)]
+pub struct __NestMountHolding;
+impl ::sotu::private::Mount<Nest> for __NestMountHolding
+where
+    outer::Outer: ::sotu::private::BlockingSubmachine,
+    outer::Outer: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = outer::Outer;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut Nest) -> ::core::option::Option<&mut outer::Outer> {
+        ::sotu::private::MountField::<outer::Outer>::get_mut(&mut shared_storage.outer)
+    }
+    fn release(shared_storage: &mut Nest) {
+        ::sotu::private::MountField::<outer::Outer>::release(&mut shared_storage.outer);
+    }
+    fn wrap_state(
+        state: <outer::Outer as ::sotu::Machine>::State,
+    ) -> <Nest as ::sotu::Machine>::State {
+        State::Holding(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, outer::Outer>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Nest>
+    where
+        Nest: 'sub,
+        outer::Outer: 'sub,
+    {
+        Superstate::Holding(node)
+    }
+}
+impl ::sotu::private::BlockingMount<Nest> for __NestMountHolding
+where
+    outer::Outer: ::sotu::private::BlockingSubmachine,
+    outer::Outer: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Nest,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Nest>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            outer::Outer,
+        >::fill_default(&mut shared_storage.outer);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Nest>,
+        operation: O,
+    ) -> O::Output {
+        operation.run(context)
     }
 }
 fn main() {

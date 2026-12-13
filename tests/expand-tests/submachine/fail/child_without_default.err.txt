@@ -16,4 +16,4 @@ help: consider annotating `Door` with `#[derive(Default)]`
    |
 
 For more information about this error, try `rustc --explain E0277`.
-error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
+error: could not compile `<CRATE>` (bin "<BIN>") due to <N> previous errors

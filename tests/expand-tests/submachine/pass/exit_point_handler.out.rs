@@ -1710,6 +1710,81 @@ impl House {
         }
     }
 }
+#[doc(hidden)]
+pub struct __HouseMountLoading;
+impl ::sotu::private::Mount<House> for __HouseMountLoading
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+{
+    type Child = door::Door;
+    const DEPTH: usize = 1usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut House) -> ::core::option::Option<&mut door::Door> {
+        ::sotu::private::MountField::<door::Door>::get_mut(&mut shared_storage.door)
+    }
+    fn release(shared_storage: &mut House) {
+        ::sotu::private::MountField::<door::Door>::release(&mut shared_storage.door);
+    }
+    fn wrap_state(
+        state: <door::Door as ::sotu::Machine>::State,
+    ) -> <House as ::sotu::Machine>::State {
+        State::Loading(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, door::Door>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, House>
+    where
+        House: 'sub,
+        door::Door: 'sub,
+    {
+        Superstate::Loading(node)
+    }
+}
+impl ::sotu::private::BlockingMount<House> for __HouseMountLoading
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointHandled;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut House,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, House>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            door::Door,
+        >::fill_default(&mut shared_storage.door);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, House>,
+        operation: O,
+    ) -> O::Output {
+        operation.run(context)
+    }
+}
+impl ::sotu::private::ExitPointHandler<House> for __HouseMountLoading
+where
+    door::Door: ::sotu::private::BlockingSubmachine,
+{
+    fn call_exit_point_handler<'ctx, 'data: 'ctx>(
+        shared_storage: &mut House,
+        exit_point: <Self::Child as ::sotu::Machine>::ExitPoint,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, House>,
+    ) -> ::sotu::Outcome<House> {
+        match ::sotu::private::MountField::<
+            door::Door,
+        >::get_mut(&mut shared_storage.door) {
+            ::core::option::Option::Some(submachine) => {
+                House::door_exited(submachine, exit_point)
+            }
+            ::core::option::Option::None => ::sotu::Outcome::Super,
+        }
+    }
+}
 fn main() {
     let mut machine = House::default().state_machine();
     machine.handle(Start, &mut ());

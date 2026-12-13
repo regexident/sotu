@@ -1480,6 +1480,64 @@ impl Room {
         }
     }
 }
+#[doc(hidden)]
+pub struct __RoomMountCooling;
+impl ::sotu::private::Mount<Room> for __RoomMountCooling
+where
+    fan::Fan: ::sotu::private::BlockingSubmachine,
+    fan::Fan: ::sotu::private::ExitPointlessSubmachine,
+{
+    type Child = fan::Fan;
+    const DEPTH: usize = 2usize;
+    type Position = ::sotu::private::First;
+    fn instance(shared_storage: &mut Room) -> ::core::option::Option<&mut fan::Fan> {
+        ::sotu::private::MountField::<fan::Fan>::get_mut(&mut shared_storage.fan)
+    }
+    fn release(shared_storage: &mut Room) {
+        ::sotu::private::MountField::<fan::Fan>::release(&mut shared_storage.fan);
+    }
+    fn wrap_state(
+        state: <fan::Fan as ::sotu::Machine>::State,
+    ) -> <Room as ::sotu::Machine>::State {
+        State::Cooling(state)
+    }
+    fn wrap_superstate<'sub>(
+        node: ::sotu::SubmachineNode<
+            ::sotu::private::SubmachineSuperstate<'sub, fan::Fan>,
+        >,
+    ) -> ::sotu::private::SubmachineSuperstate<'sub, Room>
+    where
+        Room: 'sub,
+        fan::Fan: 'sub,
+    {
+        Superstate::Cooling(node)
+    }
+}
+impl ::sotu::private::BlockingMount<Room> for __RoomMountCooling
+where
+    fan::Fan: ::sotu::private::BlockingSubmachine,
+    fan::Fan: ::sotu::private::ExitPointlessSubmachine,
+{
+    type ExitPoints = ::sotu::private::ExitPointless;
+    fn install<'ctx, 'data: 'ctx>(
+        shared_storage: &mut Room,
+        _context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Room>,
+    ) {
+        ::sotu::private::DefaultInstance::<
+            fan::Fan,
+        >::fill_default(&mut shared_storage.fan);
+    }
+    fn with_context<
+        'ctx,
+        'data: 'ctx,
+        O: ::sotu::private::ContextOperation<Self::Child>,
+    >(
+        context: &mut ::sotu::private::SubmachineContext<'ctx, 'data, Room>,
+        operation: O,
+    ) -> O::Output {
+        operation.run(context)
+    }
+}
 fn main() {
     let mut machine = Room::default().state_machine();
     machine.step(&mut ());
