@@ -15,7 +15,7 @@
 //! mount node.
 //!
 //! The mounts of a parent as a whole run their records through
-//! [`BlockingMountList`], with [`run_next_due_exit`] and `run_entry_effect`
+//! [`BlockingMountList`], with [`run_next_due_exit`] and [`run_entry_effect`]
 //! as the entry points that a parent's own runner methods delegate to.
 
 use super::{ChildExits, Mount, MountList, Route};
@@ -789,6 +789,20 @@ pub trait BlockingMountList<P: BlockingSubmachine>: MountList<P> {
         progress: ExitProgress,
         context: &mut SubmachineContext<'_, '_, P>,
     ) -> InnerExitStep;
+
+    /// Run the entry effect that `inner` carries for the level at `depth`, with
+    /// `depth` counting the levels of `P`, and remove it from the record once
+    /// it ran.
+    ///
+    /// The effect of a mount node runs through the effect handler of the child
+    /// when `depth` is the depth of the mount node, and a deeper level is
+    /// handed to the child with the depth of the mount node subtracted.
+    fn run_inner_entry_effect(
+        storage: &mut P,
+        inner: &mut Self::InnerEntries,
+        depth: usize,
+        context: &mut SubmachineContext<'_, '_, P>,
+    );
 }
 
 /// The end of a mount list holds no mounted machine, so every sum of records
@@ -800,6 +814,15 @@ impl<P: BlockingSubmachine> BlockingMountList<P> for () {
         _progress: ExitProgress,
         _context: &mut SubmachineContext<'_, '_, P>,
     ) -> InnerExitStep {
+        match *inner {}
+    }
+
+    fn run_inner_entry_effect(
+        _storage: &mut P,
+        inner: &mut Self::InnerEntries,
+        _depth: usize,
+        _context: &mut SubmachineContext<'_, '_, P>,
+    ) {
         match *inner {}
     }
 }
@@ -855,6 +878,41 @@ impl<P: BlockingSubmachine, H: BlockingMount<P>, T: BlockingMountList<P>> Blocki
             RecordSum::There(tail) => T::run_next_due_inner_exit(storage, tail, progress, context),
         }
     }
+
+    fn run_inner_entry_effect(
+        storage: &mut P,
+        inner: &mut Self::InnerEntries,
+        depth: usize,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) {
+        match inner {
+            RecordSum::Here(entry) => {
+                if depth == H::DEPTH {
+                    if let Some(effect) = &entry.effect {
+                        if let Some(instance) = H::instance(storage) {
+                            H::with_context(context, CallEffect { instance, effect });
+                        }
+
+                        // The effect leaves the record only after its call
+                        // completed.
+                        entry.effect = None;
+                    }
+                } else if depth > H::DEPTH
+                    && let Some(instance) = H::instance(storage)
+                {
+                    H::with_context(
+                        context,
+                        RunEntryEffect {
+                            instance,
+                            entries: &mut entry.inner,
+                            depth: depth - H::DEPTH,
+                        },
+                    );
+                }
+            }
+            RecordSum::There(tail) => T::run_inner_entry_effect(storage, tail, depth, context),
+        }
+    }
 }
 
 // MARK: Record Operations
@@ -872,6 +930,36 @@ impl<C: BlockingSubmachine> ContextOperation<C> for NextDueExit<'_, C> {
     fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
         self.instance
             .__run_next_due_exit(self.exits, self.progress, context);
+    }
+}
+
+/// An effect of the child's own effect handler.
+struct CallEffect<'a, C: BlockingSubmachine> {
+    instance: &'a mut C,
+    effect: &'a <C as Machine>::Effect,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for CallEffect<'_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        self.instance.call_effect(self.effect, context);
+    }
+}
+
+/// The entry effect that the child's record carries for one of its levels.
+struct RunEntryEffect<'a, C: BlockingSubmachine> {
+    instance: &'a mut C,
+    entries: &'a mut <<C as Machine>::Mounts as Mounts<C>>::Entries,
+    depth: usize,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for RunEntryEffect<'_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        self.instance
+            .__run_entry_effect(self.entries, self.depth, context);
     }
 }
 
@@ -921,6 +1009,21 @@ pub fn run_next_due_exit<P: BlockingSubmachine<Mounts: BlockingMountList<P>>>(
     }
 }
 
+/// Run the entry effect that `entries` carries for the level at `depth` and
+/// remove it from the record once it ran.
+///
+/// `depth` counts the levels of `P`.
+pub fn run_entry_effect<P: BlockingSubmachine<Mounts: BlockingMountList<P>>>(
+    storage: &mut P,
+    entries: &mut <P::Mounts as Mounts<P>>::Entries,
+    depth: usize,
+    context: &mut SubmachineContext<'_, '_, P>,
+) {
+    if let Some(inner) = <P::Mounts as MountList<P>>::inner_entries_mut(entries) {
+        <P::Mounts as BlockingMountList<P>>::run_inner_entry_effect(storage, inner, depth, context);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::fixtures::{
@@ -929,8 +1032,9 @@ mod tests {
     };
     use crate::private::BlockingMountOps as _;
     use crate::private::{
-        BlockingMountList, Dispatched, ExitProgress, InnerExitStep, MountExits, MountList, Mounts,
-        NodeOutcome, RecordSum, TransitionKind, run_next_due_exit,
+        BlockingMountList, Dispatched, EntryVertex, ExitProgress, InnerExitStep, MountEntry,
+        MountExits, MountList, Mounts, NodeOutcome, RecordSum, TransitionKind, run_entry_effect,
+        run_next_due_exit,
     };
     use crate::{Machine, StateTarget, SubmachineNode};
 
@@ -1423,5 +1527,30 @@ mod tests {
         run_next_due_exit::<Frame>(&mut frame, &mut exits, progress, &mut ());
 
         assert_eq!(frame.effects, 32);
+    }
+
+    #[test]
+    fn entry_effect_runs_at_mount_level() {
+        let entry = |effect| {
+            Some(RecordSum::There(RecordSum::Here(MountEntry {
+                effect,
+                vertex: EntryVertex::Inherit,
+                inner: None,
+            })))
+        };
+        let mut frame = frame_with_right();
+        let mut entries: <FrameMounts as Mounts<Frame>>::Entries = entry(Some(5));
+
+        // The effect of the mount node waits for the level of the mount node.
+        run_entry_effect::<Frame>(&mut frame, &mut entries, 1, &mut ());
+        run_entry_effect::<Frame>(&mut frame, &mut entries, 3, &mut ());
+
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(0));
+        assert_eq!(entries, entry(Some(5)));
+
+        run_entry_effect::<Frame>(&mut frame, &mut entries, 2, &mut ());
+
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(5));
+        assert_eq!(entries, entry(None));
     }
 }

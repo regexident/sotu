@@ -38,7 +38,8 @@ mod blocking;
 
 pub use blocking::{
     BlockingMount, BlockingMountList, BlockingMountOps, ContextOperation, ExitPointHandled,
-    ExitPointHandler, ExitPointPolicy, ExitPointless, InnerExitStep, run_next_due_exit,
+    ExitPointHandler, ExitPointPolicy, ExitPointless, InnerExitStep, run_entry_effect,
+    run_next_due_exit,
 };
 
 // MARK: Child Types
@@ -201,6 +202,12 @@ pub trait MountList<P: Machine>: Mounts<P> {
     /// Remove the record of a mounted machine from `exits` and leave the own
     /// effect of `exits` as it is.
     fn clear_inner_exits(exits: &mut <Self as Mounts<P>>::Exits);
+
+    /// Borrow the record of a mounted machine in `entries`, or return `None` if
+    /// `entries` holds none.
+    fn inner_entries_mut(
+        entries: &mut <Self as Mounts<P>>::Entries,
+    ) -> Option<&mut Self::InnerEntries>;
 }
 
 /// The end of a mount list holds no mounted machine, so every sum of records
@@ -247,6 +254,12 @@ impl<P: Machine> MountList<P> for () {
     }
 
     fn clear_inner_exits(_exits: &mut <Self as Mounts<P>>::Exits) {}
+
+    fn inner_entries_mut(
+        _entries: &mut <Self as Mounts<P>>::Entries,
+    ) -> Option<&mut Self::InnerEntries> {
+        None
+    }
 }
 
 impl<P: Submachine, H: Mount<P>, T: MountList<P>> MountList<P> for (H, T) {
@@ -348,6 +361,12 @@ impl<P: Submachine, H: Mount<P>, T: MountList<P>> MountList<P> for (H, T) {
 
     fn clear_inner_exits(exits: &mut <Self as Mounts<P>>::Exits) {
         exits.inner = None;
+    }
+
+    fn inner_entries_mut(
+        entries: &mut <Self as Mounts<P>>::Entries,
+    ) -> Option<&mut Self::InnerEntries> {
+        entries.as_mut()
     }
 }
 
