@@ -17,7 +17,7 @@ pub use mode::{Blocking, ModeTypes, SubmachineContext, SubmachineSuperstate};
 pub use mount::{
     BlockingMount, BlockingMountList, BlockingMountOps, ChildEffect, ChildEntries, ChildExits,
     ContextOperation, ExitPointHandled, ExitPointHandler, ExitPointPolicy, ExitPointless, First,
-    InnerExitStep, Mount, MountList, MountOps, Next, Route,
+    InnerExitStep, Mount, MountList, MountOps, Next, Route, run_next_due_exit,
 };
 pub use mounts::{EntryStep, ExitProgress, Mounts};
 pub use records::{EntryVertex, MountEntry, MountExits, RecordEnd, RecordSum};

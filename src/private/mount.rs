@@ -38,7 +38,7 @@ mod blocking;
 
 pub use blocking::{
     BlockingMount, BlockingMountList, BlockingMountOps, ContextOperation, ExitPointHandled,
-    ExitPointHandler, ExitPointPolicy, ExitPointless, InnerExitStep,
+    ExitPointHandler, ExitPointPolicy, ExitPointless, InnerExitStep, run_next_due_exit,
 };
 
 // MARK: Child Types
