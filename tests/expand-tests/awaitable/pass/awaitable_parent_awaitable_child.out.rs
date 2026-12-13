@@ -966,30 +966,16 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::AwaitableMountOps as _;
         match self {
-            State::Loading(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Loading(
-                        match <door::Door as ::sotu::private::AwaitableSubmachine>::state_superstate(
-                            state,
-                        ) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Loading(state) => __HallMountLoading::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::AwaitableMountOps as _;
         match (self, other) {
             (State::Loading(first), State::Loading(second)) => {
-                <door::Door as ::sotu::private::AwaitableSubmachine>::state_same(
-                    first,
-                    second,
-                )
+                __HallMountLoading::same_state(first, second)
             }
         }
     }
@@ -1373,54 +1359,30 @@ where
         }
     }
     fn superstate(self) -> ::core::option::Option<Self> {
+        use ::sotu::private::mount::AwaitableMountOps as _;
         match self {
             Superstate::Region {} => ::core::option::Option::None,
             Superstate::Loading(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::Some(Superstate::Region {})
             }
             Superstate::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Loading(
-                        match <door::Door as ::sotu::private::AwaitableSubmachine>::superstate_parent(
-                            superstate,
-                        ) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __HallMountLoading::superstate_parent(superstate)
             }
         }
     }
     fn __depth(&self) -> usize {
+        use ::sotu::private::mount::AwaitableMountOps as _;
         match self {
             Superstate::Region { .. } => 1usize,
-            Superstate::Loading(::sotu::SubmachineNode::Mount) => 2usize,
-            Superstate::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
-                2usize
-                    + <door::Door as ::sotu::private::AwaitableSubmachine>::superstate_depth(
-                        superstate,
-                    )
-            }
+            Superstate::Loading(node) => __HallMountLoading::superstate_depth(node),
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::AwaitableMountOps as _;
         match (self, other) {
             (Superstate::Region { .. }, Superstate::Region { .. }) => true,
-            (
-                Superstate::Loading(::sotu::SubmachineNode::Mount),
-                Superstate::Loading(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Loading(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Loading(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <door::Door as ::sotu::private::AwaitableSubmachine>::superstate_same(
-                    first,
-                    second,
-                )
+            (Superstate::Loading(first), Superstate::Loading(second)) => {
+                __HallMountLoading::same_superstate(first, second)
             }
             _ => false,
         }

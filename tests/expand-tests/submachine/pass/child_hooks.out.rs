@@ -803,29 +803,16 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Lighting(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Lighting(
-                        match <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            lamp::Lamp,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Lighting(state) => __DeskMountLighting::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Lighting(first), State::Lighting(second)) => {
-                <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    lamp::Lamp,
-                >>::same_state(first, second)
+                __DeskMountLighting::same_state(first, second)
             }
         }
     }
@@ -1147,43 +1134,22 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Lighting(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::None
             }
             Superstate::Lighting(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Lighting(
-                        match <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            lamp::Lamp,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __DeskMountLighting::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
-            (
-                Superstate::Lighting(::sotu::SubmachineNode::Mount),
-                Superstate::Lighting(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Lighting(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Lighting(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<lamp::Lamp>>::same_state(first, second)
+            (Superstate::Lighting(first), Superstate::Lighting(second)) => {
+                __DeskMountLighting::same_superstate(first, second)
             }
-            _ => false,
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Desk) {

@@ -807,33 +807,20 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Idle { visits } => {
                 ::core::option::Option::Some(Superstate::Lobby { visits })
             }
-            State::Loading(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Loading(
-                        match <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Loading(state) => __HallMountLoading::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Idle { .. }, State::Idle { .. }) => true,
             (State::Loading(first), State::Loading(second)) => {
-                <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    door::Door,
-                >>::same_state(first, second)
+                __HallMountLoading::same_state(first, second)
             }
             _ => false,
         }
@@ -1190,6 +1177,7 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Lobby { .. } => {
                 ::core::option::Option::Some(Superstate::Region {})
@@ -1199,37 +1187,20 @@ where
                 ::core::option::Option::Some(Superstate::Region {})
             }
             Superstate::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Loading(
-                        match <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __HallMountLoading::superstate_parent(superstate)
             }
         }
     }
     fn __depth(&self) -> usize {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Lobby { .. } => 2usize,
             Superstate::Region { .. } => 1usize,
-            Superstate::Loading(::sotu::SubmachineNode::Mount) => 2usize,
-            Superstate::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
-                2usize
-                    + <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<door::Door>>::__depth(superstate)
-            }
+            Superstate::Loading(node) => __HallMountLoading::superstate_depth(node),
         }
     }
     fn __into_parent(self) -> ::core::option::Option<Self> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Lobby { .. } => {
                 ::core::option::Option::Some(Superstate::Region {})
@@ -1239,38 +1210,17 @@ where
                 ::core::option::Option::Some(Superstate::Region {})
             }
             Superstate::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Loading(
-                        match <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::__into_parent(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __HallMountLoading::superstate_into_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (Superstate::Lobby { .. }, Superstate::Lobby { .. }) => true,
             (Superstate::Region { .. }, Superstate::Region { .. }) => true,
-            (
-                Superstate::Loading(::sotu::SubmachineNode::Mount),
-                Superstate::Loading(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Loading(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Loading(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<door::Door>>::same_state(first, second)
+            (Superstate::Loading(first), Superstate::Loading(second)) => {
+                __HallMountLoading::same_superstate(first, second)
             }
             _ => false,
         }

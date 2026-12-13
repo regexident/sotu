@@ -751,31 +751,16 @@ mod outer {
             }
         }
         fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
-                State::Nested(state) => {
-                    ::core::option::Option::Some(
-                        Superstate::Nested(
-                            match <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
-                                inner::Inner,
-                            >>::superstate(state) {
-                                ::core::option::Option::Some(superstate) => {
-                                    ::sotu::SubmachineNode::Inner(superstate)
-                                }
-                                ::core::option::Option::None => {
-                                    ::sotu::SubmachineNode::Mount
-                                }
-                            },
-                        ),
-                    )
-                }
+                State::Nested(state) => __OuterMountNested::state_superstate(state),
             }
         }
         fn same_state(&self, other: &Self) -> bool {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match (self, other) {
                 (State::Nested(first), State::Nested(second)) => {
-                    <<inner::Inner as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        inner::Inner,
-                    >>::same_state(first, second)
+                    __OuterMountNested::same_state(first, second)
                 }
             }
         }
@@ -1103,47 +1088,22 @@ mod outer {
             }
         }
         fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
                 Superstate::Nested(::sotu::SubmachineNode::Mount) => {
                     ::core::option::Option::None
                 }
                 Superstate::Nested(::sotu::SubmachineNode::Inner(superstate)) => {
-                    ::core::option::Option::Some(
-                        Superstate::Nested(
-                            match <<inner::Inner as ::sotu::blocking::IntoStateMachine>::Superstate<
-                                '_,
-                            > as ::sotu::blocking::Superstate<
-                                inner::Inner,
-                            >>::superstate(superstate) {
-                                ::core::option::Option::Some(parent) => {
-                                    ::sotu::SubmachineNode::Inner(parent)
-                                }
-                                ::core::option::Option::None => {
-                                    ::sotu::SubmachineNode::Mount
-                                }
-                            },
-                        ),
-                    )
+                    __OuterMountNested::superstate_parent(superstate)
                 }
             }
         }
         fn same_state(&self, other: &Superstate<'_>) -> bool {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match (self, other) {
-                (
-                    Superstate::Nested(::sotu::SubmachineNode::Mount),
-                    Superstate::Nested(::sotu::SubmachineNode::Mount),
-                ) => true,
-                (
-                    Superstate::Nested(::sotu::SubmachineNode::Inner(first)),
-                    Superstate::Nested(::sotu::SubmachineNode::Inner(second)),
-                ) => {
-                    <<inner::Inner as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        inner::Inner,
-                    >>::same_state(first, second)
+                (Superstate::Nested(first), Superstate::Nested(second)) => {
+                    __OuterMountNested::same_superstate(first, second)
                 }
-                _ => false,
             }
         }
         fn __leave_silently(&mut self, shared_storage: &mut Outer) {
@@ -2071,29 +2031,16 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Holding(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Holding(
-                        match <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            outer::Outer,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Holding(state) => __NestMountHolding::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Holding(first), State::Holding(second)) => {
-                <<outer::Outer as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    outer::Outer,
-                >>::same_state(first, second)
+                __NestMountHolding::same_state(first, second)
             }
         }
     }
@@ -2415,45 +2362,22 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Holding(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::None
             }
             Superstate::Holding(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Holding(
-                        match <<outer::Outer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            outer::Outer,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __NestMountHolding::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
-            (
-                Superstate::Holding(::sotu::SubmachineNode::Mount),
-                Superstate::Holding(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Holding(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Holding(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<outer::Outer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<
-                    outer::Outer,
-                >>::same_state(first, second)
+            (Superstate::Holding(first), Superstate::Holding(second)) => {
+                __NestMountHolding::same_superstate(first, second)
             }
-            _ => false,
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Nest) {

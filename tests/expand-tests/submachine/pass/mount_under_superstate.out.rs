@@ -788,31 +788,18 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Lit {} => ::core::option::Option::Some(Superstate::Powered {}),
-            State::Cooling(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Cooling(
-                        match <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            fan::Fan,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Cooling(state) => __RoomMountCooling::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Lit { .. }, State::Lit { .. }) => true,
             (State::Cooling(first), State::Cooling(second)) => {
-                <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    fan::Fan,
-                >>::same_state(first, second)
+                __RoomMountCooling::same_state(first, second)
             }
             _ => false,
         }
@@ -1166,43 +1153,23 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Powered {} => ::core::option::Option::None,
             Superstate::Cooling(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::Some(Superstate::Powered {})
             }
             Superstate::Cooling(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Cooling(
-                        match <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            fan::Fan,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __RoomMountCooling::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (Superstate::Powered { .. }, Superstate::Powered { .. }) => true,
-            (
-                Superstate::Cooling(::sotu::SubmachineNode::Mount),
-                Superstate::Cooling(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Cooling(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Cooling(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<fan::Fan>>::same_state(first, second)
+            (Superstate::Cooling(first), Superstate::Cooling(second)) => {
+                __RoomMountCooling::same_superstate(first, second)
             }
             _ => false,
         }

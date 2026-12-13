@@ -786,31 +786,18 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Closed {} => ::core::option::Option::None,
-            State::Pumping(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Pumping(
-                        match <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            pump::Pump,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Pumping(state) => __StationMountPumping::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Closed { .. }, State::Closed { .. }) => true,
             (State::Pumping(first), State::Pumping(second)) => {
-                <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    pump::Pump,
-                >>::same_state(first, second)
+                __StationMountPumping::same_state(first, second)
             }
             _ => false,
         }
@@ -1147,43 +1134,22 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Pumping(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::None
             }
             Superstate::Pumping(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Pumping(
-                        match <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            pump::Pump,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __StationMountPumping::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
-            (
-                Superstate::Pumping(::sotu::SubmachineNode::Mount),
-                Superstate::Pumping(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Pumping(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Pumping(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<pump::Pump>>::same_state(first, second)
+            (Superstate::Pumping(first), Superstate::Pumping(second)) => {
+                __StationMountPumping::same_superstate(first, second)
             }
-            _ => false,
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Station) {
