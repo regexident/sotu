@@ -1735,20 +1735,10 @@ fn state_same_state_method(
 enum ChildCall {
     StateDepth,
     SuperstateDepth,
-    StateIsAddressed,
-    SuperstateIsAddressed,
     StateDispatch,
     SuperstateDispatch,
     BeforeDispatch,
     AfterDispatch,
-    BeforeTransition,
-    AfterTransition,
-    InternalTransitionNesting,
-    /// The hook of a child state that runs at one nesting level of a
-    /// transition that stays inside a mount. Only blocking parents call it
-    /// through this variant, while an awaitable parent calls the two
-    /// transition hook functions of `AwaitableSubmachine`.
-    InternalTransitionHook,
     /// Running an effect through the effect handler of the child.
     Effect,
     /// Running the entry effect that a record of the child carries.
@@ -1777,38 +1767,12 @@ fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
     let (blocking, awaitable) = match call {
         ChildCall::StateDepth => (quote!(#state_extension::depth), "state_depth"),
         ChildCall::SuperstateDepth => (quote!(#superstate_extension::depth), "superstate_depth"),
-        ChildCall::StateIsAddressed => (quote!(#state_trait::__is_addressed), "state_is_addressed"),
-        ChildCall::SuperstateIsAddressed => (
-            quote!(#superstate_trait::__is_addressed),
-            "superstate_is_addressed",
-        ),
         ChildCall::StateDispatch => (quote!(#state_trait::__dispatch), "dispatch_state"),
         ChildCall::SuperstateDispatch => {
             (quote!(#superstate_trait::__dispatch), "dispatch_superstate")
         }
         ChildCall::BeforeDispatch => (quote!(#machine_trait::before_dispatch), "before_dispatch"),
         ChildCall::AfterDispatch => (quote!(#machine_trait::after_dispatch), "after_dispatch"),
-        ChildCall::BeforeTransition => (
-            quote!(#machine_trait::before_transition),
-            "before_transition",
-        ),
-        ChildCall::AfterTransition => {
-            (quote!(#machine_trait::after_transition), "after_transition")
-        }
-        ChildCall::InternalTransitionNesting => (
-            quote!(#state_trait::__internal_transition_nesting),
-            "internal_transition_nesting",
-        ),
-        ChildCall::InternalTransitionHook => {
-            if mode == Mode::Awaitable {
-                unreachable!("awaitable parents select the hook function by phase");
-            }
-
-            (
-                quote!(#state_trait::__internal_transition_hook),
-                "internal_transition_hook",
-            )
-        }
         ChildCall::Effect => (quote!(#machine_trait::call_effect), "call_effect"),
         ChildCall::EntryEffect => (
             quote!(#machine_trait::__run_entry_effect),
@@ -3662,37 +3626,19 @@ struct BoundaryContext<'ir> {
 /// The calls into a child with which a parent visits one kind of its nodes.
 #[derive(Clone, Copy)]
 struct NodeCalls {
-    is_addressed: ChildCall,
     dispatch: ChildCall,
     depth: ChildCall,
 }
 
-/// Generate the arm of `__is_addressed` for a child node bound as `node`.
-///
-/// The child node is addressed exactly when the child accepts the event and
-/// the child node itself reports it as addressed.
-fn addressed_arm(
-    context: &BoundaryContext<'_>,
-    mount: &MountIr,
-    pattern: &TokenStream,
-) -> TokenStream {
-    let storage = expression_path(context.shared_storage);
-    let projection = &mount.projection;
+/// Generate the arm of `__is_addressed` for a child node bound as `node`,
+/// which asks the boundary type of `mount` to run its `operation`.
+fn addressed_arm(mount: &MountIr, pattern: &TokenStream, operation: &str) -> TokenStream {
+    let boundary = &mount.boundary;
+    let operation = format_ident!("{operation}");
     let event = generated_ident("event");
 
-    let child_addressed = child_call(
-        &mount.machine,
-        context.mode,
-        context.node_calls.is_addressed,
-    );
-
     quote! {
-        #pattern => match #storage::#projection(#event, |#event| {
-            #child_addressed(node, #event)
-        }) {
-            ::core::result::Result::Ok(addressed) => addressed,
-            ::core::result::Result::Err(#event) => (false, #event),
-        },
+        #pattern => #boundary::#operation(node, #event),
     }
 }
 
@@ -3827,6 +3773,7 @@ fn boundary_methods(
     let ctx = generated_ident("context");
     let (addressed_arms, dispatch_arms): (Vec<_>, Vec<_>) = child_arms.into_iter().unzip();
     let awaited = awaited(*mode);
+    let operations = mount_operations_import(*mode);
 
     let other_addressed = has_other_variants.then(|| quote!(_ => (true, #event),));
 
@@ -3865,6 +3812,8 @@ fn boundary_methods(
     // so the code after its dispatch is unreachable.
     quote! {
         fn __is_addressed(&self, #event: #event_type) -> (bool, #event_type) {
+            #operations
+
             match self {
                 #(#addressed_arms)*
                 #other_addressed
@@ -3899,7 +3848,6 @@ fn state_boundary_methods(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode)
         node_trait: quote!(#module::State::<#shared_storage>),
         mode,
         node_calls: NodeCalls {
-            is_addressed: ChildCall::StateIsAddressed,
             dispatch: ChildCall::StateDispatch,
             depth: ChildCall::StateDepth,
         },
@@ -3913,7 +3861,7 @@ fn state_boundary_methods(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode)
             let pattern = quote!(#enum_name::#variant(node));
 
             (
-                addressed_arm(&context, mount, &pattern),
+                addressed_arm(mount, &pattern, "state_is_addressed"),
                 dispatch_arm_into_child(
                     &context,
                     mount,
@@ -3947,7 +3895,6 @@ fn superstate_boundary_methods(
         node_trait: quote!(#module::Superstate::<#shared_storage>),
         mode,
         node_calls: NodeCalls {
-            is_addressed: ChildCall::SuperstateIsAddressed,
             dispatch: ChildCall::SuperstateDispatch,
             depth: ChildCall::SuperstateDepth,
         },
@@ -3961,7 +3908,7 @@ fn superstate_boundary_methods(
             let pattern = quote!(#enum_name::#variant(::sotu::SubmachineNode::Inner(node)));
 
             (
-                addressed_arm(&context, mount, &pattern),
+                addressed_arm(mount, &pattern, "superstate_is_addressed"),
                 dispatch_arm_into_child(
                     &context,
                     mount,
@@ -3977,20 +3924,9 @@ fn superstate_boundary_methods(
 }
 
 /// Generate `__internal_transition_nesting` and `__internal_transition_hook`
-/// of the state enum, which run the transition hooks of every child instance
-/// that a transition stays inside.
-///
-/// A transition from `Variant(source)` retains the mount node of `Variant`
-/// exactly when it exits no more levels than `source` lies deep inside the
-/// child, so the mount node is a common ancestor of source and target that is
-/// neither exited nor entered, and both states belong to the same child
-/// instance. Since every machine counts the exited levels from the same active
-/// leaf, the same `exit_levels` decides retention inside the child as well.
-///
-/// The nesting of a transition is the number of nested instances it stays
-/// inside. Level `1` runs the hooks of this machine's own child, and each
-/// deeper level is handed to the child with one level less. Without the
-/// child's storage, which only user code can empty, the hooks are skipped.
+/// of the state enum, which hand the states of every mount variant to the
+/// boundary type of the mount. The boundary type runs the transition hooks of
+/// each child instance that a transition stays inside.
 fn internal_transition_methods(
     dispatch: &DispatchIr,
     mounts: &[MountIr],
@@ -4004,140 +3940,66 @@ fn internal_transition_methods(
     let nesting = generated_ident("nesting");
     let shared_storage = generated_ident("shared_storage");
     let context = generated_ident("context");
-    let submachine = generated_ident("submachine");
+    let phase = generated_ident("phase");
     let awaited = awaited(mode);
+    let operations = mount_operations_import(mode);
 
     // With a single variant the pairs of equal variants are exhaustive, and a
     // wildcard arm would be reported as unreachable in the user's crate.
     let has_other_pairs = leaf_variants(dispatch).len() + mounts.len() > 1;
 
     let nesting_arms = mounts.iter().map(|mount| {
-        let variant = &mount.variant;
-        let child_depth = child_call(&mount.machine, mode, ChildCall::StateDepth);
-
-        let child_nesting = child_call(&mount.machine, mode, ChildCall::InternalTransitionNesting);
+        let MountIr {
+            variant, boundary, ..
+        } = mount;
 
         quote! {
             (#name::#variant(source), #name::#variant(#target)) => {
-                if #exit_levels <= #child_depth(source) {
-                    1 + #child_nesting(source, #target, #exit_levels)
-                } else {
-                    0
-                }
+                #boundary::internal_transition_nesting(source, #target, #exit_levels)
+            }
+        }
+    });
+
+    let hook_arms = mounts.iter().map(|mount| {
+        let MountIr {
+            variant, boundary, ..
+        } = mount;
+
+        quote! {
+            (#name::#variant(source), #name::#variant(#target)) => {
+                #boundary::internal_transition_hook(
+                    source,
+                    #target,
+                    #exit_levels,
+                    #nesting,
+                    #phase,
+                    #shared_storage,
+                    #context,
+                )#awaited
             }
         }
     });
 
     let other_nesting = has_other_pairs.then(|| quote!(_ => 0,));
-
-    let phase = generated_ident("phase");
-
-    let arms = mounts.iter().map(|mount| {
-        let variant = &mount.variant;
-        let machine = &mount.machine;
-        let child_depth = child_call(machine, mode, ChildCall::StateDepth);
-        let child_before = child_call(machine, mode, ChildCall::BeforeTransition);
-        let child_after = child_call(machine, mode, ChildCall::AfterTransition);
-        let storage = field_call(mount, "MountField", "get_mut");
-
-        let hook_call = child_context_call(mount, |context| {
-            quote! {
-                match #phase {
-                    ::sotu::private::TransitionPhase::Before => {
-                        #child_before(#submachine, source, #target, #context)#awaited
-                    }
-                    ::sotu::private::TransitionPhase::After => {
-                        #child_after(#submachine, source, #target, #context)#awaited
-                    }
-                }
-            }
-        });
-
-        let deeper_call = child_context_call(mount, |context| match mode {
-            Mode::Blocking => {
-                let child_deeper = child_call(machine, mode, ChildCall::InternalTransitionHook);
-
-                quote! {
-                    #child_deeper(
-                        source,
-                        #target,
-                        #exit_levels,
-                        deeper,
-                        #phase,
-                        #submachine,
-                        #context,
-                    )
-                }
-            }
-            Mode::Awaitable => {
-                let child_before = awaitable_call(machine, "before_internal_transition");
-                let child_after = awaitable_call(machine, "after_internal_transition");
-
-                quote! {
-                    match #phase {
-                        ::sotu::private::TransitionPhase::Before => {
-                            #child_before(
-                                source,
-                                #target,
-                                #exit_levels,
-                                deeper,
-                                #submachine,
-                                #context,
-                            )#awaited
-                        }
-                        ::sotu::private::TransitionPhase::After => {
-                            #child_after(
-                                source,
-                                #target,
-                                #exit_levels,
-                                deeper,
-                                #submachine,
-                                #context,
-                            )#awaited
-                        }
-                    }
-                }
-            }
-        });
-
-        quote! {
-            (#name::#variant(source), #name::#variant(#target)) => {
-                if #exit_levels > #child_depth(source) {
-                    return;
-                }
-
-                let ::core::option::Option::Some(#submachine) = #storage else {
-                    return;
-                };
-
-                match #nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        #hook_call;
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        #deeper_call;
-                    }
-                    ::core::option::Option::None => {}
-                }
-            }
-        }
-    });
-
-    let other = has_other_pairs.then(|| quote!(_ => {}));
+    let other_hook = has_other_pairs.then(|| quote!(_ => {}));
     let output = method_output(mode, None);
 
     let body = method_body(
         mode,
         quote! {
+            #operations
+
             match (self, #target) {
-                #(#arms)*
-                #other
+                #(#hook_arms)*
+                #other_hook
             }
         },
     );
 
     quote! {
         fn __internal_transition_nesting(&mut self, #target: &mut Self, #exit_levels: usize) -> usize {
+            #operations
+
             match (self, #target) {
                 #(#nesting_arms)*
                 #other_nesting
