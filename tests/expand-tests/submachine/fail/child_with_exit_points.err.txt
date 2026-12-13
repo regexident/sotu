@@ -1,4 +1,66 @@
 error[E0277]: submachine `Door` has exit points
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 11 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: declare `exit_point_handler = …` on `#[submachine]`
+    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `__HouseMountLoading` to implement `sotu::private::Mount<House>`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 34 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+    = note: required for `(__HouseMountLoading, ())` to implement `Mounts<House>`
+note: required by a bound in `sotu::Machine::Mounts`
+   --> /src/machine.rs:<ROW>:<COL>
+    |
+137 |     type Mounts: crate::private::Mounts<Self>;
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Machine::Mounts`
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: submachine `Door` has exit points
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 11 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: declare `exit_point_handler = …` on `#[submachine]`
+    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `__HouseMountLoading` to implement `sotu::private::Mount<House>`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 34 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<House>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+note: required by a bound in `From`
+   --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
+    |
+587 | pub const trait From<T>: Sized {
+    |                          ^^^^^ required by this bound in `From`
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: submachine `Door` has exit points
   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 34 |     #[submachine(machine = door::Door, field = door)]
@@ -42,6 +104,35 @@ note: required by a bound in `Submachine::Mode`
     |
 516 |     type Mode: ModeTypes<Self>;
     |                ^^^^^^^^^^^^^^^ required by this bound in `Submachine::Mode`
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: submachine `Door` has exit points
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 11 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: declare `exit_point_handler = …` on `#[submachine]`
+    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `__HouseMountLoading` to implement `sotu::private::Mount<House>`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 34 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<House>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: only the last element of a tuple may have a dynamically sized type
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: submachine `Door` has exit points
@@ -102,6 +193,35 @@ note: required by a bound in `BlockingSubmachine`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: submachine `Door` has exit points
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 11 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: declare `exit_point_handler = …` on `#[submachine]`
+    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `__HouseMountLoading` to implement `sotu::private::Mount<House>`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 34 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<House>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: the return type of a function must have a statically known size
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: submachine `Door` has exit points
   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
    |
 27 | #[state_machine(initial = State::idle())]
@@ -127,5 +247,209 @@ note: required for `House` to implement `IntoStateMachine`
    = note: required for `Blocking` to implement `ModeTypes<House>`
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-For more information about this error, try `rustc --explain E0277`.
+error[E0277]: the trait bound `sotu::Target<House>: From<&StateTarget<House>>` is not satisfied
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+   |
+31 |         Transition(Superstate::loading().into(), ())
+   |                                          ^^^^ the trait `From<&StateTarget<House>>` is not implemented for `sotu::Target<House>`
+   |
+   = help: the trait `From<&StateTarget<House>>` is not implemented for `sotu::Target<House>`
+           but trait `From<State>` is implemented for it
+   = help: for that trait implementation, expected `State`, found `&StateTarget<House>`
+   = note: required for `&StateTarget<House>` to implement `Into<sotu::Target<House>>`
+
+error[E0277]: submachine `Door` has exit points
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 31 |         Transition(Superstate::loading().into(), ())
+    |                    ^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 11 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: declare `exit_point_handler = …` on `#[submachine]`
+    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `__HouseMountLoading` to implement `sotu::private::Mount<House>`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 34 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<House>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: the return type of a function must have a statically known size
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: the function or associated item `initial_target` exists for struct `__HouseMountLoading`, but its trait bounds were not satisfied
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+   |
+27 | #[state_machine(initial = State::idle())]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | function or associated item cannot be called on `__HouseMountLoading` due to unsatisfied trait bounds
+   | function or associated item `initial_target` not found for this struct because it doesn't satisfy `__HouseMountLoading: MountOps<_>` or `__HouseMountLoading: sotu::private::Mount<_>`
+   |
+   = note: the following trait bounds were not satisfied:
+           `__HouseMountLoading: sotu::private::Mount<_>`
+           which is required by `__HouseMountLoading: MountOps<_>`
+           `&__HouseMountLoading: sotu::private::Mount<_>`
+           which is required by `&__HouseMountLoading: MountOps<_>`
+           `&mut __HouseMountLoading: sotu::private::Mount<_>`
+           which is required by `&mut __HouseMountLoading: MountOps<_>`
+note: the trait `sotu::private::Mount` must be implemented
+  --> /src/private/mount.rs:<ROW>:<COL>
+   |
+72 | pub trait Mount<P: Submachine> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: items from traits can only be used if the trait is implemented and in scope
+   = note: the following trait defines an item `initial_target`, perhaps you need to implement it:
+           candidate #1: `MountOps`
+   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: the function or associated item `entry_point_target` exists for struct `__HouseMountLoading`, but its trait bounds were not satisfied
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+   |
+27 | #[state_machine(initial = State::idle())]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | function or associated item cannot be called on `__HouseMountLoading` due to unsatisfied trait bounds
+   | function or associated item `entry_point_target` not found for this struct because it doesn't satisfy `__HouseMountLoading: MountOps<_>` or `__HouseMountLoading: sotu::private::Mount<_>`
+   |
+   = note: the following trait bounds were not satisfied:
+           `__HouseMountLoading: sotu::private::Mount<_>`
+           which is required by `__HouseMountLoading: MountOps<_>`
+           `&__HouseMountLoading: sotu::private::Mount<_>`
+           which is required by `&__HouseMountLoading: MountOps<_>`
+           `&mut __HouseMountLoading: sotu::private::Mount<_>`
+           which is required by `&mut __HouseMountLoading: MountOps<_>`
+note: the trait `sotu::private::Mount` must be implemented
+  --> /src/private/mount.rs:<ROW>:<COL>
+   |
+72 | pub trait Mount<P: Submachine> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: items from traits can only be used if the trait is implemented and in scope
+   = note: the following trait defines an item `entry_point_target`, perhaps you need to implement it:
+           candidate #1: `MountOps`
+   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: submachine `Door` has exit points
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 11 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: declare `exit_point_handler = …` on `#[submachine]`
+    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `__HouseMountLoading` to implement `sotu::private::Mount<House>`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 34 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<House>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+note: required by a bound in `into`
+   --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
+    |
+451 | pub const trait Into<T>: Sized {
+    |                      ^ required by this bound in `Into::into`
+...
+455 |     fn into(self) -> T;
+    |        ---- required by a bound in this associated function
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: submachine `Door` has exit points
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+    |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 11 |     pub struct Door;
+    |     ^^^^^^^^^^^^^^^
+    = note: declare `exit_point_handler = …` on `#[submachine]`
+    = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `__HouseMountLoading` to implement `sotu::private::Mount<House>`
+   --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+    |
+ 27 | #[state_machine(initial = State::idle())]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 34 |     #[submachine(machine = door::Door, field = door)]
+    |                            ---- unsatisfied trait bound introduced here
+note: required because it appears within the type `StateTarget<House>`
+   --> /src/outcome.rs:<ROW>:<COL>
+    |
+222 | pub struct StateTarget<M: Machine> {
+    |            ^^^^^^^^^^^
+    = note: all function arguments must have a statically known size
+    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: submachine `Door` has exit points
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+   |
+35 |     fn loading() -> Outcome<Self> {
+   |                     ^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+   |
+11 |     pub struct Door;
+   |     ^^^^^^^^^^^^^^^
+   = note: declare `exit_point_handler = …` on `#[submachine]`
+   = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `__HouseMountLoading` to implement `sotu::private::Mount<House>`
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+   |
+27 | #[state_machine(initial = State::idle())]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+34 |     #[submachine(machine = door::Door, field = door)]
+   |                            ---- unsatisfied trait bound introduced here
+   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: submachine `Door` has exit points
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+   |
+27 | #[state_machine(initial = State::idle())]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `ExitPointlessSubmachine` is not implemented for `Door`
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+   |
+11 |     pub struct Door;
+   |     ^^^^^^^^^^^^^^^
+   = note: declare `exit_point_handler = …` on `#[submachine]`
+   = help: the trait `ExitPointlessSubmachine` is implemented for `House`
+note: required for `__HouseMountLoading` to implement `sotu::private::Mount<House>`
+  --> /tests/expand-tests/submachine/fail/child_with_exit_points.rs:<ROW>:<COL>
+   |
+27 | #[state_machine(initial = State::idle())]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+34 |     #[submachine(machine = door::Door, field = door)]
+   |                            ---- unsatisfied trait bound introduced here
+   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+Some errors have detailed explanations: E0277, E0599.
+For more information about an error, try `rustc --explain E0277`.
 error: could not compile `<CRATE>` (bin "<BIN>") due to <N> previous errors
