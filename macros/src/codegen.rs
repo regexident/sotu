@@ -57,6 +57,8 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
     let submachine = submachine_impls(&ir.machine, mode);
     let projection = projection_impl(&ir.machine, mounts, mode);
 
+    let boundaries = mounts.iter().map(|mount| mount_boundary_items(ir, mount));
+
     quote! {
         #item
 
@@ -77,6 +79,8 @@ pub(crate) fn generate(ir: &Ir) -> TokenStream {
         #submachine
 
         #projection
+
+        #(#boundaries)*
     }
 }
 
@@ -3230,6 +3234,98 @@ fn field_call(mount: &MountIr, trait_name: &str, method: &str) -> TokenStream {
 
     quote_spanned! {field.span()=>
         ::sotu::private::#trait_name::<#machine>::#method(&mut #shared_storage.#field)
+    }
+}
+
+// MARK: Mount Boundary Types
+
+/// Generate the hidden type of `mount` and its impls of the mount traits of the
+/// parent's mode.
+///
+/// The type is a marker that carries no data. Its `Mount` impl names the child,
+/// the position in the mount list and the accessors of the instance field.
+/// The impl of `BlockingMount` or `AwaitableMount` follows the parent's mode, so
+/// a parent never implements the traits of the other mode. A mount with an exit
+/// point handler also gets the impl that calls the handler.
+///
+/// Every impl takes the parent's generics and the bounds that only this mount
+/// needs. Each obligation that a user's type can fail is spanned at the same
+/// key value as in the arms that call the child: the child's event type, mode
+/// and exit points at `machine`, the field at `field` and the factory at
+/// `factory`.
+fn mount_boundary_items(ir: &Ir, mount: &MountIr) -> TokenStream {
+    let mode = ir.mode;
+    let shared_storage = &ir.machine.shared_storage;
+    let state_name = &ir.machine.state.name;
+
+    let Some(superstate) = &ir.machine.superstate else {
+        return TokenStream::new();
+    };
+
+    let superstate_name = &superstate.name;
+
+    let MountIr {
+        variant,
+        machine,
+        boundary,
+        position,
+        visibility,
+        depth,
+        state_type,
+        superstate_type,
+        ..
+    } = mount;
+
+    let generics = with_mount_bounds(&ir.machine.generics, std::slice::from_ref(mount), mode);
+    let (impl_generics, _, where_clause) = generics.split_for_impl();
+    let storage = generated_ident("shared_storage");
+
+    let list_position = (0..*position).fold(
+        quote!(::sotu::private::First),
+        |inner, _| quote!(::sotu::private::Next<#inner>),
+    );
+
+    let child_type = quote_spanned!(machine.span()=> type Child = #machine;);
+    let instance = field_call(mount, "MountField", "get_mut");
+    let release = field_call(mount, "MountField", "release");
+
+    let mount_impl = quote! {
+        impl #impl_generics ::sotu::private::Mount<#shared_storage> for #boundary #where_clause {
+            #child_type
+
+            const DEPTH: usize = #depth;
+
+            type Position = #list_position;
+
+            fn instance(#storage: &mut #shared_storage) -> ::core::option::Option<&mut #machine> {
+                #instance
+            }
+
+            fn release(#storage: &mut #shared_storage) {
+                #release;
+            }
+
+            fn wrap_state(state: #state_type) -> <#shared_storage as ::sotu::Machine>::State {
+                #state_name::#variant(state)
+            }
+
+            fn wrap_superstate<'sub>(
+                node: #superstate_type,
+            ) -> ::sotu::private::SubmachineSuperstate<'sub, #shared_storage>
+            where
+                #shared_storage: 'sub,
+                #machine: 'sub,
+            {
+                #superstate_name::#variant(node)
+            }
+        }
+    };
+
+    quote! {
+        #[doc(hidden)]
+        #visibility struct #boundary;
+
+        #mount_impl
     }
 }
 
