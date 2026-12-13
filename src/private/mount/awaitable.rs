@@ -30,10 +30,10 @@ use super::{ChildExits, ExitPointHandled, ExitPointless, Mount, MountList, Route
 use crate::awaitable::IntoStateMachine;
 use crate::event::SubEvent;
 use crate::private::{
-    Awaitable, AwaitableSubmachine, ExitPointlessSubmachine, NodeOutcome, Submachine,
+    Awaitable, AwaitableSubmachine, Dispatched, ExitPointlessSubmachine, NodeOutcome, Submachine,
     SubmachineContext, SubmachineSuperstate,
 };
-use crate::{Machine, Outcome};
+use crate::{Machine, Outcome, StateOrSuperstate};
 
 // MARK: Awaitable Parents
 
@@ -258,18 +258,232 @@ pub trait AwaitableMountOps<P: AwaitableParent>: AwaitableMount<P> {
             Err(event) => (false, event),
         }
     }
+
+    /// Dispatch `event` to the child's `state` alone and resolve to its outcome
+    /// as seen from `P`.
+    ///
+    /// The child's dispatch hooks surround the state, so they nest inside the
+    /// hooks of every enclosing machine. Without an instance, or when the
+    /// projection of `event` fails, the remaining child nodes are skipped by
+    /// deferring to the mount node, which lies as many levels above `state`
+    /// as `state` is deep inside the child. An exit point of the child is
+    /// answered by the policy of the mount.
+    fn dispatch_state<'ctx, 'data: 'ctx>(
+        state: &mut ChildState<Self, P>,
+        storage: &mut P,
+        event: ParentEvent<P>,
+        context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) -> impl Future<Output = Dispatched<P, ParentEvent<P>>>
+    where
+        P::Mounts: MountList<P>,
+        Self::Position: Route<P, Self, P::Mounts>,
+    {
+        async move {
+            let mount_offset = Self::state_depth(state);
+
+            let Some(instance) = Self::instance(storage) else {
+                return Dispatched {
+                    outcome: NodeOutcome::DeferToMount { mount_offset },
+                    event,
+                };
+            };
+
+            let child_event =
+                match <ChildEvent<Self, P> as SubEvent<ParentEvent<P>>>::project(event) {
+                    Ok(child_event) => child_event,
+                    Err(event) => {
+                        return Dispatched {
+                            outcome: NodeOutcome::DeferToMount { mount_offset },
+                            event,
+                        };
+                    }
+                };
+
+            let (outcome, child_event) = Self::with_context(
+                context,
+                DispatchState {
+                    instance,
+                    state,
+                    event: child_event,
+                },
+            )
+            .await;
+
+            let event = child_event.embed();
+
+            match outcome.lift::<P, Self>() {
+                Ok(outcome) => Dispatched { outcome, event },
+                Err((exit_point, child_exits)) => Dispatched {
+                    outcome: <Self::ExitPoints as AwaitableExitPointPolicy<P, Self>>::answer(
+                        storage,
+                        exit_point,
+                        child_exits,
+                        mount_offset,
+                        context,
+                    )
+                    .await,
+                    event,
+                },
+            }
+        }
+    }
 }
 
 impl<P: AwaitableParent, B: AwaitableMount<P>> AwaitableMountOps<P> for B {}
 
+// MARK: Dispatch Operations
+
+/// The dispatch of an event to the child's leaf state, surrounded by the dispatch
+/// hooks of the child.
+struct DispatchState<'a, C: AwaitableSubmachine> {
+    instance: &'a mut C,
+    state: &'a mut <C as Machine>::State,
+    event: <C as Submachine>::Event,
+}
+
+impl<C: AwaitableSubmachine> AsyncContextOperation<C> for DispatchState<'_, C> {
+    type Output = (NodeOutcome<C>, <C as Submachine>::Event);
+
+    async fn run<'ctx, 'data: 'ctx>(
+        self,
+        context: &mut SubmachineContext<'ctx, 'data, C>,
+    ) -> Self::Output {
+        let Self {
+            instance,
+            state,
+            event,
+        } = self;
+
+        C::before_dispatch(instance, StateOrSuperstate::State(&*state), &event, context).await;
+
+        let Dispatched { outcome, event } =
+            C::dispatch_state(state, instance, event, context).await;
+
+        C::after_dispatch(instance, StateOrSuperstate::State(&*state), &event, context).await;
+
+        (outcome, event)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::fixtures::{LatchState, LatchSuperstate, PinState, RackEvent, RackMountSlot};
-    use crate::SubmachineNode;
+    use futures::executor::block_on;
+
+    use super::super::fixtures::{
+        Latch, LatchState, LatchSuperstate, PinState, Rack, RackEvent, RackMountSlot,
+        RackMountSpare, RackState,
+    };
     use crate::private::AwaitableMountOps as _;
+    use crate::private::{Dispatched, MountExits, NodeOutcome, RecordSum, TransitionKind};
+    use crate::{StateTarget, SubmachineNode};
 
     fn held() -> LatchState {
         LatchState::Held(PinState::Idle)
+    }
+
+    fn rack_with_spare() -> Rack {
+        Rack {
+            spare: Some(Latch::default()),
+            ..Rack::default()
+        }
+    }
+
+    fn spare_trace(rack: &Rack) -> Option<&[&'static str]> {
+        rack.spare.as_ref().map(Latch::recorded)
+    }
+
+    #[test]
+    fn awaitable_dispatch_crossings() {
+        let mut vacant = Rack::default();
+        let vacant_result = block_on(RackMountSpare::dispatch_state(
+            &mut held(),
+            &mut vacant,
+            RackEvent::Ping,
+            &mut (),
+        ));
+
+        assert_eq!(
+            vacant_result,
+            Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset: 2 },
+                event: RackEvent::Ping,
+            }
+        );
+
+        let mut filled = rack_with_spare();
+        let unprojected = block_on(RackMountSpare::dispatch_state(
+            &mut held(),
+            &mut filled,
+            RackEvent::Other,
+            &mut (),
+        ));
+
+        assert_eq!(
+            unprojected,
+            Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset: 2 },
+                event: RackEvent::Other,
+            }
+        );
+        assert_eq!(spare_trace(&filled), Some(&[][..]));
+
+        let dispatched = block_on(RackMountSpare::dispatch_state(
+            &mut held(),
+            &mut filled,
+            RackEvent::Ping,
+            &mut (),
+        ));
+
+        assert_eq!(
+            dispatched,
+            Dispatched {
+                outcome: NodeOutcome::Transition {
+                    target: StateTarget::new(RackState::Slot(held())),
+                    kind: TransitionKind::External,
+                    handler_offset: 2,
+                    exits: MountExits {
+                        own: Some(64),
+                        inner: Some(RecordSum::There(RecordSum::Here(MountExits {
+                            own: Some(16),
+                            inner: None,
+                        }))),
+                    },
+                },
+                event: RackEvent::Ping,
+            }
+        );
+        assert_eq!(
+            spare_trace(&filled),
+            Some(
+                &[
+                    "latch before dispatch",
+                    "latch dispatch",
+                    "latch after dispatch"
+                ][..]
+            )
+        );
+    }
+
+    #[test]
+    fn awaitable_exit_point_super_defers() {
+        let mut rack = Rack {
+            slot: Some(Latch::default()),
+            ..Rack::default()
+        };
+        let dispatched = block_on(RackMountSlot::dispatch_state(
+            &mut held(),
+            &mut rack,
+            RackEvent::Ping,
+            &mut (),
+        ));
+
+        assert_eq!(
+            dispatched,
+            Dispatched {
+                outcome: NodeOutcome::DeferToMount { mount_offset: 2 },
+                event: RackEvent::Ping,
+            }
+        );
     }
 
     #[test]
