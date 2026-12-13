@@ -522,29 +522,7 @@ impl ExitRecordNames {
     /// Derive the names from the last path segment of `shared_storage`, so
     /// machines whose storage types differ in that segment can share a module.
     pub(crate) fn of(shared_storage: &Type) -> Self {
-        let mut ty = shared_storage;
-
-        // A type that `macro_rules!` passes through arrives wrapped in an
-        // invisible group.
-        loop {
-            match ty {
-                Type::Group(group) => ty = &group.elem,
-                Type::Paren(parenthesized) => ty = &parenthesized.elem,
-                _ => break,
-            }
-        }
-
-        let segment = match ty {
-            Type::Path(path) => path.path.segments.last(),
-            _ => None,
-        };
-
-        // A shared storage without a path still gets names, so that rustc
-        // reports whatever it rejects about the type itself.
-        let name = segment.map_or_else(
-            || Ident::new("Machine", Span::call_site()),
-            |segment| segment.ident.clone(),
-        );
+        let name = machine_name(shared_storage);
 
         Self {
             mounts: format_ident!("__{name}Mounts"),
@@ -553,6 +531,34 @@ impl ExitRecordNames {
             entries: format_ident!("__{name}Entries"),
         }
     }
+}
+
+/// Return the last path segment of `shared_storage`, which the names of the
+/// hidden types of a machine derive from.
+pub(crate) fn machine_name(shared_storage: &Type) -> Ident {
+    let mut ty = shared_storage;
+
+    // A type that `macro_rules!` passes through arrives wrapped in an
+    // invisible group.
+    loop {
+        match ty {
+            Type::Group(group) => ty = &group.elem,
+            Type::Paren(parenthesized) => ty = &parenthesized.elem,
+            _ => break,
+        }
+    }
+
+    let segment = match ty {
+        Type::Path(path) => path.path.segments.last(),
+        _ => None,
+    };
+
+    // A shared storage without a path still gets names, so that rustc
+    // reports whatever it rejects about the type itself.
+    segment.map_or_else(
+        || Ident::new("Machine", Span::call_site()),
+        |segment| segment.ident.clone(),
+    )
 }
 
 // MARK: Mounts
