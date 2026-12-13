@@ -761,31 +761,18 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Idle {} => ::core::option::Option::None,
-            State::Logging(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Logging(
-                        match <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            log::Log,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Logging(state) => __HouseMountLogging::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Idle { .. }, State::Idle { .. }) => true,
             (State::Logging(first), State::Logging(second)) => {
-                <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    log::Log,
-                >>::same_state(first, second)
+                __HouseMountLogging::same_state(first, second)
             }
             _ => false,
         }
@@ -1122,43 +1109,22 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Logging(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::None
             }
             Superstate::Logging(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Logging(
-                        match <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            log::Log,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __HouseMountLogging::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
-            (
-                Superstate::Logging(::sotu::SubmachineNode::Mount),
-                Superstate::Logging(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Logging(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Logging(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<log::Log>>::same_state(first, second)
+            (Superstate::Logging(first), Superstate::Logging(second)) => {
+                __HouseMountLogging::same_superstate(first, second)
             }
-            _ => false,
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut House) {

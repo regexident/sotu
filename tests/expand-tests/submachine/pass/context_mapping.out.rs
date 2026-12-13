@@ -859,29 +859,16 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Printing(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Printing(
-                        match <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            printer::Printer,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Printing(state) => __OfficeMountPrinting::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Printing(first), State::Printing(second)) => {
-                <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    printer::Printer,
-                >>::same_state(first, second)
+                __OfficeMountPrinting::same_state(first, second)
             }
         }
     }
@@ -1220,45 +1207,22 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Printing(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::None
             }
             Superstate::Printing(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Printing(
-                        match <<printer::Printer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            printer::Printer,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __OfficeMountPrinting::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
-            (
-                Superstate::Printing(::sotu::SubmachineNode::Mount),
-                Superstate::Printing(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Printing(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Printing(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<printer::Printer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<
-                    printer::Printer,
-                >>::same_state(first, second)
+            (Superstate::Printing(first), Superstate::Printing(second)) => {
+                __OfficeMountPrinting::same_superstate(first, second)
             }
-            _ => false,
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Office) {

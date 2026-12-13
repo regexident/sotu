@@ -1050,31 +1050,18 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Group<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Mode::Idle {} => ::core::option::Option::None,
-            Mode::Loading(state) => {
-                ::core::option::Option::Some(
-                    Group::Loading(
-                        match <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            Mode::Loading(state) => __WasherMountLoading::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (Mode::Idle { .. }, Mode::Idle { .. }) => true,
             (Mode::Loading(first), Mode::Loading(second)) => {
-                <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    door::Door,
-                >>::same_state(first, second)
+                __WasherMountLoading::same_state(first, second)
             }
             _ => false,
         }
@@ -1472,41 +1459,20 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Group<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Group::Loading(::sotu::SubmachineNode::Mount) => ::core::option::Option::None,
             Group::Loading(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Group::Loading(
-                        match <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __WasherMountLoading::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Group<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
-            (
-                Group::Loading(::sotu::SubmachineNode::Mount),
-                Group::Loading(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Group::Loading(::sotu::SubmachineNode::Inner(first)),
-                Group::Loading(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<door::Door>>::same_state(first, second)
+            (Group::Loading(first), Group::Loading(second)) => {
+                __WasherMountLoading::same_superstate(first, second)
             }
-            _ => false,
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Washer) {

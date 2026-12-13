@@ -742,29 +742,16 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Lit(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Lit(
-                        match <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            lamp::Lamp,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Lit(state) => __RoomMountLit::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Lit(first), State::Lit(second)) => {
-                <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    lamp::Lamp,
-                >>::same_state(first, second)
+                __RoomMountLit::same_state(first, second)
             }
         }
     }
@@ -1099,43 +1086,22 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Lit(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::None
             }
             Superstate::Lit(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Lit(
-                        match <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            lamp::Lamp,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __RoomMountLit::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
-            (
-                Superstate::Lit(::sotu::SubmachineNode::Mount),
-                Superstate::Lit(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Lit(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Lit(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<lamp::Lamp>>::same_state(first, second)
+            (Superstate::Lit(first), Superstate::Lit(second)) => {
+                __RoomMountLit::same_superstate(first, second)
             }
-            _ => false,
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Room) {

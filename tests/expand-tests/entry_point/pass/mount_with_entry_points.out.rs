@@ -800,31 +800,16 @@ mod door {
             }
         }
         fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
-                State::Latch(state) => {
-                    ::core::option::Option::Some(
-                        Superstate::Latch(
-                            match <<latch::Latch as ::sotu::Machine>::State as ::sotu::blocking::State<
-                                latch::Latch,
-                            >>::superstate(state) {
-                                ::core::option::Option::Some(superstate) => {
-                                    ::sotu::SubmachineNode::Inner(superstate)
-                                }
-                                ::core::option::Option::None => {
-                                    ::sotu::SubmachineNode::Mount
-                                }
-                            },
-                        ),
-                    )
-                }
+                State::Latch(state) => __DoorMountLatch::state_superstate(state),
             }
         }
         fn same_state(&self, other: &Self) -> bool {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match (self, other) {
                 (State::Latch(first), State::Latch(second)) => {
-                    <<latch::Latch as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        latch::Latch,
-                    >>::same_state(first, second)
+                    __DoorMountLatch::same_state(first, second)
                 }
             }
         }
@@ -1152,47 +1137,22 @@ mod door {
             }
         }
         fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
                 Superstate::Latch(::sotu::SubmachineNode::Mount) => {
                     ::core::option::Option::None
                 }
                 Superstate::Latch(::sotu::SubmachineNode::Inner(superstate)) => {
-                    ::core::option::Option::Some(
-                        Superstate::Latch(
-                            match <<latch::Latch as ::sotu::blocking::IntoStateMachine>::Superstate<
-                                '_,
-                            > as ::sotu::blocking::Superstate<
-                                latch::Latch,
-                            >>::superstate(superstate) {
-                                ::core::option::Option::Some(parent) => {
-                                    ::sotu::SubmachineNode::Inner(parent)
-                                }
-                                ::core::option::Option::None => {
-                                    ::sotu::SubmachineNode::Mount
-                                }
-                            },
-                        ),
-                    )
+                    __DoorMountLatch::superstate_parent(superstate)
                 }
             }
         }
         fn same_state(&self, other: &Superstate<'_>) -> bool {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match (self, other) {
-                (
-                    Superstate::Latch(::sotu::SubmachineNode::Mount),
-                    Superstate::Latch(::sotu::SubmachineNode::Mount),
-                ) => true,
-                (
-                    Superstate::Latch(::sotu::SubmachineNode::Inner(first)),
-                    Superstate::Latch(::sotu::SubmachineNode::Inner(second)),
-                ) => {
-                    <<latch::Latch as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        latch::Latch,
-                    >>::same_state(first, second)
+                (Superstate::Latch(first), Superstate::Latch(second)) => {
+                    __DoorMountLatch::same_superstate(first, second)
                 }
-                _ => false,
             }
         }
         fn __leave_silently(&mut self, shared_storage: &mut Door) {
@@ -2223,31 +2183,18 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Outside {} => ::core::option::Option::None,
-            State::Door(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Door(
-                        match <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Door(state) => __HouseMountDoor::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Outside { .. }, State::Outside { .. }) => true,
             (State::Door(first), State::Door(second)) => {
-                <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    door::Door,
-                >>::same_state(first, second)
+                __HouseMountDoor::same_state(first, second)
             }
             _ => false,
         }
@@ -2582,43 +2529,22 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Door(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::None
             }
             Superstate::Door(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Door(
-                        match <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __HouseMountDoor::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
-            (
-                Superstate::Door(::sotu::SubmachineNode::Mount),
-                Superstate::Door(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Door(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Door(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<door::Door>>::same_state(first, second)
+            (Superstate::Door(first), Superstate::Door(second)) => {
+                __HouseMountDoor::same_superstate(first, second)
             }
-            _ => false,
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut House) {

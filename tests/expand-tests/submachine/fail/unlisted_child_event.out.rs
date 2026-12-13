@@ -851,31 +851,18 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Idle {} => ::core::option::Option::None,
-            State::Ringing(state) => {
-                ::core::option::Option::Some(
-                    Superstate::Ringing(
-                        match <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            bell::Bell,
-                        >>::superstate(state) {
-                            ::core::option::Option::Some(superstate) => {
-                                ::sotu::SubmachineNode::Inner(superstate)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
-            }
+            State::Ringing(state) => __HouseMountRinging::state_superstate(state),
         }
     }
     fn same_state(&self, other: &Self) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
             (State::Idle { .. }, State::Idle { .. }) => true,
             (State::Ringing(first), State::Ringing(second)) => {
-                <<bell::Bell as ::sotu::Machine>::State as ::sotu::blocking::State<
-                    bell::Bell,
-                >>::same_state(first, second)
+                __HouseMountRinging::same_state(first, second)
             }
             _ => false,
         }
@@ -1212,43 +1199,22 @@ where
         }
     }
     fn superstate(&mut self) -> ::core::option::Option<Superstate<'_>> {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Ringing(::sotu::SubmachineNode::Mount) => {
                 ::core::option::Option::None
             }
             Superstate::Ringing(::sotu::SubmachineNode::Inner(superstate)) => {
-                ::core::option::Option::Some(
-                    Superstate::Ringing(
-                        match <<bell::Bell as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            bell::Bell,
-                        >>::superstate(superstate) {
-                            ::core::option::Option::Some(parent) => {
-                                ::sotu::SubmachineNode::Inner(parent)
-                            }
-                            ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                        },
-                    ),
-                )
+                __HouseMountRinging::superstate_parent(superstate)
             }
         }
     }
     fn same_state(&self, other: &Superstate<'_>) -> bool {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, other) {
-            (
-                Superstate::Ringing(::sotu::SubmachineNode::Mount),
-                Superstate::Ringing(::sotu::SubmachineNode::Mount),
-            ) => true,
-            (
-                Superstate::Ringing(::sotu::SubmachineNode::Inner(first)),
-                Superstate::Ringing(::sotu::SubmachineNode::Inner(second)),
-            ) => {
-                <<bell::Bell as ::sotu::blocking::IntoStateMachine>::Superstate<
-                    '_,
-                > as ::sotu::blocking::Superstate<bell::Bell>>::same_state(first, second)
+            (Superstate::Ringing(first), Superstate::Ringing(second)) => {
+                __HouseMountRinging::same_superstate(first, second)
             }
-            _ => false,
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut House) {
