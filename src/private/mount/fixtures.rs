@@ -202,6 +202,7 @@ impl blocking::IntoStateMachine for Latch {
     }
 
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &u16, _context: &mut ()) {
+        self.record("latch effect");
         self.effects = self.effects.wrapping_add(*effect);
     }
 }

@@ -15,12 +15,12 @@
 //! mount node.
 //!
 //! The mounts of a parent as a whole run their records through
-//! [`BlockingMountList`], with `run_next_due_exit` and `run_entry_effect`
+//! [`BlockingMountList`], with [`run_next_due_exit`] and `run_entry_effect`
 //! as the entry points that a parent's own runner methods delegate to.
 
 use super::{ChildExits, Mount, MountList, Route};
 use crate::SubmachineNode;
-use crate::blocking::{State, StateExt, Superstate, SuperstateExt};
+use crate::blocking::{IntoStateMachine, State, StateExt, Superstate, SuperstateExt};
 use crate::event::SubEvent;
 use crate::private::{
     BlockingSubmachine, Dispatched, ExitPointlessSubmachine, ExitProgress, Mounts, NodeOutcome,
@@ -875,6 +875,52 @@ impl<C: BlockingSubmachine> ContextOperation<C> for NextDueExit<'_, C> {
     }
 }
 
+// MARK: Record Runners
+
+/// Run the innermost effect of `exits` that is due at `progress` and remove it
+/// from the record once it ran.
+///
+/// The record of a mounted machine runs before the effect of `P` itself, and a
+/// record that holds no effect any more is dropped before the effect of `P`
+/// runs. The effect of a mounted machine is the outermost effect of the
+/// transition exactly when no enclosing record holds an own effect.
+pub fn run_next_due_exit<P: BlockingSubmachine<Mounts: BlockingMountList<P>>>(
+    storage: &mut P,
+    exits: &mut <P::Mounts as Mounts<P>>::Exits,
+    progress: ExitProgress,
+    context: &mut SubmachineContext<'_, '_, P>,
+) {
+    let inner_progress = ExitProgress {
+        outermost: progress.outermost && <P::Mounts as Mounts<P>>::own_effect(exits).is_none(),
+        ..progress
+    };
+
+    if let Some(inner) = <P::Mounts as MountList<P>>::inner_exits_mut(exits) {
+        match <P::Mounts as BlockingMountList<P>>::run_next_due_inner_exit(
+            storage,
+            inner,
+            inner_progress,
+            context,
+        ) {
+            InnerExitStep::Spent => {
+                <P::Mounts as MountList<P>>::clear_inner_exits(exits);
+
+                return;
+            }
+            InnerExitStep::Ran => return,
+            InnerExitStep::NotDue => {}
+        }
+    }
+
+    if progress.own_effect_is_due()
+        && let Some(effect) = <P::Mounts as Mounts<P>>::own_effect(exits)
+    {
+        // The effect leaves the record only after its call completed.
+        IntoStateMachine::call_effect(storage, effect, context);
+        <P::Mounts as Mounts<P>>::clear_own_effect(exits);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::fixtures::{
@@ -883,8 +929,8 @@ mod tests {
     };
     use crate::private::BlockingMountOps as _;
     use crate::private::{
-        BlockingMountList, Dispatched, ExitProgress, InnerExitStep, MountExits, MountList,
-        NodeOutcome, RecordSum, TransitionKind,
+        BlockingMountList, Dispatched, ExitProgress, InnerExitStep, MountExits, MountList, Mounts,
+        NodeOutcome, RecordSum, TransitionKind, run_next_due_exit,
     };
     use crate::{Machine, StateTarget, SubmachineNode};
 
@@ -1296,5 +1342,86 @@ mod tests {
 
         assert_eq!(run(&mut vacant, &mut inner, 2), InnerExitStep::Spent);
         assert!(vacant.right.is_none());
+    }
+
+    #[test]
+    fn next_due_exit_runs_child_then_own() {
+        let mut frame = frame_with_right();
+        let mut exits: <FrameMounts as Mounts<Frame>>::Exits = MountExits {
+            own: Some(32),
+            inner: Some(RecordSum::There(RecordSum::Here(MountExits {
+                own: Some(16),
+                inner: None,
+            }))),
+        };
+
+        run_next_due_exit::<Frame>(
+            &mut frame,
+            &mut exits,
+            ExitProgress {
+                active_depth: 2,
+                boundary_depth: 0,
+                outermost: true,
+            },
+            &mut (),
+        );
+
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(16));
+        assert_eq!(frame.effects, 0);
+        assert_eq!(
+            exits,
+            MountExits {
+                own: Some(32),
+                inner: None,
+            }
+        );
+
+        run_next_due_exit::<Frame>(
+            &mut frame,
+            &mut exits,
+            ExitProgress {
+                active_depth: 0,
+                boundary_depth: 0,
+                outermost: true,
+            },
+            &mut (),
+        );
+
+        assert_eq!(frame.effects, 32);
+        assert_eq!(
+            exits,
+            MountExits {
+                own: None,
+                inner: None,
+            }
+        );
+    }
+
+    #[test]
+    fn next_due_exit_prefers_the_child_when_both_are_due() {
+        let mut frame = frame_with_right();
+        let mut exits: <FrameMounts as Mounts<Frame>>::Exits = MountExits {
+            own: Some(32),
+            inner: Some(RecordSum::There(RecordSum::Here(MountExits {
+                own: Some(16),
+                inner: None,
+            }))),
+        };
+        let progress = ExitProgress {
+            active_depth: 2,
+            boundary_depth: 2,
+            outermost: true,
+        };
+
+        // The effect of the mount node is outermost and due, and the effect of
+        // the child is due too: the child runs first.
+        run_next_due_exit::<Frame>(&mut frame, &mut exits, progress, &mut ());
+
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(16));
+        assert_eq!(frame.effects, 0);
+
+        run_next_due_exit::<Frame>(&mut frame, &mut exits, progress, &mut ());
+
+        assert_eq!(frame.effects, 32);
     }
 }
