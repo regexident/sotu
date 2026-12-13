@@ -592,6 +592,43 @@ pub trait AwaitableMountOps<P: AwaitableParent>: AwaitableMount<P> {
             }
         }
     }
+
+    /// Run the initial effect of `node`.
+    ///
+    /// Entering the mount node through its initial transition takes the initial
+    /// transition of the child, and a superstate of the child takes its own.
+    /// Both run through the effect handler of the child, and are skipped
+    /// without an instance.
+    fn run_initial_effect<'sub, 'ctx, 'data: 'ctx>(
+        node: &mut ChildNode<'sub, Self, P>,
+        storage: &mut P,
+        context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) -> impl Future<Output = ()>
+    where
+        Self::Child: 'sub,
+    {
+        async move {
+            let Some(instance) = Self::instance(storage) else {
+                return;
+            };
+
+            match node {
+                SubmachineNode::Mount => {
+                    Self::with_context(context, MachineInitialEffect { instance }).await;
+                }
+                SubmachineNode::Inner(superstate) => {
+                    Self::with_context(
+                        context,
+                        SuperstateInitialEffect {
+                            instance,
+                            superstate,
+                        },
+                    )
+                    .await;
+                }
+            }
+        }
+    }
 }
 
 impl<P: AwaitableParent, B: AwaitableMount<P>> AwaitableMountOps<P> for B {}
@@ -729,6 +766,34 @@ impl<C: AwaitableSubmachine> AsyncContextOperation<C> for ExitSuperstate<'_, '_,
 
     async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
         C::exit_superstate(self.superstate, self.instance, context).await;
+    }
+}
+
+/// The initial effect of the child machine, which runs through its effect
+/// handler.
+struct MachineInitialEffect<'a, C: AwaitableSubmachine> {
+    instance: &'a mut C,
+}
+
+impl<C: AwaitableSubmachine> AsyncContextOperation<C> for MachineInitialEffect<'_, C> {
+    type Output = ();
+
+    async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        C::run_initial_effect(self.instance, context).await;
+    }
+}
+
+/// The initial effect of the child's superstate.
+struct SuperstateInitialEffect<'a, 'sub, C: AwaitableSubmachine + 'sub> {
+    instance: &'a mut C,
+    superstate: &'a mut SubmachineSuperstate<'sub, C>,
+}
+
+impl<C: AwaitableSubmachine> AsyncContextOperation<C> for SuperstateInitialEffect<'_, '_, C> {
+    type Output = ();
+
+    async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        C::run_superstate_initial_effect(self.superstate, self.instance, context).await;
     }
 }
 
@@ -995,6 +1060,41 @@ mod tests {
                 ][..]
             )
         );
+    }
+
+    #[test]
+    fn awaitable_initial_effect_runs_for_the_mount_node_only() {
+        let mut rack = Rack {
+            slot: Some(Latch::default()),
+            ..Rack::default()
+        };
+        let mut inner = SubmachineNode::Inner(LatchSuperstate::Held(SubmachineNode::Mount));
+
+        block_on(RackMountSlot::run_initial_effect(
+            &mut inner,
+            &mut rack,
+            &mut (),
+        ));
+
+        assert_eq!(rack.slot.as_ref().map(|latch| latch.effects), Some(0));
+
+        block_on(RackMountSlot::run_initial_effect(
+            &mut SubmachineNode::Mount,
+            &mut rack,
+            &mut (),
+        ));
+
+        assert_eq!(rack.slot.as_ref().map(|latch| latch.effects), Some(9));
+
+        let mut vacant = Rack::default();
+
+        block_on(RackMountSlot::run_initial_effect(
+            &mut SubmachineNode::Mount,
+            &mut vacant,
+            &mut (),
+        ));
+
+        assert!(vacant.slot.is_none());
     }
 
     #[test]
