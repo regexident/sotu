@@ -105,7 +105,6 @@ mod outer {
         Nested(<inner::Inner as ::sotu::Machine>::State),
     }
     impl State {
-        ///
         /// Return the state that enters the mounted machine at the arbitrary leaf
         /// `state`, bypassing its initial transition and its entry points.
         ///
@@ -1445,7 +1444,6 @@ pub enum State {
     Holding(<outer::Outer as ::sotu::Machine>::State),
 }
 impl State {
-    ///
     /// Return the state that enters the mounted machine at the arbitrary leaf
     /// `state`, bypassing its initial transition and its entry points.
     ///

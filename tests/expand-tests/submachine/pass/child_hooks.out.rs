@@ -174,7 +174,6 @@ pub enum State {
     Lighting(<lamp::Lamp as ::sotu::Machine>::State),
 }
 impl State {
-    ///
     /// Return the state that enters the mounted machine at the arbitrary leaf
     /// `state`, bypassing its initial transition and its entry points.
     ///

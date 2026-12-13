@@ -111,7 +111,6 @@ impl State {
     pub fn annex() -> Self {
         Self::Annex {}
     }
-    ///
     /// Return the state that enters the mounted machine at the arbitrary leaf
     /// `state`, bypassing its initial transition and its entry points.
     ///

@@ -158,7 +158,6 @@ mod door {
         Latch(<latch::Latch as ::sotu::Machine>::State),
     }
     impl State {
-        ///
         /// Return the state that enters the mounted machine at the arbitrary leaf
         /// `state`, bypassing its initial transition and its entry points.
         ///
@@ -1606,7 +1605,6 @@ impl State {
     pub fn outside() -> Self {
         Self::Outside {}
     }
-    ///
     /// Return the state that enters the mounted machine at the arbitrary leaf
     /// `state`, bypassing its initial transition and its entry points.
     ///

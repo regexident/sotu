@@ -338,7 +338,6 @@ impl Mode {
     pub(crate) fn idle() -> Self {
         Self::Idle {}
     }
-    ///
     /// Return the state that enters the mounted machine at the arbitrary leaf
     /// `state`, bypassing its initial transition and its entry points.
     ///
