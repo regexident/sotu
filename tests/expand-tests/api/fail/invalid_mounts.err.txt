@@ -4,7 +4,9 @@ error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mount
  26 |     type Mounts = u8;
     |                   ^^ the trait `Mounts<Blinky>` is not implemented for `u8`
     |
-    = help: the trait `Mounts<M>` is implemented for `()`
+    = help: the following other types implement trait `Mounts<M>`:
+              `()` implements `Mounts<M>`
+              `(H, T)` implements `Mounts<P>`
 note: required by a bound in `sotu::Machine::Mounts`
    --> /src/machine.rs:<ROW>:<COL>
     |
@@ -17,7 +19,9 @@ error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mount
  28 |     fn initial() -> StateTarget<Self> {
     |                     ^^^^^^^^^^^^^^^^^ within `StateTarget<Blinky>`, the trait `Mounts<Blinky>` is not implemented for `u8`
     |
-    = help: the trait `Mounts<M>` is implemented for `()`
+    = help: the following other types implement trait `Mounts<M>`:
+              `()` implements `Mounts<M>`
+              `(H, T)` implements `Mounts<P>`
 note: required because it appears within the type `StateTarget<Blinky>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
@@ -31,7 +35,9 @@ error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mount
  29 |         StateTarget::new(State::On)
     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ within `StateTarget<Blinky>`, the trait `Mounts<Blinky>` is not implemented for `u8`
     |
-    = help: the trait `Mounts<M>` is implemented for `()`
+    = help: the following other types implement trait `Mounts<M>`:
+              `()` implements `Mounts<M>`
+              `(H, T)` implements `Mounts<P>`
 note: required because it appears within the type `StateTarget<Blinky>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
@@ -45,7 +51,9 @@ error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mount
  57 |         Outcome::Transition(StateTarget::new(target).into(), Log::Toggled)
     |                                                      ^^^^ within `StateTarget<Blinky>`, the trait `Mounts<Blinky>` is not implemented for `u8`
     |
-    = help: the trait `Mounts<M>` is implemented for `()`
+    = help: the following other types implement trait `Mounts<M>`:
+              `()` implements `Mounts<M>`
+              `(H, T)` implements `Mounts<P>`
 note: required because it appears within the type `StateTarget<Blinky>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
@@ -66,7 +74,9 @@ error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mount
 71 |     let decision =
    |         ^^^^^^^^ the trait `Mounts<Blinky>` is not implemented for `u8`
    |
-   = help: the trait `Mounts<M>` is implemented for `()`
+   = help: the following other types implement trait `Mounts<M>`:
+             `()` implements `Mounts<M>`
+             `(H, T)` implements `Mounts<P>`
 
 For more information about this error, try `rustc --explain E0277`.
 error: could not compile `<CRATE>` (bin "<BIN>") due to <N> previous errors
