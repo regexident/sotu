@@ -172,6 +172,10 @@ impl Machine for Latch {
     fn initial() -> StateTarget<Self> {
         StateTarget::new(LatchState::Held(PinState::Idle))
     }
+
+    fn initial_effect() -> Option<u16> {
+        Some(9)
+    }
 }
 
 impl blocking::IntoStateMachine for Latch {

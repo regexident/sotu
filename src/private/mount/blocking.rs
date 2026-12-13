@@ -577,6 +577,39 @@ pub trait BlockingMountOps<P: BlockingSubmachine>: BlockingMount<P> {
             SubmachineNode::Inner(superstate) => Self::DEPTH + Superstate::__depth(superstate),
         }
     }
+
+    /// Run the initial effect of `node`.
+    ///
+    /// Entering the mount node through its initial transition takes the initial
+    /// transition of the child, and a superstate of the child takes its own.
+    /// Both run through the effect handler of the child, and are skipped
+    /// without an instance.
+    fn run_initial_effect<'sub>(
+        node: &mut ChildNode<'sub, Self, P>,
+        storage: &mut P,
+        context: &mut SubmachineContext<'_, '_, P>,
+    ) where
+        Self::Child: 'sub,
+    {
+        let Some(instance) = Self::instance(storage) else {
+            return;
+        };
+
+        match node {
+            SubmachineNode::Mount => {
+                Self::with_context(context, MachineInitialEffect { instance });
+            }
+            SubmachineNode::Inner(superstate) => {
+                Self::with_context(
+                    context,
+                    SuperstateInitialEffect {
+                        instance,
+                        superstate,
+                    },
+                );
+            }
+        }
+    }
 }
 
 impl<P: BlockingSubmachine, B: BlockingMount<P>> BlockingMountOps<P> for B {}
@@ -700,6 +733,36 @@ impl<C: BlockingSubmachine> ContextOperation<C> for ExitSuperstate<'_, '_, C> {
 
     fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
         self.superstate.call_exit_action(self.instance, context);
+    }
+}
+
+/// The initial effect of the child machine, which runs through its effect
+/// handler.
+struct MachineInitialEffect<'a, C: BlockingSubmachine> {
+    instance: &'a mut C,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for MachineInitialEffect<'_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        if let Some(effect) = <C as Machine>::initial_effect() {
+            self.instance.call_effect(&effect, context);
+        }
+    }
+}
+
+/// The initial effect of the child's superstate.
+struct SuperstateInitialEffect<'a, 'sub, C: BlockingSubmachine + 'sub> {
+    instance: &'a mut C,
+    superstate: &'a mut SubmachineSuperstate<'sub, C>,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for SuperstateInitialEffect<'_, '_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        self.superstate.__run_initial_effect(self.instance, context);
     }
 }
 
@@ -1051,5 +1114,25 @@ mod tests {
                 LatchSuperstate::Held(SubmachineNode::Mount)
             )))
         );
+    }
+
+    #[test]
+    fn initial_effect_runs_for_the_mount_node_only() {
+        let mut frame = frame_with_right();
+        let mut inner = SubmachineNode::Inner(LatchSuperstate::Held(SubmachineNode::Mount));
+
+        FrameMountRight::run_initial_effect(&mut inner, &mut frame, &mut ());
+
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(0));
+
+        FrameMountRight::run_initial_effect(&mut SubmachineNode::Mount, &mut frame, &mut ());
+
+        assert_eq!(frame.right.as_ref().map(|latch| latch.effects), Some(9));
+
+        let mut vacant = Frame::default();
+
+        FrameMountRight::run_initial_effect(&mut SubmachineNode::Mount, &mut vacant, &mut ());
+
+        assert!(vacant.right.is_none());
     }
 }
