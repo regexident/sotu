@@ -41,7 +41,8 @@ mod blocking;
 #[cfg(feature = "async")]
 pub use awaitable::{
     AsyncContextOperation, AwaitableExitPointHandler, AwaitableExitPointPolicy, AwaitableMount,
-    AwaitableMountList, AwaitableMountOps, AwaitableParent, await_next_due_exit,
+    AwaitableMountList, AwaitableMountOps, AwaitableParent, await_entry_effect,
+    await_next_due_exit,
 };
 pub use blocking::{
     BlockingMount, BlockingMountList, BlockingMountOps, ContextOperation, ExitPointHandled,
