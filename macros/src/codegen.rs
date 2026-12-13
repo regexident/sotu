@@ -3321,7 +3321,106 @@ fn mount_boundary_items(ir: &Ir, mount: &MountIr) -> TokenStream {
         }
     };
 
+    let exit_points = if mount.exit_point_handler.is_some() {
+        quote_spanned!(machine.span()=> type ExitPoints = ::sotu::private::ExitPointHandled;)
+    } else {
+        quote_spanned!(machine.span()=> type ExitPoints = ::sotu::private::ExitPointless;)
+    };
+
     let context = generated_ident("context");
+    let operation = generated_ident("operation");
+
+    // The parameter is underscored when no factory reads the context.
+    let (install_context, install_body) = match &mount.factory {
+        Some(factory) => (
+            context.clone(),
+            factory_call(shared_storage, mount, factory),
+        ),
+        None => {
+            let fill = field_call(mount, "DefaultInstance", "fill_default");
+
+            (generated_ident("_context"), quote!(#fill;))
+        }
+    };
+
+    let mode_impl = match mode {
+        Mode::Blocking => {
+            let run = child_context_call(
+                mount,
+                |child_context| quote!(#operation.run(#child_context)),
+            );
+
+            quote! {
+                impl #impl_generics ::sotu::private::BlockingMount<#shared_storage> for #boundary
+                #where_clause
+                {
+                    #exit_points
+
+                    fn install<'ctx, 'data: 'ctx>(
+                        #storage: &mut #shared_storage,
+                        #install_context: &mut ::sotu::private::SubmachineContext<
+                            'ctx,
+                            'data,
+                            #shared_storage,
+                        >,
+                    ) {
+                        #install_body
+                    }
+
+                    fn with_context<'ctx, 'data: 'ctx, O: ::sotu::private::ContextOperation<Self::Child>>(
+                        #context: &mut ::sotu::private::SubmachineContext<
+                            'ctx,
+                            'data,
+                            #shared_storage,
+                        >,
+                        #operation: O,
+                    ) -> O::Output {
+                        #run
+                    }
+                }
+            }
+        }
+        Mode::Awaitable => {
+            let run = child_context_call(
+                mount,
+                |child_context| quote!(#operation.run(#child_context).await),
+            );
+
+            quote! {
+                impl #impl_generics ::sotu::private::AwaitableMount<#shared_storage> for #boundary
+                #where_clause
+                {
+                    #exit_points
+
+                    async fn install<'ctx, 'data: 'ctx>(
+                        #storage: &mut #shared_storage,
+                        #install_context: &mut ::sotu::private::SubmachineContext<
+                            'ctx,
+                            'data,
+                            #shared_storage,
+                        >,
+                    ) {
+                        #install_body
+                    }
+
+                    fn with_context<
+                        'ctx,
+                        'data: 'ctx,
+                        O: ::sotu::private::AsyncContextOperation<Self::Child>,
+                    >(
+                        #context: &mut ::sotu::private::SubmachineContext<
+                            'ctx,
+                            'data,
+                            #shared_storage,
+                        >,
+                        #operation: O,
+                    ) -> impl ::core::future::Future<Output = O::Output> {
+                        async move { #run }
+                    }
+                }
+            }
+        }
+    };
 
     let handler_impl = mount.exit_point_handler.as_ref().map(|handler| {
         let reads = |name: &str| {
@@ -3412,6 +3511,8 @@ fn mount_boundary_items(ir: &Ir, mount: &MountIr) -> TokenStream {
         #visibility struct #boundary;
 
         #mount_impl
+
+        #mode_impl
 
         #handler_impl
     }
