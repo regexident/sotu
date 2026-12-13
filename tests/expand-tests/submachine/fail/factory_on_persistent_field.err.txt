@@ -16,4 +16,4 @@ help: the trait `FactoryInstance<Door>` is not implemented for `Door`
    = help: the trait `FactoryInstance<C>` is implemented for `Option<C>`
 
 For more information about this error, try `rustc --explain E0277`.
-error: could not compile `<CRATE>` (bin "<BIN>") due to <N> previous errors
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

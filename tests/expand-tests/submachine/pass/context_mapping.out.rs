@@ -839,18 +839,10 @@ where
         shared_storage: &mut Office,
         context: &mut Writer<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Printing(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    printer::Printer,
-                >::get_mut(&mut shared_storage.printer) {
-                    {
-                        let mut child_context = (map_context)(context);
-                        <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            printer::Printer,
-                        >>::call_entry_action(state, submachine, &mut child_context)
-                    };
-                }
+                __OfficeMountPrinting::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -859,18 +851,10 @@ where
         shared_storage: &mut Office,
         context: &mut Writer<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Printing(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    printer::Printer,
-                >::get_mut(&mut shared_storage.printer) {
-                    {
-                        let mut child_context = (map_context)(context);
-                        <<printer::Printer as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            printer::Printer,
-                        >>::call_exit_action(state, submachine, &mut child_context)
-                    };
-                }
+                __OfficeMountPrinting::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -1164,25 +1148,10 @@ where
         shared_storage: &mut Office,
         context: &mut Writer<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Printing(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    printer::Printer,
-                >::fill_default(&mut shared_storage.printer)
-            }
-            Superstate::Printing(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    printer::Printer,
-                >::get_mut(&mut shared_storage.printer) {
-                    {
-                        let mut child_context = (map_context)(context);
-                        <<printer::Printer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            printer::Printer,
-                        >>::call_entry_action(state, submachine, &mut child_context)
-                    };
-                }
+            Superstate::Printing(node) => {
+                __OfficeMountPrinting::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1191,25 +1160,10 @@ where
         shared_storage: &mut Office,
         context: &mut Writer<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Printing(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    printer::Printer,
-                >::release(&mut shared_storage.printer)
-            }
-            Superstate::Printing(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    printer::Printer,
-                >::get_mut(&mut shared_storage.printer) {
-                    {
-                        let mut child_context = (map_context)(context);
-                        <<printer::Printer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            printer::Printer,
-                        >>::call_exit_action(state, submachine, &mut child_context)
-                    };
-                }
+            Superstate::Printing(node) => {
+                __OfficeMountPrinting::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1218,36 +1172,10 @@ where
         shared_storage: &mut Office,
         context: &mut Writer<'ctx, 'data>,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Printing(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    printer::Printer,
-                >::get_mut(&mut shared_storage.printer) {
-                    {
-                        let mut child_context = (map_context)(context);
-                        if let ::core::option::Option::Some(effect) = <printer::Printer as ::sotu::Machine>::initial_effect() {
-                            <printer::Printer as ::sotu::blocking::IntoStateMachine>::call_effect(
-                                submachine,
-                                &effect,
-                                &mut child_context,
-                            );
-                        }
-                    }
-                }
-            }
-            Superstate::Printing(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    printer::Printer,
-                >::get_mut(&mut shared_storage.printer) {
-                    {
-                        let mut child_context = (map_context)(context);
-                        <<printer::Printer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            printer::Printer,
-                        >>::__run_initial_effect(state, submachine, &mut child_context)
-                    };
-                }
+            Superstate::Printing(node) => {
+                __OfficeMountPrinting::run_initial_effect(node, shared_storage, context)
             }
         }
     }
@@ -1334,22 +1262,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Office) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Printing(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    printer::Printer,
-                >::release(&mut shared_storage.printer)
-            }
-            Superstate::Printing(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    printer::Printer,
-                >::get_mut(&mut shared_storage.printer) {
-                    <<printer::Printer as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        printer::Printer,
-                    >>::__leave_silently(state, submachine);
-                }
+            Superstate::Printing(node) => {
+                __OfficeMountPrinting::leave_silently(node, shared_storage)
             }
         }
     }

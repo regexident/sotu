@@ -739,16 +739,11 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Idle { .. } => {}
             State::Logging(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    log::Log,
-                >::get_mut(&mut shared_storage.log) {
-                    <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        log::Log,
-                    >>::call_entry_action(state, submachine, context);
-                }
+                __HouseMountLogging::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -757,16 +752,11 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Idle { .. } => {}
             State::Logging(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    log::Log,
-                >::get_mut(&mut shared_storage.log) {
-                    <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        log::Log,
-                    >>::call_exit_action(state, submachine, context);
-                }
+                __HouseMountLogging::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -1060,22 +1050,10 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Logging(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    log::Log,
-                >::fill_default(&mut shared_storage.log)
-            }
-            Superstate::Logging(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    log::Log,
-                >::get_mut(&mut shared_storage.log) {
-                    <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        log::Log,
-                    >>::call_entry_action(state, submachine, context);
-                }
+            Superstate::Logging(node) => {
+                __HouseMountLogging::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1084,20 +1062,10 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Logging(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<log::Log>::release(&mut shared_storage.log)
-            }
-            Superstate::Logging(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    log::Log,
-                >::get_mut(&mut shared_storage.log) {
-                    <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        log::Log,
-                    >>::call_exit_action(state, submachine, context);
-                }
+            Superstate::Logging(node) => {
+                __HouseMountLogging::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1106,30 +1074,10 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Logging(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    log::Log,
-                >::get_mut(&mut shared_storage.log) {
-                    if let ::core::option::Option::Some(effect) = <log::Log as ::sotu::Machine>::initial_effect() {
-                        <log::Log as ::sotu::blocking::IntoStateMachine>::call_effect(
-                            submachine,
-                            &effect,
-                            context,
-                        );
-                    }
-                }
-            }
-            Superstate::Logging(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    log::Log,
-                >::get_mut(&mut shared_storage.log) {
-                    <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        log::Log,
-                    >>::__run_initial_effect(state, submachine, context);
-                }
+            Superstate::Logging(node) => {
+                __HouseMountLogging::run_initial_effect(node, shared_storage, context)
             }
         }
     }
@@ -1214,20 +1162,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut House) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Logging(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<log::Log>::release(&mut shared_storage.log)
-            }
-            Superstate::Logging(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    log::Log,
-                >::get_mut(&mut shared_storage.log) {
-                    <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        log::Log,
-                    >>::__leave_silently(state, submachine);
-                }
+            Superstate::Logging(node) => {
+                __HouseMountLogging::leave_silently(node, shared_storage)
             }
         }
     }

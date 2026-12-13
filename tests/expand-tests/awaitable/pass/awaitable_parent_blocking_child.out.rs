@@ -1053,22 +1053,11 @@ where
         context: &mut u32,
     ) -> impl ::core::future::Future<Output = ()> {
         async move {
+            use ::sotu::private::mount::AwaitableMountOps as _;
             match self {
                 State::Idle { .. } => {}
                 State::Loading(state) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        door::Door,
-                    >::get_mut(&mut shared_storage.door) {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            <door::Door as ::sotu::private::AwaitableSubmachine>::enter_state(
-                                    state,
-                                    submachine,
-                                    &mut child_context,
-                                )
-                                .await
-                        };
-                    }
+                    __HallMountLoading::enter_state(state, shared_storage, context).await
                 }
             }
         }
@@ -1079,22 +1068,11 @@ where
         context: &mut u32,
     ) -> impl ::core::future::Future<Output = ()> {
         async move {
+            use ::sotu::private::mount::AwaitableMountOps as _;
             match self {
                 State::Idle { .. } => {}
                 State::Loading(state) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        door::Door,
-                    >::get_mut(&mut shared_storage.door) {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            <door::Door as ::sotu::private::AwaitableSubmachine>::exit_state(
-                                    state,
-                                    submachine,
-                                    &mut child_context,
-                                )
-                                .await
-                        };
-                    }
+                    __HallMountLoading::exit_state(state, shared_storage, context).await
                 }
             }
         }
@@ -1485,27 +1463,18 @@ where
         context: &mut u32,
     ) -> impl ::core::future::Future<Output = ()> {
         async move {
+            use ::sotu::private::mount::AwaitableMountOps as _;
             match self {
                 Superstate::Loading(::sotu::SubmachineNode::Mount) => {
-                    ::sotu::private::DefaultInstance::<
-                        door::Door,
-                    >::fill_default(&mut shared_storage.door);
+                    <__HallMountLoading as ::sotu::private::AwaitableMount<
+                        Hall,
+                    >>::install(shared_storage, context)
+                        .await;
                     Hall::enter_loading(shared_storage).await;
                 }
-                Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        door::Door,
-                    >::get_mut(&mut shared_storage.door) {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            <door::Door as ::sotu::private::AwaitableSubmachine>::enter_superstate(
-                                    state,
-                                    submachine,
-                                    &mut child_context,
-                                )
-                                .await
-                        };
-                    }
+                Superstate::Loading(node) => {
+                    __HallMountLoading::enter_superstate(node, shared_storage, context)
+                        .await
                 }
             }
         }
@@ -1516,6 +1485,7 @@ where
         context: &mut u32,
     ) -> impl ::core::future::Future<Output = ()> {
         async move {
+            use ::sotu::private::mount::AwaitableMountOps as _;
             match self {
                 Superstate::Loading(::sotu::SubmachineNode::Mount) => {
                     match ::sotu::private::MountField::<
@@ -1526,24 +1496,13 @@ where
                         }
                         ::core::option::Option::None => {}
                     };
-                    ::sotu::private::MountField::<
-                        door::Door,
-                    >::release(&mut shared_storage.door);
+                    <__HallMountLoading as ::sotu::private::Mount<
+                        Hall,
+                    >>::release(shared_storage);
                 }
-                Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        door::Door,
-                    >::get_mut(&mut shared_storage.door) {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            <door::Door as ::sotu::private::AwaitableSubmachine>::exit_superstate(
-                                    state,
-                                    submachine,
-                                    &mut child_context,
-                                )
-                                .await
-                        };
-                    }
+                Superstate::Loading(node) => {
+                    __HallMountLoading::exit_superstate(node, shared_storage, context)
+                        .await
                 }
             }
         }
@@ -1554,35 +1513,11 @@ where
         context: &mut u32,
     ) -> impl ::core::future::Future<Output = ()> {
         async move {
+            use ::sotu::private::mount::AwaitableMountOps as _;
             match self {
-                Superstate::Loading(::sotu::SubmachineNode::Mount) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        door::Door,
-                    >::get_mut(&mut shared_storage.door) {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            <door::Door as ::sotu::private::AwaitableSubmachine>::run_initial_effect(
-                                    submachine,
-                                    &mut child_context,
-                                )
-                                .await
-                        }
-                    }
-                }
-                Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                    if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        door::Door,
-                    >::get_mut(&mut shared_storage.door) {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            <door::Door as ::sotu::private::AwaitableSubmachine>::run_superstate_initial_effect(
-                                    state,
-                                    submachine,
-                                    &mut child_context,
-                                )
-                                .await
-                        };
-                    }
+                Superstate::Loading(node) => {
+                    __HallMountLoading::run_initial_effect(node, shared_storage, context)
+                        .await
                 }
             }
         }
@@ -1676,21 +1611,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Hall) {
+        use ::sotu::private::mount::AwaitableMountOps as _;
         match self {
-            Superstate::Loading(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    door::Door,
-                >::release(&mut shared_storage.door)
-            }
-            Superstate::Loading(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) {
-                    <door::Door as ::sotu::private::AwaitableSubmachine>::leave_superstate_silently(
-                        state,
-                        submachine,
-                    );
-                }
+            Superstate::Loading(node) => {
+                __HallMountLoading::leave_silently(node, shared_storage)
             }
         }
     }

@@ -764,16 +764,11 @@ where
         shared_storage: &mut Station,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Closed { .. } => {}
             State::Pumping(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) {
-                    <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        pump::Pump,
-                    >>::call_entry_action(state, submachine, context);
-                }
+                __StationMountPumping::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -782,16 +777,11 @@ where
         shared_storage: &mut Station,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Closed { .. } => {}
             State::Pumping(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) {
-                    <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
-                        pump::Pump,
-                    >>::call_exit_action(state, submachine, context);
-                }
+                __StationMountPumping::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -1085,22 +1075,10 @@ where
         shared_storage: &mut Station,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Pumping(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    pump::Pump,
-                >::fill_default(&mut shared_storage.pump)
-            }
-            Superstate::Pumping(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) {
-                    <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        pump::Pump,
-                    >>::call_entry_action(state, submachine, context);
-                }
+            Superstate::Pumping(node) => {
+                __StationMountPumping::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1109,22 +1087,10 @@ where
         shared_storage: &mut Station,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Pumping(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    pump::Pump,
-                >::release(&mut shared_storage.pump)
-            }
-            Superstate::Pumping(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) {
-                    <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        pump::Pump,
-                    >>::call_exit_action(state, submachine, context);
-                }
+            Superstate::Pumping(node) => {
+                __StationMountPumping::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1133,30 +1099,10 @@ where
         shared_storage: &mut Station,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Pumping(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) {
-                    if let ::core::option::Option::Some(effect) = <pump::Pump as ::sotu::Machine>::initial_effect() {
-                        <pump::Pump as ::sotu::blocking::IntoStateMachine>::call_effect(
-                            submachine,
-                            &effect,
-                            context,
-                        );
-                    }
-                }
-            }
-            Superstate::Pumping(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) {
-                    <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        pump::Pump,
-                    >>::__run_initial_effect(state, submachine, context);
-                }
+            Superstate::Pumping(node) => {
+                __StationMountPumping::run_initial_effect(node, shared_storage, context)
             }
         }
     }
@@ -1241,22 +1187,10 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Station) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Pumping(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    pump::Pump,
-                >::release(&mut shared_storage.pump)
-            }
-            Superstate::Pumping(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) {
-                    <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        pump::Pump,
-                    >>::__leave_silently(state, submachine);
-                }
+            Superstate::Pumping(node) => {
+                __StationMountPumping::leave_silently(node, shared_storage)
             }
         }
     }

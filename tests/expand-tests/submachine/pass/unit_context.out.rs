@@ -722,18 +722,10 @@ where
         shared_storage: &mut Room,
         context: &mut u32,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Lit(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            lamp::Lamp,
-                        >>::call_entry_action(state, submachine, &mut child_context)
-                    };
-                }
+                __RoomMountLit::enter_state(state, shared_storage, context)
             }
         }
     }
@@ -742,18 +734,10 @@ where
         shared_storage: &mut Room,
         context: &mut u32,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Lit(state) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            lamp::Lamp,
-                        >>::call_exit_action(state, submachine, &mut child_context)
-                    };
-                }
+                __RoomMountLit::exit_state(state, shared_storage, context)
             }
         }
     }
@@ -1045,25 +1029,10 @@ where
         shared_storage: &mut Room,
         context: &mut u32,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Lit(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::DefaultInstance::<
-                    lamp::Lamp,
-                >::fill_default(&mut shared_storage.lamp)
-            }
-            Superstate::Lit(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            lamp::Lamp,
-                        >>::call_entry_action(state, submachine, &mut child_context)
-                    };
-                }
+            Superstate::Lit(node) => {
+                __RoomMountLit::enter_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1072,25 +1041,10 @@ where
         shared_storage: &mut Room,
         context: &mut u32,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Lit(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::release(&mut shared_storage.lamp)
-            }
-            Superstate::Lit(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            lamp::Lamp,
-                        >>::call_exit_action(state, submachine, &mut child_context)
-                    };
-                }
+            Superstate::Lit(node) => {
+                __RoomMountLit::exit_superstate(node, shared_storage, context)
             }
         }
     }
@@ -1099,36 +1053,10 @@ where
         shared_storage: &mut Room,
         context: &mut u32,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Lit(::sotu::SubmachineNode::Mount) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        if let ::core::option::Option::Some(effect) = <lamp::Lamp as ::sotu::Machine>::initial_effect() {
-                            <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::call_effect(
-                                submachine,
-                                &effect,
-                                &mut child_context,
-                            );
-                        }
-                    }
-                }
-            }
-            Superstate::Lit(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    {
-                        let mut child_context = (sotu::event::unit_context)(context);
-                        <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            lamp::Lamp,
-                        >>::__run_initial_effect(state, submachine, &mut child_context)
-                    };
-                }
+            Superstate::Lit(node) => {
+                __RoomMountLit::run_initial_effect(node, shared_storage, context)
             }
         }
     }
@@ -1211,23 +1139,9 @@ where
         }
     }
     fn __leave_silently(&mut self, shared_storage: &mut Room) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            Superstate::Lit(::sotu::SubmachineNode::Mount) => {
-                ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::release(&mut shared_storage.lamp)
-            }
-            Superstate::Lit(::sotu::SubmachineNode::Inner(state)) => {
-                if let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) {
-                    <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                        '_,
-                    > as ::sotu::blocking::Superstate<
-                        lamp::Lamp,
-                    >>::__leave_silently(state, submachine);
-                }
-            }
+            Superstate::Lit(node) => __RoomMountLit::leave_silently(node, shared_storage),
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {

@@ -64,42 +64,6 @@ error[E0308]: mismatched types
    = note: expected mutable reference `&mut u8`
               found mutable reference `&mut u16`
 note: method defined here
-  --> /src/blocking/state.rs:<ROW>:<COL>
-   |
-26 |     fn call_entry_action<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^^^^^^^^
-   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
-   |
-25 | #[state_machine(initial = State::idle(), context = u16)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   | |
-   | expected `&mut u8`, found `&mut u16`
-   | arguments to this function are incorrect
-   |
-   = note: expected mutable reference `&mut u8`
-              found mutable reference `&mut u16`
-note: method defined here
-  --> /src/blocking/state.rs:<ROW>:<COL>
-   |
-34 |     fn call_exit_action<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^^^^^^^
-   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
-   |
-25 | #[state_machine(initial = State::idle(), context = u16)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   | |
-   | expected `&mut u8`, found `&mut u16`
-   | arguments to this function are incorrect
-   |
-   = note: expected mutable reference `&mut u8`
-              found mutable reference `&mut u16`
-note: method defined here
   --> /src/blocking/into_state_machine.rs:<ROW>:<COL>
    |
 43 |     fn before_dispatch<'ctx, 'data: 'ctx>(
@@ -194,60 +158,6 @@ note: method defined here
     |
 132 |     fn __internal_transition_hook<'ctx, 'data: 'ctx>(
     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
-    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
-   |
-25 | #[state_machine(initial = State::idle(), context = u16)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   | |
-   | expected `&mut u8`, found `&mut u16`
-   | arguments to this function are incorrect
-   |
-   = note: expected mutable reference `&mut u8`
-              found mutable reference `&mut u16`
-note: method defined here
-  --> /src/blocking/superstate.rs:<ROW>:<COL>
-   |
-29 |     fn call_entry_action<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^^^^^^^^
-   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
-  --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
-   |
-25 | #[state_machine(initial = State::idle(), context = u16)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   | |
-   | expected `&mut u8`, found `&mut u16`
-   | arguments to this function are incorrect
-   |
-   = note: expected mutable reference `&mut u8`
-              found mutable reference `&mut u16`
-note: method defined here
-  --> /src/blocking/superstate.rs:<ROW>:<COL>
-   |
-37 |     fn call_exit_action<'ctx, 'data: 'ctx>(
-   |        ^^^^^^^^^^^^^^^^
-   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
-   --> /tests/expand-tests/submachine/fail/context_mismatch.rs:<ROW>:<COL>
-    |
- 25 | #[state_machine(initial = State::idle(), context = u16)]
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    | |
-    | expected `&mut u8`, found `&mut u16`
-    | arguments to this function are incorrect
-    |
-    = note: expected mutable reference `&mut u8`
-               found mutable reference `&mut u16`
-note: method defined here
-   --> /src/blocking/superstate.rs:<ROW>:<COL>
-    |
-173 |     fn __run_initial_effect<'ctx, 'data: 'ctx>(
-    |        ^^^^^^^^^^^^^^^^^^^^
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
