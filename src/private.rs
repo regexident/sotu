@@ -17,7 +17,7 @@ pub use mode::{Blocking, ModeTypes, SubmachineContext, SubmachineSuperstate};
 #[cfg(feature = "async")]
 pub use mount::{
     AsyncContextOperation, AwaitableExitPointHandler, AwaitableExitPointPolicy, AwaitableMount,
-    AwaitableParent,
+    AwaitableMountOps, AwaitableParent,
 };
 pub use mount::{
     BlockingMount, BlockingMountList, BlockingMountOps, ChildEffect, ChildEntries, ChildExits,

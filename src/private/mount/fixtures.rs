@@ -1,10 +1,11 @@
-//! Hand-written blocking machines that the tests of mounts run against.
+//! Hand-written machines that the tests of mounts run against.
 //!
 //! `Pin` mounts nothing, `Latch` mounts `Pin` once and `Frame` mounts `Latch`
 //! twice, so the tests see records that nest three levels deep and a mount
-//! list with more than one entry. These are test fixtures: they implement only
-//! the trait methods that the tests need, and the tests use each of them only
-//! in part.
+//! list with more than one entry. All three are blocking. With the `async`
+//! feature, `Rack` is an awaitable parent that mounts the blocking `Latch`
+//! twice. These are test fixtures: they implement only the trait methods that
+//! the tests need, and the tests use each of them only in part.
 
 #![allow(dead_code)]
 
@@ -619,6 +620,275 @@ impl ExitPointHandler<Frame> for FrameMountRight {
                 )))),
                 64,
             ),
+        }
+    }
+}
+
+// MARK: Rack
+
+#[cfg(feature = "async")]
+pub use rack::*;
+
+/// The awaitable parent fixture, which mounts the blocking `Latch` twice.
+#[cfg(feature = "async")]
+mod rack {
+    use core::convert::Infallible;
+
+    use super::{Latch, LatchDone, LatchEvent, LatchState, PinState};
+    use crate::event::SubEvent;
+    use crate::private::{
+        AsyncContextOperation, Awaitable, AwaitableExitPointHandler, AwaitableMount,
+        ExitPointHandled, First, Mount, Mounts, Next, Submachine, SubmachineContext,
+        SubmachineSuperstate,
+    };
+    use crate::{Machine, Outcome, StateTarget, SubmachineNode, Target, awaitable};
+
+    /// The parent fixture, which mounts `Latch` twice, both at depth 1.
+    #[derive(Default)]
+    pub struct Rack {
+        pub slot: Option<Latch>,
+        pub spare: Option<Latch>,
+        pub effects: u32,
+    }
+
+    #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+    pub enum RackEvent {
+        Ping,
+        Other,
+    }
+
+    impl SubEvent<RackEvent> for LatchEvent {
+        fn accepts(parent: &RackEvent) -> bool {
+            matches!(parent, RackEvent::Ping)
+        }
+
+        fn project(parent: RackEvent) -> Result<Self, RackEvent> {
+            match parent {
+                RackEvent::Ping => Ok(Self::Ping),
+                other @ RackEvent::Other => Err(other),
+            }
+        }
+
+        fn embed(self) -> RackEvent {
+            match self {
+                Self::Ping => RackEvent::Ping,
+            }
+        }
+    }
+
+    #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+    pub enum RackState {
+        Slot(LatchState),
+        Spare(LatchState),
+    }
+
+    #[derive(Eq, PartialEq, Debug)]
+    pub enum RackSuperstate<'sub> {
+        Slot(SubmachineNode<SubmachineSuperstate<'sub, Latch>>),
+        Spare(SubmachineNode<SubmachineSuperstate<'sub, Latch>>),
+    }
+
+    impl Machine for Rack {
+        type State = RackState;
+        type ExitPoint = Infallible;
+        type Effect = u32;
+        type Mounts = (RackMountSlot, (RackMountSpare, ()));
+
+        fn initial() -> StateTarget<Self> {
+            StateTarget::new(RackState::Slot(LatchState::Held(PinState::Idle)))
+        }
+    }
+
+    impl awaitable::IntoStateMachine for Rack {
+        type Event = RackEvent;
+        type Context<'ctx, 'data: 'ctx> = ();
+        type Superstate<'sub> = RackSuperstate<'sub>;
+
+        async fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &u32, _context: &mut ()) {
+            self.effects = self.effects.wrapping_add(*effect);
+        }
+    }
+
+    impl awaitable::State<Rack> for RackState {
+        async fn call_handler<'ctx, 'data: 'ctx>(
+            &mut self,
+            _shared_storage: &mut Rack,
+            _event: &RackEvent,
+            _context: &mut (),
+        ) -> Outcome<Rack> {
+            Outcome::Super
+        }
+    }
+
+    impl awaitable::Superstate<Rack> for RackSuperstate<'_> {
+        async fn call_handler<'ctx, 'data: 'ctx>(
+            &mut self,
+            _shared_storage: &mut Rack,
+            _event: &RackEvent,
+            _context: &mut (),
+        ) -> Outcome<Rack> {
+            Outcome::Super
+        }
+
+        fn same_state(&self, other: &RackSuperstate<'_>) -> bool {
+            matches!(
+                (self, other),
+                (RackSuperstate::Slot(_), RackSuperstate::Slot(_))
+                    | (RackSuperstate::Spare(_), RackSuperstate::Spare(_))
+            )
+        }
+    }
+
+    impl Submachine for Rack {
+        type Event = RackEvent;
+        type Mode = Awaitable;
+        type EntryPoint = Infallible;
+
+        fn __enter(entry_point: Infallible) -> (StateTarget<Self>, u32) {
+            match entry_point {}
+        }
+
+        fn __superstate_initial_entries<'sub>(
+            _superstate: &SubmachineSuperstate<'sub, Self>,
+        ) -> <<Self as Machine>::Mounts as Mounts<Self>>::Entries
+        where
+            Self: 'sub,
+        {
+            <<Self as Machine>::Mounts as Mounts<Self>>::no_entries()
+        }
+    }
+
+    /// The mount of the slot `Latch` in `Rack`.
+    pub struct RackMountSlot;
+
+    impl Mount<Rack> for RackMountSlot {
+        type Child = Latch;
+        const DEPTH: usize = 1;
+        type Position = First;
+
+        fn instance(storage: &mut Rack) -> Option<&mut Latch> {
+            storage.slot.as_mut()
+        }
+
+        fn release(storage: &mut Rack) {
+            storage.slot = None;
+        }
+
+        fn wrap_state(state: LatchState) -> RackState {
+            RackState::Slot(state)
+        }
+
+        fn wrap_superstate<'sub>(
+            node: SubmachineNode<SubmachineSuperstate<'sub, Latch>>,
+        ) -> RackSuperstate<'sub>
+        where
+            Rack: 'sub,
+            Latch: 'sub,
+        {
+            RackSuperstate::Slot(node)
+        }
+    }
+
+    /// The mount of the spare `Latch` in `Rack`.
+    pub struct RackMountSpare;
+
+    impl Mount<Rack> for RackMountSpare {
+        type Child = Latch;
+        const DEPTH: usize = 1;
+        type Position = Next<First>;
+
+        fn instance(storage: &mut Rack) -> Option<&mut Latch> {
+            storage.spare.as_mut()
+        }
+
+        fn release(storage: &mut Rack) {
+            storage.spare = None;
+        }
+
+        fn wrap_state(state: LatchState) -> RackState {
+            RackState::Spare(state)
+        }
+
+        fn wrap_superstate<'sub>(
+            node: SubmachineNode<SubmachineSuperstate<'sub, Latch>>,
+        ) -> RackSuperstate<'sub>
+        where
+            Rack: 'sub,
+            Latch: 'sub,
+        {
+            RackSuperstate::Spare(node)
+        }
+    }
+
+    impl AwaitableMount<Rack> for RackMountSlot {
+        type ExitPoints = ExitPointHandled;
+
+        async fn install<'ctx, 'data: 'ctx>(
+            storage: &mut Rack,
+            _context: &mut SubmachineContext<'ctx, 'data, Rack>,
+        ) {
+            if storage.slot.is_none() {
+                storage.slot = Some(Latch::default());
+            }
+        }
+
+        fn with_context<'ctx, 'data: 'ctx, O: AsyncContextOperation<Latch>>(
+            context: &mut SubmachineContext<'ctx, 'data, Latch>,
+            operation: O,
+        ) -> impl Future<Output = O::Output> {
+            operation.run(context)
+        }
+    }
+
+    /// The slot mount declines every exit of its `Latch`.
+    impl AwaitableExitPointHandler<Rack> for RackMountSlot {
+        async fn call_exit_point_handler<'ctx, 'data: 'ctx>(
+            _storage: &mut Rack,
+            exit_point: LatchDone,
+            _context: &mut SubmachineContext<'ctx, 'data, Rack>,
+        ) -> Outcome<Rack> {
+            match exit_point {
+                LatchDone::Released => Outcome::Super,
+            }
+        }
+    }
+
+    impl AwaitableMount<Rack> for RackMountSpare {
+        type ExitPoints = ExitPointHandled;
+
+        async fn install<'ctx, 'data: 'ctx>(
+            storage: &mut Rack,
+            _context: &mut SubmachineContext<'ctx, 'data, Rack>,
+        ) {
+            if storage.spare.is_none() {
+                storage.spare = Some(Latch::default());
+            }
+        }
+
+        fn with_context<'ctx, 'data: 'ctx, O: AsyncContextOperation<Latch>>(
+            context: &mut SubmachineContext<'ctx, 'data, Latch>,
+            operation: O,
+        ) -> impl Future<Output = O::Output> {
+            operation.run(context)
+        }
+    }
+
+    /// The spare mount answers every exit of its `Latch` with a transition to
+    /// the slot `Latch` and an effect of 64.
+    impl AwaitableExitPointHandler<Rack> for RackMountSpare {
+        async fn call_exit_point_handler<'ctx, 'data: 'ctx>(
+            _storage: &mut Rack,
+            exit_point: LatchDone,
+            _context: &mut SubmachineContext<'ctx, 'data, Rack>,
+        ) -> Outcome<Rack> {
+            match exit_point {
+                LatchDone::Released => Outcome::Transition(
+                    Target::State(StateTarget::new(RackState::Slot(LatchState::Held(
+                        PinState::Idle,
+                    )))),
+                    64,
+                ),
+            }
         }
     }
 }
