@@ -31,7 +31,7 @@ use crate::awaitable::IntoStateMachine;
 use crate::event::SubEvent;
 use crate::private::{
     Awaitable, AwaitableSubmachine, Dispatched, ExitPointlessSubmachine, ExitProgress, Mounts,
-    NodeOutcome, RecordSum, Submachine, SubmachineContext, SubmachineSuperstate,
+    NodeOutcome, RecordSum, Submachine, SubmachineContext, SubmachineSuperstate, TransitionPhase,
 };
 use crate::{Machine, Outcome, StateOrSuperstate, SubmachineNode};
 
@@ -629,6 +629,89 @@ pub trait AwaitableMountOps<P: AwaitableParent>: AwaitableMount<P> {
             }
         }
     }
+
+    /// Return the number of nested mounted instances that a transition from
+    /// the child's `source` to `target` stays inside when it exits
+    /// `exit_levels` levels.
+    ///
+    /// The transition retains the mount node exactly when it exits no more
+    /// levels than `source` lies deep inside the child, so the mount node is a
+    /// common ancestor of source and target that is neither exited nor entered.
+    /// That instance counts once, and the child counts the instances below it.
+    fn internal_transition_nesting(
+        source: &mut ChildState<Self, P>,
+        target: &mut ChildState<Self, P>,
+        exit_levels: usize,
+    ) -> usize {
+        if exit_levels <= Self::state_depth(source) {
+            1 + <Self::Child as AwaitableSubmachine>::internal_transition_nesting(
+                source,
+                target,
+                exit_levels,
+            )
+        } else {
+            0
+        }
+    }
+
+    /// Run the transition hooks of the mounted instances that a transition
+    /// from the child's `source` to `target` stays inside.
+    ///
+    /// `nesting` is the value of
+    /// [`internal_transition_nesting`](AwaitableMountOps::internal_transition_nesting)
+    /// for the same transition. Level `1` runs the hook that `phase` selects on
+    /// the instance of this mount, and each deeper level is handed to the child
+    /// with one level less. Nothing runs if the transition exits the mount
+    /// node, or without an instance.
+    fn internal_transition_hook<'ctx, 'data: 'ctx>(
+        source: &mut ChildState<Self, P>,
+        target: &mut ChildState<Self, P>,
+        exit_levels: usize,
+        nesting: usize,
+        phase: TransitionPhase,
+        storage: &mut P,
+        context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) -> impl Future<Output = ()> {
+        async move {
+            if exit_levels > Self::state_depth(source) {
+                return;
+            }
+
+            let Some(instance) = Self::instance(storage) else {
+                return;
+            };
+
+            match nesting.checked_sub(1) {
+                Some(0) => {
+                    Self::with_context(
+                        context,
+                        TransitionHook {
+                            instance,
+                            source,
+                            target,
+                            phase,
+                        },
+                    )
+                    .await;
+                }
+                Some(deeper) => {
+                    Self::with_context(
+                        context,
+                        DeeperTransitionHook {
+                            instance,
+                            source,
+                            target,
+                            exit_levels,
+                            deeper,
+                            phase,
+                        },
+                    )
+                    .await;
+                }
+                None => {}
+            }
+        }
+    }
 }
 
 impl<P: AwaitableParent, B: AwaitableMount<P>> AwaitableMountOps<P> for B {}
@@ -794,6 +877,73 @@ impl<C: AwaitableSubmachine> AsyncContextOperation<C> for SuperstateInitialEffec
 
     async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
         C::run_superstate_initial_effect(self.superstate, self.instance, context).await;
+    }
+}
+
+// MARK: Transition Operations
+
+/// The transition hook of the child that `phase` selects.
+struct TransitionHook<'a, C: AwaitableSubmachine> {
+    instance: &'a mut C,
+    source: &'a <C as Machine>::State,
+    target: &'a <C as Machine>::State,
+    phase: TransitionPhase,
+}
+
+impl<C: AwaitableSubmachine> AsyncContextOperation<C> for TransitionHook<'_, C> {
+    type Output = ();
+
+    async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        match self.phase {
+            TransitionPhase::Before => {
+                C::before_transition(self.instance, self.source, self.target, context).await;
+            }
+            TransitionPhase::After => {
+                C::after_transition(self.instance, self.source, self.target, context).await;
+            }
+        }
+    }
+}
+
+/// The hook of the child's state that runs at one nesting level of a
+/// transition that stays inside the mount.
+struct DeeperTransitionHook<'a, C: AwaitableSubmachine> {
+    instance: &'a mut C,
+    source: &'a mut <C as Machine>::State,
+    target: &'a mut <C as Machine>::State,
+    exit_levels: usize,
+    deeper: usize,
+    phase: TransitionPhase,
+}
+
+impl<C: AwaitableSubmachine> AsyncContextOperation<C> for DeeperTransitionHook<'_, C> {
+    type Output = ();
+
+    async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        match self.phase {
+            TransitionPhase::Before => {
+                C::before_internal_transition(
+                    self.source,
+                    self.target,
+                    self.exit_levels,
+                    self.deeper,
+                    self.instance,
+                    context,
+                )
+                .await;
+            }
+            TransitionPhase::After => {
+                C::after_internal_transition(
+                    self.source,
+                    self.target,
+                    self.exit_levels,
+                    self.deeper,
+                    self.instance,
+                    context,
+                )
+                .await;
+            }
+        }
     }
 }
 
@@ -1082,7 +1232,7 @@ mod tests {
     use crate::private::AwaitableMountOps as _;
     use crate::private::{
         Dispatched, EntryVertex, ExitProgress, MountEntry, MountExits, Mounts, NodeOutcome,
-        RecordSum, TransitionKind, await_entry_effect, await_next_due_exit,
+        RecordSum, TransitionKind, TransitionPhase, await_entry_effect, await_next_due_exit,
     };
     use crate::{Machine, StateTarget, SubmachineNode};
 
@@ -1395,6 +1545,50 @@ mod tests {
             Some(RackSuperstate::Slot(SubmachineNode::Inner(
                 LatchSuperstate::Held(SubmachineNode::Mount)
             )))
+        );
+
+        assert_eq!(
+            RackMountSlot::internal_transition_nesting(&mut held(), &mut held(), 1),
+            1
+        );
+        assert_eq!(
+            RackMountSlot::internal_transition_nesting(&mut held(), &mut held(), 3),
+            0
+        );
+
+        let mut rack = Rack {
+            slot: Some(Latch::default()),
+            ..Rack::default()
+        };
+
+        // A transition that exits the mount node runs no hook of the child.
+        block_on(RackMountSlot::internal_transition_hook(
+            &mut held(),
+            &mut held(),
+            3,
+            1,
+            TransitionPhase::Before,
+            &mut rack,
+            &mut (),
+        ));
+
+        assert_eq!(rack.slot.as_ref().map(Latch::recorded), Some(&[][..]));
+
+        for phase in [TransitionPhase::Before, TransitionPhase::After] {
+            block_on(RackMountSlot::internal_transition_hook(
+                &mut held(),
+                &mut held(),
+                1,
+                1,
+                phase,
+                &mut rack,
+                &mut (),
+            ));
+        }
+
+        assert_eq!(
+            rack.slot.as_ref().map(Latch::recorded),
+            Some(&["latch before transition", "latch after transition"][..])
         );
     }
 
