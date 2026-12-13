@@ -114,6 +114,13 @@ pub(crate) struct MountIr {
     /// The depth of the mount node, counting itself, where a top-level mount
     /// has depth `1`.
     pub(crate) depth: usize,
+    /// The hidden type that implements `sotu::private::Mount` for the mount.
+    pub(crate) boundary: Ident,
+    /// The index of the mount in declaration order, which is its position in the
+    /// mount list.
+    pub(crate) position: usize,
+    /// The visibility of the boundary type, which is that of the state enum.
+    pub(crate) visibility: Visibility,
 }
 
 /// A call of an action or exit point handler attached to a mount.
@@ -507,7 +514,8 @@ pub(crate) fn lower(model: &Model) -> Ir {
         mounts: model
             .mounts
             .iter()
-            .map(|mount| lower_mount(model, mount))
+            .enumerate()
+            .map(|(position, mount)| lower_mount(model, mount, position))
             .collect(),
         exit_records: (!model.mounts.is_empty()).then(|| ExitRecordIr {
             visibility: model.visibility.clone(),
@@ -563,8 +571,10 @@ pub(crate) fn machine_name(shared_storage: &Type) -> Ident {
 
 // MARK: Mounts
 
-fn lower_mount(model: &Model, mount: &MountModel) -> MountIr {
+fn lower_mount(model: &Model, mount: &MountModel, position: usize) -> MountIr {
     let parent = find_parent(model, mount.superstate.as_ref());
+    let machine_name = machine_name(&model.shared_storage);
+    let variant = &mount.variant;
 
     MountIr {
         docs: mount.docs.clone(),
@@ -585,6 +595,9 @@ fn lower_mount(model: &Model, mount: &MountModel) -> MountIr {
         awaited_projection: format_ident!("__project_awaited_into_{}", mount.constructor),
         parent: parent.map(|parent| lower_parent(parent, |_| None)),
         depth: node_depth(model, mount.superstate.as_ref()),
+        boundary: format_ident!("__{machine_name}Mount{variant}"),
+        position,
+        visibility: model.visibility.clone(),
     }
 }
 
