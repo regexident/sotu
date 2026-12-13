@@ -816,6 +816,20 @@ pub trait AwaitableMountList<P: AwaitableParent>: MountList<P> {
         progress: ExitProgress,
         context: &mut SubmachineContext<'ctx, 'data, P>,
     ) -> impl Future<Output = InnerExitStep>;
+
+    /// Run the entry effect that `inner` carries for the level at `depth`, with
+    /// `depth` counting the levels of `P`, and remove it from the record once
+    /// its call completed.
+    ///
+    /// The effect of a mount node runs through the effect handler of the child
+    /// when `depth` is the depth of the mount node, and a deeper level is
+    /// handed to the child with the depth of the mount node subtracted.
+    fn run_inner_entry_effect<'ctx, 'data: 'ctx>(
+        storage: &mut P,
+        inner: &mut Self::InnerEntries,
+        depth: usize,
+        context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) -> impl Future<Output = ()>;
 }
 
 /// The end of a mount list holds no mounted machine, so every sum of records
@@ -827,6 +841,15 @@ impl<P: AwaitableParent> AwaitableMountList<P> for () {
         _progress: ExitProgress,
         _context: &mut SubmachineContext<'ctx, 'data, P>,
     ) -> InnerExitStep {
+        match *inner {}
+    }
+
+    async fn run_inner_entry_effect<'ctx, 'data: 'ctx>(
+        _storage: &mut P,
+        inner: &mut Self::InnerEntries,
+        _depth: usize,
+        _context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) {
         match *inner {}
     }
 }
@@ -885,6 +908,44 @@ impl<P: AwaitableParent, H: AwaitableMount<P>, T: AwaitableMountList<P>> Awaitab
             }
         }
     }
+
+    async fn run_inner_entry_effect<'ctx, 'data: 'ctx>(
+        storage: &mut P,
+        inner: &mut Self::InnerEntries,
+        depth: usize,
+        context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) {
+        match inner {
+            RecordSum::Here(entry) => {
+                if depth == H::DEPTH {
+                    if let Some(effect) = &entry.effect {
+                        if let Some(instance) = H::instance(storage) {
+                            H::with_context(context, CallEffect { instance, effect }).await;
+                        }
+
+                        // The effect leaves the record only after its call
+                        // completed.
+                        entry.effect = None;
+                    }
+                } else if depth > H::DEPTH
+                    && let Some(instance) = H::instance(storage)
+                {
+                    H::with_context(
+                        context,
+                        RunEntryEffect {
+                            instance,
+                            entries: &mut entry.inner,
+                            depth: depth - H::DEPTH,
+                        },
+                    )
+                    .await;
+                }
+            }
+            RecordSum::There(tail) => {
+                T::run_inner_entry_effect(storage, tail, depth, context).await;
+            }
+        }
+    }
 }
 
 // MARK: Record Operations
@@ -901,6 +962,35 @@ impl<C: AwaitableSubmachine> AsyncContextOperation<C> for NextDueExit<'_, C> {
 
     async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
         C::run_next_due_exit(self.instance, self.exits, self.progress, context).await;
+    }
+}
+
+/// An effect of the child's own effect handler.
+struct CallEffect<'a, C: AwaitableSubmachine> {
+    instance: &'a mut C,
+    effect: &'a <C as Machine>::Effect,
+}
+
+impl<C: AwaitableSubmachine> AsyncContextOperation<C> for CallEffect<'_, C> {
+    type Output = ();
+
+    async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        C::call_effect(self.instance, self.effect, context).await;
+    }
+}
+
+/// The entry effect that the child's record carries for one of its levels.
+struct RunEntryEffect<'a, C: AwaitableSubmachine> {
+    instance: &'a mut C,
+    entries: &'a mut <<C as Machine>::Mounts as Mounts<C>>::Entries,
+    depth: usize,
+}
+
+impl<C: AwaitableSubmachine> AsyncContextOperation<C> for RunEntryEffect<'_, C> {
+    type Output = ();
+
+    async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        C::run_entry_effect(self.instance, self.entries, self.depth, context).await;
     }
 }
 
@@ -958,6 +1048,29 @@ pub async fn await_next_due_exit<
     }
 }
 
+/// Run the entry effect that `entries` carries for the level at `depth` and
+/// remove it from the record once it ran.
+///
+/// `depth` counts the levels of `P`. If the returned future is dropped before
+/// the effect's call completed, the effect stays in the record.
+pub async fn await_entry_effect<
+    'ctx,
+    'data: 'ctx,
+    P: AwaitableParent<Mounts: AwaitableMountList<P>>,
+>(
+    storage: &mut P,
+    entries: &mut <P::Mounts as Mounts<P>>::Entries,
+    depth: usize,
+    context: &mut SubmachineContext<'ctx, 'data, P>,
+) {
+    if let Some(inner) = <P::Mounts as MountList<P>>::inner_entries_mut(entries) {
+        <P::Mounts as AwaitableMountList<P>>::run_inner_entry_effect(
+            storage, inner, depth, context,
+        )
+        .await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use futures::executor::block_on;
@@ -968,8 +1081,8 @@ mod tests {
     };
     use crate::private::AwaitableMountOps as _;
     use crate::private::{
-        Dispatched, ExitProgress, MountExits, Mounts, NodeOutcome, RecordSum, TransitionKind,
-        await_next_due_exit,
+        Dispatched, EntryVertex, ExitProgress, MountEntry, MountExits, Mounts, NodeOutcome,
+        RecordSum, TransitionKind, await_entry_effect, await_next_due_exit,
     };
     use crate::{Machine, StateTarget, SubmachineNode};
 
@@ -1356,5 +1469,39 @@ mod tests {
                 inner: None,
             }
         );
+    }
+
+    #[test]
+    fn awaitable_entry_effect_runs_at_mount_level() {
+        let entry = |effect| {
+            Some(RecordSum::There(RecordSum::Here(MountEntry {
+                effect,
+                vertex: EntryVertex::Inherit,
+                inner: None,
+            })))
+        };
+        let mut rack = rack_with_spare();
+        let mut entries: <RackMounts as Mounts<Rack>>::Entries = entry(Some(5));
+
+        // The effect of the mount node waits for the level of the mount node.
+        block_on(await_entry_effect::<Rack>(
+            &mut rack,
+            &mut entries,
+            2,
+            &mut (),
+        ));
+
+        assert_eq!(rack.spare.as_ref().map(|latch| latch.effects), Some(0));
+        assert_eq!(entries, entry(Some(5)));
+
+        block_on(await_entry_effect::<Rack>(
+            &mut rack,
+            &mut entries,
+            1,
+            &mut (),
+        ));
+
+        assert_eq!(rack.spare.as_ref().map(|latch| latch.effects), Some(5));
+        assert_eq!(entries, entry(None));
     }
 }
