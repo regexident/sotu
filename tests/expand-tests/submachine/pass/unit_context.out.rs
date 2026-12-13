@@ -756,20 +756,9 @@ where
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Lit(node) => {
-                match Room::__project_into_lit(
-                    event,
-                    |event| {
-                        <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            lamp::Lamp,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
-            }
+            State::Lit(node) => __RoomMountLit::state_is_addressed(node, event),
         }
     }
     #[allow(unreachable_code)]
@@ -909,20 +898,10 @@ where
         target: &mut Self,
         exit_levels: usize,
     ) -> usize {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Lit(source), State::Lit(target)) => {
-                if exit_levels
-                    <= <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        lamp::Lamp,
-                    >>::depth(source)
-                {
-                    1
-                        + <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            lamp::Lamp,
-                        >>::__internal_transition_nesting(source, target, exit_levels)
-                } else {
-                    0
-                }
+                __RoomMountLit::internal_transition_nesting(source, target, exit_levels)
             }
         }
     }
@@ -935,62 +914,18 @@ where
         shared_storage: &mut Room,
         context: &mut u32,
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Lit(source), State::Lit(target)) => {
-                if exit_levels
-                    > <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        lamp::Lamp,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            match phase {
-                                ::sotu::private::TransitionPhase::Before => {
-                                    <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                        submachine,
-                                        source,
-                                        target,
-                                        &mut child_context,
-                                    )
-                                }
-                                ::sotu::private::TransitionPhase::After => {
-                                    <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                        submachine,
-                                        source,
-                                        target,
-                                        &mut child_context,
-                                    )
-                                }
-                            }
-                        };
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        {
-                            let mut child_context = (sotu::event::unit_context)(context);
-                            <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                                lamp::Lamp,
-                            >>::__internal_transition_hook(
-                                source,
-                                target,
-                                exit_levels,
-                                deeper,
-                                phase,
-                                submachine,
-                                &mut child_context,
-                            )
-                        };
-                    }
-                    ::core::option::Option::None => {}
-                }
+                __RoomMountLit::internal_transition_hook(
+                    source,
+                    target,
+                    exit_levels,
+                    nesting,
+                    phase,
+                    shared_storage,
+                    context,
+                )
             }
         }
     }
@@ -1111,21 +1046,10 @@ where
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Lit(::sotu::SubmachineNode::Inner(node)) => {
-                match Room::__project_into_lit(
-                    event,
-                    |event| {
-                        <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            lamp::Lamp,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __RoomMountLit::superstate_is_addressed(node, event)
             }
             _ => (true, event),
         }

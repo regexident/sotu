@@ -814,20 +814,9 @@ mod door {
             }
         }
         fn __is_addressed(&self, event: Event) -> (bool, Event) {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
-                State::Latch(node) => {
-                    match Door::__project_into_latch(
-                        event,
-                        |event| {
-                            <<latch::Latch as ::sotu::Machine>::State as ::sotu::blocking::State<
-                                latch::Latch,
-                            >>::__is_addressed(node, event)
-                        },
-                    ) {
-                        ::core::result::Result::Ok(addressed) => addressed,
-                        ::core::result::Result::Err(event) => (false, event),
-                    }
-                }
+                State::Latch(node) => __DoorMountLatch::state_is_addressed(node, event),
             }
         }
         #[allow(unreachable_code)]
@@ -958,24 +947,14 @@ mod door {
             target: &mut Self,
             exit_levels: usize,
         ) -> usize {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match (self, target) {
                 (State::Latch(source), State::Latch(target)) => {
-                    if exit_levels
-                        <= <<latch::Latch as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                            latch::Latch,
-                        >>::depth(source)
-                    {
-                        1
-                            + <<latch::Latch as ::sotu::Machine>::State as ::sotu::blocking::State<
-                                latch::Latch,
-                            >>::__internal_transition_nesting(
-                                source,
-                                target,
-                                exit_levels,
-                            )
-                    } else {
-                        0
-                    }
+                    __DoorMountLatch::internal_transition_nesting(
+                        source,
+                        target,
+                        exit_levels,
+                    )
                 }
             }
         }
@@ -988,56 +967,18 @@ mod door {
             shared_storage: &mut Door,
             context: &mut (),
         ) {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match (self, target) {
                 (State::Latch(source), State::Latch(target)) => {
-                    if exit_levels
-                        > <<latch::Latch as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                            latch::Latch,
-                        >>::depth(source)
-                    {
-                        return;
-                    }
-                    let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                        latch::Latch,
-                    >::get_mut(&mut shared_storage.latch) else {
-                        return;
-                    };
-                    match nesting.checked_sub(1) {
-                        ::core::option::Option::Some(0) => {
-                            match phase {
-                                ::sotu::private::TransitionPhase::Before => {
-                                    <latch::Latch as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                        submachine,
-                                        source,
-                                        target,
-                                        context,
-                                    )
-                                }
-                                ::sotu::private::TransitionPhase::After => {
-                                    <latch::Latch as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                        submachine,
-                                        source,
-                                        target,
-                                        context,
-                                    )
-                                }
-                            };
-                        }
-                        ::core::option::Option::Some(deeper) => {
-                            <<latch::Latch as ::sotu::Machine>::State as ::sotu::blocking::State<
-                                latch::Latch,
-                            >>::__internal_transition_hook(
-                                source,
-                                target,
-                                exit_levels,
-                                deeper,
-                                phase,
-                                submachine,
-                                context,
-                            );
-                        }
-                        ::core::option::Option::None => {}
-                    }
+                    __DoorMountLatch::internal_transition_hook(
+                        source,
+                        target,
+                        exit_levels,
+                        nesting,
+                        phase,
+                        shared_storage,
+                        context,
+                    )
                 }
             }
         }
@@ -1164,21 +1105,10 @@ mod door {
             }
         }
         fn __is_addressed(&self, event: Event) -> (bool, Event) {
+            use ::sotu::private::mount::BlockingMountOps as _;
             match self {
                 Superstate::Latch(::sotu::SubmachineNode::Inner(node)) => {
-                    match Door::__project_into_latch(
-                        event,
-                        |event| {
-                            <<latch::Latch as ::sotu::blocking::IntoStateMachine>::Superstate<
-                                '_,
-                            > as ::sotu::blocking::Superstate<
-                                latch::Latch,
-                            >>::__is_addressed(node, event)
-                        },
-                    ) {
-                        ::core::result::Result::Ok(addressed) => addressed,
-                        ::core::result::Result::Err(event) => (false, event),
-                    }
+                    __DoorMountLatch::superstate_is_addressed(node, event)
                 }
                 _ => (true, event),
             }
@@ -2200,20 +2130,9 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Door(node) => {
-                match House::__project_into_door(
-                    event,
-                    |event| {
-                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
-            }
+            State::Door(node) => __HouseMountDoor::state_is_addressed(node, event),
             _ => (true, event),
         }
     }
@@ -2354,20 +2273,14 @@ where
         target: &mut Self,
         exit_levels: usize,
     ) -> usize {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Door(source), State::Door(target)) => {
-                if exit_levels
-                    <= <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        door::Door,
-                    >>::depth(source)
-                {
-                    1
-                        + <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::__internal_transition_nesting(source, target, exit_levels)
-                } else {
-                    0
-                }
+                __HouseMountDoor::internal_transition_nesting(
+                    source,
+                    target,
+                    exit_levels,
+                )
             }
             _ => 0,
         }
@@ -2381,56 +2294,18 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Door(source), State::Door(target)) => {
-                if exit_levels
-                    > <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        door::Door,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    door::Door,
-                >::get_mut(&mut shared_storage.door) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        match phase {
-                            ::sotu::private::TransitionPhase::Before => {
-                                <door::Door as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                            ::sotu::private::TransitionPhase::After => {
-                                <door::Door as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                        };
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        <<door::Door as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            door::Door,
-                        >>::__internal_transition_hook(
-                            source,
-                            target,
-                            exit_levels,
-                            deeper,
-                            phase,
-                            submachine,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::None => {}
-                }
+                __HouseMountDoor::internal_transition_hook(
+                    source,
+                    target,
+                    exit_levels,
+                    nesting,
+                    phase,
+                    shared_storage,
+                    context,
+                )
             }
             _ => {}
         }
@@ -2556,21 +2431,10 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Door(::sotu::SubmachineNode::Inner(node)) => {
-                match House::__project_into_door(
-                    event,
-                    |event| {
-                        <<door::Door as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            door::Door,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __HouseMountDoor::superstate_is_addressed(node, event)
             }
             _ => (true, event),
         }

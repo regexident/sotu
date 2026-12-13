@@ -778,20 +778,9 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Logging(node) => {
-                match House::__project_into_logging(
-                    event,
-                    |event| {
-                        <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            log::Log,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
-            }
+            State::Logging(node) => __HouseMountLogging::state_is_addressed(node, event),
             _ => (true, event),
         }
     }
@@ -932,20 +921,14 @@ where
         target: &mut Self,
         exit_levels: usize,
     ) -> usize {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Logging(source), State::Logging(target)) => {
-                if exit_levels
-                    <= <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        log::Log,
-                    >>::depth(source)
-                {
-                    1
-                        + <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            log::Log,
-                        >>::__internal_transition_nesting(source, target, exit_levels)
-                } else {
-                    0
-                }
+                __HouseMountLogging::internal_transition_nesting(
+                    source,
+                    target,
+                    exit_levels,
+                )
             }
             _ => 0,
         }
@@ -959,56 +942,18 @@ where
         shared_storage: &mut House,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Logging(source), State::Logging(target)) => {
-                if exit_levels
-                    > <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        log::Log,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    log::Log,
-                >::get_mut(&mut shared_storage.log) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        match phase {
-                            ::sotu::private::TransitionPhase::Before => {
-                                <log::Log as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                            ::sotu::private::TransitionPhase::After => {
-                                <log::Log as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                        };
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        <<log::Log as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            log::Log,
-                        >>::__internal_transition_hook(
-                            source,
-                            target,
-                            exit_levels,
-                            deeper,
-                            phase,
-                            submachine,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::None => {}
-                }
+                __HouseMountLogging::internal_transition_hook(
+                    source,
+                    target,
+                    exit_levels,
+                    nesting,
+                    phase,
+                    shared_storage,
+                    context,
+                )
             }
             _ => {}
         }
@@ -1136,21 +1081,10 @@ where
         }
     }
     fn __is_addressed(&self, event: Event) -> (bool, Event) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Logging(::sotu::SubmachineNode::Inner(node)) => {
-                match House::__project_into_logging(
-                    event,
-                    |event| {
-                        <<log::Log as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            log::Log,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __HouseMountLogging::superstate_is_addressed(node, event)
             }
             _ => (true, event),
         }

@@ -803,19 +803,10 @@ where
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             State::Pumping(node) => {
-                match Station::__project_into_pumping(
-                    event,
-                    |event| {
-                        <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            pump::Pump,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __StationMountPumping::state_is_addressed(node, event)
             }
             _ => (true, event),
         }
@@ -957,20 +948,14 @@ where
         target: &mut Self,
         exit_levels: usize,
     ) -> usize {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Pumping(source), State::Pumping(target)) => {
-                if exit_levels
-                    <= <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        pump::Pump,
-                    >>::depth(source)
-                {
-                    1
-                        + <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            pump::Pump,
-                        >>::__internal_transition_nesting(source, target, exit_levels)
-                } else {
-                    0
-                }
+                __StationMountPumping::internal_transition_nesting(
+                    source,
+                    target,
+                    exit_levels,
+                )
             }
             _ => 0,
         }
@@ -984,56 +969,18 @@ where
         shared_storage: &mut Station,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Pumping(source), State::Pumping(target)) => {
-                if exit_levels
-                    > <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        pump::Pump,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    pump::Pump,
-                >::get_mut(&mut shared_storage.pump) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        match phase {
-                            ::sotu::private::TransitionPhase::Before => {
-                                <pump::Pump as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                            ::sotu::private::TransitionPhase::After => {
-                                <pump::Pump as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                        };
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        <<pump::Pump as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            pump::Pump,
-                        >>::__internal_transition_hook(
-                            source,
-                            target,
-                            exit_levels,
-                            deeper,
-                            phase,
-                            submachine,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::None => {}
-                }
+                __StationMountPumping::internal_transition_hook(
+                    source,
+                    target,
+                    exit_levels,
+                    nesting,
+                    phase,
+                    shared_storage,
+                    context,
+                )
             }
             _ => {}
         }
@@ -1161,21 +1108,10 @@ where
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Pumping(::sotu::SubmachineNode::Inner(node)) => {
-                match Station::__project_into_pumping(
-                    event,
-                    |event| {
-                        <<pump::Pump as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            pump::Pump,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __StationMountPumping::superstate_is_addressed(node, event)
             }
             _ => (true, event),
         }

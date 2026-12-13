@@ -805,20 +805,9 @@ where
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Cooling(node) => {
-                match Room::__project_into_cooling(
-                    event,
-                    |event| {
-                        <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            fan::Fan,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
-            }
+            State::Cooling(node) => __RoomMountCooling::state_is_addressed(node, event),
             _ => (true, event),
         }
     }
@@ -959,20 +948,14 @@ where
         target: &mut Self,
         exit_levels: usize,
     ) -> usize {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Cooling(source), State::Cooling(target)) => {
-                if exit_levels
-                    <= <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        fan::Fan,
-                    >>::depth(source)
-                {
-                    1
-                        + <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            fan::Fan,
-                        >>::__internal_transition_nesting(source, target, exit_levels)
-                } else {
-                    0
-                }
+                __RoomMountCooling::internal_transition_nesting(
+                    source,
+                    target,
+                    exit_levels,
+                )
             }
             _ => 0,
         }
@@ -986,56 +969,18 @@ where
         shared_storage: &mut Room,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Cooling(source), State::Cooling(target)) => {
-                if exit_levels
-                    > <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        fan::Fan,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    fan::Fan,
-                >::get_mut(&mut shared_storage.fan) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        match phase {
-                            ::sotu::private::TransitionPhase::Before => {
-                                <fan::Fan as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                            ::sotu::private::TransitionPhase::After => {
-                                <fan::Fan as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                        };
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        <<fan::Fan as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            fan::Fan,
-                        >>::__internal_transition_hook(
-                            source,
-                            target,
-                            exit_levels,
-                            deeper,
-                            phase,
-                            submachine,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::None => {}
-                }
+                __RoomMountCooling::internal_transition_hook(
+                    source,
+                    target,
+                    exit_levels,
+                    nesting,
+                    phase,
+                    shared_storage,
+                    context,
+                )
             }
             _ => {}
         }
@@ -1184,21 +1129,10 @@ where
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Cooling(::sotu::SubmachineNode::Inner(node)) => {
-                match Room::__project_into_cooling(
-                    event,
-                    |event| {
-                        <<fan::Fan as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            fan::Fan,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __RoomMountCooling::superstate_is_addressed(node, event)
             }
             _ => (true, event),
         }

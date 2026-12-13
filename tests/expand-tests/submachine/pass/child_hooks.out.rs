@@ -817,20 +817,9 @@ where
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
-            State::Lighting(node) => {
-                match Desk::__project_into_lighting(
-                    event,
-                    |event| {
-                        <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            lamp::Lamp,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
-            }
+            State::Lighting(node) => __DeskMountLighting::state_is_addressed(node, event),
         }
     }
     #[allow(unreachable_code)]
@@ -961,20 +950,14 @@ where
         target: &mut Self,
         exit_levels: usize,
     ) -> usize {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Lighting(source), State::Lighting(target)) => {
-                if exit_levels
-                    <= <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        lamp::Lamp,
-                    >>::depth(source)
-                {
-                    1
-                        + <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            lamp::Lamp,
-                        >>::__internal_transition_nesting(source, target, exit_levels)
-                } else {
-                    0
-                }
+                __DeskMountLighting::internal_transition_nesting(
+                    source,
+                    target,
+                    exit_levels,
+                )
             }
         }
     }
@@ -987,56 +970,18 @@ where
         shared_storage: &mut Desk,
         context: &mut (),
     ) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match (self, target) {
             (State::Lighting(source), State::Lighting(target)) => {
-                if exit_levels
-                    > <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::StateExt<
-                        lamp::Lamp,
-                    >>::depth(source)
-                {
-                    return;
-                }
-                let ::core::option::Option::Some(submachine) = ::sotu::private::MountField::<
-                    lamp::Lamp,
-                >::get_mut(&mut shared_storage.lamp) else {
-                    return;
-                };
-                match nesting.checked_sub(1) {
-                    ::core::option::Option::Some(0) => {
-                        match phase {
-                            ::sotu::private::TransitionPhase::Before => {
-                                <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::before_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                            ::sotu::private::TransitionPhase::After => {
-                                <lamp::Lamp as ::sotu::blocking::IntoStateMachine>::after_transition(
-                                    submachine,
-                                    source,
-                                    target,
-                                    context,
-                                )
-                            }
-                        };
-                    }
-                    ::core::option::Option::Some(deeper) => {
-                        <<lamp::Lamp as ::sotu::Machine>::State as ::sotu::blocking::State<
-                            lamp::Lamp,
-                        >>::__internal_transition_hook(
-                            source,
-                            target,
-                            exit_levels,
-                            deeper,
-                            phase,
-                            submachine,
-                            context,
-                        );
-                    }
-                    ::core::option::Option::None => {}
-                }
+                __DeskMountLighting::internal_transition_hook(
+                    source,
+                    target,
+                    exit_levels,
+                    nesting,
+                    phase,
+                    shared_storage,
+                    context,
+                )
             }
         }
     }
@@ -1161,21 +1106,10 @@ where
         }
     }
     fn __is_addressed(&self, event: ()) -> (bool, ()) {
+        use ::sotu::private::mount::BlockingMountOps as _;
         match self {
             Superstate::Lighting(::sotu::SubmachineNode::Inner(node)) => {
-                match Desk::__project_into_lighting(
-                    event,
-                    |event| {
-                        <<lamp::Lamp as ::sotu::blocking::IntoStateMachine>::Superstate<
-                            '_,
-                        > as ::sotu::blocking::Superstate<
-                            lamp::Lamp,
-                        >>::__is_addressed(node, event)
-                    },
-                ) {
-                    ::core::result::Result::Ok(addressed) => addressed,
-                    ::core::result::Result::Err(event) => (false, event),
-                }
+                __DeskMountLighting::superstate_is_addressed(node, event)
             }
             _ => (true, event),
         }
