@@ -26,12 +26,12 @@
 //! methods delegate to. An effect leaves its record only after its call
 //! completed, so a dropped future leaves the effect in place.
 
-use super::{ChildExits, ExitPointHandled, ExitPointless, Mount, MountList, Route};
+use super::{ChildExits, ExitPointHandled, ExitPointless, InnerExitStep, Mount, MountList, Route};
 use crate::awaitable::IntoStateMachine;
 use crate::event::SubEvent;
 use crate::private::{
-    Awaitable, AwaitableSubmachine, Dispatched, ExitPointlessSubmachine, NodeOutcome, Submachine,
-    SubmachineContext, SubmachineSuperstate,
+    Awaitable, AwaitableSubmachine, Dispatched, ExitPointlessSubmachine, ExitProgress, Mounts,
+    NodeOutcome, RecordSum, Submachine, SubmachineContext, SubmachineSuperstate,
 };
 use crate::{Machine, Outcome, StateOrSuperstate, SubmachineNode};
 
@@ -797,6 +797,167 @@ impl<C: AwaitableSubmachine> AsyncContextOperation<C> for SuperstateInitialEffec
     }
 }
 
+// MARK: Mount Lists
+
+/// A [`MountList`] of mounts of an awaitable parent `P`.
+///
+/// The operations walk the sums of records of the list to the mounted machine
+/// that holds a due effect and run it through the mount.
+pub trait AwaitableMountList<P: AwaitableParent>: MountList<P> {
+    /// Run the innermost effect of `inner` that is due at `progress`, with
+    /// `progress` counting the levels of `P`, and resolve to what the step did.
+    ///
+    /// The effect runs on the instance of the mount whose record holds it,
+    /// through the child's own runner, so that the innermost effect of the
+    /// child's records runs first. A vacant instance drops the record.
+    fn run_next_due_inner_exit<'ctx, 'data: 'ctx>(
+        storage: &mut P,
+        inner: &mut Self::InnerExits,
+        progress: ExitProgress,
+        context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) -> impl Future<Output = InnerExitStep>;
+}
+
+/// The end of a mount list holds no mounted machine, so every sum of records
+/// is uninhabited.
+impl<P: AwaitableParent> AwaitableMountList<P> for () {
+    async fn run_next_due_inner_exit<'ctx, 'data: 'ctx>(
+        _storage: &mut P,
+        inner: &mut Self::InnerExits,
+        _progress: ExitProgress,
+        _context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) -> InnerExitStep {
+        match *inner {}
+    }
+}
+
+impl<P: AwaitableParent, H: AwaitableMount<P>, T: AwaitableMountList<P>> AwaitableMountList<P>
+    for (H, T)
+{
+    async fn run_next_due_inner_exit<'ctx, 'data: 'ctx>(
+        storage: &mut P,
+        inner: &mut Self::InnerExits,
+        progress: ExitProgress,
+        context: &mut SubmachineContext<'ctx, 'data, P>,
+    ) -> InnerExitStep {
+        match inner {
+            RecordSum::Here(child_exits) => {
+                let child_progress = ExitProgress {
+                    active_depth: progress.active_depth.saturating_sub(H::DEPTH),
+                    boundary_depth: progress.boundary_depth.saturating_sub(H::DEPTH),
+                    outermost: progress.outermost,
+                };
+
+                let due = progress.active_depth >= H::DEPTH
+                    && <<H::Child as Machine>::Mounts as Mounts<H::Child>>::has_due_exit(
+                        child_exits,
+                        child_progress,
+                    );
+
+                if !due {
+                    return InnerExitStep::NotDue;
+                }
+
+                // Only user code can empty an active instance field, and the
+                // effects of the absent instance are then dropped.
+                let Some(instance) = H::instance(storage) else {
+                    return InnerExitStep::Spent;
+                };
+
+                H::with_context(
+                    context,
+                    NextDueExit {
+                        instance,
+                        exits: &mut *child_exits,
+                        progress: child_progress,
+                    },
+                )
+                .await;
+
+                if <<H::Child as Machine>::Mounts as Mounts<H::Child>>::is_spent(child_exits) {
+                    InnerExitStep::Spent
+                } else {
+                    InnerExitStep::Ran
+                }
+            }
+            RecordSum::There(tail) => {
+                T::run_next_due_inner_exit(storage, tail, progress, context).await
+            }
+        }
+    }
+}
+
+// MARK: Record Operations
+
+/// The innermost due effect of the child's exit record.
+struct NextDueExit<'a, C: AwaitableSubmachine> {
+    instance: &'a mut C,
+    exits: &'a mut <<C as Machine>::Mounts as Mounts<C>>::Exits,
+    progress: ExitProgress,
+}
+
+impl<C: AwaitableSubmachine> AsyncContextOperation<C> for NextDueExit<'_, C> {
+    type Output = ();
+
+    async fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        C::run_next_due_exit(self.instance, self.exits, self.progress, context).await;
+    }
+}
+
+// MARK: Record Runners
+
+/// Run the innermost effect of `exits` that is due at `progress` and remove it
+/// from the record once it ran.
+///
+/// The record of a mounted machine runs before the effect of `P` itself, and a
+/// record that holds no effect any more is dropped before the effect of `P`
+/// runs. The effect of a mounted machine is the outermost effect of the
+/// transition exactly when no enclosing record holds an own effect. If the
+/// returned future is dropped before the effect's call completed, the effect
+/// stays in the record.
+pub async fn await_next_due_exit<
+    'ctx,
+    'data: 'ctx,
+    P: AwaitableParent<Mounts: AwaitableMountList<P>>,
+>(
+    storage: &mut P,
+    exits: &mut <P::Mounts as Mounts<P>>::Exits,
+    progress: ExitProgress,
+    context: &mut SubmachineContext<'ctx, 'data, P>,
+) {
+    let inner_progress = ExitProgress {
+        outermost: progress.outermost && <P::Mounts as Mounts<P>>::own_effect(exits).is_none(),
+        ..progress
+    };
+
+    if let Some(inner) = <P::Mounts as MountList<P>>::inner_exits_mut(exits) {
+        match <P::Mounts as AwaitableMountList<P>>::run_next_due_inner_exit(
+            storage,
+            inner,
+            inner_progress,
+            context,
+        )
+        .await
+        {
+            InnerExitStep::Spent => {
+                <P::Mounts as MountList<P>>::clear_inner_exits(exits);
+
+                return;
+            }
+            InnerExitStep::Ran => return,
+            InnerExitStep::NotDue => {}
+        }
+    }
+
+    if progress.own_effect_is_due()
+        && let Some(effect) = <P::Mounts as Mounts<P>>::own_effect(exits)
+    {
+        // The effect leaves the record only after its call completed.
+        IntoStateMachine::call_effect(storage, effect, context).await;
+        <P::Mounts as Mounts<P>>::clear_own_effect(exits);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use futures::executor::block_on;
@@ -806,8 +967,13 @@ mod tests {
         RackMountSpare, RackState, RackSuperstate,
     };
     use crate::private::AwaitableMountOps as _;
-    use crate::private::{Dispatched, MountExits, NodeOutcome, RecordSum, TransitionKind};
-    use crate::{StateTarget, SubmachineNode};
+    use crate::private::{
+        Dispatched, ExitProgress, MountExits, Mounts, NodeOutcome, RecordSum, TransitionKind,
+        await_next_due_exit,
+    };
+    use crate::{Machine, StateTarget, SubmachineNode};
+
+    type RackMounts = <Rack as Machine>::Mounts;
 
     fn held() -> LatchState {
         LatchState::Held(PinState::Idle)
@@ -1137,5 +1303,58 @@ mod tests {
         assert_eq!(RackMountSlot::superstate_depth(&mount), 1);
         assert_eq!(RackMountSlot::superstate_depth(&inner), 2);
         assert_eq!(RackMountSlot::superstate_depth(&nested), 3);
+    }
+
+    #[test]
+    fn awaitable_next_due_exit_runs_child_first() {
+        let mut rack = rack_with_spare();
+        let mut exits: <RackMounts as Mounts<Rack>>::Exits = MountExits {
+            own: Some(32),
+            inner: Some(RecordSum::There(RecordSum::Here(MountExits {
+                own: Some(16),
+                inner: None,
+            }))),
+        };
+
+        block_on(await_next_due_exit::<Rack>(
+            &mut rack,
+            &mut exits,
+            ExitProgress {
+                active_depth: 1,
+                boundary_depth: 0,
+                outermost: true,
+            },
+            &mut (),
+        ));
+
+        assert_eq!(rack.spare.as_ref().map(|latch| latch.effects), Some(16));
+        assert_eq!(rack.effects, 0);
+        assert_eq!(
+            exits,
+            MountExits {
+                own: Some(32),
+                inner: None,
+            }
+        );
+
+        block_on(await_next_due_exit::<Rack>(
+            &mut rack,
+            &mut exits,
+            ExitProgress {
+                active_depth: 0,
+                boundary_depth: 0,
+                outermost: true,
+            },
+            &mut (),
+        ));
+
+        assert_eq!(rack.effects, 32);
+        assert_eq!(
+            exits,
+            MountExits {
+                own: None,
+                inner: None,
+            }
+        );
     }
 }
