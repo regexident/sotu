@@ -201,6 +201,24 @@ impl blocking::IntoStateMachine for Latch {
         self.record("latch after dispatch");
     }
 
+    fn before_transition<'ctx, 'data: 'ctx>(
+        &mut self,
+        _source: &LatchState,
+        _target: &LatchState,
+        _context: &mut (),
+    ) {
+        self.record("latch before transition");
+    }
+
+    fn after_transition<'ctx, 'data: 'ctx>(
+        &mut self,
+        _source: &LatchState,
+        _target: &LatchState,
+        _context: &mut (),
+    ) {
+        self.record("latch after transition");
+    }
+
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &u16, _context: &mut ()) {
         self.record("latch effect");
         self.effects = self.effects.wrapping_add(*effect);
