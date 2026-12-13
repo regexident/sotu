@@ -15,7 +15,7 @@ use crate::event::SubEvent;
 use crate::private::{
     Blocking, BlockingMount, BlockingSubmachine, ContextOperation, ExitPointHandled,
     ExitPointHandler, ExitPointlessSubmachine, First, Mount, Mounts, Next, Submachine,
-    SubmachineSuperstate, composite_target,
+    SubmachineContext, SubmachineSuperstate, composite_target,
 };
 use crate::{Machine, Outcome, StateOrSuperstate, StateTarget, SubmachineNode, Target, blocking};
 
@@ -567,23 +567,29 @@ impl Mount<Frame> for FrameMountRight {
 impl BlockingMount<Frame> for FrameMountLeft {
     type ExitPoints = ExitPointHandled;
 
-    fn install(storage: &mut Frame, _context: &mut ()) {
+    fn install<'ctx, 'data: 'ctx>(
+        storage: &mut Frame,
+        _context: &mut SubmachineContext<'ctx, 'data, Frame>,
+    ) {
         if storage.left.is_none() {
             storage.left = Some(Latch::default());
         }
     }
 
-    fn with_context<O: ContextOperation<Latch>>(context: &mut (), operation: O) -> O::Output {
+    fn with_context<'ctx, 'data: 'ctx, O: ContextOperation<Latch>>(
+        context: &mut SubmachineContext<'ctx, 'data, Frame>,
+        operation: O,
+    ) -> O::Output {
         operation.run(context)
     }
 }
 
 /// The left mount declines every exit of its `Latch`.
 impl ExitPointHandler<Frame> for FrameMountLeft {
-    fn call_exit_point_handler(
+    fn call_exit_point_handler<'ctx, 'data: 'ctx>(
         _storage: &mut Frame,
         exit_point: LatchDone,
-        _context: &mut (),
+        _context: &mut SubmachineContext<'ctx, 'data, Frame>,
     ) -> Outcome<Frame> {
         match exit_point {
             LatchDone::Released => Outcome::Super,
@@ -594,13 +600,19 @@ impl ExitPointHandler<Frame> for FrameMountLeft {
 impl BlockingMount<Frame> for FrameMountRight {
     type ExitPoints = ExitPointHandled;
 
-    fn install(storage: &mut Frame, _context: &mut ()) {
+    fn install<'ctx, 'data: 'ctx>(
+        storage: &mut Frame,
+        _context: &mut SubmachineContext<'ctx, 'data, Frame>,
+    ) {
         if storage.right.is_none() {
             storage.right = Some(Latch::default());
         }
     }
 
-    fn with_context<O: ContextOperation<Latch>>(context: &mut (), operation: O) -> O::Output {
+    fn with_context<'ctx, 'data: 'ctx, O: ContextOperation<Latch>>(
+        context: &mut SubmachineContext<'ctx, 'data, Frame>,
+        operation: O,
+    ) -> O::Output {
         operation.run(context)
     }
 }
@@ -608,10 +620,10 @@ impl BlockingMount<Frame> for FrameMountRight {
 /// The right mount answers every exit of its `Latch` with a transition to the
 /// left `Latch` and an effect of 64.
 impl ExitPointHandler<Frame> for FrameMountRight {
-    fn call_exit_point_handler(
+    fn call_exit_point_handler<'ctx, 'data: 'ctx>(
         _storage: &mut Frame,
         exit_point: LatchDone,
-        _context: &mut (),
+        _context: &mut SubmachineContext<'ctx, 'data, Frame>,
     ) -> Outcome<Frame> {
         match exit_point {
             LatchDone::Released => Outcome::Transition(
