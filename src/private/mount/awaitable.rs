@@ -509,6 +509,89 @@ pub trait AwaitableMountOps<P: AwaitableParent>: AwaitableMount<P> {
             }
         }
     }
+
+    /// Return the superstate of `P` that encloses the child's `state`.
+    ///
+    /// The superstate holds the child's superstate, or the mount node if
+    /// `state` lies at the top level of the child. It is always `Some`,
+    /// because the mount node encloses every state of the child.
+    fn state_superstate<'sub>(
+        state: &'sub mut ChildState<Self, P>,
+    ) -> Option<SubmachineSuperstate<'sub, P>>
+    where
+        P: 'sub,
+        Self::Child: 'sub,
+    {
+        let node = match <Self::Child as AwaitableSubmachine>::state_superstate(state) {
+            Some(superstate) => SubmachineNode::Inner(superstate),
+            None => SubmachineNode::Mount,
+        };
+
+        Some(Self::wrap_superstate(node))
+    }
+
+    /// Return whether `first` and `second` are the same leaf state of the
+    /// child.
+    fn same_state(first: &ChildState<Self, P>, second: &ChildState<Self, P>) -> bool {
+        <Self::Child as AwaitableSubmachine>::state_same(first, second)
+    }
+
+    /// Consume the child's `superstate` and return the superstate of `P` that
+    /// encloses it, moving the storage that `superstate` borrows into it.
+    ///
+    /// The superstate holds the child's parent of `superstate`, or the mount
+    /// node if `superstate` lies at the top level of the child. It is always
+    /// `Some`, because the mount node encloses every superstate of the child.
+    fn superstate_parent<'sub>(
+        superstate: SubmachineSuperstate<'sub, Self::Child>,
+    ) -> Option<SubmachineSuperstate<'sub, P>>
+    where
+        P: 'sub,
+        Self::Child: 'sub,
+    {
+        let node = match <Self::Child as AwaitableSubmachine>::superstate_parent(superstate) {
+            Some(parent) => SubmachineNode::Inner(parent),
+            None => SubmachineNode::Mount,
+        };
+
+        Some(Self::wrap_superstate(node))
+    }
+
+    /// Return whether `first` and `second` are the same node of the mount.
+    ///
+    /// The mount node is the same node as itself, and two superstates of the
+    /// child are the same node exactly when the child says so.
+    fn same_superstate<'first, 'second>(
+        first: &ChildNode<'first, Self, P>,
+        second: &ChildNode<'second, Self, P>,
+    ) -> bool
+    where
+        Self::Child: 'first + 'second,
+    {
+        match (first, second) {
+            (SubmachineNode::Mount, SubmachineNode::Mount) => true,
+            (SubmachineNode::Inner(first), SubmachineNode::Inner(second)) => {
+                <Self::Child as AwaitableSubmachine>::superstate_same(first, second)
+            }
+            _ => false,
+        }
+    }
+
+    /// Return the depth of `node` inside `P`, counting itself.
+    ///
+    /// The mount node has the depth of the mount, and a superstate of the child
+    /// lies as many levels below it as it is deep inside the child.
+    fn superstate_depth<'sub>(node: &ChildNode<'sub, Self, P>) -> usize
+    where
+        Self::Child: 'sub,
+    {
+        match node {
+            SubmachineNode::Mount => Self::DEPTH,
+            SubmachineNode::Inner(superstate) => {
+                Self::DEPTH + <Self::Child as AwaitableSubmachine>::superstate_depth(superstate)
+            }
+        }
+    }
 }
 
 impl<P: AwaitableParent, B: AwaitableMount<P>> AwaitableMountOps<P> for B {}
@@ -655,7 +738,7 @@ mod tests {
 
     use super::super::fixtures::{
         Latch, LatchState, LatchSuperstate, PinState, Rack, RackEvent, RackMountSlot,
-        RackMountSpare, RackState,
+        RackMountSpare, RackState, RackSuperstate,
     };
     use crate::private::AwaitableMountOps as _;
     use crate::private::{Dispatched, MountExits, NodeOutcome, RecordSum, TransitionKind};
@@ -912,5 +995,47 @@ mod tests {
                 ][..]
             )
         );
+    }
+
+    #[test]
+    fn awaitable_structure_and_hooks() {
+        let mut state = held();
+
+        assert_eq!(
+            RackMountSlot::state_superstate(&mut state),
+            Some(RackSuperstate::Slot(SubmachineNode::Inner(
+                LatchSuperstate::Held(SubmachineNode::Mount)
+            )))
+        );
+        assert_eq!(
+            RackMountSlot::superstate_parent(LatchSuperstate::Held(SubmachineNode::Mount)),
+            Some(RackSuperstate::Slot(SubmachineNode::Mount))
+        );
+        assert_eq!(
+            RackMountSlot::superstate_parent(LatchSuperstate::Nested),
+            Some(RackSuperstate::Slot(SubmachineNode::Inner(
+                LatchSuperstate::Held(SubmachineNode::Mount)
+            )))
+        );
+    }
+
+    #[test]
+    fn awaitable_structure_comparisons() {
+        let mount: SubmachineNode<LatchSuperstate<'_>> = SubmachineNode::Mount;
+        let inner = SubmachineNode::Inner(LatchSuperstate::Held(SubmachineNode::Mount));
+        let inner_again = SubmachineNode::Inner(LatchSuperstate::Held(SubmachineNode::Mount));
+        let nested = SubmachineNode::Inner(LatchSuperstate::Nested);
+
+        assert!(RackMountSlot::same_state(&held(), &held()));
+        assert!(RackMountSlot::same_superstate(
+            &mount,
+            &SubmachineNode::Mount
+        ));
+        assert!(!RackMountSlot::same_superstate(&mount, &inner));
+        assert!(RackMountSlot::same_superstate(&inner, &inner_again));
+        assert!(!RackMountSlot::same_superstate(&inner, &nested));
+        assert_eq!(RackMountSlot::superstate_depth(&mount), 1);
+        assert_eq!(RackMountSlot::superstate_depth(&inner), 2);
+        assert_eq!(RackMountSlot::superstate_depth(&nested), 3);
     }
 }
