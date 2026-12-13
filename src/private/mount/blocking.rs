@@ -296,12 +296,35 @@ pub trait BlockingMountOps<P: BlockingSubmachine>: BlockingMount<P> {
             }
         };
 
-        let (outcome, child_event) = Self::with_context(
+        Self::with_context(
+            context,
+            DispatchHook {
+                instance: &mut *instance,
+                node: StateOrSuperstate::State(&*state),
+                event: &child_event,
+                phase: DispatchPhase::Before,
+            },
+        );
+
+        let Dispatched {
+            outcome,
+            event: child_event,
+        } = Self::with_context(
             context,
             DispatchState {
-                instance,
-                state,
+                instance: &mut *instance,
+                state: &mut *state,
                 event: child_event,
+            },
+        );
+
+        Self::with_context(
+            context,
+            DispatchHook {
+                instance,
+                node: StateOrSuperstate::State(&*state),
+                event: &child_event,
+                phase: DispatchPhase::After,
             },
         );
 
@@ -358,12 +381,35 @@ pub trait BlockingMountOps<P: BlockingSubmachine>: BlockingMount<P> {
             }
         };
 
-        let (outcome, child_event) = Self::with_context(
+        Self::with_context(
+            context,
+            DispatchHook {
+                instance: &mut *instance,
+                node: StateOrSuperstate::Superstate(&*superstate),
+                event: &child_event,
+                phase: DispatchPhase::Before,
+            },
+        );
+
+        let Dispatched {
+            outcome,
+            event: child_event,
+        } = Self::with_context(
             context,
             DispatchSuperstate {
-                instance,
-                superstate,
+                instance: &mut *instance,
+                superstate: &mut *superstate,
                 event: child_event,
+            },
+        );
+
+        Self::with_context(
+            context,
+            DispatchHook {
+                instance,
+                node: StateOrSuperstate::Superstate(&*superstate),
+                event: &child_event,
+                phase: DispatchPhase::After,
             },
         );
 
@@ -695,8 +741,43 @@ impl<P: BlockingSubmachine, B: BlockingMount<P>> BlockingMountOps<P> for B {}
 
 // MARK: Dispatch Operations
 
-/// The dispatch of an event to the child's leaf state, surrounded by the dispatch
-/// hooks of the child.
+/// The point of a dispatch at which a dispatch hook of the child runs.
+#[derive(Copy, Clone)]
+enum DispatchPhase {
+    /// Before the node handles the event.
+    Before,
+    /// After the node handled the event.
+    After,
+}
+
+/// The dispatch hook of the child that `phase` selects.
+///
+/// The hooks and the dispatch of a node are separate operations, so the
+/// context of the child is built once for each of them.
+struct DispatchHook<'a, 'sub, C: BlockingSubmachine + 'sub> {
+    instance: &'a mut C,
+    node: StateOrSuperstate<'a, <C as Machine>::State, SubmachineSuperstate<'sub, C>>,
+    event: &'a <C as Submachine>::Event,
+    phase: DispatchPhase,
+}
+
+impl<C: BlockingSubmachine> ContextOperation<C> for DispatchHook<'_, '_, C> {
+    type Output = ();
+
+    fn run<'ctx, 'data: 'ctx>(self, context: &mut SubmachineContext<'ctx, 'data, C>) {
+        match self.phase {
+            DispatchPhase::Before => {
+                self.instance
+                    .before_dispatch(self.node, self.event, context);
+            }
+            DispatchPhase::After => {
+                self.instance.after_dispatch(self.node, self.event, context);
+            }
+        }
+    }
+}
+
+/// The dispatch of an event to the child's leaf state.
 struct DispatchState<'a, C: BlockingSubmachine> {
     instance: &'a mut C,
     state: &'a mut <C as Machine>::State,
@@ -704,30 +785,17 @@ struct DispatchState<'a, C: BlockingSubmachine> {
 }
 
 impl<C: BlockingSubmachine> ContextOperation<C> for DispatchState<'_, C> {
-    type Output = (NodeOutcome<C>, <C as Submachine>::Event);
+    type Output = Dispatched<C, <C as Submachine>::Event>;
 
     fn run<'ctx, 'data: 'ctx>(
         self,
         context: &mut SubmachineContext<'ctx, 'data, C>,
     ) -> Self::Output {
-        let Self {
-            instance,
-            state,
-            event,
-        } = self;
-
-        instance.before_dispatch(StateOrSuperstate::State(&*state), &event, context);
-
-        let Dispatched { outcome, event } = state.__dispatch(instance, event, context);
-
-        instance.after_dispatch(StateOrSuperstate::State(&*state), &event, context);
-
-        (outcome, event)
+        self.state.__dispatch(self.instance, self.event, context)
     }
 }
 
-/// The dispatch of an event to the child's superstate, surrounded by the
-/// dispatch hooks of the child.
+/// The dispatch of an event to the child's superstate.
 struct DispatchSuperstate<'a, 'sub, C: BlockingSubmachine + 'sub> {
     instance: &'a mut C,
     superstate: &'a mut SubmachineSuperstate<'sub, C>,
@@ -735,25 +803,14 @@ struct DispatchSuperstate<'a, 'sub, C: BlockingSubmachine + 'sub> {
 }
 
 impl<C: BlockingSubmachine> ContextOperation<C> for DispatchSuperstate<'_, '_, C> {
-    type Output = (NodeOutcome<C>, <C as Submachine>::Event);
+    type Output = Dispatched<C, <C as Submachine>::Event>;
 
     fn run<'ctx, 'data: 'ctx>(
         self,
         context: &mut SubmachineContext<'ctx, 'data, C>,
     ) -> Self::Output {
-        let Self {
-            instance,
-            superstate,
-            event,
-        } = self;
-
-        instance.before_dispatch(StateOrSuperstate::Superstate(&*superstate), &event, context);
-
-        let Dispatched { outcome, event } = superstate.__dispatch(instance, event, context);
-
-        instance.after_dispatch(StateOrSuperstate::Superstate(&*superstate), &event, context);
-
-        (outcome, event)
+        self.superstate
+            .__dispatch(self.instance, self.event, context)
     }
 }
 
