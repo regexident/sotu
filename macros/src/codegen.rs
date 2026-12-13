@@ -1503,22 +1503,6 @@ fn superstate_trait(machine: &Type, mode: Mode) -> TokenStream {
     }
 }
 
-/// Generate the arms of a consuming `superstate` for `mounts`, each of which
-/// asks the child through the awaitable boundary for the parent of the child's
-/// superstate.
-fn lifted_consuming_parent_arms(enum_name: &Ident, mounts: &[MountIr]) -> Vec<TokenStream> {
-    mounts
-        .iter()
-        .map(|mount| {
-            lifted_superstate_parent_arms(
-                enum_name,
-                mount,
-                &child_call(&mount.machine, Mode::Awaitable, ChildCall::SuperstateParent),
-            )
-        })
-        .collect()
-}
-
 // MARK: State Dispatch
 
 fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> TokenStream {
@@ -1602,9 +1586,9 @@ fn dispatch_impl(dispatch: &DispatchIr, mounts: &[MountIr], mode: Mode) -> Token
     let parents = parents.as_ref().map(|parents| {
         let lifted = mounts
             .iter()
-            .map(|mount| lifted_state_parent_arm(name, &parents.superstate.name, mount, mode));
+            .map(|mount| lifted_state_parent_arm(name, mount));
 
-        parent_method(name, parents, lifted.collect())
+        parent_method(name, parents, lifted.collect(), mode)
     });
 
     let same_state =
@@ -1679,27 +1663,15 @@ fn leaf_variants(dispatch: &DispatchIr) -> Vec<&Ident> {
         .collect()
 }
 
-/// Generate the arm of `State::superstate` for `mount`, which lifts the
-/// superstate of the child's state into the mount's superstate variant, or
-/// returns the mount node if the child's state is at the child's top level.
-fn lifted_state_parent_arm(
-    enum_name: &Ident,
-    superstate: &Ident,
-    mount: &MountIr,
-    mode: Mode,
-) -> TokenStream {
-    let variant = &mount.variant;
-    let child_parent = child_call(&mount.machine, mode, ChildCall::StateSuperstate);
+/// Generate the arm of `State::superstate` for `mount`, which asks the
+/// boundary for the superstate that encloses the child's state.
+fn lifted_state_parent_arm(enum_name: &Ident, mount: &MountIr) -> TokenStream {
+    let MountIr {
+        variant, boundary, ..
+    } = mount;
 
     quote! {
-        #enum_name::#variant(state) => ::core::option::Option::Some(#superstate::#variant(
-            match #child_parent(state) {
-                ::core::option::Option::Some(superstate) => {
-                    ::sotu::SubmachineNode::Inner(superstate)
-                }
-                ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-            },
-        )),
+        #enum_name::#variant(state) => #boundary::state_superstate(state),
     }
 }
 
@@ -1722,12 +1694,13 @@ fn state_same_state_method(
     });
 
     let mount_arms = mounts.iter().map(|mount| {
-        let variant = &mount.variant;
-        let child_same = child_call(&mount.machine, mode, ChildCall::StateSame);
+        let MountIr {
+            variant, boundary, ..
+        } = mount;
 
         quote! {
             (#enum_name::#variant(first), #enum_name::#variant(second)) => {
-                #child_same(first, second)
+                #boundary::same_state(first, second)
             }
         }
     });
@@ -1735,9 +1708,12 @@ fn state_same_state_method(
     // With a single variant the pairs above are exhaustive, and a wildcard arm
     // would be reported as unreachable in the user's crate.
     let different_variants = (leaves.len() + mounts.len() > 1).then(|| quote!(_ => false,));
+    let operations = mount_operations_import(mode);
 
     quote! {
         fn same_state(&self, other: &Self) -> bool {
+            #operations
+
             match (self, other) {
                 #(#leaf_arms)*
                 #(#mount_arms)*
@@ -1757,13 +1733,6 @@ fn state_same_state_method(
 /// [`awaited`] returns.
 #[derive(Clone, Copy)]
 enum ChildCall {
-    /// The superstate enclosing a child state, borrowing from the state.
-    StateSuperstate,
-    /// The superstate enclosing a child superstate, which a blocking parent
-    /// borrows and an awaitable one consumes.
-    SuperstateParent,
-    StateSame,
-    SuperstateSame,
     StateDepth,
     SuperstateDepth,
     StateIsAddressed,
@@ -1806,10 +1775,6 @@ fn child_call(machine: &Type, mode: Mode, call: ChildCall) -> TokenStream {
     };
 
     let (blocking, awaitable) = match call {
-        ChildCall::StateSuperstate => (quote!(#state_trait::superstate), "state_superstate"),
-        ChildCall::SuperstateParent => (quote!(#superstate_trait::superstate), "superstate_parent"),
-        ChildCall::StateSame => (quote!(#state_trait::same_state), "state_same"),
-        ChildCall::SuperstateSame => (quote!(#superstate_trait::same_state), "superstate_same"),
         ChildCall::StateDepth => (quote!(#state_extension::depth), "state_depth"),
         ChildCall::SuperstateDepth => (quote!(#superstate_extension::depth), "superstate_depth"),
         ChildCall::StateIsAddressed => (quote!(#state_trait::__is_addressed), "state_is_addressed"),
@@ -1998,14 +1963,11 @@ fn superstate_dispatch_impl(
 
     let parents = match mode {
         Mode::Blocking => {
-            let lifted = mounts.iter().map(|mount| {
-                let child_parent =
-                    child_call(&mount.machine, Mode::Blocking, ChildCall::SuperstateParent);
+            let lifted = mounts
+                .iter()
+                .map(|mount| lifted_superstate_parent_arms(name, mount, "superstate_parent"));
 
-                lifted_superstate_parent_arms(name, mount, &child_parent)
-            });
-
-            parent_method(name, parents, lifted.collect())
+            parent_method(name, parents, lifted.collect(), mode)
         }
         Mode::Awaitable => consuming_parent_method(name, parents, mounts),
     };
@@ -2027,14 +1989,12 @@ fn superstate_dispatch_impl(
 
     let same_mount_arms = mounts
         .iter()
-        .map(|mount| superstate_same_mount_arms(name, mount, mode));
+        .map(|mount| superstate_same_mount_arms(name, mount));
 
     // With a single variant the pairs above are exhaustive, and a wildcard arm
-    // would be reported as unreachable in the user's crate. A mount variant
-    // pairs its mount node with the child's superstates, which the pairs above
-    // leave out.
-    let different_variants =
-        (variants.len() > 1 || !mounts.is_empty()).then(|| quote!(_ => false,));
+    // would be reported as unreachable in the user's crate.
+    let different_variants = (variants.len() + mounts.len() > 1).then(|| quote!(_ => false,));
+    let same_state_operations = (!mounts.is_empty()).then(|| mount_operations_import(mode));
 
     let leave_silently =
         (!mounts.is_empty()).then(|| superstate_leave_silently_method(superstate, mounts, mode));
@@ -2105,6 +2065,8 @@ fn superstate_dispatch_impl(
             #into_parent
 
             fn same_state(&self, other: &#elided) -> bool {
+                #same_state_operations
+
                 match (self, other) {
                     #(#same_variant_arms)*
                     #(#same_mount_arms)*
@@ -2143,31 +2105,20 @@ fn superstate_depth_method(
 
     let mount_arms = mounts.iter().map(|mount| {
         let MountIr {
-            variant,
-            machine,
-            depth,
-            ..
+            variant, boundary, ..
         } = mount;
 
-        let child_depth = match mode {
-            Mode::Blocking => {
-                let superstate_trait = superstate_trait(machine, Mode::Blocking);
-
-                quote!(#superstate_trait::__depth)
-            }
-            Mode::Awaitable => awaitable_call(machine, "superstate_depth"),
-        };
-
         quote! {
-            #name::#variant(::sotu::SubmachineNode::Mount) => #depth,
-            #name::#variant(::sotu::SubmachineNode::Inner(superstate)) => {
-                #depth + #child_depth(superstate)
-            }
+            #name::#variant(node) => #boundary::superstate_depth(node),
         }
     });
 
+    let operations = (!mounts.is_empty()).then(|| mount_operations_import(mode));
+
     quote! {
         fn __depth(&self) -> usize {
+            #operations
+
             match self {
                 #(#variant_arms)*
                 #(#mount_arms)*
@@ -2191,15 +2142,16 @@ fn superstate_into_parent_method(
         .iter()
         .map(|arm| parent_arm(name, &parents.superstate.name, arm));
 
-    let lifted = mounts.iter().map(|mount| {
-        let superstate_trait = superstate_trait(&mount.machine, Mode::Blocking);
-        let child_parent = quote!(#superstate_trait::__into_parent);
+    let lifted = mounts
+        .iter()
+        .map(|mount| lifted_superstate_parent_arms(name, mount, "superstate_into_parent"));
 
-        lifted_superstate_parent_arms(name, mount, &child_parent)
-    });
+    let operations = (!mounts.is_empty()).then(|| mount_operations_import(Mode::Blocking));
 
     quote! {
         fn __into_parent(self) -> ::core::option::Option<Self> {
+            #operations
+
             match self {
                 #(#arms)*
                 #(#lifted)*
@@ -2549,48 +2501,38 @@ fn instance_call(
 /// Generate the arms of `Superstate::superstate` for `mount`.
 ///
 /// The mount node returns its own parent. A superstate of the child returns
-/// the parent that `child_parent` computes from it, lifted into the mount's
-/// variant, or the mount node if it is at the child's top level.
+/// the superstate that the boundary `operation` computes from it.
 fn lifted_superstate_parent_arms(
     enum_name: &Ident,
     mount: &MountIr,
-    child_parent: &TokenStream,
+    operation: &str,
 ) -> TokenStream {
-    let variant = &mount.variant;
+    let MountIr {
+        variant, boundary, ..
+    } = mount;
+
+    let operation = format_ident!("{operation}");
     let parent = parent_value(enum_name, mount.parent.as_ref());
 
     quote! {
         #enum_name::#variant(::sotu::SubmachineNode::Mount) => #parent,
         #enum_name::#variant(::sotu::SubmachineNode::Inner(superstate)) => {
-            ::core::option::Option::Some(#enum_name::#variant(
-                match #child_parent(superstate) {
-                    ::core::option::Option::Some(parent) => {
-                        ::sotu::SubmachineNode::Inner(parent)
-                    }
-                    ::core::option::Option::None => ::sotu::SubmachineNode::Mount,
-                },
-            ))
+            #boundary::#operation(superstate)
         }
     }
 }
 
-/// Generate the arms of `Superstate::same_state` for `mount`.
-///
-/// The mount node is the same node as itself, and two superstates of the child
-/// are the same node exactly when the child says so.
-fn superstate_same_mount_arms(enum_name: &Ident, mount: &MountIr, mode: Mode) -> TokenStream {
-    let variant = &mount.variant;
-    let child_same = child_call(&mount.machine, mode, ChildCall::SuperstateSame);
+/// Generate the arm of `Superstate::same_state` for `mount`, which asks the
+/// boundary whether two nodes of the mount are the same node.
+fn superstate_same_mount_arms(enum_name: &Ident, mount: &MountIr) -> TokenStream {
+    let MountIr {
+        variant, boundary, ..
+    } = mount;
 
     quote! {
-        (
-            #enum_name::#variant(::sotu::SubmachineNode::Mount),
-            #enum_name::#variant(::sotu::SubmachineNode::Mount),
-        ) => true,
-        (
-            #enum_name::#variant(::sotu::SubmachineNode::Inner(first)),
-            #enum_name::#variant(::sotu::SubmachineNode::Inner(second)),
-        ) => #child_same(first, second),
+        (#enum_name::#variant(first), #enum_name::#variant(second)) => {
+            #boundary::same_superstate(first, second)
+        }
     }
 }
 
@@ -2692,8 +2634,10 @@ fn parent_method(
     enum_name: &Ident,
     parents: &ParentDispatchIr,
     mount_arms: Vec<TokenStream>,
+    mode: Mode,
 ) -> TokenStream {
     let elided = superstate_type(&parents.superstate, &quote!('_));
+    let operations = (!mount_arms.is_empty()).then(|| mount_operations_import(mode));
 
     let arms = parents
         .arms
@@ -2703,6 +2647,8 @@ fn parent_method(
 
     quote! {
         fn superstate(&mut self) -> ::core::option::Option<#elided> {
+            #operations
+
             match self {
                 #(#arms)*
             }
@@ -2725,10 +2671,16 @@ fn consuming_parent_method(
         .iter()
         .map(|arm| parent_arm(enum_name, &parents.superstate.name, arm));
 
-    let lifted = lifted_consuming_parent_arms(enum_name, mounts);
+    let lifted = mounts
+        .iter()
+        .map(|mount| lifted_superstate_parent_arms(enum_name, mount, "superstate_parent"));
+
+    let operations = (!mounts.is_empty()).then(|| mount_operations_import(Mode::Awaitable));
 
     quote! {
         fn superstate(self) -> ::core::option::Option<Self> {
+            #operations
+
             match self {
                 #(#arms)*
                 #(#lifted)*
