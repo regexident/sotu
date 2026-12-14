@@ -5,7 +5,7 @@ use sotu::{Failure, Response, Termination};
 
 use super::middle::{self, Point};
 use super::top::{Error, Input, State, Top};
-use super::{init, send};
+use super::{init, run, send};
 
 #[test]
 fn an_entry_point_to_a_final_state_completes_the_submachine_state() {
@@ -121,4 +121,54 @@ fn a_failing_effect_of_an_entry_point_poisons_a_parent_without_a_recovery_functi
     );
     assert_eq!(machine.state(), None);
     assert!(machine.is_poisoned());
+}
+
+#[test]
+fn a_failing_completion_function_of_the_child_keeps_the_leaf_of_an_entry_point() {
+    let mut top = Top::default();
+    top.middle.fail_completion = true;
+    let (mut machine, _) = init(top);
+
+    let (result, trace) = send(&mut machine, Input::Via(Point::Core));
+
+    let Err(Failure::Completion { error }) = result else {
+        panic!("{result:?}");
+    };
+
+    assert_eq!(error, Error::Middle(middle::Error::Completion));
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "top.incoming",
+            "frame.entry",
+            "dock.entry",
+            "point.core",
+            "shell.entry",
+            "core.entry",
+            "core.completion",
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::Dock(Some(middle::State::Core)))
+    );
+    assert!(!machine.is_poisoned());
+
+    // The completion event is consumed, so the next step leaves the child
+    // without a second completion.
+    let next = run(&mut machine, Input::Leave);
+
+    assert_eq!(
+        next,
+        [
+            "core.exit",
+            "shell.exit",
+            "dock.exit",
+            "frame.exit",
+            "top.leave",
+            "idle.entry",
+        ]
+    );
 }

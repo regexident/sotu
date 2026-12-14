@@ -18,6 +18,8 @@ pub use crate::blocking_middle::{Choice, Composite, Entry, Error, History, Point
 #[derive(Default, Debug)]
 pub struct Middle {
     pub inner: inner::Inner,
+    /// The completion function of `Core` fails.
+    pub fail_completion: bool,
     /// The machine has a recovery function that enters `Done`.
     pub recoverable: bool,
 }
@@ -193,6 +195,22 @@ impl Behavior for Middle {
             "point.fail" => Err(Error::Effect),
             _ => Ok(()),
         }
+    }
+
+    async fn state_completion<'ctx, 'data: 'ctx>(
+        &mut self,
+        state: &mut State,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<Outcome<Self>, Error> {
+        suspend().await;
+
+        if self.fail_completion && *state == State::Core {
+            context.push("core.completion");
+
+            return Err(Error::Completion);
+        }
+
+        Ok(Unhandled)
     }
 
     async fn recovery<'ctx, 'data: 'ctx>(
