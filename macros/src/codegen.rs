@@ -504,6 +504,7 @@ fn machine_impl(machine: &MachineIr, mounts: &[MountIr]) -> TokenStream {
     let MachineIr {
         shared_storage,
         generics,
+        event_type,
         exit_point_type,
         effect_type,
         state,
@@ -541,6 +542,7 @@ fn machine_impl(machine: &MachineIr, mounts: &[MountIr]) -> TokenStream {
     quote! {
         impl #impl_generics ::sotu::Machine for #shared_storage #where_clause {
             type State = #state;
+            type Event = #event_type;
             type ExitPoint = #exit_point_type;
             type Effect = #effect_type;
             type Mounts = #mounts;
@@ -804,7 +806,6 @@ fn transition_hook(machine: &MachineIr, method: &Ident, path: &Path, mode: Mode)
 fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
     let shared_storage = &machine.shared_storage;
     let (impl_generics, _, where_clause) = machine.generics.split_for_impl();
-    let event_type = &machine.event_type;
     let entry_point_items = entry_point_items(machine);
     let module = mode_module(mode);
     let mode_marker = match mode {
@@ -834,8 +835,6 @@ fn submachine_impls(machine: &MachineIr, mode: Mode) -> TokenStream {
 
     quote! {
         impl #impl_generics ::sotu::private::Submachine for #shared_storage #where_clause {
-            type Event = #event_type;
-
             type Mode = #mode_marker;
 
             #entry_point_items
@@ -901,12 +900,12 @@ fn entry_point_items(machine: &MachineIr) -> TokenStream {
     }
 }
 
-/// Generate the associated types that `IntoStateMachine` and `Submachine` declare.
+/// Generate the context and superstate types of the mode trait.
 fn machine_items(machine: &MachineIr) -> TokenStream {
     let MachineIr {
         shared_storage: _,
         generics: _,
-        event_type,
+        event_type: _,
         context_type,
         exit_point_type: _,
         declares_exit_point: _,
@@ -926,7 +925,6 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
     };
 
     quote! {
-        type Event = #event_type;
         type Context<'ctx, 'data: 'ctx> = #context_type;
         type Superstate<'sub> = #superstate where Self: 'sub;
     }

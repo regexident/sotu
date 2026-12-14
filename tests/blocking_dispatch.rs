@@ -62,6 +62,7 @@ fn chain_node_of(node: StateOrSuperstate<'_, ChainState, ChainSuperstate>) -> Ch
 
 impl Machine for Chain {
     type State = ChainState;
+    type Event = ChainInput;
     type ExitPoint = Infallible;
     type Effect = ();
     type Mounts = ();
@@ -84,7 +85,6 @@ impl From<ChainState> for Target<Chain> {
 }
 
 impl IntoStateMachine for Chain {
-    type Event = ChainInput;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ChainSuperstate;
 

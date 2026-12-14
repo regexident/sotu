@@ -39,6 +39,7 @@ pub enum PinState {
 
 impl Machine for Pin {
     type State = PinState;
+    type Event = PinEvent;
     type ExitPoint = Infallible;
     type Effect = u8;
     type Mounts = ();
@@ -49,7 +50,6 @@ impl Machine for Pin {
 }
 
 impl blocking::IntoStateMachine for Pin {
-    type Event = PinEvent;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ();
 
@@ -70,7 +70,6 @@ impl blocking::State<Pin> for PinState {
 }
 
 impl Submachine for Pin {
-    type Event = PinEvent;
     type Mode = Blocking;
     type EntryPoint = Infallible;
 
@@ -166,6 +165,7 @@ pub enum LatchEntry {
 
 impl Machine for Latch {
     type State = LatchState;
+    type Event = LatchEvent;
     type ExitPoint = LatchDone;
     type Effect = u16;
     type Mounts = (LatchMountHeld, ());
@@ -180,7 +180,6 @@ impl Machine for Latch {
 }
 
 impl blocking::IntoStateMachine for Latch {
-    type Event = LatchEvent;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = LatchSuperstate<'sub>;
 
@@ -324,7 +323,6 @@ impl blocking::Superstate<Latch> for LatchSuperstate<'_> {
 }
 
 impl Submachine for Latch {
-    type Event = LatchEvent;
     type Mode = Blocking;
     type EntryPoint = LatchEntry;
 
@@ -431,6 +429,7 @@ pub enum FrameSuperstate<'sub> {
 
 impl Machine for Frame {
     type State = FrameState;
+    type Event = FrameEvent;
     type ExitPoint = Infallible;
     type Effect = u32;
     type Mounts = (FrameMountLeft, (FrameMountRight, ()));
@@ -441,7 +440,6 @@ impl Machine for Frame {
 }
 
 impl blocking::IntoStateMachine for Frame {
-    type Event = FrameEvent;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = FrameSuperstate<'sub>;
 
@@ -482,7 +480,6 @@ impl blocking::Superstate<Frame> for FrameSuperstate<'_> {
 }
 
 impl Submachine for Frame {
-    type Event = FrameEvent;
     type Mode = Blocking;
     type EntryPoint = Infallible;
 
@@ -702,6 +699,7 @@ mod rack {
 
     impl Machine for Rack {
         type State = RackState;
+        type Event = RackEvent;
         type ExitPoint = Infallible;
         type Effect = u32;
         type Mounts = (RackMountSlot, (RackMountSpare, ()));
@@ -712,7 +710,6 @@ mod rack {
     }
 
     impl awaitable::IntoStateMachine for Rack {
-        type Event = RackEvent;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = RackSuperstate<'sub>;
 
@@ -752,7 +749,6 @@ mod rack {
     }
 
     impl Submachine for Rack {
-        type Event = RackEvent;
         type Mode = Awaitable;
         type EntryPoint = Infallible;
 

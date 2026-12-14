@@ -1,7 +1,7 @@
 use crate::StateTarget;
 
-/// Name the leaf states, the exit points, the effects and the initial target of
-/// a machine.
+/// Name the leaf states, the event, the exit points, the effects and the initial
+/// target of a machine.
 ///
 /// Blocking and awaitable machines share this trait, and `#[state_machine]`
 /// implements it for every machine it generates. The traits that run a machine,
@@ -39,6 +39,7 @@ use crate::StateTarget;
 ///
 /// impl Machine for Lamp {
 ///     type State = LampState;
+///     type Event = ();
 ///     type ExitPoint = Infallible;
 ///     type Effect = Spark;
 ///     type Mounts = ();
@@ -61,7 +62,6 @@ use crate::StateTarget;
 /// }
 ///
 /// impl IntoStateMachine for Lamp {
-///     type Event = ();
 ///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type Superstate<'sub> = ();
 ///
@@ -120,6 +120,9 @@ use crate::StateTarget;
 pub trait Machine: Sized {
     /// The leaf states of the machine.
     type State;
+
+    /// The event type handled by the machine.
+    type Event;
 
     /// The exit points through which the machine can be left.
     type ExitPoint;

@@ -21,6 +21,7 @@ enum TickerState {
 
 impl Machine for Ticker {
     type State = TickerState;
+    type Event = ();
     type ExitPoint = Infallible;
     type Effect = ();
     type Mounts = ();
@@ -43,7 +44,6 @@ impl From<TickerState> for Target<Ticker> {
 }
 
 impl IntoStateMachine for Ticker {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ();
 }

@@ -28,10 +28,10 @@ impl sotu::Machine for Blinky {
     fn initial() -> StateTarget<Self> {
         StateTarget::new(State::On)
     }
+    type Event = Event;
 }
 
 impl sotu::blocking::IntoStateMachine for Blinky {
-    type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ();
 

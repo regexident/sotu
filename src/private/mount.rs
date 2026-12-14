@@ -71,7 +71,7 @@ pub type ChildEffect<B, P> = <<B as Mount<P>>::Child as Machine>::Effect;
 /// per mount node. It carries no data.
 pub trait Mount<P: Submachine> {
     /// The machine that the mount node holds.
-    type Child: Submachine<Event: SubEvent<<P as Submachine>::Event>>;
+    type Child: Submachine<Event: SubEvent<<P as Machine>::Event>>;
 
     /// The depth of the mount node in `P`, where a top-level node has depth 1.
     const DEPTH: usize;

@@ -33,6 +33,7 @@ enum NestedState {
 
 impl Machine for Nested {
     type State = NestedState;
+    type Event = ();
     type ExitPoint = Infallible;
     type Effect = ();
     type Mounts = ();
@@ -55,7 +56,6 @@ impl From<NestedState> for Target<Nested> {
 }
 
 impl IntoStateMachine for Nested {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ();
 

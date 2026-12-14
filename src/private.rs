@@ -502,15 +502,12 @@ impl<C: Submachine> NodeOutcome<C> {
 
 /// The mode-neutral view of a generated machine.
 ///
-/// Parent code names a child's event type through this trait, as in
-/// `<C as Submachine>::Event`, its context and superstate types through
-/// [`SubmachineContext`] and [`SubmachineSuperstate`], and its state type, exit
-/// points and initial target through [`Machine`](crate::Machine), regardless of
-/// the mode of either machine.
+/// Parent code names a child's event type and its state type, exit points and
+/// initial target through [`Machine`](crate::Machine), as in
+/// `<C as Machine>::Event`, and its context and superstate types through
+/// [`SubmachineContext`] and [`SubmachineSuperstate`], regardless of the mode
+/// of either machine.
 pub trait Submachine: crate::Machine {
-    /// The event type handled by the machine.
-    type Event;
-
     /// The mode of the machine, [`Blocking`] or [`Awaitable`], which selects its
     /// context and superstate types.
     type Mode: ModeTypes<Self>;
@@ -551,7 +548,7 @@ pub trait Submachine: crate::Machine {
     note = "add `awaitable` to the parent's `#[state_machine]`"
 )]
 pub trait BlockingSubmachine:
-    Submachine<Mode = Blocking> + crate::blocking::IntoStateMachine<Event = <Self as Submachine>::Event>
+    Submachine<Mode = Blocking> + crate::blocking::IntoStateMachine
 {
 }
 
