@@ -63,6 +63,7 @@ pub enum Entry {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum Error {
     Effect,
+    Completion,
 }
 
 impl From<Never> for Error {
@@ -105,6 +106,8 @@ pub struct History {
 #[derive(Default, Debug)]
 pub struct Middle {
     pub inner: inner::Inner,
+    /// The completion function of `Core` fails.
+    pub fail_completion: bool,
     /// The machine has a recovery function that enters `Done`.
     pub recoverable: bool,
 }
@@ -244,6 +247,20 @@ impl Behavior for Middle {
         context.push("shell.exit");
 
         Ok(())
+    }
+
+    fn state_completion(
+        &mut self,
+        state: &mut State,
+        context: &mut Log,
+    ) -> Result<Outcome<Self>, Error> {
+        if self.fail_completion && *state == State::Core {
+            context.push("core.completion");
+
+            return Err(Error::Completion);
+        }
+
+        Ok(Unhandled)
     }
 
     fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Error> {
