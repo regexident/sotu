@@ -5,6 +5,7 @@
 //! library. Every behavior of the machines writes its name to the context, so
 //! each test compares the complete trace of a step.
 
+mod inner;
 mod middle;
 mod top;
 mod trace;

@@ -6,21 +6,25 @@
 
 use sotu::awaitable::Behavior;
 use sotu::prelude::*;
+use sotu::submachine::awaitable::{self, Binding};
+use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
 
-use crate::Log;
 use crate::pending::suspend;
+use crate::{Log, inner};
 
-pub use crate::blocking_middle::{Choice, Composite, History, Point, State};
+pub use crate::blocking_middle::{Choice, Composite, Entry, History, Point, Silent, State};
 
 #[derive(Default, Debug)]
-pub struct Middle;
+pub struct Middle {
+    pub inner: inner::Inner,
+}
 
 impl Machine for Middle {
     type State = State;
     type CompositeState = Composite;
     type Choice = Choice;
-    type SubmachineEntry = Never;
+    type SubmachineEntry = Entry;
     type History = History;
     type Event = Never;
     type Context<'ctx, 'data: 'ctx> = Log;
@@ -40,6 +44,9 @@ impl Machine for Middle {
             Point::Shell => Target::composite(Composite::Shell).with("point.shell"),
             Point::Recall => Target::history(Composite::Shell).with("point.recall"),
             Point::Route => Target::choice(Choice::Route).with("point.route"),
+            Point::Inner => {
+                Target::submachine(Entry::Slot(Some(inner::Point::Away))).with("point.inner")
+            }
             Point::Initial => Self::initial(),
         }
     }
@@ -55,11 +62,15 @@ impl StateNode<Middle> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Core | Self::Edge => Some(Composite::Shell),
+            Self::Slot(_) => None,
         }
     }
 
     fn kind(&self) -> StateKind {
-        StateKind::Simple
+        match self {
+            Self::Core | Self::Edge => StateKind::Simple,
+            Self::Slot(_) => StateKind::Submachine,
+        }
     }
 }
 
@@ -118,6 +129,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.entry"),
             State::Edge => context.push("edge.entry"),
+            State::Slot(_) => {}
         }
 
         suspend().await;
@@ -144,6 +156,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.exit"),
             State::Edge => context.push("edge.exit"),
+            State::Slot(_) => {}
         }
 
         suspend().await;
@@ -186,5 +199,110 @@ impl Behavior for Middle {
                 Ok(Target::state(State::Edge).with("route.edge"))
             }
         }
+    }
+
+    async fn submachine_dispatch<'ctx, 'data: 'ctx>(
+        &mut self,
+        leaf: &mut Option<State>,
+        history: &mut History,
+        event: Never,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
+        match leaf {
+            Some(State::Slot(_)) => {
+                awaitable::dispatch::<Slot, _, _>(self, leaf, history, event, context).await
+            }
+            Some(State::Core | State::Edge) | None => Ok(Dispatched::Unhandled(event)),
+        }
+    }
+
+    async fn submachine_enter<'ctx, 'data: 'ctx>(
+        &mut self,
+        entrance: Entrance<Self>,
+        history: &mut History,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<Entered<Self>, EnterFailure<Self>> {
+        match entrance {
+            Entrance::State(State::Slot(_)) => {
+                awaitable::enter::<Slot, _, _>(self, None, history, context).await
+            }
+            Entrance::Entry(Entry::Slot(entry_point)) => {
+                awaitable::enter::<Slot, _, _>(self, entry_point, history, context).await
+            }
+            Entrance::State(state @ (State::Core | State::Edge)) => Ok(Entered::State(state)),
+        }
+    }
+
+    async fn submachine_exit<'ctx, 'data: 'ctx>(
+        &mut self,
+        leaf: &mut Option<State>,
+        history: &mut History,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<(), Never> {
+        match leaf {
+            Some(State::Slot(_)) => {
+                awaitable::exit::<Slot, _, _>(self, leaf, history, context).await
+            }
+            Some(State::Core | State::Edge) | None => Ok(()),
+        }
+    }
+
+    fn submachine_completed(&self, state: &State) -> bool {
+        match state {
+            State::Slot(leaf) => leaf
+                .as_ref()
+                .is_some_and(awaitable::completed::<Slot, Self>),
+            State::Core | State::Edge => false,
+        }
+    }
+}
+
+pub struct Slot;
+
+impl Binding<Middle> for Slot {
+    type Child = inner::Inner;
+    type Events = Silent;
+
+    fn machine(parent: &mut Middle) -> &mut inner::Inner {
+        &mut parent.inner
+    }
+
+    fn history(history: &mut History) -> &mut () {
+        &mut history.slot
+    }
+
+    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
+        context
+    }
+
+    fn state(leaf: inner::State) -> State {
+        State::Slot(Some(leaf))
+    }
+
+    fn leaf(state: State) -> Option<inner::State> {
+        match state {
+            State::Slot(leaf) => leaf,
+            State::Core | State::Edge => None,
+        }
+    }
+
+    async fn entry<'ctx, 'data: 'ctx>(
+        _parent: &mut Middle,
+        context: &mut <Middle as Machine>::Context<'ctx, 'data>,
+    ) -> Result<(), Never> {
+        context.push("slot.entry");
+        suspend().await;
+
+        Ok(())
+    }
+
+    async fn exit<'ctx, 'data: 'ctx>(
+        _parent: &mut Middle,
+        context: &mut <Middle as Machine>::Context<'ctx, 'data>,
+    ) -> Result<(), Never> {
+        context.push("slot.exit");
+        suspend().await;
+
+        Ok(())
     }
 }

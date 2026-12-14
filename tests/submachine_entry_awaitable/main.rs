@@ -16,6 +16,10 @@ mod awaitable_middle;
 #[path = "../submachine_awaitable/pending.rs"]
 mod pending;
 
+/// The blocking grandchild of the blocking fixture.
+#[path = "../submachine_entry/inner.rs"]
+mod inner;
+
 /// The blocking child of the blocking fixture. The awaitable child shares its
 /// types, and a combination of an awaitable parent and a blocking child runs
 /// it.
