@@ -57,6 +57,7 @@ pub enum Superstate {
 impl ::sotu::Machine for Hierarchy {
     type State = State;
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -75,7 +76,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Hierarchy> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Hierarchy {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate where Self: 'sub;
 }
 impl ::sotu::blocking::State<Hierarchy> for State {

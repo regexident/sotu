@@ -41,6 +41,7 @@ impl State {
 impl ::sotu::Machine for Dial {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -59,7 +60,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Dial> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Dial {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Dial> for State {

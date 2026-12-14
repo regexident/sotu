@@ -45,6 +45,7 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -63,7 +64,6 @@ mod door {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Door {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate where Self: 'sub;
     }
     impl ::sotu::blocking::State<Door> for State {
@@ -214,6 +214,7 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Hall {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__HallMountLoading, ());
@@ -236,7 +237,6 @@ where
     door::Door: ::sotu::private::BlockingSubmachine,
     door::Door: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
     fn __run_next_due_exit<'ctx, 'data: 'ctx>(

@@ -42,6 +42,7 @@ impl State {
 impl ::sotu::Machine for Probe {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -60,7 +61,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Probe> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Probe {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Probe> for State {
@@ -149,6 +149,7 @@ mod no_receiver {
     impl ::sotu::Machine for Silent {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -167,7 +168,6 @@ mod no_receiver {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Silent {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Silent> for State {

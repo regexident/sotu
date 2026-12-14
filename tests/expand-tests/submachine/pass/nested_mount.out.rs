@@ -25,6 +25,7 @@ mod inner {
     impl ::sotu::Machine for Inner {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -43,7 +44,6 @@ mod inner {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Inner {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Inner> for State {
@@ -144,6 +144,7 @@ mod outer {
     impl ::sotu::Machine for Outer {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = (__OuterMountNested, ());
@@ -166,7 +167,6 @@ mod outer {
         inner::Inner: ::sotu::private::BlockingSubmachine,
         inner::Inner: ::sotu::private::ExitPointlessSubmachine,
     {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         #[doc(hidden)]
         fn __run_next_due_exit<'ctx, 'data: 'ctx>(
@@ -584,6 +584,7 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Nest {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__NestMountHolding, ());
@@ -606,7 +607,6 @@ where
     outer::Outer: ::sotu::private::BlockingSubmachine,
     outer::Outer: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
     fn __run_next_due_exit<'ctx, 'data: 'ctx>(

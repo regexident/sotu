@@ -23,7 +23,7 @@ note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>
 note: required by a bound in `sotu::Machine::Mounts`
    --> /src/machine.rs:<ROW>:<COL>
     |
-140 |     type Mounts: crate::private::Mounts<Self>;
+147 |     type Mounts: crate::private::Mounts<Self>;
     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Machine::Mounts`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -51,7 +51,7 @@ note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>
 note: required because it appears within the type `StateTarget<Hall>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-225 | pub struct StateTarget<M: Machine> {
+228 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
 note: required by a bound in `From`
    --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
@@ -145,7 +145,7 @@ note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>
 note: required because it appears within the type `StateTarget<Hall>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-225 | pub struct StateTarget<M: Machine> {
+228 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: only the last element of a tuple may have a dynamically sized type
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -231,7 +231,7 @@ note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>
 note: required because it appears within the type `StateTarget<Hall>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-225 | pub struct StateTarget<M: Machine> {
+228 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: the return type of a function must have a statically known size
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -297,7 +297,7 @@ note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>
 note: required because it appears within the type `StateTarget<Hall>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-225 | pub struct StateTarget<M: Machine> {
+228 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: the return type of a function must have a statically known size
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -378,7 +378,7 @@ note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>
 note: required because it appears within the type `StateTarget<Hall>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-225 | pub struct StateTarget<M: Machine> {
+228 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
 note: required by a bound in `into`
    --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
@@ -414,30 +414,10 @@ note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>
 note: required because it appears within the type `StateTarget<Hall>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-225 | pub struct StateTarget<M: Machine> {
+228 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: all function arguments must have a statically known size
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0308]: mismatched types
-  --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
-   |
-23 | #[state_machine(initial = State::idle())]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   | |
-   | expected `&mut ...`, found `&mut ()`
-   | arguments to this method are incorrect
-   |
-   = note: expected mutable reference `&mut <Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-              found mutable reference `&mut ()`
-   = help: consider constraining the associated type `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>` to `()` or calling a method that returns `<Door as sotu::blocking::IntoStateMachine>::Context<'_, '_>`
-   = note: for more information, visit https://doc.rust-lang.org/book/ch19-03-advanced-traits.html
-note: method defined here
-  --> /src/private/mount/blocking.rs:<ROW>:<COL>
-   |
-43 |     fn run<'ctx, 'data: 'ctx>(
-   |        ^^^
-   = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Door` is an awaitable state machine and can not be mounted in a blocking one
   --> /tests/expand-tests/awaitable/fail/awaitable_child_in_blocking_parent.rs:<ROW>:<COL>
@@ -485,6 +465,6 @@ note: required for `__HallMountLoading` to implement `sotu::private::Mount<Hall>
    |                            ---- unsatisfied trait bound introduced here
    = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-Some errors have detailed explanations: E0277, E0308, E0599.
+Some errors have detailed explanations: E0277, E0599.
 For more information about an error, try `rustc --explain E0277`.
 error: could not compile `<CRATE>` (bin "<BIN>") due to <N> previous errors

@@ -60,6 +60,7 @@ impl Phase {
 impl ::sotu::Machine for Counter {
     type State = Phase;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -78,7 +79,6 @@ impl ::core::convert::From<Phase> for ::sotu::Target<Counter> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Counter {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Counter> for Phase {

@@ -36,6 +36,7 @@ mod exclusive {
     impl ::sotu::Machine for Lamp {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = Vec<&'static str>;
         type ExitPoint = ::core::convert::Infallible;
         type Effect = Log;
         type Mounts = ();
@@ -54,7 +55,6 @@ mod exclusive {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Context<'ctx, 'data: 'ctx> = Vec<&'static str>;
         type Superstate<'sub> = () where Self: 'sub;
         fn call_effect<'ctx, 'data: 'ctx>(
             &mut self,
@@ -127,6 +127,7 @@ mod shared {
     impl ::sotu::Machine for Lamp {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = Log;
         type Mounts = ();
@@ -145,7 +146,6 @@ mod shared {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
         fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Log, _context: &mut ()) {
             Lamp::apply(self, effect)
@@ -221,6 +221,7 @@ mod detached {
     impl ::sotu::Machine for Lamp {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = Log;
         type Mounts = ();
@@ -239,7 +240,6 @@ mod detached {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
         fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Log, _context: &mut ()) {
             Lamp::apply(effect)

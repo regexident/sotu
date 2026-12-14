@@ -50,6 +50,7 @@ mod borrowing {
     impl ::sotu::Machine for Heater {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -68,7 +69,6 @@ mod borrowing {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Heater {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     }
     impl ::sotu::blocking::State<Heater> for State {
@@ -198,6 +198,7 @@ mod field_less {
     impl ::sotu::Machine for Fan {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -216,7 +217,6 @@ mod field_less {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Fan {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate where Self: 'sub;
     }
     impl ::sotu::blocking::State<Fan> for State {

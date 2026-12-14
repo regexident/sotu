@@ -62,6 +62,7 @@ mod entry_only {
     impl ::sotu::Machine for Lamp {
         type State = State;
         type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -80,7 +81,6 @@ mod entry_only {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Lamp> for State {
@@ -179,6 +179,7 @@ mod exit_only {
     impl ::sotu::Machine for Latch {
         type State = State;
         type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -197,7 +198,6 @@ mod exit_only {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Latch {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Latch> for State {

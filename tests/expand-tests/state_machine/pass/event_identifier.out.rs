@@ -90,6 +90,7 @@ impl State {
 impl ::sotu::Machine for Switch {
     type State = State;
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -108,7 +109,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Switch> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Switch {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Switch> for State {

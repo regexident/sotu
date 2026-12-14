@@ -54,6 +54,7 @@ mod latch {
     impl ::sotu::Machine for Latch {
         type State = State;
         type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -72,7 +73,6 @@ mod latch {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Latch {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Latch> for State {
@@ -197,6 +197,7 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = (__DoorMountLatch, ());
@@ -219,7 +220,6 @@ mod door {
         latch::Latch: ::sotu::private::BlockingSubmachine,
         latch::Latch: ::sotu::private::ExitPointlessSubmachine,
     {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         #[doc(hidden)]
         fn __run_next_due_exit<'ctx, 'data: 'ctx>(
@@ -747,6 +747,7 @@ impl Superstate<'_> {
 impl ::sotu::Machine for House {
     type State = State;
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__HouseMountDoor, ());
@@ -769,7 +770,6 @@ where
     door::Door: ::sotu::private::BlockingSubmachine,
     door::Door: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
     fn __run_next_due_exit<'ctx, 'data: 'ctx>(

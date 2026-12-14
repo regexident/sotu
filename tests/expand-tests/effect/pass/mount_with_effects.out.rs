@@ -94,6 +94,7 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = Effect;
         type Mounts = ();
@@ -112,7 +113,6 @@ mod door {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Door {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
         fn call_effect<'ctx, 'data: 'ctx>(
             &mut self,
@@ -330,6 +330,7 @@ impl Superstate<'_> {
 impl ::sotu::Machine for House {
     type State = State;
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = Effect;
     type Mounts = (__HouseMountLoading, ());
@@ -352,7 +353,6 @@ where
     door::Door: ::sotu::private::BlockingSubmachine,
     door::Door: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Effect, _context: &mut ()) {
         House::apply(self, effect)
