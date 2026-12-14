@@ -51,6 +51,8 @@ impl Machine for Middle {
             Point::Inner => {
                 Target::submachine(Entry::Slot(Some(inner::Point::Away))).with("point.inner")
             }
+            Point::InnerBroken => Target::submachine(Entry::Slot(Some(inner::Point::Broken)))
+                .with("point.inner_broken"),
             Point::Fail => Target::state(State::Core).with("point.fail"),
             Point::Finish => Target::state(State::Done).with("point.finish"),
             Point::Stop => Target::terminate().with("point.stop"),

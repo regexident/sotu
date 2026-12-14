@@ -36,6 +36,8 @@ pub enum Point {
     Route,
     /// Goes to `Slot` through the entry point `Away` of its child.
     Inner,
+    /// Goes to `Slot` through the entry point `Broken` of its child.
+    InnerBroken,
     /// Goes to `Core`, with an effect that fails.
     Fail,
     /// Goes to the final state `Done`.
@@ -64,11 +66,12 @@ pub enum Entry {
 pub enum Error {
     Effect,
     Completion,
+    Inner(inner::Error),
 }
 
-impl From<Never> for Error {
-    fn from(error: Never) -> Self {
-        match error {}
+impl From<inner::Error> for Error {
+    fn from(error: inner::Error) -> Self {
+        Self::Inner(error)
     }
 }
 
@@ -139,6 +142,8 @@ impl Machine for Middle {
             Point::Inner => {
                 Target::submachine(Entry::Slot(Some(inner::Point::Away))).with("point.inner")
             }
+            Point::InnerBroken => Target::submachine(Entry::Slot(Some(inner::Point::Broken)))
+                .with("point.inner_broken"),
             Point::Fail => Target::state(State::Core).with("point.fail"),
             Point::Finish => Target::state(State::Done).with("point.finish"),
             Point::Stop => Target::terminate().with("point.stop"),
