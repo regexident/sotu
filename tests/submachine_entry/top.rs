@@ -4,7 +4,7 @@
 //! initial: Idle
 //!
 //! Frame
-//!   Dock (submachine state of Middle)
+//!   Dock (submachine state of Middle, completes into Idle)
 //! Idle
 //! ```
 //!
@@ -249,6 +249,21 @@ impl Behavior for Top {
         context.push("frame.exit");
 
         Ok(())
+    }
+
+    fn state_completion(
+        &mut self,
+        state: &mut State,
+        context: &mut Log,
+    ) -> Result<Outcome<Self>, Never> {
+        Ok(match state {
+            State::Dock(_) => {
+                context.push("dock.completion");
+
+                Transition(Target::state(State::Idle).with("top.completed"))
+            }
+            State::Idle => Unhandled,
+        })
     }
 
     fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Never> {
