@@ -13,11 +13,13 @@ use sotu::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
 use crate::pending::suspend;
 use crate::{Log, awaitable_inner as inner};
 
-pub use crate::blocking_middle::{Choice, Composite, Entry, History, Point, Silent, State};
+pub use crate::blocking_middle::{Choice, Composite, Entry, Error, History, Point, Silent, State};
 
 #[derive(Default, Debug)]
 pub struct Middle {
     pub inner: inner::Inner,
+    /// The machine has a recovery function that enters `Done`.
+    pub recoverable: bool,
 }
 
 impl Machine for Middle {
@@ -29,7 +31,7 @@ impl Machine for Middle {
     type Event = Never;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Point;
     type ExitPoint = Never;
 
@@ -47,6 +49,7 @@ impl Machine for Middle {
             Point::Inner => {
                 Target::submachine(Entry::Slot(Some(inner::Point::Away))).with("point.inner")
             }
+            Point::Fail => Target::state(State::Core).with("point.fail"),
             Point::Finish => Target::state(State::Done).with("point.finish"),
             Point::Stop => Target::terminate().with("point.stop"),
             Point::Initial => Self::initial(),
@@ -111,7 +114,7 @@ impl Behavior for Middle {
         _state: &mut State,
         event: &Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match *event {}
     }
 
@@ -120,7 +123,7 @@ impl Behavior for Middle {
         _composite: Composite,
         event: &Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match *event {}
     }
 
@@ -128,7 +131,7 @@ impl Behavior for Middle {
         &mut self,
         state: &mut State,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         match state {
             State::Core => context.push("core.entry"),
             State::Edge => context.push("edge.entry"),
@@ -144,7 +147,7 @@ impl Behavior for Middle {
         &mut self,
         _composite: Composite,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("shell.entry");
         suspend().await;
 
@@ -155,7 +158,7 @@ impl Behavior for Middle {
         &mut self,
         state: &mut State,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         match state {
             State::Core => context.push("core.exit"),
             State::Edge => context.push("edge.exit"),
@@ -171,7 +174,7 @@ impl Behavior for Middle {
         &mut self,
         _composite: Composite,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("shell.exit");
         suspend().await;
 
@@ -182,18 +185,36 @@ impl Behavior for Middle {
         &mut self,
         effect: &'static str,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push(effect);
         suspend().await;
 
-        Ok(())
+        match effect {
+            "point.fail" => Err(Error::Effect),
+            _ => Ok(()),
+        }
+    }
+
+    async fn recovery<'ctx, 'data: 'ctx>(
+        &mut self,
+        _error: &Error,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Option<Target<Self>> {
+        if !self.recoverable {
+            return None;
+        }
+
+        context.push("middle.recovery");
+        suspend().await;
+
+        Some(Target::state(State::Done))
     }
 
     async fn choice<'ctx, 'data: 'ctx>(
         &mut self,
         choice: Choice,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Target<Self>, Never> {
+    ) -> Result<Target<Self>, Error> {
         match choice {
             Choice::Route => {
                 context.push("route.choice");
@@ -245,7 +266,7 @@ impl Behavior for Middle {
         leaf: &mut Option<State>,
         history: &mut History,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         match leaf {
             Some(State::Slot(_)) => {
                 awaitable::exit::<Slot, _, _>(self, leaf, history, context).await
@@ -296,7 +317,7 @@ impl Binding<Middle> for Slot {
     async fn entry<'ctx, 'data: 'ctx>(
         _parent: &mut Middle,
         context: &mut <Middle as Machine>::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("slot.entry");
         suspend().await;
 
@@ -306,7 +327,7 @@ impl Binding<Middle> for Slot {
     async fn exit<'ctx, 'data: 'ctx>(
         _parent: &mut Middle,
         context: &mut <Middle as Machine>::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("slot.exit");
         suspend().await;
 

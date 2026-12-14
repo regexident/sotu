@@ -36,6 +36,8 @@ pub enum Point {
     Route,
     /// Goes to `Slot` through the entry point `Away` of its child.
     Inner,
+    /// Goes to `Core`, with an effect that fails.
+    Fail,
     /// Goes to the final state `Done`.
     Finish,
     /// Goes to the terminate pseudostate.
@@ -56,6 +58,17 @@ pub enum State {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum Entry {
     Slot(Option<inner::Point>),
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Error {
+    Effect,
+}
+
+impl From<Never> for Error {
+    fn from(error: Never) -> Self {
+        match error {}
+    }
 }
 
 /// The map of `Slot`. The machines have no event.
@@ -92,6 +105,8 @@ pub struct History {
 #[derive(Default, Debug)]
 pub struct Middle {
     pub inner: inner::Inner,
+    /// The machine has a recovery function that enters `Done`.
+    pub recoverable: bool,
 }
 
 impl Machine for Middle {
@@ -103,7 +118,7 @@ impl Machine for Middle {
     type Event = Never;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Point;
     type ExitPoint = Never;
 
@@ -121,6 +136,7 @@ impl Machine for Middle {
             Point::Inner => {
                 Target::submachine(Entry::Slot(Some(inner::Point::Away))).with("point.inner")
             }
+            Point::Fail => Target::state(State::Core).with("point.fail"),
             Point::Finish => Target::state(State::Done).with("point.finish"),
             Point::Stop => Target::terminate().with("point.stop"),
             Point::Initial => Self::initial(),
@@ -185,7 +201,7 @@ impl Behavior for Middle {
         _state: &mut State,
         event: &Never,
         _context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match *event {}
     }
 
@@ -194,11 +210,11 @@ impl Behavior for Middle {
         _composite: Composite,
         event: &Never,
         _context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match *event {}
     }
 
-    fn state_entry(&mut self, state: &mut State, context: &mut Log) -> Result<(), Never> {
+    fn state_entry(&mut self, state: &mut State, context: &mut Log) -> Result<(), Error> {
         match state {
             State::Core => context.push("core.entry"),
             State::Edge => context.push("edge.entry"),
@@ -208,13 +224,13 @@ impl Behavior for Middle {
         Ok(())
     }
 
-    fn composite_entry(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Never> {
+    fn composite_entry(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Error> {
         context.push("shell.entry");
 
         Ok(())
     }
 
-    fn state_exit(&mut self, state: &mut State, context: &mut Log) -> Result<(), Never> {
+    fn state_exit(&mut self, state: &mut State, context: &mut Log) -> Result<(), Error> {
         match state {
             State::Core => context.push("core.exit"),
             State::Edge => context.push("edge.exit"),
@@ -224,19 +240,32 @@ impl Behavior for Middle {
         Ok(())
     }
 
-    fn composite_exit(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Never> {
+    fn composite_exit(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Error> {
         context.push("shell.exit");
 
         Ok(())
     }
 
-    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Never> {
+    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Error> {
         context.push(effect);
 
-        Ok(())
+        match effect {
+            "point.fail" => Err(Error::Effect),
+            _ => Ok(()),
+        }
     }
 
-    fn choice(&mut self, choice: Choice, context: &mut Log) -> Result<Target<Self>, Never> {
+    fn recovery(&mut self, _error: &Error, context: &mut Log) -> Option<Target<Self>> {
+        if !self.recoverable {
+            return None;
+        }
+
+        context.push("middle.recovery");
+
+        Some(Target::state(State::Done))
+    }
+
+    fn choice(&mut self, choice: Choice, context: &mut Log) -> Result<Target<Self>, Error> {
         match choice {
             Choice::Route => {
                 context.push("route.choice");
@@ -287,7 +316,7 @@ impl Behavior for Middle {
         leaf: &mut Option<State>,
         history: &mut History,
         context: &mut Log,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         match leaf {
             Some(State::Slot(_)) => blocking::exit::<Slot, _>(self, leaf, history, context),
             Some(State::Core | State::Edge | State::Done) | None => Ok(()),
@@ -331,13 +360,13 @@ impl Binding<Middle> for Slot {
         }
     }
 
-    fn entry(_parent: &mut Middle, context: &mut Log) -> Result<(), Never> {
+    fn entry(_parent: &mut Middle, context: &mut Log) -> Result<(), Error> {
         context.push("slot.entry");
 
         Ok(())
     }
 
-    fn exit(_parent: &mut Middle, context: &mut Log) -> Result<(), Never> {
+    fn exit(_parent: &mut Middle, context: &mut Log) -> Result<(), Error> {
         context.push("slot.exit");
 
         Ok(())
