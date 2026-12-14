@@ -66,6 +66,7 @@ pub enum Superstate<'sub> {
 impl ::sotu::Machine for Blinker {
     type State = State;
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -84,7 +85,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Blinker> {
     }
 }
 impl ::sotu::awaitable::IntoStateMachine for Blinker {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::awaitable::State<Blinker> for State {

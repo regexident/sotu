@@ -22,9 +22,9 @@ impl sotu::Machine for Blinky {
         StateTarget::new(State::On)
     }
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
 }
 impl sotu::blocking::IntoStateMachine for Blinky {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ();
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Log, _context: &mut ()) {
         match effect {

@@ -37,6 +37,7 @@ impl State {
 impl ::sotu::Machine for Tracer {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -55,7 +56,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Tracer> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Tracer {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = () where Self: 'sub;
     fn before_dispatch<'ctx, 'data: 'ctx>(
         &mut self,

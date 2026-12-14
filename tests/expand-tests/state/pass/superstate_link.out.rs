@@ -47,6 +47,7 @@ pub enum Superstate<'sub> {
 impl ::sotu::Machine for Linked {
     type State = State;
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -65,7 +66,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Linked> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Linked {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
 impl ::sotu::blocking::State<Linked> for State {

@@ -25,6 +25,7 @@ pub enum Superstate {
 impl ::sotu::Machine for Finisher {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = Done;
     type Effect = ();
     type Mounts = ();
@@ -43,7 +44,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Finisher> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Finisher {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate where Self: 'sub;
 }
 impl ::sotu::blocking::State<Finisher> for State {

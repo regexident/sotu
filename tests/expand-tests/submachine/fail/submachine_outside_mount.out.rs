@@ -29,6 +29,7 @@ mod door {
     impl ::sotu::Machine for Door {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -47,7 +48,6 @@ mod door {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Door {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Door> for State {

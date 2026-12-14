@@ -16,6 +16,7 @@ enum Log {
 impl sotu::Machine for Blinky {
     type State = State;
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = Infallible;
     type Effect = Log;
     type Mounts = ();
@@ -24,7 +25,6 @@ impl sotu::Machine for Blinky {
     }
 }
 impl sotu::blocking::IntoStateMachine for Blinky {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ();
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Log, _context: &mut ()) {
         match effect {

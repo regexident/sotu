@@ -23,6 +23,7 @@ impl State {
 impl ::sotu::Machine for Writer {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -41,7 +42,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Writer> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Writer {
-    type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type Superstate<'sub> = () where Self: 'sub;
 }
 impl ::sotu::blocking::State<Writer> for State {

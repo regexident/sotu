@@ -99,6 +99,7 @@ pub enum Superstate<'sub, 'a> {
 impl<'a, 'b: 'a> ::sotu::Machine for Reader<'a, 'b> {
     type State = State<'a>;
     type Event = Input<'a>;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -118,7 +119,6 @@ impl<'a, 'b: 'a> ::core::convert::From<State<'a>> for ::sotu::Target<Reader<'a, 
     }
 }
 impl<'a, 'b: 'a> ::sotu::blocking::IntoStateMachine for Reader<'a, 'b> {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub, 'a> where Self: 'sub;
 }
 impl<'a, 'b: 'a> ::sotu::blocking::State<Reader<'a, 'b>> for State<'a> {

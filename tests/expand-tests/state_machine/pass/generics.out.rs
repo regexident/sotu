@@ -117,6 +117,7 @@ where
 {
     type State = State<T, N>;
     type Event = Event<T>;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -149,7 +150,6 @@ where
     T: Copy,
     U: Default,
 {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
 }
 impl<T, U, const N: usize> ::sotu::blocking::State<Shelf<T, U, N>> for State<T, N>

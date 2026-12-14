@@ -62,6 +62,7 @@ mod printer {
     impl ::sotu::Machine for Printer {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -80,7 +81,6 @@ mod printer {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Printer {
-        type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
         type Superstate<'sub> = Superstate where Self: 'sub;
         fn before_dispatch<'ctx, 'data: 'ctx>(
             &mut self,
@@ -258,6 +258,7 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Office {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = Writer<'ctx, 'data>;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__OfficeMountPrinting, ());
@@ -280,7 +281,6 @@ where
     printer::Printer: ::sotu::private::BlockingSubmachine,
     printer::Printer: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Context<'ctx, 'data: 'ctx> = Writer<'ctx, 'data>;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
     fn __run_next_due_exit<'ctx, 'data: 'ctx>(

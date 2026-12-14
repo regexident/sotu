@@ -42,6 +42,7 @@ mod lamp {
     impl ::sotu::Machine for Lamp {
         type State = State;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -60,7 +61,6 @@ mod lamp {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate where Self: 'sub;
         fn before_dispatch<'ctx, 'data: 'ctx>(
             &mut self,
@@ -211,6 +211,7 @@ impl Superstate<'_> {
 impl ::sotu::Machine for Desk {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__DeskMountLighting, ());
@@ -233,7 +234,6 @@ where
     lamp::Lamp: ::sotu::private::BlockingSubmachine,
     lamp::Lamp: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
     fn __run_next_due_exit<'ctx, 'data: 'ctx>(

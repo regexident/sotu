@@ -43,6 +43,7 @@ impl Superstate {
 impl ::sotu::Machine for Lamp {
     type State = State;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = Log;
     type Mounts = ();
@@ -61,7 +62,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Lamp> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Lamp {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate where Self: 'sub;
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Log, _context: &mut ()) {
         Lamp::apply(effect)

@@ -55,6 +55,7 @@ mod mixed {
     impl ::sotu::Machine for Mixed {
         type State = State;
         type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -73,7 +74,6 @@ mod mixed {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Mixed {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Mixed> for State {
@@ -141,6 +141,7 @@ mod stateless {
     impl ::sotu::Machine for Stateless {
         type State = State;
         type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -159,7 +160,6 @@ mod stateless {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Stateless {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Stateless> for State {

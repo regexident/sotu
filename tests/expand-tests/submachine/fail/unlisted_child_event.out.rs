@@ -82,6 +82,7 @@ mod bell {
     impl ::sotu::Machine for Bell {
         type State = State;
         type Event = Event;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -100,7 +101,6 @@ mod bell {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Bell {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
     impl ::sotu::blocking::State<Bell> for State {
@@ -258,6 +258,7 @@ impl Superstate<'_> {
 impl ::sotu::Machine for House {
     type State = State;
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__HouseMountRinging, ());
@@ -280,7 +281,6 @@ where
     bell::Bell: ::sotu::private::BlockingSubmachine,
     bell::Bell: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
     fn __run_next_due_exit<'ctx, 'data: 'ctx>(

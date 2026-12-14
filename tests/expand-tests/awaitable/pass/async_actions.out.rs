@@ -61,6 +61,7 @@ pub enum Superstate {
 impl ::sotu::Machine for Lamp {
     type State = State;
     type Event = Event;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -79,7 +80,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Lamp> {
     }
 }
 impl ::sotu::awaitable::IntoStateMachine for Lamp {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate where Self: 'sub;
 }
 impl ::sotu::awaitable::State<Lamp> for State {
