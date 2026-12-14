@@ -302,7 +302,7 @@ for count in "${counts[@]}"; do
 
     # The output has no color, because the script counts its lines. The target
     # directory is shared, so that the dependencies build once.
-    cargo expand --quiet --lib --color never \
+    cargo expand --lib --color never \
         --manifest-path "$scratch/Cargo.toml" \
         --target-dir "$target_dir" > "$expansion" ||
         fail "The expansion of the sample flat_$count failed."
@@ -319,7 +319,7 @@ for count in "${submachine_counts[@]}"; do
 
     expansion="$scratch/submachines_$count.rs"
 
-    cargo expand --quiet --lib --color never \
+    cargo expand --lib --color never \
         --manifest-path "$scratch/Cargo.toml" \
         --target-dir "$target_dir" > "$expansion" ||
         fail "The expansion of the sample submachines_$count failed."
