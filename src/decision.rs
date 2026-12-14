@@ -37,6 +37,7 @@ use crate::{Machine, Target};
 /// impl Machine for Lamp {
 ///     type State = Light;
 ///     type Event = ();
+///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type ExitPoint = Infallible;
 ///     type Effect = ();
 ///     type Mounts = ();
@@ -47,7 +48,6 @@ use crate::{Machine, Target};
 /// }
 ///
 /// impl IntoStateMachine for Lamp {
-///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type Superstate<'sub> = NoSuperstate;
 /// }
 ///

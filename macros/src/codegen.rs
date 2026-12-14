@@ -505,6 +505,7 @@ fn machine_impl(machine: &MachineIr, mounts: &[MountIr]) -> TokenStream {
         shared_storage,
         generics,
         event_type,
+        context_type,
         exit_point_type,
         effect_type,
         state,
@@ -543,6 +544,7 @@ fn machine_impl(machine: &MachineIr, mounts: &[MountIr]) -> TokenStream {
         impl #impl_generics ::sotu::Machine for #shared_storage #where_clause {
             type State = #state;
             type Event = #event_type;
+            type Context<'ctx, 'data: 'ctx> = #context_type;
             type ExitPoint = #exit_point_type;
             type Effect = #effect_type;
             type Mounts = #mounts;
@@ -900,13 +902,13 @@ fn entry_point_items(machine: &MachineIr) -> TokenStream {
     }
 }
 
-/// Generate the context and superstate types of the mode trait.
+/// Generate the superstate type of the mode trait.
 fn machine_items(machine: &MachineIr) -> TokenStream {
     let MachineIr {
         shared_storage: _,
         generics: _,
         event_type: _,
-        context_type,
+        context_type: _,
         exit_point_type: _,
         declares_exit_point: _,
         effect_type: _,
@@ -925,7 +927,6 @@ fn machine_items(machine: &MachineIr) -> TokenStream {
     };
 
     quote! {
-        type Context<'ctx, 'data: 'ctx> = #context_type;
         type Superstate<'sub> = #superstate where Self: 'sub;
     }
 }

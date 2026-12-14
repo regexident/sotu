@@ -204,6 +204,7 @@ struct TaggedMounts;
 impl Machine for Tagged {
     type State = u8;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = u8;
     type Effect = ();
     type Mounts = TaggedMounts;

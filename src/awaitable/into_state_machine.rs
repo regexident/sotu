@@ -7,17 +7,13 @@ use super::{State, Superstate};
 ///
 /// The implementing type holds the storage that every state and superstate can
 /// access mutably while handling an event. The associated types name the
-/// machine's context and superstates. The supertrait [`Machine`] names its
-/// leaf states, its event, its exit points, its effects and its initial target,
-/// and its leaf states implement [`State`].
+/// machine's superstates. The supertrait [`Machine`] names its leaf states, its
+/// event, its context, its exit points, its effects and its initial target, and
+/// its leaf states implement [`State`].
 ///
 /// Superstates are built on demand from the active leaf state through
 /// [`State::superstate`], so [`Self::Superstate`] may borrow the leaf's local
 /// storage for the lifetime `'sub`.
-///
-/// Contexts take two lifetimes because `&'a mut T` is invariant in `T`: with a
-/// single lifetime, a context such as `&'a mut Writer<'a>` could not be
-/// rebuilt for each event inside a loop.
 ///
 /// The six hooks observe dispatch, transitions and completions without
 /// influencing them. Each returns a future that the machine awaits, and each
@@ -25,9 +21,6 @@ use super::{State, Superstate};
 ///
 /// [`Self::Superstate`]: IntoStateMachine::Superstate
 pub trait IntoStateMachine: Machine<State: State<Self>> {
-    /// The context handed to every handler, entry action and exit action.
-    type Context<'ctx, 'data: 'ctx>;
-
     /// The superstates of the machine, borrowing local storage from the
     /// active leaf state for `'sub`.
     ///

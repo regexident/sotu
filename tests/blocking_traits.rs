@@ -21,6 +21,7 @@ enum ProbeState {
 impl Machine for Probe {
     type State = ProbeState;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = Infallible;
     type Effect = ();
     type Mounts = ();
@@ -43,7 +44,6 @@ impl From<ProbeState> for Target<Probe> {
 }
 
 impl IntoStateMachine for Probe {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ();
 }
 

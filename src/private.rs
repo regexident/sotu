@@ -509,7 +509,7 @@ impl<C: Submachine> NodeOutcome<C> {
 /// of either machine.
 pub trait Submachine: crate::Machine {
     /// The mode of the machine, [`Blocking`] or [`Awaitable`], which selects its
-    /// context and superstate types.
+    /// superstate type.
     type Mode: ModeTypes<Self>;
 
     /// The values through which a parent can enter the machine at an entry

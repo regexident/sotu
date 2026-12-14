@@ -17,6 +17,7 @@ enum CounterState {
 impl Machine for Counter {
     type State = CounterState;
     type Event = ();
+    type Context<'ctx, 'data: 'ctx> = u32;
     type ExitPoint = Infallible;
     type Effect = ();
     type Mounts = ();
@@ -39,7 +40,6 @@ impl From<CounterState> for Target<Counter> {
 }
 
 impl IntoStateMachine for Counter {
-    type Context<'ctx, 'data: 'ctx> = u32;
     type Superstate<'sub> = ();
 }
 

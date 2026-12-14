@@ -53,6 +53,7 @@ fn composite<const COMPOSITE_INITIAL: bool>(depth: usize) -> StateTarget<Lamp<CO
 impl<const COMPOSITE_INITIAL: bool> Machine for Lamp<COMPOSITE_INITIAL> {
     type State = LampState;
     type Event = Input;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = core::convert::Infallible;
     type Effect = Boot;
     type Mounts = ();
@@ -71,7 +72,6 @@ impl<const COMPOSITE_INITIAL: bool> Machine for Lamp<COMPOSITE_INITIAL> {
 }
 
 impl<const COMPOSITE_INITIAL: bool> IntoStateMachine for Lamp<COMPOSITE_INITIAL> {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = LampSuperstate;
 
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Boot, _context: &mut ()) {

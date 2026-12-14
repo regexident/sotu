@@ -912,6 +912,7 @@ mod tests {
     impl Machine for Lamp {
         type State = LampState;
         type Event = LampEvent;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = Infallible;
         type Effect = ();
         type Mounts = ();
@@ -922,7 +923,6 @@ mod tests {
     }
 
     impl crate::blocking::IntoStateMachine for Lamp {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = LampSuperstate;
     }
 
@@ -1025,6 +1025,7 @@ mod tests {
     impl Machine for Fan {
         type State = FanState;
         type Event = FanEvent;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = Infallible;
         type Effect = ();
         type Mounts = ();
@@ -1035,7 +1036,6 @@ mod tests {
     }
 
     impl crate::awaitable::IntoStateMachine for Fan {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = FanSuperstate;
     }
 
