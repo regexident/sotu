@@ -365,3 +365,55 @@ fn async_transition_hook_with_context() {
     assert_eq!(counter.calls, 1);
     assert_eq!(context, 6);
 }
+
+// MARK: Shared Adapters
+
+#[test]
+fn neutral_dispatch_hook_adapter_serves_an_awaitable_machine() {
+    let mut counter = Counter { calls: 0 };
+    let mut context = 5;
+
+    sotu::blocking::DispatchHook::call_dispatch_hook(
+        &count_with_context,
+        &mut counter,
+        StateOrSuperstate::State(&CounterState::Only),
+        &(),
+        &mut context,
+    );
+
+    assert_eq!(counter.calls, 1);
+    assert_eq!(context, 6);
+}
+
+#[test]
+fn neutral_completion_hook_adapter_serves_an_awaitable_machine() {
+    let mut counter = Counter { calls: 0 };
+    let mut context = 5;
+
+    sotu::blocking::CompletionHook::call_completion_hook(
+        &count_completion,
+        &mut counter,
+        StateOrSuperstate::State(&CounterState::Only),
+        &mut context,
+    );
+
+    assert_eq!(counter.calls, 1);
+    assert_eq!(context, 5);
+}
+
+#[test]
+fn neutral_transition_hook_adapter_serves_an_awaitable_machine() {
+    let mut counter = Counter { calls: 0 };
+    let mut context = 5;
+
+    sotu::blocking::TransitionHook::call_transition_hook(
+        &count_transition_with_context,
+        &mut counter,
+        &CounterState::Only,
+        &CounterState::Only,
+        &mut context,
+    );
+
+    assert_eq!(counter.calls, 1);
+    assert_eq!(context, 6);
+}
