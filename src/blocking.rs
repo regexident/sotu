@@ -155,15 +155,14 @@
 //! ```
 
 mod ext;
-mod hook;
 mod inner;
 mod into_state_machine;
 mod state;
 mod state_machine;
 mod superstate;
 
+pub use crate::hook::{CompletionHook, DispatchHook, TransitionHook};
 pub use ext::{StateExt, SuperstateExt};
-pub use hook::{CompletionHook, DispatchHook, TransitionHook};
 pub use into_state_machine::IntoStateMachine;
 pub use state::State;
 pub use state_machine::{
