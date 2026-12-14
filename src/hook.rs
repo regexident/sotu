@@ -1,7 +1,7 @@
 use crate::StateOrSuperstate;
 use crate::private::{WithContext, WithoutContext};
 
-use super::IntoStateMachine;
+use crate::blocking::IntoStateMachine;
 
 /// Call a dispatch hook function, with or without a context parameter.
 ///

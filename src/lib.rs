@@ -70,6 +70,7 @@ pub mod blocking;
 mod decision;
 pub mod event;
 mod hierarchy;
+mod hook;
 mod machine;
 mod node;
 mod outcome;
