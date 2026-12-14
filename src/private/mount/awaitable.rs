@@ -37,17 +37,10 @@ use crate::{Machine, Outcome, StateOrSuperstate, SubmachineNode};
 
 // MARK: Awaitable Parents
 
-/// A machine that implements `sotu::awaitable` and names its event through
-/// [`Submachine`] as well.
-pub trait AwaitableParent:
-    Submachine<Mode = Awaitable> + IntoStateMachine<Event = <Self as Submachine>::Event>
-{
-}
+/// A machine that implements `sotu::awaitable`.
+pub trait AwaitableParent: Submachine<Mode = Awaitable> + IntoStateMachine {}
 
-impl<M> AwaitableParent for M where
-    M: Submachine<Mode = Awaitable> + IntoStateMachine<Event = <M as Submachine>::Event>
-{
-}
+impl<M> AwaitableParent for M where M: Submachine<Mode = Awaitable> + IntoStateMachine {}
 
 // MARK: Context Operations
 
@@ -192,10 +185,10 @@ impl<P: AwaitableParent, B: AwaitableExitPointHandler<P>> AwaitableExitPointPoli
 type ChildState<B, P> = <<B as Mount<P>>::Child as Machine>::State;
 
 /// The event type of the machine that the mount `B` mounts in `P`.
-type ChildEvent<B, P> = <<B as Mount<P>>::Child as Submachine>::Event;
+type ChildEvent<B, P> = <<B as Mount<P>>::Child as Machine>::Event;
 
 /// The event type of the parent `P`.
-type ParentEvent<P> = <P as Submachine>::Event;
+type ParentEvent<P> = <P as Machine>::Event;
 
 /// A node of the machine that the mount `B` mounts in `P`, as the superstate
 /// of `P` holds it.
@@ -784,7 +777,7 @@ enum DispatchPhase {
 struct DispatchHook<'a, 'sub, C: AwaitableSubmachine + 'sub> {
     instance: &'a mut C,
     node: StateOrSuperstate<'a, <C as Machine>::State, SubmachineSuperstate<'sub, C>>,
-    event: &'a <C as Submachine>::Event,
+    event: &'a <C as Machine>::Event,
     phase: DispatchPhase,
 }
 
@@ -807,11 +800,11 @@ impl<C: AwaitableSubmachine> AsyncContextOperation<C> for DispatchHook<'_, '_, C
 struct DispatchState<'a, C: AwaitableSubmachine> {
     instance: &'a mut C,
     state: &'a mut <C as Machine>::State,
-    event: <C as Submachine>::Event,
+    event: <C as Machine>::Event,
 }
 
 impl<C: AwaitableSubmachine> AsyncContextOperation<C> for DispatchState<'_, C> {
-    type Output = Dispatched<C, <C as Submachine>::Event>;
+    type Output = Dispatched<C, <C as Machine>::Event>;
 
     async fn run<'ctx, 'data: 'ctx>(
         self,
@@ -825,11 +818,11 @@ impl<C: AwaitableSubmachine> AsyncContextOperation<C> for DispatchState<'_, C> {
 struct DispatchSuperstate<'a, 'sub, C: AwaitableSubmachine + 'sub> {
     instance: &'a mut C,
     superstate: &'a mut SubmachineSuperstate<'sub, C>,
-    event: <C as Submachine>::Event,
+    event: <C as Machine>::Event,
 }
 
 impl<C: AwaitableSubmachine> AsyncContextOperation<C> for DispatchSuperstate<'_, '_, C> {
-    type Output = Dispatched<C, <C as Submachine>::Event>;
+    type Output = Dispatched<C, <C as Machine>::Event>;
 
     async fn run<'ctx, 'data: 'ctx>(
         self,

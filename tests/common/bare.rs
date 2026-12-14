@@ -39,6 +39,7 @@ pub struct Token(pub u8);
 
 impl Machine for Bare {
     type State = BareState;
+    type Event = BareEvent;
     type ExitPoint = BareExit;
     type Effect = ();
     type Mounts = ();
@@ -61,7 +62,6 @@ impl From<BareState> for Target<Bare> {
 }
 
 impl IntoStateMachine for Bare {
-    type Event = BareEvent;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = BareSuperstate<'sub>;
 }

@@ -93,6 +93,7 @@ struct Plain;
 
 impl Machine for Plain {
     type State = u8;
+    type Event = ();
     type ExitPoint = u8;
     type Effect = ();
     type Mounts = ();

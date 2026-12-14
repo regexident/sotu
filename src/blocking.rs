@@ -25,9 +25,9 @@
 //! [`Superstate`] for the enums it generates. Builds without the `macros`
 //! feature implement them by hand.
 //!
-//! - [`Machine`](crate::Machine) names the state and exit point types of a
-//!   machine and its initial target. Both modes share it.
-//! - [`IntoStateMachine`] builds on `Machine` and names the event, context and
+//! - [`Machine`](crate::Machine) names the state, event and exit point types of
+//!   a machine and its initial target. Both modes share it.
+//! - [`IntoStateMachine`] builds on `Machine` and names the context and
 //!   superstate types. It also carries the four hooks, which observe dispatch
 //!   and transitions and default to doing nothing.
 //! - [`State`] and [`Superstate`] hold the handler, the entry and exit actions

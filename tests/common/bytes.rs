@@ -8,6 +8,7 @@ pub struct Bytes;
 
 impl Machine for Bytes {
     type State = u8;
+    type Event = ();
     type ExitPoint = u8;
     type Effect = ();
     type Mounts = ();
@@ -22,6 +23,7 @@ pub struct Words;
 
 impl Machine for Words {
     type State = u16;
+    type Event = ();
     type ExitPoint = u8;
     type Effect = ();
     type Mounts = ();

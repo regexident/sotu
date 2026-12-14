@@ -97,6 +97,7 @@ fn node_of(node: StateOrSuperstate<'_, AsyncTreeState, AsyncTreeSuperstate<'_>>)
 
 impl Machine for AsyncTree {
     type State = AsyncTreeState;
+    type Event = Input;
     type ExitPoint = Finished;
     type Effect = ();
     type Mounts = ();
@@ -119,7 +120,6 @@ impl From<AsyncTreeState> for Target<AsyncTree> {
 }
 
 impl IntoStateMachine for AsyncTree {
-    type Event = Input;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = AsyncTreeSuperstate<'sub>;
 

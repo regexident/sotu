@@ -7,9 +7,9 @@ use super::{State, Superstate};
 ///
 /// The implementing type holds the storage that every state and superstate can
 /// access mutably while handling an event. The associated types name the
-/// machine's event, context and superstates. The supertrait [`Machine`] names
-/// its leaf states, its exit points, its effects and its initial target, and
-/// its leaf states implement [`State`].
+/// machine's context and superstates. The supertrait [`Machine`] names its
+/// leaf states, its event, its exit points, its effects and its initial target,
+/// and its leaf states implement [`State`].
 ///
 /// Superstates are built on demand from the active leaf state through
 /// [`State::superstate`], so [`Self::Superstate`] may borrow the leaf's local
@@ -25,9 +25,6 @@ use super::{State, Superstate};
 ///
 /// [`Self::Superstate`]: IntoStateMachine::Superstate
 pub trait IntoStateMachine: Machine<State: State<Self>> {
-    /// The event type handled by the machine.
-    type Event;
-
     /// The context handed to every handler, entry action and exit action.
     type Context<'ctx, 'data: 'ctx>;
 

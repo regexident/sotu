@@ -29,6 +29,7 @@ enum ShelfSuperstate {
 
 impl Machine for Shelf {
     type State = Slot;
+    type Event = ();
     type ExitPoint = Infallible;
     type Effect = ();
     type Mounts = ();
@@ -39,7 +40,6 @@ impl Machine for Shelf {
 }
 
 impl IntoStateMachine for Shelf {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ShelfSuperstate;
 

@@ -95,6 +95,7 @@ fn node_name(node: &StateOrSuperstate<'_, Spot, Area>) -> &'static str {
 
 impl Machine for Laundry {
     type State = Spot;
+    type Event = Input;
     type ExitPoint = Infallible;
     type Effect = Note;
     type Mounts = ();
@@ -105,7 +106,6 @@ impl Machine for Laundry {
 }
 
 impl IntoStateMachine for Laundry {
-    type Event = Input;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Area;
 
@@ -572,6 +572,7 @@ enum Water {
 
 impl Machine for Kettle {
     type State = Water;
+    type Event = ();
     type ExitPoint = Infallible;
     type Effect = ();
     type Mounts = ();
@@ -582,7 +583,6 @@ impl Machine for Kettle {
 }
 
 impl IntoStateMachine for Kettle {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ();
 

@@ -156,6 +156,7 @@ fn node_of(node: StateOrSuperstate<'_, TreeState, TreeSuperstate<'_>>) -> Node {
 
 impl Machine for Tree {
     type State = TreeState;
+    type Event = Input;
     type ExitPoint = Finished;
     type Effect = ();
     type Mounts = ();
@@ -178,7 +179,6 @@ impl From<TreeState> for Target<Tree> {
 }
 
 impl IntoStateMachine for Tree {
-    type Event = Input;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = TreeSuperstate<'sub>;
 

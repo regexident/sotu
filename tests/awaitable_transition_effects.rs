@@ -53,6 +53,7 @@ enum Input {
 
 impl Machine for Probe {
     type State = ProbeState;
+    type Event = Input;
     type ExitPoint = Done;
     type Effect = Note;
     type Mounts = ();
@@ -63,7 +64,6 @@ impl Machine for Probe {
 }
 
 impl IntoStateMachine for Probe {
-    type Event = Input;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ProbeSuperstate;
 

@@ -192,6 +192,7 @@ mod tests {
 
     impl crate::Machine for TestMachine {
         type State = ();
+        type Event = ();
         type ExitPoint = core::convert::Infallible;
         type Effect = u8;
         type Mounts = ();

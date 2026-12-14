@@ -179,6 +179,7 @@ mod hand_written {
 
     impl Machine for Lamp {
         type State = LampState;
+        type Event = ();
         type ExitPoint = ();
         type Effect = Boot;
         type Mounts = ();
@@ -193,7 +194,6 @@ mod hand_written {
     }
 
     impl IntoStateMachine for Lamp {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = LampSuperstate;
 

@@ -42,15 +42,15 @@ pub trait Bridge<M: Submachine> {
     /// [`AwaitableSubmachine::state_is_addressed`](super::AwaitableSubmachine::state_is_addressed).
     fn state_is_addressed(
         state: &<M as Machine>::State,
-        event: <M as Submachine>::Event,
-    ) -> (bool, <M as Submachine>::Event);
+        event: <M as Machine>::Event,
+    ) -> (bool, <M as Machine>::Event);
 
     /// Return whether a superstate is addressed by an event, serving
     /// [`AwaitableSubmachine::superstate_is_addressed`](super::AwaitableSubmachine::superstate_is_addressed).
     fn superstate_is_addressed<'sub>(
         superstate: &SubmachineSuperstate<'sub, M>,
-        event: <M as Submachine>::Event,
-    ) -> (bool, <M as Submachine>::Event)
+        event: <M as Machine>::Event,
+    ) -> (bool, <M as Machine>::Event)
     where
         M: 'sub;
 
@@ -73,18 +73,18 @@ pub trait Bridge<M: Submachine> {
     fn dispatch_state<'ctx, 'data: 'ctx>(
         state: &mut <M as Machine>::State,
         shared_storage: &mut M,
-        event: <M as Submachine>::Event,
+        event: <M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
-    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>>;
+    ) -> impl Future<Output = Dispatched<M, <M as Machine>::Event>>;
 
     /// Dispatch an event to a superstate, serving
     /// [`AwaitableSubmachine::dispatch_superstate`](super::AwaitableSubmachine::dispatch_superstate).
     fn dispatch_superstate<'ctx, 'data: 'ctx, 'sub>(
         superstate: &mut SubmachineSuperstate<'sub, M>,
         shared_storage: &mut M,
-        event: <M as Submachine>::Event,
+        event: <M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
-    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>>
+    ) -> impl Future<Output = Dispatched<M, <M as Machine>::Event>>
     where
         M: 'sub;
 
@@ -180,7 +180,7 @@ pub trait Bridge<M: Submachine> {
     fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut M,
         node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
-        event: &<M as Submachine>::Event,
+        event: &<M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
     ) -> impl Future<Output = ()>
     where
@@ -191,7 +191,7 @@ pub trait Bridge<M: Submachine> {
     fn after_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut M,
         node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
-        event: &<M as Submachine>::Event,
+        event: &<M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
     ) -> impl Future<Output = ()>
     where
@@ -285,15 +285,15 @@ impl<M: BlockingSubmachine> Bridge<M> for Blocking {
 
     fn state_is_addressed(
         state: &<M as Machine>::State,
-        event: <M as Submachine>::Event,
-    ) -> (bool, <M as Submachine>::Event) {
+        event: <M as Machine>::Event,
+    ) -> (bool, <M as Machine>::Event) {
         blocking::State::<M>::__is_addressed(state, event)
     }
 
     fn superstate_is_addressed<'sub>(
         superstate: &SubmachineSuperstate<'sub, M>,
-        event: <M as Submachine>::Event,
-    ) -> (bool, <M as Submachine>::Event)
+        event: <M as Machine>::Event,
+    ) -> (bool, <M as Machine>::Event)
     where
         M: 'sub,
     {
@@ -319,9 +319,9 @@ impl<M: BlockingSubmachine> Bridge<M> for Blocking {
     fn dispatch_state<'ctx, 'data: 'ctx>(
         state: &mut <M as Machine>::State,
         shared_storage: &mut M,
-        event: <M as Submachine>::Event,
+        event: <M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
-    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>> {
+    ) -> impl Future<Output = Dispatched<M, <M as Machine>::Event>> {
         core::future::ready(blocking::State::<M>::__dispatch(
             state,
             shared_storage,
@@ -333,9 +333,9 @@ impl<M: BlockingSubmachine> Bridge<M> for Blocking {
     fn dispatch_superstate<'ctx, 'data: 'ctx, 'sub>(
         superstate: &mut SubmachineSuperstate<'sub, M>,
         shared_storage: &mut M,
-        event: <M as Submachine>::Event,
+        event: <M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
-    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>>
+    ) -> impl Future<Output = Dispatched<M, <M as Machine>::Event>>
     where
         M: 'sub,
     {
@@ -471,7 +471,7 @@ impl<M: BlockingSubmachine> Bridge<M> for Blocking {
     fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut M,
         node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
-        event: &<M as Submachine>::Event,
+        event: &<M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
     ) -> impl Future<Output = ()>
     where
@@ -485,7 +485,7 @@ impl<M: BlockingSubmachine> Bridge<M> for Blocking {
     fn after_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut M,
         node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
-        event: &<M as Submachine>::Event,
+        event: &<M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
     ) -> impl Future<Output = ()>
     where
@@ -587,7 +587,7 @@ use crate::awaitable;
 /// Every method delegates to the awaitable traits of the machine.
 impl<M> Bridge<M> for Awaitable
 where
-    M: Submachine<Mode = Awaitable> + awaitable::IntoStateMachine<Event = <M as Submachine>::Event>,
+    M: Submachine<Mode = Awaitable> + awaitable::IntoStateMachine,
 {
     fn state_superstate<'sub>(
         state: &'sub mut <M as Machine>::State,
@@ -618,15 +618,15 @@ where
 
     fn state_is_addressed(
         state: &<M as Machine>::State,
-        event: <M as Submachine>::Event,
-    ) -> (bool, <M as Submachine>::Event) {
+        event: <M as Machine>::Event,
+    ) -> (bool, <M as Machine>::Event) {
         awaitable::State::<M>::__is_addressed(state, event)
     }
 
     fn superstate_is_addressed<'sub>(
         superstate: &SubmachineSuperstate<'sub, M>,
-        event: <M as Submachine>::Event,
-    ) -> (bool, <M as Submachine>::Event)
+        event: <M as Machine>::Event,
+    ) -> (bool, <M as Machine>::Event)
     where
         M: 'sub,
     {
@@ -652,18 +652,18 @@ where
     fn dispatch_state<'ctx, 'data: 'ctx>(
         state: &mut <M as Machine>::State,
         shared_storage: &mut M,
-        event: <M as Submachine>::Event,
+        event: <M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
-    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>> {
+    ) -> impl Future<Output = Dispatched<M, <M as Machine>::Event>> {
         awaitable::State::<M>::__dispatch(state, shared_storage, event, context)
     }
 
     fn dispatch_superstate<'ctx, 'data: 'ctx, 'sub>(
         superstate: &mut SubmachineSuperstate<'sub, M>,
         shared_storage: &mut M,
-        event: <M as Submachine>::Event,
+        event: <M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
-    ) -> impl Future<Output = Dispatched<M, <M as Submachine>::Event>>
+    ) -> impl Future<Output = Dispatched<M, <M as Machine>::Event>>
     where
         M: 'sub,
     {
@@ -776,7 +776,7 @@ where
     fn before_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut M,
         node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
-        event: &<M as Submachine>::Event,
+        event: &<M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
     ) -> impl Future<Output = ()>
     where
@@ -788,7 +788,7 @@ where
     fn after_dispatch<'ctx, 'data: 'ctx, 'sub>(
         shared_storage: &mut M,
         node: StateOrSuperstate<'_, <M as Machine>::State, SubmachineSuperstate<'sub, M>>,
-        event: &<M as Submachine>::Event,
+        event: &<M as Machine>::Event,
         context: &mut SubmachineContext<'ctx, 'data, M>,
     ) -> impl Future<Output = ()>
     where
@@ -911,6 +911,7 @@ mod tests {
 
     impl Machine for Lamp {
         type State = LampState;
+        type Event = LampEvent;
         type ExitPoint = Infallible;
         type Effect = ();
         type Mounts = ();
@@ -921,7 +922,6 @@ mod tests {
     }
 
     impl crate::blocking::IntoStateMachine for Lamp {
-        type Event = LampEvent;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = LampSuperstate;
     }
@@ -985,7 +985,6 @@ mod tests {
     }
 
     impl Submachine for Lamp {
-        type Event = LampEvent;
         type Mode = Blocking;
         type EntryPoint = Infallible;
 
@@ -1025,6 +1024,7 @@ mod tests {
 
     impl Machine for Fan {
         type State = FanState;
+        type Event = FanEvent;
         type ExitPoint = Infallible;
         type Effect = ();
         type Mounts = ();
@@ -1035,7 +1035,6 @@ mod tests {
     }
 
     impl crate::awaitable::IntoStateMachine for Fan {
-        type Event = FanEvent;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = FanSuperstate;
     }
@@ -1096,7 +1095,6 @@ mod tests {
     }
 
     impl Submachine for Fan {
-        type Event = FanEvent;
         type Mode = Awaitable;
         type EntryPoint = Infallible;
 

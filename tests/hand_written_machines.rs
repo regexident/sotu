@@ -66,6 +66,7 @@ mod blocking_blinky {
 
     impl Machine for Blinky {
         type State = BlinkyState;
+        type Event = Event;
         type ExitPoint = Infallible;
         type Effect = Log;
         type Mounts = ();
@@ -76,7 +77,6 @@ mod blocking_blinky {
     }
 
     impl IntoStateMachine for Blinky {
-        type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = BlinkySuperstate;
 
@@ -258,6 +258,7 @@ mod awaitable_blinky {
 
     impl Machine for Blinky {
         type State = BlinkyState;
+        type Event = Event;
         type ExitPoint = Infallible;
         type Effect = Log;
         type Mounts = ();
@@ -268,7 +269,6 @@ mod awaitable_blinky {
     }
 
     impl IntoStateMachine for Blinky {
-        type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = BlinkySuperstate;
 
