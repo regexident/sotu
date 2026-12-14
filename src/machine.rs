@@ -1,7 +1,7 @@
 use crate::StateTarget;
 
-/// Name the leaf states, the event, the exit points, the effects and the initial
-/// target of a machine.
+/// Name the leaf states, the event, the context, the exit points, the effects
+/// and the initial target of a machine.
 ///
 /// Blocking and awaitable machines share this trait, and `#[state_machine]`
 /// implements it for every machine it generates. The traits that run a machine,
@@ -40,6 +40,7 @@ use crate::StateTarget;
 /// impl Machine for Lamp {
 ///     type State = LampState;
 ///     type Event = ();
+///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type ExitPoint = Infallible;
 ///     type Effect = Spark;
 ///     type Mounts = ();
@@ -62,7 +63,6 @@ use crate::StateTarget;
 /// }
 ///
 /// impl IntoStateMachine for Lamp {
-///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type Superstate<'sub> = ();
 ///
 ///     fn call_effect<'ctx, 'data: 'ctx>(&mut self, _effect: &Spark, _context: &mut ()) {
@@ -123,6 +123,13 @@ pub trait Machine: Sized {
 
     /// The event type handled by the machine.
     type Event;
+
+    /// The context handed to every handler, entry action and exit action.
+    ///
+    /// A context takes two lifetimes because `&'a mut T` is invariant in `T`:
+    /// with a single lifetime, a context such as `&'a mut Writer<'a>` could not
+    /// be rebuilt for each event inside a loop.
+    type Context<'ctx, 'data: 'ctx>;
 
     /// The exit points through which the machine can be left.
     type ExitPoint;

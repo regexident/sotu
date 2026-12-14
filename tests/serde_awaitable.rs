@@ -128,6 +128,7 @@ mod hand_written {
     impl Machine for Lamp {
         type State = LampState;
         type Event = ();
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = ();
         type Effect = Boot;
         type Mounts = ();
@@ -142,7 +143,6 @@ mod hand_written {
     }
 
     impl IntoStateMachine for Lamp {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = LampSuperstate;
 
         async fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Boot, _context: &mut ()) {

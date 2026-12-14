@@ -40,6 +40,7 @@ pub enum PinState {
 impl Machine for Pin {
     type State = PinState;
     type Event = PinEvent;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = Infallible;
     type Effect = u8;
     type Mounts = ();
@@ -50,7 +51,6 @@ impl Machine for Pin {
 }
 
 impl blocking::IntoStateMachine for Pin {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ();
 
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &u8, _context: &mut ()) {
@@ -166,6 +166,7 @@ pub enum LatchEntry {
 impl Machine for Latch {
     type State = LatchState;
     type Event = LatchEvent;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = LatchDone;
     type Effect = u16;
     type Mounts = (LatchMountHeld, ());
@@ -180,7 +181,6 @@ impl Machine for Latch {
 }
 
 impl blocking::IntoStateMachine for Latch {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = LatchSuperstate<'sub>;
 
     fn before_dispatch<'ctx, 'data: 'ctx>(
@@ -430,6 +430,7 @@ pub enum FrameSuperstate<'sub> {
 impl Machine for Frame {
     type State = FrameState;
     type Event = FrameEvent;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = Infallible;
     type Effect = u32;
     type Mounts = (FrameMountLeft, (FrameMountRight, ()));
@@ -440,7 +441,6 @@ impl Machine for Frame {
 }
 
 impl blocking::IntoStateMachine for Frame {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = FrameSuperstate<'sub>;
 
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &u32, _context: &mut ()) {
@@ -700,6 +700,7 @@ mod rack {
     impl Machine for Rack {
         type State = RackState;
         type Event = RackEvent;
+        type Context<'ctx, 'data: 'ctx> = ();
         type ExitPoint = Infallible;
         type Effect = u32;
         type Mounts = (RackMountSlot, (RackMountSpare, ()));
@@ -710,7 +711,6 @@ mod rack {
     }
 
     impl awaitable::IntoStateMachine for Rack {
-        type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = RackSuperstate<'sub>;
 
         async fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &u32, _context: &mut ()) {

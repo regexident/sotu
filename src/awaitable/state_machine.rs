@@ -294,6 +294,7 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// impl Machine for Light {
     ///     type State = LightState;
     ///     type Event = ();
+    ///     type Context<'ctx, 'data: 'ctx> = ();
     ///     type ExitPoint = Infallible;
     ///     type Effect = ();
     ///     type Mounts = ();
@@ -316,7 +317,6 @@ impl<M: IntoStateMachine> InitializedStateMachine<M> {
     /// }
     ///
     /// impl IntoStateMachine for Light {
-    ///     type Context<'ctx, 'data: 'ctx> = ();
     ///     type Superstate<'sub> = ();
     /// }
     ///
@@ -755,6 +755,7 @@ where
 /// impl Machine for Counter {
 ///     type State = CounterState;
 ///     type Event = ();
+///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type ExitPoint = Infallible;
 ///     type Effect = ();
 ///     type Mounts = ();
@@ -777,7 +778,6 @@ where
 /// }
 ///
 /// impl IntoStateMachine for Counter {
-///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type Superstate<'sub> = ();
 /// }
 ///

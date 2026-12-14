@@ -54,6 +54,7 @@ enum Input {
 impl Machine for Probe {
     type State = ProbeState;
     type Event = Input;
+    type Context<'ctx, 'data: 'ctx> = ();
     type ExitPoint = Done;
     type Effect = Note;
     type Mounts = ();
@@ -64,7 +65,6 @@ impl Machine for Probe {
 }
 
 impl IntoStateMachine for Probe {
-    type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = ProbeSuperstate;
 
     async fn before_transition<'ctx, 'data: 'ctx>(

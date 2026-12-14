@@ -71,6 +71,7 @@ use crate::private::Mounts;
 /// impl Machine for Lamp {
 ///     type State = u8;
 ///     type Event = ();
+///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type ExitPoint = u8;
 ///     type Effect = ();
 ///     type Mounts = ();
@@ -147,6 +148,7 @@ pub enum Outcome<M: Machine> {
 /// impl Machine for Lamp {
 ///     type State = u8;
 ///     type Event = ();
+///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type ExitPoint = u8;
 ///     type Effect = ();
 ///     type Mounts = ();
@@ -208,6 +210,7 @@ pub enum Target<M: Machine> {
 /// impl Machine for Lamp {
 ///     type State = u8;
 ///     type Event = ();
+///     type Context<'ctx, 'data: 'ctx> = ();
 ///     type ExitPoint = u8;
 ///     type Effect = ();
 ///     type Mounts = ();
