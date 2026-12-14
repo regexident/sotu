@@ -1115,3 +1115,17 @@ impl<C> FactoryInstance<C> for Option<C> {
         *self = Some(instance);
     }
 }
+
+// MARK: Plain Hook Arities
+
+/// Marks the hook arities of plain functions, which are [`WithContext`] and
+/// [`WithoutContext`].
+///
+/// No other type implements it. The awaitable hook traits rely on that to keep
+/// their impl for plain functions disjoint from their impls for `async`
+/// functions, which use [`AsyncWithContext`] and [`AsyncWithoutContext`].
+pub trait SyncArity {}
+
+impl SyncArity for WithContext {}
+
+impl SyncArity for WithoutContext {}
