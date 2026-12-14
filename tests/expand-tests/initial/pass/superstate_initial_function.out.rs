@@ -87,6 +87,7 @@ impl Superstate {
 }
 impl<const WATTS: u32> ::sotu::Machine for Lamp<WATTS> {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = Log;
     type Mounts = ();
@@ -106,7 +107,6 @@ impl<const WATTS: u32> ::core::convert::From<State> for ::sotu::Target<Lamp<WATT
     }
 }
 impl<const WATTS: u32> ::sotu::blocking::IntoStateMachine for Lamp<WATTS> {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate where Self: 'sub;
     fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Log, _context: &mut ()) {
@@ -171,7 +171,6 @@ impl<const WATTS: u32> ::sotu::blocking::Superstate<Lamp<WATTS>> for Superstate 
     }
 }
 impl<const WATTS: u32> ::sotu::private::Submachine for Lamp<WATTS> {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

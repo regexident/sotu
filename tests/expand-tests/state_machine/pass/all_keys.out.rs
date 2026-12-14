@@ -95,6 +95,7 @@ mod door {
     }
     impl ::sotu::Machine for Door {
         type State = State;
+        type Event = Event;
         type ExitPoint = DoorExit;
         type Effect = ();
         type Mounts = ();
@@ -113,7 +114,6 @@ mod door {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Door {
-        type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
@@ -130,7 +130,6 @@ mod door {
         }
     }
     impl ::sotu::private::Submachine for Door {
-        type Event = Event;
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -390,6 +389,7 @@ impl Group<'_> {
 }
 impl ::sotu::Machine for Washer {
     type State = Mode;
+    type Event = Event;
     type ExitPoint = Done;
     type Effect = ();
     type Mounts = (__WasherMountLoading, ());
@@ -411,7 +411,6 @@ impl ::sotu::blocking::IntoStateMachine for Washer
 where
     door::Door: ::sotu::private::BlockingSubmachine,
 {
-    type Event = Event;
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
     fn before_dispatch<'ctx, 'data: 'ctx>(
@@ -761,7 +760,6 @@ where
     }
 }
 impl ::sotu::private::Submachine for Washer {
-    type Event = Event;
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

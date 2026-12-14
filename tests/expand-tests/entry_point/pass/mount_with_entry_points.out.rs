@@ -53,6 +53,7 @@ mod latch {
     }
     impl ::sotu::Machine for Latch {
         type State = State;
+        type Event = Event;
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -71,7 +72,6 @@ mod latch {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Latch {
-        type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
@@ -89,7 +89,6 @@ mod latch {
         }
     }
     impl ::sotu::private::Submachine for Latch {
-        type Event = Event;
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = Entry;
         fn __enter(
@@ -197,6 +196,7 @@ mod door {
     }
     impl ::sotu::Machine for Door {
         type State = State;
+        type Event = Event;
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = (__DoorMountLatch, ());
@@ -219,7 +219,6 @@ mod door {
         latch::Latch: ::sotu::private::BlockingSubmachine,
         latch::Latch: ::sotu::private::ExitPointlessSubmachine,
     {
-        type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         #[doc(hidden)]
@@ -492,7 +491,6 @@ mod door {
         }
     }
     impl ::sotu::private::Submachine for Door {
-        type Event = Event;
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = Entry;
         fn __enter(
@@ -748,6 +746,7 @@ impl Superstate<'_> {
 }
 impl ::sotu::Machine for House {
     type State = State;
+    type Event = Event;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__HouseMountDoor, ());
@@ -770,7 +769,6 @@ where
     door::Door: ::sotu::private::BlockingSubmachine,
     door::Door: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
@@ -1054,7 +1052,6 @@ where
     }
 }
 impl ::sotu::private::Submachine for House {
-    type Event = Event;
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

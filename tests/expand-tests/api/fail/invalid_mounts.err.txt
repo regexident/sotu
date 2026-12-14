@@ -10,7 +10,7 @@ error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mount
 note: required by a bound in `sotu::Machine::Mounts`
    --> /src/machine.rs:<ROW>:<COL>
     |
-137 |     type Mounts: crate::private::Mounts<Self>;
+140 |     type Mounts: crate::private::Mounts<Self>;
     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Machine::Mounts`
 
 error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mounts = ();`
@@ -25,7 +25,7 @@ error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mount
 note: required because it appears within the type `StateTarget<Blinky>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-222 | pub struct StateTarget<M: Machine> {
+225 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: the return type of a function must have a statically known size
 
@@ -41,7 +41,7 @@ error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mount
 note: required because it appears within the type `StateTarget<Blinky>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-222 | pub struct StateTarget<M: Machine> {
+225 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: the return type of a function must have a statically known size
 
@@ -57,7 +57,7 @@ error[E0277]: `u8` is not a mount set; hand-written machines declare `type Mount
 note: required because it appears within the type `StateTarget<Blinky>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-222 | pub struct StateTarget<M: Machine> {
+225 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
 note: required by a bound in `into`
    --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>

@@ -40,6 +40,7 @@ impl Superstate {
 }
 impl ::sotu::Machine for Switch {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -58,7 +59,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Switch> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Switch {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate where Self: 'sub;
 }
@@ -104,7 +104,6 @@ impl ::sotu::blocking::Superstate<Switch> for Superstate {
     }
 }
 impl ::sotu::private::Submachine for Switch {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

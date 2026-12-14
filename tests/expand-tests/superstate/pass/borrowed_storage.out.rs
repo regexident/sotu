@@ -69,6 +69,7 @@ pub enum Superstate<'sub> {
 }
 impl ::sotu::Machine for Gauge {
     type State = State;
+    type Event = Event;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -87,7 +88,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Gauge> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Gauge {
-    type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
 }
@@ -154,7 +154,6 @@ impl<'sub> ::sotu::blocking::Superstate<Gauge> for Superstate<'sub> {
     }
 }
 impl ::sotu::private::Submachine for Gauge {
-    type Event = Event;
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

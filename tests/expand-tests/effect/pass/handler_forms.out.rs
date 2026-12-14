@@ -35,6 +35,7 @@ mod exclusive {
     }
     impl ::sotu::Machine for Lamp {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = Log;
         type Mounts = ();
@@ -53,7 +54,6 @@ mod exclusive {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = Vec<&'static str>;
         type Superstate<'sub> = () where Self: 'sub;
         fn call_effect<'ctx, 'data: 'ctx>(
@@ -77,7 +77,6 @@ mod exclusive {
         }
     }
     impl ::sotu::private::Submachine for Lamp {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -127,6 +126,7 @@ mod shared {
     }
     impl ::sotu::Machine for Lamp {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = Log;
         type Mounts = ();
@@ -145,7 +145,6 @@ mod shared {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
         fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Log, _context: &mut ()) {
@@ -165,7 +164,6 @@ mod shared {
         }
     }
     impl ::sotu::private::Submachine for Lamp {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -222,6 +220,7 @@ mod detached {
     }
     impl ::sotu::Machine for Lamp {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = Log;
         type Mounts = ();
@@ -240,7 +239,6 @@ mod detached {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
         fn call_effect<'ctx, 'data: 'ctx>(&mut self, effect: &Log, _context: &mut ()) {
@@ -260,7 +258,6 @@ mod detached {
         }
     }
     impl ::sotu::private::Submachine for Lamp {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(

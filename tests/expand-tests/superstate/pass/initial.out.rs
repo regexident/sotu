@@ -49,6 +49,7 @@ mod borrowing {
     }
     impl ::sotu::Machine for Blinker {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -67,7 +68,6 @@ mod borrowing {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Blinker {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     }
@@ -126,7 +126,6 @@ mod borrowing {
         }
     }
     impl ::sotu::private::Submachine for Blinker {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -193,6 +192,7 @@ mod field_less {
     }
     impl ::sotu::Machine for Lamp {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -211,7 +211,6 @@ mod field_less {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate where Self: 'sub;
     }
@@ -255,7 +254,6 @@ mod field_less {
         }
     }
     impl ::sotu::private::Submachine for Lamp {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(

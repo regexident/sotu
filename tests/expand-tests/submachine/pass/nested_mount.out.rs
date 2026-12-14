@@ -24,6 +24,7 @@ mod inner {
     }
     impl ::sotu::Machine for Inner {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -42,7 +43,6 @@ mod inner {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Inner {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
@@ -59,7 +59,6 @@ mod inner {
         }
     }
     impl ::sotu::private::Submachine for Inner {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -144,6 +143,7 @@ mod outer {
     }
     impl ::sotu::Machine for Outer {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = (__OuterMountNested, ());
@@ -166,7 +166,6 @@ mod outer {
         inner::Inner: ::sotu::private::BlockingSubmachine,
         inner::Inner: ::sotu::private::ExitPointlessSubmachine,
     {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
         #[doc(hidden)]
@@ -441,7 +440,6 @@ mod outer {
         }
     }
     impl ::sotu::private::Submachine for Outer {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -585,6 +583,7 @@ impl Superstate<'_> {
 }
 impl ::sotu::Machine for Nest {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__NestMountHolding, ());
@@ -607,7 +606,6 @@ where
     outer::Outer: ::sotu::private::BlockingSubmachine,
     outer::Outer: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
@@ -873,7 +871,6 @@ where
     }
 }
 impl ::sotu::private::Submachine for Nest {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

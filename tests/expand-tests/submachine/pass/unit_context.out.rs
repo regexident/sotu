@@ -32,6 +32,7 @@ mod lamp {
     }
     impl ::sotu::Machine for Lamp {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -50,7 +51,6 @@ mod lamp {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Lamp {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
@@ -76,7 +76,6 @@ mod lamp {
         }
     }
     impl ::sotu::private::Submachine for Lamp {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -155,6 +154,7 @@ impl Superstate<'_> {
 }
 impl ::sotu::Machine for Room {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__RoomMountLit, ());
@@ -177,7 +177,6 @@ where
     lamp::Lamp: ::sotu::private::BlockingSubmachine,
     lamp::Lamp: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = u32;
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
@@ -430,7 +429,6 @@ where
     }
 }
 impl ::sotu::private::Submachine for Room {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

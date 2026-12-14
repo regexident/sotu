@@ -40,6 +40,7 @@ pub enum Superstate {
 }
 impl ::sotu::Machine for Tracer {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -58,7 +59,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Tracer> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Tracer {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = Sink<'ctx, 'data>;
     type Superstate<'sub> = Superstate where Self: 'sub;
     fn before_dispatch<'ctx, 'data: 'ctx>(
@@ -130,7 +130,6 @@ impl ::sotu::blocking::Superstate<Tracer> for Superstate {
     }
 }
 impl ::sotu::private::Submachine for Tracer {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

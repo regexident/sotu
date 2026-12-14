@@ -24,6 +24,7 @@ mod door {
     }
     impl ::sotu::Machine for Door {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -42,7 +43,6 @@ mod door {
         }
     }
     impl ::sotu::awaitable::IntoStateMachine for Door {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
@@ -61,7 +61,6 @@ mod door {
         }
     }
     impl ::sotu::private::Submachine for Door {
-        type Event = ();
         type Mode = ::sotu::private::Awaitable;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -147,6 +146,7 @@ impl Superstate<'_> {
 }
 impl ::sotu::Machine for Hall {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__HallMountLoading, ());
@@ -169,7 +169,6 @@ where
     door::Door: ::sotu::private::BlockingSubmachine,
     door::Door: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
@@ -470,7 +469,6 @@ where
     }
 }
 impl ::sotu::private::Submachine for Hall {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

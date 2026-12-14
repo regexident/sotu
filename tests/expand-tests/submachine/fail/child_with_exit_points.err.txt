@@ -23,7 +23,7 @@ note: required for `__HouseMountLoading` to implement `sotu::private::Mount<Hous
 note: required by a bound in `sotu::Machine::Mounts`
    --> /src/machine.rs:<ROW>:<COL>
     |
-137 |     type Mounts: crate::private::Mounts<Self>;
+140 |     type Mounts: crate::private::Mounts<Self>;
     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Machine::Mounts`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -51,7 +51,7 @@ note: required for `__HouseMountLoading` to implement `sotu::private::Mount<Hous
 note: required because it appears within the type `StateTarget<House>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-222 | pub struct StateTarget<M: Machine> {
+225 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
 note: required by a bound in `From`
    --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
@@ -102,7 +102,7 @@ note: required for `House` to implement `IntoStateMachine`
 note: required by a bound in `Submachine::Mode`
    --> /src/private.rs:<ROW>:<COL>
     |
-516 |     type Mode: ModeTypes<Self>;
+513 |     type Mode: ModeTypes<Self>;
     |                ^^^^^^^^^^^^^^^ required by this bound in `Submachine::Mode`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -130,7 +130,7 @@ note: required for `__HouseMountLoading` to implement `sotu::private::Mount<Hous
 note: required because it appears within the type `StateTarget<House>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-222 | pub struct StateTarget<M: Machine> {
+225 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: only the last element of a tuple may have a dynamically sized type
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -186,10 +186,10 @@ note: required for `House` to implement `IntoStateMachine`
 note: required by a bound in `BlockingSubmachine`
    --> /src/private.rs:<ROW>:<COL>
     |
-553 | pub trait BlockingSubmachine:
+550 | pub trait BlockingSubmachine:
     |           ------------------ required by a bound in this trait
-554 |     Submachine<Mode = Blocking> + crate::blocking::IntoStateMachine<Event = <Self as Submachine>::Event>
-    |                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
+551 |     Submachine<Mode = Blocking> + crate::blocking::IntoStateMachine
+    |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `BlockingSubmachine`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: submachine `Door` has exit points
@@ -216,7 +216,7 @@ note: required for `__HouseMountLoading` to implement `sotu::private::Mount<Hous
 note: required because it appears within the type `StateTarget<House>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-222 | pub struct StateTarget<M: Machine> {
+225 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: the return type of a function must have a statically known size
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -282,7 +282,7 @@ note: required for `__HouseMountLoading` to implement `sotu::private::Mount<Hous
 note: required because it appears within the type `StateTarget<House>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-222 | pub struct StateTarget<M: Machine> {
+225 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: the return type of a function must have a statically known size
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -363,7 +363,7 @@ note: required for `__HouseMountLoading` to implement `sotu::private::Mount<Hous
 note: required because it appears within the type `StateTarget<House>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-222 | pub struct StateTarget<M: Machine> {
+225 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
 note: required by a bound in `into`
    --> /toolchain/lib/rustlib/src/rust/library/core/src/convert/mod.rs:<ROW>:<COL>
@@ -399,7 +399,7 @@ note: required for `__HouseMountLoading` to implement `sotu::private::Mount<Hous
 note: required because it appears within the type `StateTarget<House>`
    --> /src/outcome.rs:<ROW>:<COL>
     |
-222 | pub struct StateTarget<M: Machine> {
+225 | pub struct StateTarget<M: Machine> {
     |            ^^^^^^^^^^^
     = note: all function arguments must have a statically known size
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
