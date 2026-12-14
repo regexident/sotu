@@ -20,6 +20,15 @@ use crate::Log;
 pub enum Point {
     /// Goes to `Away`, with the effect "inner.point".
     Away,
+    /// Goes to `Away`, with an effect that fails.
+    Broken,
+}
+
+/// The error type of the machine. It differs from the error type of its
+/// parent.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Error {
+    Effect,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -40,7 +49,7 @@ impl Machine for Inner {
     type Event = Never;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Point;
     type ExitPoint = Never;
 
@@ -51,6 +60,7 @@ impl Machine for Inner {
     fn entry_point(entry_point: Point) -> Target<Self> {
         match entry_point {
             Point::Away => Target::state(State::Away).with("inner.point"),
+            Point::Broken => Target::state(State::Away).with("inner.broken"),
         }
     }
 
@@ -75,7 +85,7 @@ impl Behavior for Inner {
         _state: &mut State,
         event: &Never,
         _context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match *event {}
     }
 
@@ -84,11 +94,11 @@ impl Behavior for Inner {
         composite: Never,
         _event: &Never,
         _context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match composite {}
     }
 
-    fn state_entry(&mut self, state: &mut State, context: &mut Log) -> Result<(), Never> {
+    fn state_entry(&mut self, state: &mut State, context: &mut Log) -> Result<(), Error> {
         match state {
             State::Home => context.push("home.entry"),
             State::Away => context.push("away.entry"),
@@ -97,13 +107,16 @@ impl Behavior for Inner {
         Ok(())
     }
 
-    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Never> {
+    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Error> {
         context.push(effect);
 
-        Ok(())
+        match effect {
+            "inner.broken" => Err(Error::Effect),
+            _ => Ok(()),
+        }
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Never> {
+    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Error> {
         match choice {}
     }
 }

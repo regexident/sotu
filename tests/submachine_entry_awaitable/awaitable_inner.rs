@@ -11,7 +11,7 @@ use sotu::{StateKind, StateNode};
 use crate::Log;
 use crate::pending::suspend;
 
-pub use crate::inner::{Point, State};
+pub use crate::inner::{Error, Point, State};
 
 #[derive(Default, Debug)]
 pub struct Inner;
@@ -25,7 +25,7 @@ impl Machine for Inner {
     type Event = Never;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Point;
     type ExitPoint = Never;
 
@@ -36,6 +36,7 @@ impl Machine for Inner {
     fn entry_point(entry_point: Point) -> Target<Self> {
         match entry_point {
             Point::Away => Target::state(State::Away).with("inner.point"),
+            Point::Broken => Target::state(State::Away).with("inner.broken"),
         }
     }
 
@@ -60,7 +61,7 @@ impl Behavior for Inner {
         _state: &mut State,
         event: &Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match *event {}
     }
 
@@ -69,7 +70,7 @@ impl Behavior for Inner {
         composite: Never,
         _event: &Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         match composite {}
     }
 
@@ -77,7 +78,7 @@ impl Behavior for Inner {
         &mut self,
         state: &mut State,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         match state {
             State::Home => context.push("home.entry"),
             State::Away => context.push("away.entry"),
@@ -92,18 +93,21 @@ impl Behavior for Inner {
         &mut self,
         effect: &'static str,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push(effect);
         suspend().await;
 
-        Ok(())
+        match effect {
+            "inner.broken" => Err(Error::Effect),
+            _ => Ok(()),
+        }
     }
 
     async fn choice<'ctx, 'data: 'ctx>(
         &mut self,
         choice: Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Target<Self>, Never> {
+    ) -> Result<Target<Self>, Error> {
         match choice {}
     }
 }

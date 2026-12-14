@@ -6,6 +6,7 @@ use sotu::{Failure, Response, Termination};
 use super::middle::{self, Point};
 use super::top::{Error, Input, State, Top};
 use super::{init, run, send};
+use crate::inner;
 
 #[test]
 fn an_entry_point_to_a_final_state_completes_the_submachine_state() {
@@ -121,6 +122,44 @@ fn a_failing_effect_of_an_entry_point_poisons_a_parent_without_a_recovery_functi
     );
     assert_eq!(machine.state(), None);
     assert!(machine.is_poisoned());
+}
+
+#[test]
+fn a_failing_effect_of_the_entry_point_of_a_grandchild_reports_the_error_of_each_level() {
+    let mut top = Top::default();
+    top.middle.recoverable = true;
+    top.recoverable = true;
+    let (mut machine, _) = init(top);
+
+    let (result, trace) = send(&mut machine, Input::Via(Point::InnerBroken));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    // Each level wraps the error of the level below with its own error type.
+    // The parent recovers, because the failure occurs while it enters `Dock`.
+    assert_eq!(
+        failed.error,
+        Error::Middle(middle::Error::Inner(inner::Error::Effect))
+    );
+    assert!(failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "top.incoming",
+            "frame.entry",
+            "dock.entry",
+            "point.inner_broken",
+            "slot.entry",
+            "inner.broken",
+            "top.recovery",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
 }
 
 #[test]
