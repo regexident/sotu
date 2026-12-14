@@ -1,8 +1,5 @@
-use crate::StateOrSuperstate;
-use crate::private::{AsyncWithContext, AsyncWithoutContext};
-use crate::private::{WithContext, WithoutContext};
-
-use super::IntoStateMachine;
+use crate::private::{AsyncWithContext, AsyncWithoutContext, SyncArity};
+use crate::{Machine, StateOrSuperstate};
 
 // MARK: Dispatch Hooks
 
@@ -16,78 +13,63 @@ use super::IntoStateMachine;
 /// the compiler pick the impl. A hook without a context parameter never sees
 /// the context.
 ///
-/// For a plain function returning `()`, the `Arity` marker is
-/// [`WithoutContext`] or [`WithContext`]. Such a function matches exactly one
-/// of the two, so the marker is always inferred. A plain hook runs to
-/// completion before the call returns, and the returned future is ready.
+/// `Superstate` is the superstate type of the machine's mode, which the
+/// compiler infers from the hook function or from the node that is passed in.
+///
+/// A plain function returning `()` goes through the shared adapter of
+/// [`sotu::blocking`](crate::blocking), which every function accepted by
+/// [`blocking::DispatchHook`](crate::blocking::DispatchHook) satisfies. It
+/// runs to completion before the call returns, and the returned future is
+/// ready. Such a function matches exactly one of the adapter's two `Arity`
+/// markers, so the marker is always inferred.
 ///
 /// An `async` function is accepted as well, with the `Arity` marker
 /// [`AsyncWithoutContext`] or [`AsyncWithContext`], and the returned future is
 /// the hook's own. The plain and `async` markers never compete: a plain
 /// function returning `()` never implements [`AsyncFn`], because `()` is not a
 /// future, and an `async` function returns a future, never `()`.
-pub trait DispatchHook<'ctx, 'data: 'ctx, M: IntoStateMachine, Arity> {
+pub trait DispatchHook<'ctx, 'data: 'ctx, M: Machine, Superstate, Arity> {
     /// Call the hook for `node` and `event`, forwarding `context` if the hook
     /// takes it.
     fn call_dispatch_hook(
         &self,
         shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        node: StateOrSuperstate<'_, M::State, Superstate>,
         event: &M::Event,
         context: &mut M::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()>;
 }
 
-impl<'ctx, 'data: 'ctx, M, F> DispatchHook<'ctx, 'data, M, WithoutContext> for F
+impl<'ctx, 'data: 'ctx, M, Superstate, Arity, F> DispatchHook<'ctx, 'data, M, Superstate, Arity>
+    for F
 where
-    M: IntoStateMachine,
-    F: Fn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>, &M::Event),
+    M: Machine,
+    Arity: SyncArity,
+    F: crate::hook::DispatchHook<'ctx, 'data, M, Superstate, Arity>,
 {
     fn call_dispatch_hook(
         &self,
         shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
-        event: &M::Event,
-        _context: &mut M::Context<'ctx, 'data>,
-    ) -> impl Future<Output = ()> {
-        self(shared_storage, node, event);
-
-        core::future::ready(())
-    }
-}
-
-impl<'ctx, 'data: 'ctx, M, F> DispatchHook<'ctx, 'data, M, WithContext> for F
-where
-    M: IntoStateMachine,
-    F: Fn(
-        &mut M,
-        StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
-        &M::Event,
-        &mut M::Context<'ctx, 'data>,
-    ),
-{
-    fn call_dispatch_hook(
-        &self,
-        shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        node: StateOrSuperstate<'_, M::State, Superstate>,
         event: &M::Event,
         context: &mut M::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()> {
-        self(shared_storage, node, event, context);
+        crate::hook::DispatchHook::call_dispatch_hook(self, shared_storage, node, event, context);
 
         core::future::ready(())
     }
 }
 
-impl<'ctx, 'data: 'ctx, M, F> DispatchHook<'ctx, 'data, M, AsyncWithoutContext> for F
+impl<'ctx, 'data: 'ctx, M, Superstate, F>
+    DispatchHook<'ctx, 'data, M, Superstate, AsyncWithoutContext> for F
 where
-    M: IntoStateMachine,
-    F: AsyncFn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>, &M::Event),
+    M: Machine,
+    F: AsyncFn(&mut M, StateOrSuperstate<'_, M::State, Superstate>, &M::Event),
 {
     fn call_dispatch_hook(
         &self,
         shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        node: StateOrSuperstate<'_, M::State, Superstate>,
         event: &M::Event,
         _context: &mut M::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()> {
@@ -95,12 +77,13 @@ where
     }
 }
 
-impl<'ctx, 'data: 'ctx, M, F> DispatchHook<'ctx, 'data, M, AsyncWithContext> for F
+impl<'ctx, 'data: 'ctx, M, Superstate, F> DispatchHook<'ctx, 'data, M, Superstate, AsyncWithContext>
+    for F
 where
-    M: IntoStateMachine,
+    M: Machine,
     F: AsyncFn(
         &mut M,
-        StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        StateOrSuperstate<'_, M::State, Superstate>,
         &M::Event,
         &mut M::Context<'ctx, 'data>,
     ),
@@ -108,7 +91,7 @@ where
     fn call_dispatch_hook(
         &self,
         shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        node: StateOrSuperstate<'_, M::State, Superstate>,
         event: &M::Event,
         context: &mut M::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()> {
@@ -128,88 +111,75 @@ where
 /// the compiler pick the impl. A hook without a context parameter never sees
 /// the context.
 ///
-/// For a plain function returning `()`, the `Arity` marker is
-/// [`WithoutContext`] or [`WithContext`]. Such a function matches exactly one
-/// of the two, so the marker is always inferred. A plain hook runs to
-/// completion before the call returns, and the returned future is ready.
+/// `Superstate` is the superstate type of the machine's mode, which the
+/// compiler infers from the hook function or from the node that is passed in.
+///
+/// A plain function returning `()` goes through the shared adapter of
+/// [`sotu::blocking`](crate::blocking), which every function accepted by
+/// [`blocking::CompletionHook`](crate::blocking::CompletionHook) satisfies. It
+/// runs to completion before the call returns, and the returned future is
+/// ready.
 ///
 /// An `async` function is accepted as well, with the `Arity` marker
 /// [`AsyncWithoutContext`] or [`AsyncWithContext`], and the returned future is
 /// the hook's own. As with [`DispatchHook`], the plain and `async` markers
 /// never compete, so every function matches exactly one marker.
-pub trait CompletionHook<'ctx, 'data: 'ctx, M: IntoStateMachine, Arity> {
+pub trait CompletionHook<'ctx, 'data: 'ctx, M: Machine, Superstate, Arity> {
     /// Call the hook for the completing `node`, forwarding `context` if the
     /// hook takes it.
     fn call_completion_hook(
         &self,
         shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        node: StateOrSuperstate<'_, M::State, Superstate>,
         context: &mut M::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()>;
 }
 
-impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, WithoutContext> for F
+impl<'ctx, 'data: 'ctx, M, Superstate, Arity, F> CompletionHook<'ctx, 'data, M, Superstate, Arity>
+    for F
 where
-    M: IntoStateMachine,
-    F: Fn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>),
+    M: Machine,
+    Arity: SyncArity,
+    F: crate::hook::CompletionHook<'ctx, 'data, M, Superstate, Arity>,
 {
     fn call_completion_hook(
         &self,
         shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
-        _context: &mut M::Context<'ctx, 'data>,
-    ) -> impl Future<Output = ()> {
-        self(shared_storage, node);
-
-        core::future::ready(())
-    }
-}
-
-impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, WithContext> for F
-where
-    M: IntoStateMachine,
-    F: Fn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>, &mut M::Context<'ctx, 'data>),
-{
-    fn call_completion_hook(
-        &self,
-        shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        node: StateOrSuperstate<'_, M::State, Superstate>,
         context: &mut M::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()> {
-        self(shared_storage, node, context);
+        crate::hook::CompletionHook::call_completion_hook(self, shared_storage, node, context);
 
         core::future::ready(())
     }
 }
 
-impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, AsyncWithoutContext> for F
+impl<'ctx, 'data: 'ctx, M, Superstate, F>
+    CompletionHook<'ctx, 'data, M, Superstate, AsyncWithoutContext> for F
 where
-    M: IntoStateMachine,
-    F: AsyncFn(&mut M, StateOrSuperstate<'_, M::State, M::Superstate<'_>>),
+    M: Machine,
+    F: AsyncFn(&mut M, StateOrSuperstate<'_, M::State, Superstate>),
 {
     fn call_completion_hook(
         &self,
         shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        node: StateOrSuperstate<'_, M::State, Superstate>,
         _context: &mut M::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()> {
         self(shared_storage, node)
     }
 }
 
-impl<'ctx, 'data: 'ctx, M, F> CompletionHook<'ctx, 'data, M, AsyncWithContext> for F
+impl<'ctx, 'data: 'ctx, M, Superstate, F>
+    CompletionHook<'ctx, 'data, M, Superstate, AsyncWithContext> for F
 where
-    M: IntoStateMachine,
-    F: AsyncFn(
-        &mut M,
-        StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
-        &mut M::Context<'ctx, 'data>,
-    ),
+    M: Machine,
+    F: AsyncFn(&mut M, StateOrSuperstate<'_, M::State, Superstate>, &mut M::Context<'ctx, 'data>),
 {
     fn call_completion_hook(
         &self,
         shared_storage: &mut M,
-        node: StateOrSuperstate<'_, M::State, M::Superstate<'_>>,
+        node: StateOrSuperstate<'_, M::State, Superstate>,
         context: &mut M::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()> {
         self(shared_storage, node, context)
@@ -228,13 +198,15 @@ where
 /// the compiler pick the impl. A hook without a context parameter never sees
 /// the context.
 ///
-/// For a plain function returning `()`, the `Arity` marker is
-/// [`WithoutContext`] or [`WithContext`], and the returned future is ready.
-/// An `async` function is accepted as well, with the `Arity` marker
+/// A plain function returning `()` goes through the shared adapter of
+/// [`sotu::blocking`](crate::blocking), which every function accepted by
+/// [`blocking::TransitionHook`](crate::blocking::TransitionHook) satisfies. It
+/// runs to completion before the call returns, and the returned future is
+/// ready. An `async` function is accepted as well, with the `Arity` marker
 /// [`AsyncWithoutContext`] or [`AsyncWithContext`], and the returned future is
 /// the hook's own. As with [`DispatchHook`], every function matches exactly
 /// one marker, so the marker is always inferred.
-pub trait TransitionHook<'ctx, 'data: 'ctx, M: IntoStateMachine, Arity> {
+pub trait TransitionHook<'ctx, 'data: 'ctx, M: Machine, Arity> {
     /// Call the hook for a transition from `source` to `target`, forwarding
     /// `context` if the hook takes it.
     fn call_transition_hook(
@@ -246,28 +218,11 @@ pub trait TransitionHook<'ctx, 'data: 'ctx, M: IntoStateMachine, Arity> {
     ) -> impl Future<Output = ()>;
 }
 
-impl<'ctx, 'data: 'ctx, M, F> TransitionHook<'ctx, 'data, M, WithoutContext> for F
+impl<'ctx, 'data: 'ctx, M, Arity, F> TransitionHook<'ctx, 'data, M, Arity> for F
 where
-    M: IntoStateMachine,
-    F: Fn(&mut M, &M::State, &M::State),
-{
-    fn call_transition_hook(
-        &self,
-        shared_storage: &mut M,
-        source: &M::State,
-        target: &M::State,
-        _context: &mut M::Context<'ctx, 'data>,
-    ) -> impl Future<Output = ()> {
-        self(shared_storage, source, target);
-
-        core::future::ready(())
-    }
-}
-
-impl<'ctx, 'data: 'ctx, M, F> TransitionHook<'ctx, 'data, M, WithContext> for F
-where
-    M: IntoStateMachine,
-    F: Fn(&mut M, &M::State, &M::State, &mut M::Context<'ctx, 'data>),
+    M: Machine,
+    Arity: SyncArity,
+    F: crate::hook::TransitionHook<'ctx, 'data, M, Arity>,
 {
     fn call_transition_hook(
         &self,
@@ -276,7 +231,13 @@ where
         target: &M::State,
         context: &mut M::Context<'ctx, 'data>,
     ) -> impl Future<Output = ()> {
-        self(shared_storage, source, target, context);
+        crate::hook::TransitionHook::call_transition_hook(
+            self,
+            shared_storage,
+            source,
+            target,
+            context,
+        );
 
         core::future::ready(())
     }
@@ -284,7 +245,7 @@ where
 
 impl<'ctx, 'data: 'ctx, M, F> TransitionHook<'ctx, 'data, M, AsyncWithoutContext> for F
 where
-    M: IntoStateMachine,
+    M: Machine,
     F: AsyncFn(&mut M, &M::State, &M::State),
 {
     fn call_transition_hook(
@@ -300,7 +261,7 @@ where
 
 impl<'ctx, 'data: 'ctx, M, F> TransitionHook<'ctx, 'data, M, AsyncWithContext> for F
 where
-    M: IntoStateMachine,
+    M: Machine,
     F: AsyncFn(&mut M, &M::State, &M::State, &mut M::Context<'ctx, 'data>),
 {
     fn call_transition_hook(
