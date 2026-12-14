@@ -54,7 +54,8 @@ pub use target::Target;
 
 #[cfg(feature = "macros")]
 pub use sotu_macros::{
-    Event, choice, composite_state, effect, final_state, state, state_machine, submachine_state,
+    Event, choice, composite_state, effect, entry_point, final_state, state, state_machine,
+    submachine_state,
 };
 
 /// The items that the code of the macros refers to.

@@ -382,6 +382,29 @@ pub fn effect(_attribute: TokenStream, item: TokenStream) -> TokenStream {
     machine::expand_marker("effect", item.into()).into()
 }
 
+/// Marks a function of an `impl` block as the entry point function of the
+/// machine.
+///
+/// The machine declares the type of its entry points with the key `entry_point`
+/// of [`state_machine`], and exactly one function of the block carries this
+/// attribute. A parent that has the machine as a submachine state enters it
+/// through one of its entry points, as in `State::name_via(entry_point)`. The
+/// function maps the entry point to the `Target<Self>` that the entry continues
+/// with. The target can carry an effect.
+///
+/// The function takes the entry point by value as its one parameter. It has no
+/// receiver and no context, because the machine has not started when its
+/// parent enters it. It is a plain `fn`, it returns no `Result`, and it cannot
+/// see the event.
+///
+/// The attribute has meaning only in an `impl` block that has
+/// [`state_machine`]. That attribute reads and removes it. If the block has no
+/// `state_machine`, the compiler reports an error at this attribute.
+#[proc_macro_attribute]
+pub fn entry_point(_attribute: TokenStream, item: TokenStream) -> TokenStream {
+    machine::expand_marker("entry_point", item.into()).into()
+}
+
 /// Derives `From`, `Carries` and `SubEvent` for an event enum.
 ///
 /// The derive applies to an enum in which each variant has exactly one unnamed
