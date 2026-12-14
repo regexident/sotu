@@ -38,6 +38,7 @@ mod pump {
     }
     impl ::sotu::Machine for Pump {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -56,7 +57,6 @@ mod pump {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Pump {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
         fn before_transition<'ctx, 'data: 'ctx>(
@@ -102,7 +102,6 @@ mod pump {
         }
     }
     impl ::sotu::private::Submachine for Pump {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -189,6 +188,7 @@ impl Superstate<'_> {
 }
 impl ::sotu::Machine for Station {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__StationMountPumping, ());
@@ -211,7 +211,6 @@ where
     pump::Pump: ::sotu::private::BlockingSubmachine,
     pump::Pump: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
@@ -504,7 +503,6 @@ where
     }
 }
 impl ::sotu::private::Submachine for Station {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

@@ -32,6 +32,7 @@ impl State {
 }
 impl ::sotu::Machine for Gate {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -50,7 +51,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Gate> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Gate {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = () where Self: 'sub;
 }
@@ -68,7 +68,6 @@ impl ::sotu::blocking::State<Gate> for State {
     }
 }
 impl ::sotu::private::Submachine for Gate {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

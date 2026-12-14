@@ -15,6 +15,7 @@ impl Lamp {
 }
 impl ::sotu::Machine for Lamp {
     type State = Light;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -33,7 +34,6 @@ impl ::core::convert::From<Light> for ::sotu::Target<Lamp> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Lamp {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = () where Self: 'sub;
 }
@@ -51,7 +51,6 @@ impl ::sotu::blocking::State<Lamp> for Light {
     }
 }
 impl ::sotu::private::Submachine for Lamp {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

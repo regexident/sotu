@@ -27,6 +27,7 @@ impl State {
 }
 impl ::sotu::Machine for Ticker {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -45,7 +46,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Ticker> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Ticker {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = () where Self: 'sub;
 }
@@ -62,7 +62,6 @@ impl ::sotu::blocking::State<Ticker> for State {
     }
 }
 impl ::sotu::private::Submachine for Ticker {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

@@ -39,6 +39,7 @@ impl State {
 }
 impl ::sotu::Machine for Button {
     type State = State;
+    type Event = Event;
     type ExitPoint = Done;
     type Effect = ();
     type Mounts = ();
@@ -57,7 +58,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Button> {
     }
 }
 impl ::sotu::awaitable::IntoStateMachine for Button {
-    type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = () where Self: 'sub;
 }
@@ -87,7 +87,6 @@ impl ::sotu::awaitable::State<Button> for State {
     }
 }
 impl ::sotu::private::Submachine for Button {
-    type Event = Event;
     type Mode = ::sotu::private::Awaitable;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

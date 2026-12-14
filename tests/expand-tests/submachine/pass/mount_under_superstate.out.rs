@@ -37,6 +37,7 @@ mod fan {
     }
     impl ::sotu::Machine for Fan {
         type State = State;
+        type Event = ();
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -55,7 +56,6 @@ mod fan {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Fan {
-        type Event = ();
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = Superstate where Self: 'sub;
     }
@@ -101,7 +101,6 @@ mod fan {
         }
     }
     impl ::sotu::private::Submachine for Fan {
-        type Event = ();
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -197,6 +196,7 @@ impl Superstate<'_> {
 }
 impl ::sotu::Machine for Room {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__RoomMountCooling, ());
@@ -219,7 +219,6 @@ where
     fan::Fan: ::sotu::private::BlockingSubmachine,
     fan::Fan: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
@@ -526,7 +525,6 @@ where
     }
 }
 impl ::sotu::private::Submachine for Room {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

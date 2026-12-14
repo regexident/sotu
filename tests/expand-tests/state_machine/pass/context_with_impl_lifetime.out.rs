@@ -24,6 +24,7 @@ impl State {
 }
 impl<'a> ::sotu::Machine for Tagger<'a> {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -42,7 +43,6 @@ impl<'a> ::core::convert::From<State> for ::sotu::Target<Tagger<'a>> {
     }
 }
 impl<'a> ::sotu::blocking::IntoStateMachine for Tagger<'a> {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = Tagged<'ctx, 'data, 'a>;
     type Superstate<'sub> = () where Self: 'sub;
 }
@@ -59,7 +59,6 @@ impl<'a> ::sotu::blocking::State<Tagger<'a>> for State {
     }
 }
 impl<'a> ::sotu::private::Submachine for Tagger<'a> {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

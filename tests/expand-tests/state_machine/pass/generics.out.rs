@@ -116,6 +116,7 @@ where
     U: Default,
 {
     type State = State<T, N>;
+    type Event = Event<T>;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -148,7 +149,6 @@ where
     T: Copy,
     U: Default,
 {
-    type Event = Event<T>;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub, T, N> where Self: 'sub;
 }
@@ -209,7 +209,6 @@ where
     T: Copy,
     U: Default,
 {
-    type Event = Event<T>;
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

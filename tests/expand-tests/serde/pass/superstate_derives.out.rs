@@ -656,6 +656,7 @@ const _: () = {
 };
 impl ::sotu::Machine for Lamp {
     type State = State;
+    type Event = Event;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -674,7 +675,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Lamp> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Lamp {
-    type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate where Self: 'sub;
 }
@@ -718,7 +718,6 @@ impl ::sotu::blocking::Superstate<Lamp> for Superstate {
     }
 }
 impl ::sotu::private::Submachine for Lamp {
-    type Event = Event;
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

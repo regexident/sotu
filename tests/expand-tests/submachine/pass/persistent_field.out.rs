@@ -38,6 +38,7 @@ mod log {
     }
     impl ::sotu::Machine for Log {
         type State = State;
+        type Event = Event;
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -56,7 +57,6 @@ mod log {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Log {
-        type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
@@ -82,7 +82,6 @@ mod log {
         }
     }
     impl ::sotu::private::Submachine for Log {
-        type Event = Event;
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -170,6 +169,7 @@ impl Superstate<'_> {
 }
 impl ::sotu::Machine for House {
     type State = State;
+    type Event = Event;
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = (__HouseMountLogging, ());
@@ -192,7 +192,6 @@ where
     log::Log: ::sotu::private::BlockingSubmachine,
     log::Log: ::sotu::private::ExitPointlessSubmachine,
 {
-    type Event = Event;
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Superstate<'sub> where Self: 'sub;
     #[doc(hidden)]
@@ -478,7 +477,6 @@ where
     }
 }
 impl ::sotu::private::Submachine for House {
-    type Event = Event;
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

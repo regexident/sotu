@@ -50,6 +50,7 @@ impl Group<'_> {
 }
 impl ::sotu::Machine for Blinker {
     type State = State;
+    type Event = ();
     type ExitPoint = ::core::convert::Infallible;
     type Effect = ();
     type Mounts = ();
@@ -68,7 +69,6 @@ impl ::core::convert::From<State> for ::sotu::Target<Blinker> {
     }
 }
 impl ::sotu::blocking::IntoStateMachine for Blinker {
-    type Event = ();
     type Context<'ctx, 'data: 'ctx> = ();
     type Superstate<'sub> = Group<'sub> where Self: 'sub;
 }
@@ -114,7 +114,6 @@ impl<'sub> ::sotu::blocking::Superstate<Blinker> for Group<'sub> {
     }
 }
 impl ::sotu::private::Submachine for Blinker {
-    type Event = ();
     type Mode = ::sotu::private::Blocking;
     type EntryPoint = ::core::convert::Infallible;
     fn __enter(

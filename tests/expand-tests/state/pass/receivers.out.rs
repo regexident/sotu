@@ -54,6 +54,7 @@ mod mixed {
     }
     impl ::sotu::Machine for Mixed {
         type State = State;
+        type Event = Event;
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -72,7 +73,6 @@ mod mixed {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Mixed {
-        type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
@@ -91,7 +91,6 @@ mod mixed {
         }
     }
     impl ::sotu::private::Submachine for Mixed {
-        type Event = Event;
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
@@ -141,6 +140,7 @@ mod stateless {
     }
     impl ::sotu::Machine for Stateless {
         type State = State;
+        type Event = Event;
         type ExitPoint = ::core::convert::Infallible;
         type Effect = ();
         type Mounts = ();
@@ -159,7 +159,6 @@ mod stateless {
         }
     }
     impl ::sotu::blocking::IntoStateMachine for Stateless {
-        type Event = Event;
         type Context<'ctx, 'data: 'ctx> = ();
         type Superstate<'sub> = () where Self: 'sub;
     }
@@ -176,7 +175,6 @@ mod stateless {
         }
     }
     impl ::sotu::private::Submachine for Stateless {
-        type Event = Event;
         type Mode = ::sotu::private::Blocking;
         type EntryPoint = ::core::convert::Infallible;
         fn __enter(
