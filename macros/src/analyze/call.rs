@@ -96,6 +96,12 @@ pub(super) fn analyze_call(
 
     for input in &signature.inputs {
         match input {
+            FnArg::Receiver(receiver) if role == Role::EntryPoint => {
+                errors.push(Error::new_spanned(
+                    receiver,
+                    "An entry point function has no receiver. Remove the receiver.",
+                ));
+            }
             FnArg::Receiver(receiver) => {
                 arguments.push(Argument::Receiver);
 
@@ -228,6 +234,15 @@ fn check_parameter(
                 None
             }
         };
+    }
+
+    if *name == names.context && role == Role::EntryPoint {
+        errors.push(Error::new_spanned(
+            parameter,
+            "An entry point function has no context. Remove the parameter.",
+        ));
+
+        return None;
     }
 
     if *name == names.context {
