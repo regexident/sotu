@@ -1361,6 +1361,135 @@ fn machine_without_the_key_and_the_attribute_has_no_entry_point() {
 }
 
 #[test]
+fn entry_point_key_without_an_entry_point_function_is_reported_at_the_key() {
+    let analysis = analyze_source(
+        ENTRANT,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            fn enter(which: Entry) -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "The key `entry_point` needs a function with the attribute `#[entry_point]`. \
+             Add the attribute to a function of the block, or remove the key."
+                .to_owned(),
+            Some("entry_point".to_owned())
+        )]
+    );
+
+    // The machine keeps its entry point type, so that a parent that names an
+    // entry point still has a type to name.
+    let entry_point = analysis
+        .model
+        .entry_point
+        .expect("the model has the entry point");
+
+    assert_eq!(normalized(entry_point.ty), "Entry");
+    assert!(entry_point.call.is_none());
+}
+
+#[test]
+fn entry_point_function_without_the_key_is_reported_at_the_attribute() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[entry_point] fn enter(which: Entry) -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "The attribute `entry_point` needs the key `entry_point`. \
+             Add `entry_point = Type` to `#[state_machine]`, or remove this attribute."
+                .to_owned(),
+            Some("#[entry_point]".to_owned())
+        )]
+    );
+    assert!(analysis.model.entry_point.is_none());
+}
+
+// uml[verify sm.sub.entry-point-kind]
+#[test]
+fn second_entry_point_function_is_reported_at_its_attribute() {
+    let analysis = analyze_source(
+        ENTRANT,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[entry_point] fn first(which: Entry) -> Target<Self> {}
+            #[entry_point] fn second(which: Entry) -> Target<Self> {}
+            #[entry_point] fn third(which: Entry) -> Target<Self> {}
+        }",
+    );
+    let message = "A machine has one entry point function. \
+                   Remove this attribute, or the attribute `#[entry_point]` of the other function.";
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (message.to_owned(), Some("#[entry_point]".to_owned())),
+            (message.to_owned(), Some("#[entry_point]".to_owned())),
+        ]
+    );
+    assert_eq!(
+        analysis.errors[0].span().start().line + 1,
+        analysis.errors[1].span().start().line
+    );
+
+    let call = analysis
+        .model
+        .entry_point
+        .and_then(|entry_point| entry_point.call)
+        .expect("the first function gives the call");
+
+    assert_eq!(call.function.to_string(), "first");
+}
+
+#[test]
+fn entry_point_function_with_a_second_further_parameter_is_reported() {
+    let analysis = analyze_source(
+        ENTRANT,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[entry_point] fn enter(which: Entry, other: Entry) -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "Unexpected parameter `other`. \
+             This function takes the entry point as its only further parameter."
+                .to_owned(),
+            Some("other: Entry".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn entry_point_function_with_an_event_parameter_is_reported_at_the_parameter() {
+    let analysis = analyze_source(
+        ENTRANT,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[entry_point] fn enter(which: Entry, event: &Input) -> Target<Self> {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "This function does not receive the event. Remove the parameter.".to_owned(),
+            Some("event: &Input".to_owned())
+        )]
+    );
+}
+
+#[test]
 fn model_is_public_and_derives_nothing_without_the_keys() {
     let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");
 
