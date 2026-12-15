@@ -18,6 +18,7 @@ use crate::parse::{CompositeAttribute, Declared, Function, Keyed, Syntax, Vertex
 pub(crate) use crate::parse::{History, HistoryKind};
 
 mod call;
+mod entry_point;
 mod final_state;
 mod generics;
 mod hierarchy;
@@ -25,6 +26,8 @@ mod mode;
 mod submachine;
 
 use call::{Role, analyze_call};
+pub(crate) use entry_point::EntryPoint;
+use entry_point::analyze_entry_point;
 pub(crate) use submachine::Submachine;
 
 // MARK: Model
@@ -66,6 +69,9 @@ pub(crate) struct Model {
     /// The call of the recovery function, if the attribute names a valid one
     /// and the machine has an error type.
     pub(crate) recovery: Option<Call>,
+
+    /// The entry points of the machine, or `None` for `Never`.
+    pub(crate) entry_point: Option<EntryPoint>,
 
     /// The type of the exit points of the machine, or `None` for `Never`.
     pub(crate) exit_point: Option<Type>,
@@ -266,6 +272,10 @@ pub(crate) enum Argument {
     /// The effect of the transition, for the one further parameter of the
     /// effect function.
     Effect,
+
+    /// The entry point, for the one further parameter of the entry point
+    /// function.
+    EntryPoint,
 
     /// A field of the data of the state, for a parameter with the name of the
     /// field.
@@ -526,6 +536,13 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
         &mut event,
         &mut errors,
     );
+    let entry_point = analyze_entry_point(
+        arguments.entry_point,
+        &functions,
+        &names,
+        &mut event,
+        &mut errors,
+    );
     let recovery = arguments.recovery.and_then(|recovery| {
         let named = find_function(&functions, Some(&recovery.value), &mut errors);
 
@@ -587,6 +604,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             effect,
             error: arguments.error,
             recovery,
+            entry_point,
             exit_point: arguments.exit_point,
             visibility: arguments
                 .visibility

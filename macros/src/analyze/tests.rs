@@ -1287,6 +1287,79 @@ fn effect_function_with_a_second_further_parameter_or_the_event_is_reported() {
     );
 }
 
+// MARK: Entry point
+
+const ENTRANT: &str = "initial = State::Off, entry_point = Entry";
+
+#[test]
+fn entry_point_key_and_function_give_the_entry_point_type_and_the_call() {
+    let analysis = analyze_source(
+        ENTRANT,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[entry_point] fn enter(which: Entry) -> Target<Self> {}
+            fn helper() {}
+        }",
+    );
+    let entry_point = analysis
+        .model
+        .entry_point
+        .expect("the model has the entry point");
+    let call = entry_point.call.expect("the model has the call");
+
+    assert!(analysis.errors.is_empty());
+    assert_eq!(normalized(entry_point.ty), "Entry");
+    assert_eq!(call.function.to_string(), "enter");
+    assert_eq!(call.arguments, [Argument::EntryPoint]);
+    assert!(call.fallible.is_none());
+}
+
+#[test]
+fn entry_point_function_may_omit_its_parameter() {
+    let analysis = analyze_source(
+        ENTRANT,
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[entry_point] fn enter() -> Target<Self> {}
+        }",
+    );
+    let call = analysis
+        .model
+        .entry_point
+        .and_then(|entry_point| entry_point.call)
+        .expect("the model has the call");
+
+    assert!(analysis.errors.is_empty());
+    assert!(call.arguments.is_empty());
+}
+
+#[test]
+fn entry_point_function_cannot_fail_so_that_its_result_is_never_converted() {
+    let analysis = analyze_source(
+        "initial = State::Off, error = Fault, entry_point = Entry",
+        "impl Lamp {
+            #[state] fn off(event: &Input) {}
+            #[entry_point] fn enter(which: Entry) -> Result<Target<Self>, Fault> {}
+        }",
+    );
+    let call = analysis
+        .model
+        .entry_point
+        .and_then(|entry_point| entry_point.call)
+        .expect("the model has the call");
+
+    assert!(analysis.errors.is_empty());
+    assert!(call.fallible.is_none());
+}
+
+#[test]
+fn machine_without_the_key_and_the_attribute_has_no_entry_point() {
+    let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn off(event: &Input) {} }");
+
+    assert!(analysis.errors.is_empty());
+    assert!(analysis.model.entry_point.is_none());
+}
+
 #[test]
 fn model_is_public_and_derives_nothing_without_the_keys() {
     let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn first(event: &Input) {} }");
@@ -1402,7 +1475,8 @@ fn unknown_key_and_missing_function_are_both_reported_and_the_state_stays() {
         [
             (
                 "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, \
-                 `effect`, `error`, `recovery`, `exit_point`, `visibility`, `derive`."
+                 `effect`, `error`, `recovery`, `entry_point`, `exit_point`, `visibility`, \
+                 `derive`."
                     .to_owned(),
                 Some("speed".to_owned())
             ),

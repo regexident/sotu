@@ -512,6 +512,91 @@ fn key_recovery_names_a_function_and_keeps_the_place_of_the_key() {
 }
 
 #[test]
+fn key_entry_point_gives_its_type_and_keeps_the_place_of_the_key() {
+    let syntax = syntax_of("entry_point = Entry<'a, u8>", "impl Lamp {}");
+    let entry_point = syntax
+        .arguments
+        .entry_point
+        .expect("the attribute has the key");
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(normalized(entry_point.value), "Entry < 'a , u8 >");
+    assert_eq!(
+        entry_point.key.span().source_text().as_deref(),
+        Some("entry_point")
+    );
+}
+
+#[test]
+fn key_entry_point_with_a_value_that_is_no_type_is_reported_once_and_keeps_the_block() {
+    let syntax = syntax_of("entry_point = 3", "impl Lamp {}");
+
+    assert_eq!(syntax.errors.len(), 1);
+    assert!(syntax.arguments.entry_point.is_none());
+    assert_eq!(normalized(syntax.item), "impl Lamp { }");
+}
+
+#[test]
+fn entry_point_attribute_is_removed_and_recorded_for_its_function() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[entry_point]
+            #[inline]
+            fn enter() {}
+
+            #[effect]
+            fn apply() {}
+        }",
+    );
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        syntax
+            .functions
+            .iter()
+            .map(|function| (
+                function.signature.ident.to_string(),
+                function.entry_point.len(),
+                function.effect.len()
+            ))
+            .collect::<Vec<_>>(),
+        [("enter".to_owned(), 1, 0), ("apply".to_owned(), 0, 1)]
+    );
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens(
+            "impl Lamp { #[inline] fn enter() {} fn apply() {} }"
+        ))
+    );
+}
+
+#[test]
+fn entry_point_attribute_with_a_key_or_a_value_is_reported() {
+    let syntax = syntax_of(
+        "",
+        "impl Lamp {
+            #[entry_point(speed = 3)] fn first() {}
+            #[entry_point = 3] fn second() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unknown key `speed`. This attribute has no keys.".to_owned(),
+                Some("speed".to_owned())
+            ),
+            (
+                "This attribute takes no value with `=`. Write `#[entry_point]`.".to_owned(),
+                Some("#[entry_point = 3]".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
 fn key_exit_point_takes_a_type() {
     let syntax = syntax_of("exit_point = Exit<'a, u8>", "impl Lamp {}");
 
@@ -660,7 +745,8 @@ fn unknown_key_lists_the_accepted_keys() {
         errors.iter().map(located).collect::<Vec<_>>(),
         [(
             "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, \
-             `effect`, `error`, `recovery`, `exit_point`, `visibility`, `derive`."
+             `effect`, `error`, `recovery`, `entry_point`, `exit_point`, `visibility`, \
+             `derive`."
                 .to_owned(),
             Some("speed".to_owned())
         )]

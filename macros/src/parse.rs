@@ -45,6 +45,7 @@ enum MachineSetting {
     Effect(Type),
     Error(Type),
     Recovery(Ident),
+    EntryPoint(Type),
     ExitPoint(Type),
     Visibility(Visibility),
     Derive(Vec<Path>),
@@ -77,6 +78,10 @@ const MACHINE_KEYS: &[Key<MachineSetting>] = &[
         parse: |input| Ok(MachineSetting::Recovery(equals_then(input)?)),
     },
     Key {
+        name: "entry_point",
+        parse: |input| Ok(MachineSetting::EntryPoint(equals_then(input)?)),
+    },
+    Key {
         name: "exit_point",
         parse: |input| Ok(MachineSetting::ExitPoint(equals_then(input)?)),
     },
@@ -105,6 +110,12 @@ enum EffectSetting {}
 
 /// The keys that `#[effect(...)]` accepts.
 const EFFECT_KEYS: &[Key<EffectSetting>] = &[];
+
+/// The value of a key of `#[entry_point(...)]`. The attribute has no keys.
+enum EntryPointSetting {}
+
+/// The keys that `#[entry_point(...)]` accepts.
+const ENTRY_POINT_KEYS: &[Key<EntryPointSetting>] = &[];
 
 /// The value of a key of `#[state(...)]`, `#[composite_state(...)]` or
 /// `#[submachine_state(...)]`. Each key but `initial`, `history`, `machine` and
@@ -408,6 +419,9 @@ pub(crate) struct Arguments {
     /// The function that the key `recovery` names, if the attribute has it.
     pub(crate) recovery: Option<Keyed<Ident>>,
 
+    /// The value of the key `entry_point`, if the attribute has it.
+    pub(crate) entry_point: Option<Keyed<Type>>,
+
     /// The value of the key `exit_point`, if the attribute has it.
     pub(crate) exit_point: Option<Type>,
 
@@ -443,6 +457,7 @@ impl Arguments {
             effect: None,
             error: None,
             recovery: None,
+            entry_point: None,
             exit_point: None,
             malformed: Vec::new(),
         };
@@ -465,6 +480,9 @@ impl Arguments {
                         key,
                         value: function,
                     });
+                }
+                MachineSetting::EntryPoint(ty) => {
+                    arguments.entry_point = Some(Keyed { key, value: ty });
                 }
                 MachineSetting::ExitPoint(ty) => arguments.exit_point = Some(ty),
                 MachineSetting::Visibility(visibility) => arguments.visibility = Some(visibility),
@@ -491,6 +509,10 @@ pub(crate) struct Function {
     /// The attributes `#[effect]` of the function. A valid function has at most
     /// one.
     pub(crate) effect: Vec<Attribute>,
+
+    /// The attributes `#[entry_point]` of the function. A valid function has at
+    /// most one.
+    pub(crate) entry_point: Vec<Attribute>,
 }
 
 /// The vertex that an attribute of a function declares, with its keys.
@@ -610,11 +632,25 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
         };
         let mut vertex = None;
         let mut effect = Vec::new();
+        let mut entry_point = Vec::new();
 
         function.attrs.retain(|attribute| {
             if attribute.path().is_ident("effect") {
                 read_attribute(attribute, "effect", EFFECT_KEYS, None, &mut errors);
                 effect.push(attribute.clone());
+
+                return false;
+            }
+
+            if attribute.path().is_ident("entry_point") {
+                read_attribute(
+                    attribute,
+                    "entry_point",
+                    ENTRY_POINT_KEYS,
+                    None,
+                    &mut errors,
+                );
+                entry_point.push(attribute.clone());
 
                 return false;
             }
@@ -696,6 +732,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
             body: function.block.clone(),
             vertex,
             effect,
+            entry_point,
         });
     }
 
