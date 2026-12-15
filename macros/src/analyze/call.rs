@@ -36,6 +36,12 @@ pub(super) enum Role {
     /// The function is the effect function of the machine. It takes the effect
     /// of a transition.
     Effect,
+
+    /// The function is the entry point function of the machine. It takes the
+    /// entry point by value. It has no receiver and no context, because a
+    /// parent enters the machine before the machine has started. It cannot
+    /// fail.
+    EntryPoint,
 }
 
 impl Role {
@@ -46,6 +52,7 @@ impl Role {
         match self {
             Self::Recovery => Some(Argument::Error),
             Self::Effect => Some(Argument::Effect),
+            Self::EntryPoint => Some(Argument::EntryPoint),
             Self::Handler | Self::Behavior | Self::Choice => None,
         }
     }
@@ -56,6 +63,7 @@ impl Role {
         match self {
             Self::Recovery => "error",
             Self::Effect => "effect",
+            Self::EntryPoint => "entry point",
             Self::Handler | Self::Behavior | Self::Choice => "value",
         }
     }
@@ -125,9 +133,10 @@ pub(super) fn analyze_call(
         }
     }
 
-    // The recovery function cannot fail, so that its result is never converted.
+    // The recovery function and the entry point function cannot fail, so that
+    // their results are never converted.
     let fallible = match role {
-        Role::Recovery => None,
+        Role::Recovery | Role::EntryPoint => None,
         Role::Handler | Role::Behavior | Role::Choice | Role::Effect => {
             fallible_output(&signature.output)
         }

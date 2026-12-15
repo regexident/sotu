@@ -38,6 +38,11 @@ mod parse;
 ///   and a machine of this kind has no failure.
 /// - `recovery = function`: the function that names the target to enter after
 ///   a function failed during a transition. The key needs `error`.
+/// - `entry_point = Type`: the type of the entry points of the machine. A
+///   parent enters the machine through a value of this type. One function of the
+///   block carries [`entry_point`] and maps each value to the target that the
+///   entry continues with. The default is `Never`, and the machine has no entry
+///   point.
 /// - `exit_point = Type`: the type of the exit points of the machine. A
 ///   function returns `Target::exit(value)` to end the machine with a value of
 ///   this type. The default is `Never`, and the machine has no exit point.

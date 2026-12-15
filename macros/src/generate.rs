@@ -337,6 +337,11 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
         .effect
         .as_ref()
         .map_or_else(|| quote!(()), |effect| effect.ty.to_token_stream());
+    let entry_point_type = model.entry_point.as_ref().map_or_else(
+        || quote!(::sotu::__private::Never),
+        |entry| entry.ty.to_token_stream(),
+    );
+    let entry_point = entry_point_function(model);
     let exit_point = model
         .exit_point
         .as_ref()
@@ -360,22 +365,51 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
             type Context<'ctx, 'data: 'ctx> = #context;
             type Effect = #effect;
             type Error = #error;
-            type EntryPoint = ::sotu::__private::Never;
+            type EntryPoint = #entry_point_type;
             type ExitPoint = #exit_point;
 
             fn initial() -> ::sotu::__private::Target<Self> {
                 #initial
             }
 
-            fn entry_point(
-                entry_point: Self::EntryPoint,
-            ) -> ::sotu::__private::Target<Self> {
-                match entry_point {}
-            }
+            #entry_point
 
             #choice_parent
 
             #submachine_parent
+        }
+    }
+}
+
+// uml[impl sm.sub.entry-point-kind]
+/// Generates the method `entry_point` of `Machine`.
+///
+/// The method is one call of the entry point function, which maps the entry
+/// point to the target that the entry continues with. A machine without entry
+/// points has the type `Never` for them, and the method is a `match` on a value
+/// of this type. A machine whose entry point function is missing or breaks a
+/// rule has a body that never returns, which the analysis reports as an error.
+fn entry_point_function(model: &Model) -> TokenStream {
+    let call = model
+        .entry_point
+        .as_ref()
+        .map(|entry_point| entry_point.call.as_ref());
+    let used = call
+        .flatten()
+        .is_some_and(|call| call.arguments.contains(&Argument::EntryPoint));
+    let name = parameter("entry_point", used || call.is_none());
+    let body = match call {
+        None => quote!(match #name {}),
+        // `loop {}` has every type and calls no macro, so that the body adds no
+        // diagnostic and no panic to a machine that has an error.
+        Some(call) => call.map_or_else(|| quote!(loop {}), call_of),
+    };
+
+    quote! {
+        fn entry_point(
+            #name: Self::EntryPoint,
+        ) -> ::sotu::__private::Target<Self> {
+            #body
         }
     }
 }
@@ -754,6 +788,11 @@ fn call_in(call: &Call, owner: Option<&syn::Type>, receiver: &str) -> TokenStrea
         }
         Argument::Effect => {
             let name = parameter_at("effect", true, span);
+
+            quote::quote_spanned!(span=> #name)
+        }
+        Argument::EntryPoint => {
+            let name = parameter_at("entry_point", true, span);
 
             quote::quote_spanned!(span=> #name)
         }
