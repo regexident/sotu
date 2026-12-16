@@ -58,7 +58,7 @@ use std::ops::Range;
 
 use sotu::SubEvent;
 
-use crate::harness::Input;
+use crate::harness::{GUARD_C, GUARD_D, Input};
 use crate::model::Name;
 
 // MARK: Vocabulary
@@ -75,6 +75,7 @@ pub enum Effect {
     Left,
     Completed,
     Recovered,
+    Entered,
 }
 
 impl Effect {
@@ -90,7 +91,71 @@ impl Effect {
             Self::Left => "Left",
             Self::Completed => "Completed",
             Self::Recovered => "Recovered",
+            Self::Entered => "Entered",
         }
+    }
+}
+
+// MARK: Entry points
+
+/// The entry points of a `Gadget`. The parent enters the child through one of
+/// them in place of its initial transition.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum GadgetEntry {
+    /// The initial transition of the child.
+    Initial,
+    /// `Leaf`, with the data 7.
+    Inside,
+    /// `Region`, with its initial transition.
+    Region,
+    /// The history of `Region`.
+    Recall,
+    /// `Rest`.
+    Parked,
+    /// `Finished`, which completes the submachine state.
+    Done,
+}
+
+/// The entry points of a `Mini`.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum MiniEntry {
+    /// The initial transition of the child.
+    Initial,
+    /// `Byte`.
+    Skip,
+    /// `Over`, which completes the submachine state.
+    Last,
+}
+
+/// Returns the entry point of `Alpha` that the guard bits `GUARD_C` and
+/// `GUARD_D` of `bits` select.
+pub fn alpha_entry(bits: u32) -> GadgetEntry {
+    match (bits & GUARD_C != 0, bits & GUARD_D != 0) {
+        (true, true) => GadgetEntry::Initial,
+        (true, false) => GadgetEntry::Region,
+        (false, true) => GadgetEntry::Recall,
+        (false, false) => GadgetEntry::Inside,
+    }
+}
+
+/// Returns the entry point of `Beta` that the guard bits `GUARD_C` and `GUARD_D`
+/// of `bits` select.
+pub fn beta_entry(bits: u32) -> GadgetEntry {
+    match (bits & GUARD_C != 0, bits & GUARD_D != 0) {
+        (true, true) => GadgetEntry::Initial,
+        (true, false) => GadgetEntry::Parked,
+        (false, true) => GadgetEntry::Done,
+        (false, false) => GadgetEntry::Inside,
+    }
+}
+
+/// Returns the entry point of `Gamma` that the guard bits `GUARD_C` and
+/// `GUARD_D` of `bits` select.
+pub fn gamma_entry(bits: u32) -> MiniEntry {
+    match (bits & GUARD_C != 0, bits & GUARD_D != 0) {
+        (true, true) => MiniEntry::Initial,
+        (true, false) => MiniEntry::Last,
+        (false, _) => MiniEntry::Skip,
     }
 }
 
@@ -112,11 +177,20 @@ pub const CLUSTER: u32 = 5;
 pub const SETTLE: u32 = 6;
 /// A state handles the event and stays.
 pub const PING: u32 = 7;
+/// `Idle` and `Held` go to `Alpha` through an entry point of its `Gadget`. The
+/// guard bits `GUARD_C` and `GUARD_D` of the event select the entry point.
+pub const VIA_ALPHA: u32 = 8;
+/// `Idle` and `Group` go to `Beta` through an entry point of its `Gadget`. The
+/// guard bits `GUARD_C` and `GUARD_D` select the entry point.
+pub const VIA_BETA: u32 = 9;
+/// `Idle` goes to `Gamma` through an entry point of its `Mini`. The guard bits
+/// `GUARD_C` and `GUARD_D` select the entry point.
+pub const VIA_GAMMA: u32 = 10;
 
 // MARK: Event kinds of Gadget
 
 /// The first kind that a `Gadget` answers.
-pub const GADGET: u32 = 8;
+pub const GADGET: u32 = 11;
 /// `Leaf` handles the event. `Alpha` handles it if the child does not.
 pub const G_NOTE: u32 = GADGET;
 /// `Leaf` goes to `Side`, `Side` goes to `Leaf`, and `Rest` goes to `Region`.

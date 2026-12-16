@@ -8,7 +8,7 @@
 use sotu::prelude::*;
 
 use super::description::mini as description;
-use super::{Effect, M_END, M_NEXT, M_NOTE, MiniInput};
+use super::{Effect, M_END, M_NEXT, M_NOTE, MiniEntry, MiniInput};
 use crate::harness::{Fault, GUARD_A, Log};
 use crate::model::{Call, Configuration};
 use crate::subject::configuration_of;
@@ -23,6 +23,7 @@ pub(crate) struct Mini;
     context = log: Log,
     effect = Effect,
     error = Fault,
+    entry_point = MiniEntry,
     visibility = pub(crate),
     derive(Clone),
 )]
@@ -71,6 +72,15 @@ impl Mini {
     #[effect]
     async fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
         log.simple_paused(Call::effect(effect.name())).await
+    }
+
+    #[entry_point]
+    fn enter(entry: MiniEntry) -> Target<Self> {
+        match entry {
+            MiniEntry::Initial => Target::from(State::Bit).with(Effect::MiniStart),
+            MiniEntry::Skip => Target::from(State::Byte).with(Effect::Entered),
+            MiniEntry::Last => Target::from(State::Over).with(Effect::Entered),
+        }
     }
 }
 
