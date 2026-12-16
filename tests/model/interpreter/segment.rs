@@ -68,13 +68,13 @@ impl Run<'_> {
                 self.exit_down_to(depth)?;
                 self.run_effect(target)?;
 
-                self.enter(name, depth, target.data, false)
+                self.enter(name, depth, target, false)
             }
             Destination::History(name) => {
                 self.exit_down_to(depth)?;
                 self.run_effect(target)?;
 
-                self.enter(name, depth, None, true)
+                self.enter(name, depth, target, true)
             }
         }
     }
@@ -109,21 +109,23 @@ impl Run<'_> {
     /// Enters the states of the path to `name` below `depth`, outermost first.
     /// A state is active before its entry behavior runs. A composite state
     /// that is the target runs its initial transition as a new segment. A
-    /// submachine state that is the target enters its child by default, after
-    /// its own entry behavior. A choice
+    /// submachine state that is the target enters its child after its own entry
+    /// behavior, by default or through the entry point of `target`. A choice
     /// that is the target is no state: its containing states are entered, and
     /// then its function runs.
     ///
-    /// If `history` is set, `name` is the composite state of a history target.
-    /// The composite state is entered like any other, and then the restoration
+    /// The data of the target `target` goes to the state that it names. If
+    /// `history` is set, `name` is the composite state of a history target. The
+    /// composite state is entered like any other, and then the restoration
     /// takes the place of its initial transition.
     fn enter(
         &mut self,
         name: Name,
         depth: usize,
-        data: Option<Data>,
+        target: &Target,
         history: bool,
     ) -> Result<Reached, Call> {
+        let data = target.data;
         let description = self.description;
         let path = description.path(name);
         let kept: Vec<Name> = self.active.iter().map(|active| active.name).collect();
@@ -160,7 +162,7 @@ impl Run<'_> {
             }
 
             if vertex.kind == VertexKind::Submachine {
-                return self.enter_child(vertex.name);
+                return self.enter_child(vertex.name, target.entry_point);
             }
 
             if is_target && vertex.kind == VertexKind::Composite && !history {

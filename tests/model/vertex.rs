@@ -210,6 +210,10 @@ pub struct Description {
     /// The effects that change the counter of the machine, and how. An effect
     /// that the list does not name leaves the counter alone.
     pub counting: Vec<(Name, Counting)>,
+    /// The entry points of the machine, each with the target that its function
+    /// returns. A parent that runs the machine as a child enters it through
+    /// one of them instead of through the initial transition.
+    pub entry_points: Vec<(Name, Target)>,
 }
 
 impl Description {
@@ -221,7 +225,25 @@ impl Description {
             initial,
             recovery: None,
             counting: Vec::new(),
+            entry_points: Vec::new(),
         }
+    }
+
+    /// Returns this description with the entry point `name`, whose function
+    /// returns `target`.
+    pub fn with_entry_point(mut self, name: Name, target: Target) -> Self {
+        self.entry_points.push((name, target));
+
+        self
+    }
+
+    /// Returns the target that the function of the entry point `name` returns,
+    /// or `None` if the machine has no such entry point.
+    pub fn entry_point(&self, name: Name) -> Option<&Target> {
+        self.entry_points
+            .iter()
+            .find(|(entry_point, _)| *entry_point == name)
+            .map(|(_, target)| target)
     }
 
     /// Returns this description in which the effect `effect` changes the

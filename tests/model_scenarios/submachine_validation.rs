@@ -157,3 +157,104 @@ fn a_child_with_a_transition_to_terminate_is_accepted() {
 
     assert_eq!(parent_of(child).validate(), Ok(()));
 }
+
+// MARK: Entry points
+
+/// A child that has the entry point `Deep`, which goes to `Inner`.
+fn entered() -> Description {
+    inner().with_entry_point("Deep", Target::vertex("Inner"))
+}
+
+/// A parent that enters its submachine state `Sub` through the entry point
+/// `entry_point`.
+fn entering(entry_point: &'static str) -> Description {
+    Description::new(Target::vertex("Sub").via(entry_point)).with(Vertex::submachine(
+        "Sub",
+        entered(),
+        [0],
+    ))
+}
+
+#[test]
+fn a_target_through_an_entry_point_of_the_child_is_accepted() {
+    assert_eq!(entering("Deep").validate(), Ok(()));
+}
+
+#[test]
+fn a_target_through_an_entry_point_that_the_child_lacks_is_refused() {
+    assert_eq!(
+        entering("Shallow").validate(),
+        Err(Inconsistency::UnknownEntryPoint {
+            user: "the machine",
+            state: "Sub",
+            entry_point: "Shallow",
+        })
+    );
+}
+
+#[test]
+fn an_entry_point_on_a_target_that_is_no_submachine_state_is_refused() {
+    let targets = [
+        (Target::vertex("Plain").via("Deep"), "Plain"),
+        (Target::history("Wing").via("Deep"), "a history"),
+        (Target::terminate().via("Deep"), "a pseudostate"),
+    ];
+
+    for (target, vertex) in targets {
+        let description = Description::new(target)
+            .with(Vertex::simple("Plain"))
+            .with(
+                Vertex::composite("Wing", Target::vertex("Spare"))
+                    .with_history(HistoryKind::Shallow, None),
+            )
+            .with(Vertex::simple("Spare").inside("Wing"));
+
+        assert_eq!(
+            description.validate(),
+            Err(Inconsistency::EntryPointOutsideSubmachine {
+                user: "the machine",
+                vertex,
+            })
+        );
+    }
+}
+
+#[test]
+fn two_entry_points_with_one_name_are_refused() {
+    let child = entered().with_entry_point("Deep", Target::vertex("Inner"));
+
+    assert_eq!(
+        parent_of(child).validate(),
+        Err(Inconsistency::DuplicateEntryPoint("Deep"))
+    );
+}
+
+#[test]
+fn an_entry_point_to_an_exit_point_is_refused() {
+    let child = inner().with_entry_point("Deep", Target::exit("Out"));
+
+    assert_eq!(
+        parent_of(child).validate(),
+        Err(Inconsistency::EntryPointToExitPoint("Deep"))
+    );
+}
+
+#[test]
+fn an_entry_point_to_terminate_is_accepted() {
+    let child = inner().with_entry_point("Deep", Target::terminate());
+
+    assert_eq!(parent_of(child).validate(), Ok(()));
+}
+
+#[test]
+fn an_entry_point_to_a_vertex_that_the_child_lacks_is_refused() {
+    let child = inner().with_entry_point("Deep", Target::vertex("Missing"));
+
+    assert_eq!(
+        parent_of(child).validate(),
+        Err(Inconsistency::UnknownVertex {
+            user: "an entry point",
+            name: "Missing",
+        })
+    );
+}

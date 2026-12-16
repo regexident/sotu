@@ -41,6 +41,17 @@ pub enum Inconsistency {
     BumpWithoutEffect(Name),
     ChildMismatch(Name),
     ExitPointInChild(Name),
+    DuplicateEntryPoint(Name),
+    EntryPointToExitPoint(Name),
+    UnknownEntryPoint {
+        user: Name,
+        state: Name,
+        entry_point: Name,
+    },
+    EntryPointOutsideSubmachine {
+        user: Name,
+        vertex: Name,
+    },
     IllFormedCompletion(Name),
     IllFormedLocalTransition(Name),
     TargetData {
@@ -121,6 +132,24 @@ impl fmt::Display for Inconsistency {
             Self::ExitPointInChild(name) => write!(
                 formatter,
                 "the child of the submachine state `{name}` has a transition to an exit point"
+            ),
+            Self::DuplicateEntryPoint(name) => {
+                write!(formatter, "two entry points have the name `{name}`")
+            }
+            Self::EntryPointToExitPoint(name) => {
+                write!(formatter, "the entry point `{name}` goes to an exit point")
+            }
+            Self::UnknownEntryPoint {
+                user,
+                state,
+                entry_point,
+            } => write!(
+                formatter,
+                "{user} enters `{state}` through the entry point `{entry_point}`, which its child does not have"
+            ),
+            Self::EntryPointOutsideSubmachine { user, vertex } => write!(
+                formatter,
+                "{user} names an entry point for {vertex}, which is no submachine state"
             ),
             Self::IllFormedCompletion(name) => write!(
                 formatter,

@@ -334,4 +334,16 @@ impl<'model> Run<'model> {
 
         self.settle(reached)
     }
+
+    /// Runs the transition of the entry point `entry_point` in place of the
+    /// initial transition. The validation of the description makes sure that
+    /// the machine has the entry point.
+    pub(super) fn start_through(&mut self, entry_point: Name) -> Finish {
+        let Some(target) = self.description.entry_point(entry_point).copied() else {
+            panic!("the machine has no entry point `{entry_point}`");
+        };
+        let reached = self.segment(0, &target);
+
+        self.settle(reached)
+    }
 }

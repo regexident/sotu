@@ -156,14 +156,22 @@ impl<'model> Run<'model> {
         }
     }
 
-    /// Enters the child of the submachine state `name` by default: its initial
-    /// transition and the completion events that follow it.
+    /// Enters the child of the submachine state `name`: its initial transition
+    /// or, if `entry_point` names one, the transition of that entry point, and
+    /// the completion events that follow it.
     ///
     /// A failure of the child is a failure of the transition of the parent, and
     /// the child does not recover. The child drops what it entered.
-    pub(super) fn enter_child(&mut self, name: Name) -> Result<Reached, Call> {
+    pub(super) fn enter_child(
+        &mut self,
+        name: Name,
+        entry_point: Option<Name>,
+    ) -> Result<Reached, Call> {
         let mut child = self.child_run(name, Role::Driven);
-        let finish = child.start();
+        let finish = match entry_point {
+            None => child.start(),
+            Some(entry_point) => child.start_through(entry_point),
+        };
 
         self.take_child(name, child);
 

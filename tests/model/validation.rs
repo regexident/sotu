@@ -28,6 +28,31 @@ impl Description {
             self.check_target("the recovery function", target)?;
         }
 
+        self.check_entry_points()?;
+
+        Ok(())
+    }
+
+    /// Checks that the entry points have distinct names and that none of them
+    /// goes to an exit point. The model defines no exit point for the entry of
+    /// a child, because the parent has no continuation to ask at that moment.
+    fn check_entry_points(&self) -> Result<(), Inconsistency> {
+        for (index, (name, target)) in self.entry_points.iter().enumerate() {
+            let repeated = self.entry_points[..index]
+                .iter()
+                .any(|(earlier, _)| earlier == name);
+
+            if repeated {
+                return Err(Inconsistency::DuplicateEntryPoint(name));
+            }
+
+            self.check_target("an entry point", target)?;
+
+            if matches!(target.destination, Destination::Exit(_)) {
+                return Err(Inconsistency::EntryPointToExitPoint(name));
+            }
+        }
+
         Ok(())
     }
 
@@ -322,6 +347,25 @@ impl Description {
                         expected: found.data,
                     });
                 }
+
+                match (target.entry_point, &found.child) {
+                    (None, _) => {}
+                    (Some(entry_point), Some(child)) => {
+                        if child.description.entry_point(entry_point).is_none() {
+                            return Err(Inconsistency::UnknownEntryPoint {
+                                user,
+                                state: name,
+                                entry_point,
+                            });
+                        }
+                    }
+                    (Some(_), None) => {
+                        return Err(Inconsistency::EntryPointOutsideSubmachine {
+                            user,
+                            vertex: name,
+                        });
+                    }
+                }
             }
             Destination::History(name) => {
                 let Some(found) = self.find(name) else {
@@ -342,6 +386,13 @@ impl Description {
                         expected: false,
                     });
                 }
+
+                if target.entry_point.is_some() {
+                    return Err(Inconsistency::EntryPointOutsideSubmachine {
+                        user,
+                        vertex: "a history",
+                    });
+                }
             }
             Destination::Exit(_) | Destination::Terminate => {
                 if target.data.is_some() {
@@ -349,6 +400,13 @@ impl Description {
                         user,
                         vertex: "a pseudostate",
                         expected: false,
+                    });
+                }
+
+                if target.entry_point.is_some() {
+                    return Err(Inconsistency::EntryPointOutsideSubmachine {
+                        user,
+                        vertex: "a pseudostate",
                     });
                 }
             }
