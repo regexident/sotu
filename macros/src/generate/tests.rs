@@ -237,6 +237,114 @@ fn machine_impl_has_the_exit_point_type_of_the_key() {
     );
 }
 
+/// Returns the associated type `EntryPoint` and the signature and the body of
+/// the function `entry_point` of the impl of `Machine`.
+fn entry_point_items(file: &File) -> (String, String, String) {
+    let machine = impl_of(file, ":: sotu :: __private :: Machine");
+    let ty = machine
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Type(item) if item.ident == "EntryPoint" => {
+                Some(item.ty.to_token_stream().to_string())
+            }
+            _ => None,
+        })
+        .expect("the machine impl has the type `EntryPoint`");
+    let function = machine
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == "entry_point" => Some(item),
+            _ => None,
+        })
+        .expect("the machine impl has the function `entry_point`");
+
+    (
+        ty,
+        function.sig.to_token_stream().to_string(),
+        function.block.to_token_stream().to_string(),
+    )
+}
+
+#[test]
+fn machine_without_entry_points_matches_on_the_empty_type() {
+    let file = generate_with("initial = State::Off", FLAT);
+
+    assert_eq!(
+        entry_point_items(&file),
+        (
+            ":: sotu :: __private :: Never".to_owned(),
+            "fn entry_point (entry_point : Self :: EntryPoint ,) -> :: sotu :: __private :: Target < Self >"
+                .to_owned(),
+            "{ match entry_point { } }".to_owned()
+        )
+    );
+}
+
+#[test]
+fn entry_point_function_is_one_call_with_the_entry_point() {
+    let file = generate_with(
+        "initial = State::Off, entry_point = Entry<'a>",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[entry_point] fn enter(which: Entry<'a>) -> Target<Self> { loop {} }
+        }",
+    );
+
+    assert_eq!(
+        entry_point_items(&file),
+        (
+            "Entry < 'a >".to_owned(),
+            "fn entry_point (entry_point : Self :: EntryPoint ,) -> :: sotu :: __private :: Target < Self >"
+                .to_owned(),
+            "{ Self :: enter (entry_point) }".to_owned()
+        )
+    );
+}
+
+#[test]
+fn entry_point_function_without_a_parameter_leaves_the_entry_point_unread() {
+    let file = generate_with(
+        "initial = State::Off, entry_point = Entry",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[entry_point] fn enter() -> Target<Self> { loop {} }
+        }",
+    );
+
+    assert_eq!(
+        entry_point_items(&file),
+        (
+            "Entry".to_owned(),
+            "fn entry_point (_entry_point : Self :: EntryPoint ,) -> :: sotu :: __private :: Target < Self >"
+                .to_owned(),
+            "{ Self :: enter () }".to_owned()
+        )
+    );
+}
+
+#[test]
+fn entry_point_key_without_a_valid_function_keeps_its_type_and_never_returns() {
+    let file = generate_with(
+        "initial = State::Off, entry_point = Entry",
+        "impl Lamp {
+            #[state] fn off(event: &Input) -> Outcome<Self> { Handled }
+            #[entry_point] fn enter(&self, which: Entry) -> Target<Self> { loop {} }
+        }",
+    );
+    let missing = generate_with(
+        "initial = State::Off, entry_point = Entry",
+        "impl Lamp { #[state] fn off(event: &Input) -> Outcome<Self> { Handled } }",
+    );
+
+    for file in [file, missing] {
+        let (ty, _, body) = entry_point_items(&file);
+
+        assert_eq!((ty.as_str(), body.as_str()), ("Entry", "{ loop { } }"));
+    }
+}
+
 #[test]
 fn initial_function_converts_the_initial_expression_into_a_target() {
     let file = generate_with("initial = State::Warm { degrees: 20 }", FLAT);
