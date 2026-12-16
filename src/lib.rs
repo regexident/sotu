@@ -32,6 +32,7 @@ extern crate std;
 pub mod awaitable;
 pub mod blocking;
 mod carries;
+mod child;
 mod event_map;
 mod failure;
 mod machine;
@@ -44,6 +45,7 @@ pub mod submachine;
 mod target;
 
 pub use carries::Carries;
+pub use child::Submachine;
 pub use event_map::{EventMap, Probe, SubEvent};
 pub use failure::{Failed, Failure};
 pub use machine::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode};
@@ -67,7 +69,7 @@ pub use sotu_macros::{
 pub mod __private {
     pub use crate::{
         Carries, CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, Probe,
-        StateKind, StateNode, SubEvent, Target,
+        StateKind, StateNode, SubEvent, Submachine, Target,
     };
 
     /// The items of the submachine states.
