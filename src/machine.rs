@@ -86,6 +86,40 @@ pub trait Machine: Sized {
 
         None
     }
+
+    /// Discards the child of the submachine state `state`, without running a
+    /// behavior.
+    ///
+    /// The engine and `Submachine::discard` call this function if a machine
+    /// drops its active leaf without the exit behaviors, and the leaf is a
+    /// submachine state. The function calls `Submachine::discard` on the field
+    /// of `state`. A discard drops the configuration of the child and keeps its
+    /// history.
+    ///
+    /// A machine without submachine states uses the default function, which the
+    /// engine never calls. A debug build asserts if the engine calls it. A
+    /// release build does nothing.
+    fn discard_submachine(&mut self, state: &Self::State) {
+        let _ = state;
+
+        debug_assert!(
+            false,
+            "a machine with submachine states needs the function `discard_submachine`"
+        );
+    }
+
+    /// Resets each submachine field of the machine.
+    ///
+    /// The function calls `Submachine::reset` on each field of the type
+    /// `Submachine`, also on a field whose submachine state is not active. A
+    /// reset drops the configuration and the history of the child, and in turn
+    /// the configuration and the history of its own submachine fields.
+    ///
+    /// The default function does nothing. A hand-written machine with
+    /// submachine states has to write this function. The engine cannot detect
+    /// that the function is missing. If it is missing, a child keeps its
+    /// history when the machine resets.
+    fn reset_submachines(&mut self) {}
 }
 
 /// The kind of a state that is a leaf of the machine.

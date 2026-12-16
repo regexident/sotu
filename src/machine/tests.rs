@@ -140,3 +140,31 @@ fn unit_history_store_records_nothing_and_takes_nothing() {
         None
     );
 }
+
+// MARK: Default hooks of a machine without submachine states
+
+#[test]
+fn default_reset_of_submachines_does_nothing_and_does_not_assert() {
+    let mut machine = Flat;
+
+    machine.reset_submachines();
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(
+    expected = "a machine with submachine states needs the function `discard_submachine`"
+)]
+fn default_discard_of_a_submachine_asserts_in_a_debug_build() {
+    let mut machine = Washer;
+
+    machine.discard_submachine(&WasherState::Dryer);
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn default_discard_of_a_submachine_does_nothing_in_a_release_build() {
+    let mut machine = Washer;
+
+    machine.discard_submachine(&WasherState::Dryer);
+}
