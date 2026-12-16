@@ -5,28 +5,94 @@ use crate::Machine;
 /// A submachine that runs in a submachine state of its parent.
 ///
 /// A value of this type is a machine in its own right. It owns the data of the
-/// machine `C` and the active leaf of the machine. A parent machine has one
-/// field of this type for each submachine state. The field lives as long as the
-/// parent, so the data stays in the field while the submachine state is not
-/// active.
+/// machine `C`, the active leaf of the machine, and the history of its
+/// composite states. A parent machine has one field of this type for each
+/// submachine state. The field lives as long as the parent, so the data stays
+/// in the field while the submachine state is not active.
 ///
 /// The type serves the blocking and the awaitable engine, because the
 /// functions of this type run no behavior. A value dereferences to the data
-/// `C`. The leaf is not public. Read it with [`Submachine::state`].
+/// `C`. The leaf and the history are not public. Read the leaf with
+/// [`Submachine::state`].
 ///
 /// The leaf of the value is `Some` only while the submachine state of the
 /// parent is active. A value that left its submachine state through an exit
 /// point has no leaf.
+///
+/// # Examples
+///
+/// ```
+/// use sotu::prelude::*;
+/// use sotu::{StateKind, StateNode, Submachine};
+///
+/// // A machine with one state and no behavior.
+/// struct Lamp;
+///
+/// #[derive(Eq, PartialEq, Debug)]
+/// enum Light {
+///     On,
+/// }
+///
+/// # impl Machine for Lamp {
+/// #     type State = Light;
+/// #     type CompositeState = Never;
+/// #     type Choice = Never;
+/// #     type SubmachineEntry = Never;
+/// #     type History = ();
+/// #     type Event = ();
+/// #     type Context<'ctx, 'data: 'ctx> = ();
+/// #     type Effect = Never;
+/// #     type Error = Never;
+/// #     type EntryPoint = Never;
+/// #     type ExitPoint = Never;
+/// #
+/// #     fn initial() -> Target<Self> {
+/// #         Target::state(Light::On)
+/// #     }
+/// #
+/// #     fn entry_point(entry_point: Never) -> Target<Self> {
+/// #         match entry_point {}
+/// #     }
+/// #
+/// #     fn choice_parent(choice: &Never) -> Option<Never> {
+/// #         match *choice {}
+/// #     }
+/// # }
+/// #
+/// # impl StateNode<Lamp> for Light {
+/// #     fn parent(&self) -> Option<Never> {
+/// #         None
+/// #     }
+/// #
+/// #     fn kind(&self) -> StateKind {
+/// #         StateKind::Simple
+/// #     }
+/// # }
+/// let lamp = Submachine::new(Lamp);
+/// assert_eq!(lamp.state(), None);
+///
+/// let mut lamp = Submachine::resume(Lamp, Light::On);
+/// assert_eq!(lamp.state(), Some(&Light::On));
+///
+/// lamp.discard();
+/// assert_eq!(lamp.state(), None);
+/// ```
 pub struct Submachine<C: Machine> {
     /// The data of the machine.
     pub(crate) machine: C,
 
-    /// The active leaf.
+    /// The active leaf. The operations of a parent borrow it together with
+    /// `machine` and `history`, which are separate fields for this reason.
     pub(crate) leaf: Option<C::State>,
+
+    /// The leaves that the steps recorded for the composite states of the
+    /// machine.
+    pub(crate) history: C::History,
 }
 
 impl<C: Machine> Submachine<C> {
-    /// Returns a submachine that holds `machine` and has no active leaf.
+    /// Returns a submachine that holds `machine`, has no active leaf, and has
+    /// an empty history.
     ///
     /// This is an associated function, which means that it is called as
     /// `Submachine::new(machine)` instead of `value.new()`.
@@ -34,11 +100,12 @@ impl<C: Machine> Submachine<C> {
         Self {
             machine,
             leaf: None,
+            history: C::History::default(),
         }
     }
 
-    /// Returns a submachine that holds `machine` and has `state` as its active
-    /// leaf.
+    /// Returns a submachine that holds `machine`, has `state` as its active
+    /// leaf, and has an empty history.
     ///
     /// Use this function to build the field of a parent that resumes in a
     /// submachine state. The function runs no behavior. A parent that resumes
@@ -51,20 +118,35 @@ impl<C: Machine> Submachine<C> {
         Self {
             machine,
             leaf: Some(state),
+            history: C::History::default(),
         }
     }
 
     /// Returns the active leaf of the submachine, or `None` if it has none.
     ///
-    /// A submachine has no leaf before its first entry and after it left
-    /// through an exit point.
+    /// A submachine has no leaf before its first entry, after it left through
+    /// an exit point, and after [`Submachine::discard`] or
+    /// [`Submachine::reset`].
     pub fn state(&self) -> Option<&C::State> {
         self.leaf.as_ref()
     }
 
-    /// Returns the data of the submachine and drops the leaf.
+    /// Returns the data of the submachine and drops the leaf and the history.
     pub fn into_inner(self) -> C {
         self.machine
+    }
+
+    /// Drops the active leaf without a behavior, and keeps the history.
+    ///
+    /// The function does nothing if the submachine has no leaf.
+    pub fn discard(&mut self) {
+        self.leaf = None;
+    }
+
+    /// Drops the active leaf and the history without a behavior.
+    pub fn reset(&mut self) {
+        self.leaf = None;
+        self.history = C::History::default();
     }
 }
 
