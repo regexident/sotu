@@ -39,6 +39,7 @@ mod recovery;
 mod selection;
 mod submachine_completion;
 mod submachine_entry;
+mod submachine_entry_results;
 mod submachine_events;
 mod submachine_failures;
 mod submachine_instances;
