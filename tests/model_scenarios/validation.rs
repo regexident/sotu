@@ -185,6 +185,7 @@ fn transition_to_an_exit_point_with_data_is_refused() {
         destination: Destination::Exit("Leave"),
         effect: None,
         data: Some(Data::Payload),
+        entry_point: None,
     };
     let description = Description::new(exit);
 

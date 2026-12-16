@@ -59,12 +59,19 @@ impl Destination {
     }
 }
 
-/// A transition segment: a destination and the optional effect and data.
+/// A transition segment: a destination and the optional effect, data and entry
+/// point.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub struct Target {
     pub destination: Destination,
     pub effect: Option<Name>,
     pub data: Option<Data>,
+
+    /// The entry point of the child through which the segment enters the
+    /// submachine state that the destination names. Only the destination
+    /// `Vertex` of a submachine state has one. Without it, the segment enters
+    /// the child by default.
+    pub entry_point: Option<Name>,
 }
 
 impl Target {
@@ -94,7 +101,16 @@ impl Target {
             destination,
             effect: None,
             data: None,
+            entry_point: None,
         }
+    }
+
+    /// Returns this target with the entry point `name` of the child of the
+    /// submachine state that it names.
+    pub const fn via(mut self, name: Name) -> Self {
+        self.entry_point = Some(name);
+
+        self
     }
 
     /// Returns this target with the effect `name`.
