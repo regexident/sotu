@@ -6,6 +6,8 @@
 //! traces:
 //!
 //! - a blocking parent with blocking children
+//! - an awaitable parent with blocking children
+//! - an awaitable parent with awaitable children
 //!
 //! Every behavior of the machines writes its name to the context, so each test
 //! compares the complete trace of a step. The crate denies warnings, missing
@@ -46,4 +48,22 @@ macro_rules! combination {
 #[path = "."]
 mod blocking_parent {
     combination!("rig_blocking.rs", ; );
+}
+
+#[allow(
+    clippy::duplicate_mod,
+    reason = "each combination includes the same scenario files"
+)]
+#[path = "."]
+mod awaitable_parent_with_blocking_children {
+    combination!("rig_awaitable.rs", async; );
+}
+
+#[allow(
+    clippy::duplicate_mod,
+    reason = "each combination includes the same scenario files"
+)]
+#[path = "."]
+mod awaitable_parent_with_awaitable_children {
+    combination!("rig_awaitable.rs", async; async);
 }
