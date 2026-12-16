@@ -11,4 +11,4 @@ sotu = { path = "../..", features = ["async"] }
 sotu-test-door = { path = "../door" }
 
 [dev-dependencies]
-futures = "0.3"
+futures = "=0.3.34"
