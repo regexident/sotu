@@ -6,8 +6,9 @@
 //!
 //! - a variant of the hidden enum `SubmachineEntry`, which names the state as
 //!   the target of `Target::submachine`
-//! - the function that returns such a target, as an associated function of
-//!   `State`
+//! - the two functions that return such a target, as associated functions of
+//!   `State`: one for the default entry of the child, and one with the suffix
+//!   `_via` for an entry point of the child
 //! - a field of the hidden type `History` that holds the history of the child
 //! - a hidden unit type that implements the `Binding` of the library for the
 //!   state
@@ -27,6 +28,7 @@
 use proc_macro2::{Span, TokenStream};
 use quote::{quote, quote_spanned};
 use syn::Ident;
+use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 
 use super::{
@@ -194,15 +196,23 @@ pub(super) fn entry_parent(model: &Model) -> Option<TokenStream> {
     })
 }
 
+// uml[impl sm.sub.entry-via-entry-point]
+// uml[impl sm.sub.entry-reference-target]
+// uml[impl sm.sub.connection-point-reference]
+// uml[impl sm.sub.connection-point-matching]
 /// Generates the associated functions of `State` that return the targets of
 /// the submachine states, or `None` if the machine has no submachine state
 /// with a child.
 ///
 /// The function of a state has the name of the function of the user. Its target
 /// enters the submachine state through the default entry of the child, as a
-/// target that names the variant does. The impl names the generic parameters
-/// of `State`, so that the machine type of a generic block has to use only
-/// parameters that the fields of its states mention.
+/// target that names the variant does. The function with the suffix `_via`
+/// takes an entry point of the child by value, and its target enters the child
+/// through this entry point. The type of the parameter is the entry point type
+/// of the child, so that the compiler rejects an entry point of another
+/// machine. The impl names the generic parameters of `State`, so that the
+/// machine type of a generic block has to use only parameters that the fields
+/// of its states mention.
 pub(super) fn entry_functions(model: &Model) -> Option<TokenStream> {
     let bound = bound(model);
 
@@ -216,16 +226,37 @@ pub(super) fn entry_functions(model: &Model) -> Option<TokenStream> {
     let visibility = &model.visibility;
     let functions = bound.iter().map(|bound| {
         let (variant, function) = (&bound.state.variant, &bound.state.function);
-        let documentation = format!(
+        // A raw identifier such as `r#type` has no suffix, so that the name of
+        // the new function starts from the name without the prefix.
+        let via = Ident::new(&format!("{}_via", function.unraw()), function.span());
+        let entry_point = child_type(bound.child, "EntryPoint");
+        let by_default = format!(
             "Returns the target that enters the submachine state `{variant}` \
              through the default entry of its child."
         );
+        let through = format!(
+            "Returns the target that enters the submachine state `{variant}` \
+             through the entry point `entry_point` of its child."
+        );
 
         quote! {
-            #[doc = #documentation]
+            #[doc = #by_default]
             #visibility fn #function() -> ::sotu::__private::Target<#self_type> {
                 ::sotu::__private::Target::submachine(
                     SubmachineEntry::#variant(::core::option::Option::None),
+                )
+            }
+
+            // A child without entry points has the entry point type `Never`,
+            // so that no caller can use the function. The user did not write
+            // the function, so the lint `dead_code` must not report it.
+            #[doc = #through]
+            #[allow(dead_code, reason = "the child may have no entry point")]
+            #visibility fn #via(
+                entry_point: #entry_point,
+            ) -> ::sotu::__private::Target<#self_type> {
+                ::sotu::__private::Target::submachine(
+                    SubmachineEntry::#variant(::core::option::Option::Some(entry_point)),
                 )
             }
         }
