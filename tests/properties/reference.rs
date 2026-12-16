@@ -234,6 +234,7 @@ fn effects(description: &Description) -> BTreeSet<Name> {
     let mut targets = vec![&description.initial];
 
     targets.extend(description.recovery.as_ref());
+    targets.extend(description.entry_points.iter().map(|(_, target)| target));
 
     let mut names = BTreeSet::new();
 
@@ -303,6 +304,7 @@ mod tests {
                 "RegionInitial",
                 "Recovered",
                 "MiniStart",
+                "Entered",
             ])
         );
     }

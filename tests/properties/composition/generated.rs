@@ -11,7 +11,7 @@ use super::gadget::{self, Gadget};
 use super::mini::{self, Mini};
 use super::{
     CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_GAMMA, HOME, KINDS,
-    PING, RECALL, SETTLE,
+    PING, RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_GAMMA, alpha_entry, beta_entry, gamma_entry,
 };
 use crate::harness::{Fault, GUARD_A, GUARD_B, Input, Log};
 use crate::model::{Call, Configuration, Description, Name};
@@ -59,6 +59,15 @@ macro_rules! composition {
                         GO_ALPHA => Transition(State::alpha().with(Effect::Taken)),
                         GO_BETA => Transition(State::beta().with(Effect::Taken)),
                         GO_GAMMA => Transition(State::gamma().with(Effect::Taken)),
+                        VIA_ALPHA => Transition(
+                            State::alpha_via(alpha_entry(input.bits)).with(Effect::Taken),
+                        ),
+                        VIA_BETA => Transition(
+                            State::beta_via(beta_entry(input.bits)).with(Effect::Taken),
+                        ),
+                        VIA_GAMMA => Transition(
+                            State::gamma_via(gamma_entry(input.bits)).with(Effect::Taken),
+                        ),
                         CLUSTER => {
                             Transition(Target::from(CompositeState::Group).with(Effect::Taken))
                         }
@@ -83,6 +92,9 @@ macro_rules! composition {
                         HOME => Transition(Target::from(State::Idle).with(Effect::Left)),
                         GO_BETA => Transition(State::beta().with(Effect::Taken)),
                         GO_GAMMA => Transition(State::gamma().with(Effect::Taken)),
+                        VIA_BETA => Transition(
+                            State::beta_via(beta_entry(input.bits)).with(Effect::Taken),
+                        ),
                         SETTLE => LocalTransition(Target::from(State::Held).with(Effect::Taken)),
                         PING if input.bits & GUARD_B != 0 => Handled,
                         _ => Unhandled,
@@ -95,6 +107,9 @@ macro_rules! composition {
 
                     Ok(match input.kind {
                         GO_ALPHA => Transition(State::alpha().with(Effect::Taken)),
+                        VIA_ALPHA => Transition(
+                            State::alpha_via(alpha_entry(input.bits)).with(Effect::Taken),
+                        ),
                         PING if input.bits & GUARD_A != 0 => Handled,
                         _ => Unhandled,
                     })

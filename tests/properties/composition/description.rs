@@ -2,10 +2,11 @@
 
 use super::{
     CLUSTER, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_REACH, G_STEP, G_STOP, GO_ALPHA, GO_BETA,
-    GO_GAMMA, HOME, M_END, M_NEXT, M_NOTE, PING, RECALL, SETTLE, gadget_kinds, mini_kinds,
+    GO_GAMMA, HOME, M_END, M_NEXT, M_NOTE, PING, RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_GAMMA,
+    gadget_kinds, mini_kinds,
 };
-use crate::harness::{GUARD_A, GUARD_B, GUARD_D};
-use crate::model::{Answer, Condition, Data, Description, HistoryKind, Rule, Target, Vertex};
+use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
+use crate::model::{Answer, Condition, Data, Description, HistoryKind, Name, Rule, Target, Vertex};
 
 fn go(name: &'static str, effect: &'static str) -> Answer {
     Answer::Transition(Target::vertex(name).with_effect(effect))
@@ -23,9 +24,58 @@ fn stop() -> Answer {
     Answer::Transition(Target::terminate().with_effect("Taken"))
 }
 
+/// The entry points of `Alpha` for the guard bits `GUARD_C` and `GUARD_D`: both,
+/// `GUARD_C` only, `GUARD_D` only, and none.
+const ALPHA_POINTS: [Name; 4] = ["Initial", "Region", "Recall", "Inside"];
+
+/// The entry points of `Beta` for the same four cases.
+const BETA_POINTS: [Name; 4] = ["Initial", "Parked", "Done", "Inside"];
+
+/// The entry points of `Gamma` for the same four cases.
+const GAMMA_POINTS: [Name; 4] = ["Initial", "Last", "Skip", "Skip"];
+
+/// Returns `vertex` with the four rules of the event kind `kind` that go to the
+/// submachine state `state` through an entry point. The guard bits `GUARD_C` and
+/// `GUARD_D` select the entry point: `points` lists the choice for both bits, for
+/// `GUARD_C` only, for `GUARD_D` only, and for none.
+fn through(vertex: Vertex, kind: u32, state: Name, points: [Name; 4]) -> Vertex {
+    let both = Condition::of_kind(kind).with_bits_set(GUARD_C | GUARD_D);
+    let only_c = Condition::of_kind(kind)
+        .with_bits_set(GUARD_C)
+        .with_bits_clear(GUARD_D);
+    let only_d = Condition::of_kind(kind)
+        .with_bits_set(GUARD_D)
+        .with_bits_clear(GUARD_C);
+    let neither = Condition::of_kind(kind);
+    let mut vertex = vertex;
+
+    for (when, point) in [both, only_c, only_d, neither].into_iter().zip(points) {
+        vertex = vertex.on(Rule::if_met(
+            when,
+            Answer::Transition(Target::vertex(state).via(point).with_effect("Taken")),
+        ));
+    }
+
+    vertex
+}
+
 /// Returns the description of the child type `Gadget`.
 pub fn gadget() -> Description {
     Description::new(Target::vertex("Region").with_effect("GadgetStart"))
+        .with_entry_point(
+            "Initial",
+            Target::vertex("Region").with_effect("GadgetStart"),
+        )
+        .with_entry_point(
+            "Inside",
+            Target::vertex("Leaf")
+                .with_data(Data::Fixed(7))
+                .with_effect("Entered"),
+        )
+        .with_entry_point("Region", Target::vertex("Region").with_effect("Entered"))
+        .with_entry_point("Recall", Target::history("Region").with_effect("Entered"))
+        .with_entry_point("Parked", Target::vertex("Rest").with_effect("Entered"))
+        .with_entry_point("Done", Target::vertex("Finished").with_effect("Entered"))
         .with(
             Vertex::composite(
                 "Region",
@@ -94,6 +144,9 @@ pub fn gadget() -> Description {
 /// Returns the description of the child type `Mini`.
 pub fn mini() -> Description {
     Description::new(Target::vertex("Bit").with_effect("MiniStart"))
+        .with_entry_point("Initial", Target::vertex("Bit").with_effect("MiniStart"))
+        .with_entry_point("Skip", Target::vertex("Byte").with_effect("Entered"))
+        .with_entry_point("Last", Target::vertex("Over").with_effect("Entered"))
         .with(
             Vertex::simple("Bit")
                 .with_entry()
@@ -117,46 +170,48 @@ pub fn mini() -> Description {
 /// Returns the description of the parent. The parent has a recovery function
 /// if `recovers` is `true`.
 pub fn description(recovers: bool) -> Description {
+    let idle = Vertex::simple("Idle")
+        .with_entry()
+        .with_exit()
+        .on(Rule::on_kind(GO_ALPHA, go("Alpha", "Taken")))
+        .on(Rule::on_kind(GO_BETA, go("Beta", "Taken")))
+        .on(Rule::on_kind(GO_GAMMA, go("Gamma", "Taken")))
+        .on(Rule::on_kind(CLUSTER, go("Group", "Taken")))
+        .on(Rule::on_kind(RECALL, recall("Group")))
+        .on(Rule::on_kind(PING, Answer::Handled));
+    let idle = through(idle, VIA_ALPHA, "Alpha", ALPHA_POINTS);
+    let idle = through(idle, VIA_BETA, "Beta", BETA_POINTS);
+    let idle = through(idle, VIA_GAMMA, "Gamma", GAMMA_POINTS);
+    let group = Vertex::composite("Group", Target::vertex("Held").with_effect("GroupInitial"))
+        .with_history(HistoryKind::Shallow, None)
+        .with_entry()
+        .with_exit()
+        .on(Rule::on_kind(HOME, go("Idle", "Left")))
+        .on(Rule::on_kind(GO_BETA, go("Beta", "Taken")))
+        .on(Rule::on_kind(GO_GAMMA, go("Gamma", "Taken")))
+        .on(Rule::on_kind(
+            SETTLE,
+            Answer::LocalTransition(Target::vertex("Held").with_effect("Taken")),
+        ))
+        .on(Rule::if_met(
+            Condition::of_kind(PING).with_bits_set(GUARD_B),
+            Answer::Handled,
+        ));
+    let group = through(group, VIA_BETA, "Beta", BETA_POINTS);
+    let held = Vertex::simple("Held")
+        .inside("Group")
+        .with_entry()
+        .with_exit()
+        .on(Rule::on_kind(GO_ALPHA, go("Alpha", "Taken")))
+        .on(Rule::if_met(
+            Condition::of_kind(PING).with_bits_set(GUARD_A),
+            Answer::Handled,
+        ));
+    let held = through(held, VIA_ALPHA, "Alpha", ALPHA_POINTS);
     let description = Description::new(Target::vertex("Idle").with_effect("Start"))
-        .with(
-            Vertex::simple("Idle")
-                .with_entry()
-                .with_exit()
-                .on(Rule::on_kind(GO_ALPHA, go("Alpha", "Taken")))
-                .on(Rule::on_kind(GO_BETA, go("Beta", "Taken")))
-                .on(Rule::on_kind(GO_GAMMA, go("Gamma", "Taken")))
-                .on(Rule::on_kind(CLUSTER, go("Group", "Taken")))
-                .on(Rule::on_kind(RECALL, recall("Group")))
-                .on(Rule::on_kind(PING, Answer::Handled)),
-        )
-        .with(
-            Vertex::composite("Group", Target::vertex("Held").with_effect("GroupInitial"))
-                .with_history(HistoryKind::Shallow, None)
-                .with_entry()
-                .with_exit()
-                .on(Rule::on_kind(HOME, go("Idle", "Left")))
-                .on(Rule::on_kind(GO_BETA, go("Beta", "Taken")))
-                .on(Rule::on_kind(GO_GAMMA, go("Gamma", "Taken")))
-                .on(Rule::on_kind(
-                    SETTLE,
-                    Answer::LocalTransition(Target::vertex("Held").with_effect("Taken")),
-                ))
-                .on(Rule::if_met(
-                    Condition::of_kind(PING).with_bits_set(GUARD_B),
-                    Answer::Handled,
-                )),
-        )
-        .with(
-            Vertex::simple("Held")
-                .inside("Group")
-                .with_entry()
-                .with_exit()
-                .on(Rule::on_kind(GO_ALPHA, go("Alpha", "Taken")))
-                .on(Rule::if_met(
-                    Condition::of_kind(PING).with_bits_set(GUARD_A),
-                    Answer::Handled,
-                )),
-        )
+        .with(idle)
+        .with(group)
+        .with(held)
         .with(
             Vertex::submachine("Alpha", gadget(), gadget_kinds())
                 .inside("Group")

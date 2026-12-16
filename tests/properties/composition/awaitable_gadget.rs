@@ -9,7 +9,9 @@
 use sotu::prelude::*;
 
 use super::description::gadget as description;
-use super::{Effect, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_REACH, G_STEP, G_STOP, GadgetInput};
+use super::{
+    Effect, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_REACH, G_STEP, G_STOP, GadgetEntry, GadgetInput,
+};
 use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_D, Log, Slot};
 use crate::model::{Call, Configuration, Name};
 use crate::subject::configuration_of;
@@ -25,6 +27,7 @@ pub(crate) struct Gadget;
     effect = Effect,
     error = Fault,
     recovery = recover,
+    entry_point = GadgetEntry,
     visibility = pub(crate),
 )]
 impl Gadget {
@@ -169,6 +172,21 @@ impl Gadget {
         log.note_paused(Call::recovery()).await;
 
         Target::from(State::Rest).with(Effect::Recovered)
+    }
+
+    #[entry_point]
+    fn enter(entry: GadgetEntry) -> Target<Self> {
+        match entry {
+            GadgetEntry::Initial => Target::from(CompositeState::Region).with(Effect::GadgetStart),
+            GadgetEntry::Inside => Target::from(State::Leaf {
+                slot: Slot::new("Leaf", 7),
+            })
+            .with(Effect::Entered),
+            GadgetEntry::Region => Target::from(CompositeState::Region).with(Effect::Entered),
+            GadgetEntry::Recall => Target::history(CompositeState::Region).with(Effect::Entered),
+            GadgetEntry::Parked => Target::from(State::Rest).with(Effect::Entered),
+            GadgetEntry::Done => Target::from(State::Finished).with(Effect::Entered),
+        }
     }
 }
 
