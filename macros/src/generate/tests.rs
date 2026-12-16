@@ -2960,22 +2960,33 @@ fn machine_with_submachine_states_only_in_the_top_region_keeps_the_default_paren
 }
 
 #[test]
-fn state_has_one_function_for_each_submachine_state_that_returns_its_default_entry() {
+fn state_has_two_functions_for_each_submachine_state_that_return_its_entries() {
     let file = generate_with("initial = State::Idle", SUBMACHINE);
     let constructors = inherent_impls(&file)
         .into_iter()
         .find(|block| block.self_ty.to_token_stream().to_string() == "State")
         .expect("the output has an inherent impl of `State`");
+    let by_default = |variant: &str| {
+        format!(
+            "{{ :: sotu :: __private :: Target :: submachine \
+             (SubmachineEntry :: {variant} (:: core :: option :: Option :: None) ,) }}"
+        )
+    };
+    let through = |variant: &str| {
+        format!(
+            "{{ :: sotu :: __private :: Target :: submachine \
+             (SubmachineEntry :: {variant} (:: core :: option :: Option :: Some (entry_point)) ,) }}"
+        )
+    };
 
     assert_eq!(
         function_bodies(constructors),
-        ["Loading", "Unloading"].map(|variant| (
-            variant.to_lowercase(),
-            format!(
-                "{{ :: sotu :: __private :: Target :: submachine \
-                 (SubmachineEntry :: {variant} (:: core :: option :: Option :: None) ,) }}"
-            )
-        ))
+        [
+            ("loading".to_owned(), by_default("Loading")),
+            ("loading_via".to_owned(), through("Loading")),
+            ("unloading".to_owned(), by_default("Unloading")),
+            ("unloading_via".to_owned(), through("Unloading")),
+        ]
     );
     assert!(constructors.items.iter().all(|item| matches!(
         item,
@@ -2985,6 +2996,77 @@ fn state_has_one_function_for_each_submachine_state_that_returns_its_default_ent
                     == "-> :: sotu :: __private :: Target < Washer >"
                 && item.attrs.iter().any(|attribute| attribute.path().is_ident("doc"))
     )));
+}
+
+#[test]
+fn function_with_the_suffix_via_takes_the_entry_point_of_the_child_by_value() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let constructors = inherent_impls(&file)
+        .into_iter()
+        .find(|block| block.self_ty.to_token_stream().to_string() == "State")
+        .expect("the output has an inherent impl of `State`");
+    let parameters: Vec<_> = constructors
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident.to_string().ends_with("_via") => Some((
+                item.sig.ident.to_string(),
+                item.sig
+                    .inputs
+                    .iter()
+                    .map(|input| input.to_token_stream().to_string())
+                    .collect::<Vec<_>>(),
+            )),
+            _ => None,
+        })
+        .collect();
+    let entry_point =
+        "entry_point : < door :: Door as :: sotu :: __private :: Machine > :: EntryPoint";
+
+    assert_eq!(
+        parameters,
+        [
+            ("loading_via".to_owned(), vec![entry_point.to_owned()]),
+            ("unloading_via".to_owned(), vec![entry_point.to_owned()]),
+        ]
+    );
+    assert!(constructors.items.iter().all(|item| match item {
+        ImplItem::Fn(item) if item.sig.ident.to_string().ends_with("_via") => {
+            item.attrs.iter().any(|attribute| {
+                attribute
+                    .to_token_stream()
+                    .to_string()
+                    .starts_with("# [allow (dead_code")
+            })
+        }
+        _ => true,
+    }));
+}
+
+#[test]
+fn function_with_the_suffix_via_of_a_raw_function_name_has_no_prefix() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(machine = door::Door, field = front)]
+            fn r#type(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let constructors = inherent_impls(&file)
+        .into_iter()
+        .find(|block| block.self_ty.to_token_stream().to_string() == "State")
+        .expect("the output has an inherent impl of `State`");
+
+    assert_eq!(
+        function_bodies(constructors)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>(),
+        ["r#type", "type_via"]
+    );
 }
 
 #[test]

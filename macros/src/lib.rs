@@ -291,7 +291,11 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// not select where the child starts. The child runs its own initial
 /// transition, with its own history. The associated function of `State` with
 /// the name of the function gives the same target without a value, as in
-/// `State::loading()`.
+/// `State::loading()`. The associated function with the suffix `_via` takes an
+/// entry point of the child and gives the target that enters the child through
+/// it, as in `State::loading_via(child::Entry::Ajar)`. The machine runs the
+/// entry behavior of the submachine state first. Then it runs the entry point
+/// function of the child and the transition that the function returns.
 ///
 /// The parent keeps the history of the child in a hidden field of its
 /// `History`. The history of the child lasts as long as the parent lives.
@@ -300,8 +304,7 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// into the error of the parent. The innermost machine that selected the
 /// failing transition and has a recovery function recovers.
 ///
-/// The keys `exit_point`, `events` and `context` and the targets that name an
-/// entry point of the child are not available.
+/// The keys `exit_point`, `events` and `context` are not available.
 ///
 /// The attribute has meaning only in an `impl` block that has
 /// [`state_machine`]. That attribute reads and removes it. If the block has no
