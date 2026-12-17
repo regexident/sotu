@@ -8,8 +8,9 @@
 //! and `submachine_completed`, and the operations are [`dispatch`], [`enter`],
 //! [`exit`] and [`completed`], in this order.
 //!
-//! Each operation runs the functions of the engine of the child, on the field,
-//! the configuration and the history that the parent lends. The child does not
+//! Each operation runs the functions of the engine of the child, on the data and
+//! the history in the field that the parent lends, and on the configuration
+//! that the parent lends. The child does not
 //! know that it is a submachine, so a child that has its own submachine states
 //! works in the same way, at any depth.
 //!
@@ -20,7 +21,7 @@
 use crate::blocking::{Behavior, driver};
 use crate::planner::completed as completed_leaf;
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, report};
-use crate::{EventMap, Machine, Never};
+use crate::{EventMap, Machine, Never, Submachine};
 
 // uml[impl sm.core.submachine-state]
 // uml[impl sm.sub.submachine-reference]
@@ -29,11 +30,10 @@ use crate::{EventMap, Machine, Never};
 ///
 /// The parent has one binding for each submachine state, also if two submachine
 /// states have a child of the same type. A binding names the child and gives
-/// the operations access to the three parts of the submachine state that the
-/// parent keeps: the field with the data of the child, the history of the child
-/// in the history store of the parent, and the context. It also holds the entry
-/// behavior and the exit behavior of the submachine state itself, which run in
-/// the parent.
+/// the operations access to the parts of the submachine state that the parent
+/// keeps: the field that holds the data and the history of the child, and the
+/// context. It also holds the entry behavior and the exit behavior of the
+/// submachine state itself, which run in the parent.
 ///
 /// The error type of the parent must be a type that the error type of the child
 /// converts into with [`From`]. The operations require this.
@@ -56,16 +56,18 @@ pub trait Binding<P: Behavior> {
     /// types can name a map of its own.
     type Events: EventMap<P::Event, <Self::Child as Machine>::Event>;
 
-    // sotu[impl submachine.field]
-    /// Returns the field of the parent that holds the data of the child.
+    // sotu[impl submachine.field+2]
+    /// Returns the field of the parent that holds the submachine.
     ///
     /// Each submachine state has its own field. The field lives as long as the
-    /// parent, so it keeps its data while the child is not active.
-    fn machine(parent: &mut P) -> &mut Self::Child;
+    /// parent. It holds the data of the child and the history of its composite
+    /// states, so the child keeps both while its submachine state is not active.
+    fn submachine(parent: &P) -> &Submachine<Self::Child>;
 
-    /// Returns the part of the history store of the parent that belongs to the
-    /// child.
-    fn history(history: &mut P::History) -> &mut <Self::Child as Machine>::History;
+    /// Returns the field of the parent that holds the submachine, for a change.
+    ///
+    /// The function returns the field that [`Binding::submachine`] returns.
+    fn submachine_mut(parent: &mut P) -> &mut Submachine<Self::Child>;
 
     // sotu[related submachine.context]
     /// Returns the context that the child receives for one operation.
@@ -176,7 +178,7 @@ where
 pub fn dispatch<B, P>(
     parent: &mut P,
     leaf: &mut Option<P::State>,
-    history: &mut P::History,
+    _history: &mut P::History,
     event: P::Event,
     context: &mut P::Context<'_, '_>,
 ) -> Result<Dispatched<P>, DispatchFailure<P>>
@@ -191,13 +193,10 @@ where
     };
 
     let mut child = leaf.take().and_then(B::leaf);
-    let stepped = driver::step(
-        B::machine(parent),
-        &mut child,
-        B::history(history),
-        event,
-        B::context(context),
-    );
+    let Submachine {
+        machine, history, ..
+    } = B::submachine_mut(parent);
+    let stepped = driver::step(machine, &mut child, history, event, B::context(context));
 
     *leaf = child.map(B::state);
 
@@ -254,7 +253,7 @@ where
 pub fn enter<B, P>(
     parent: &mut P,
     entry_point: Option<<B::Child as Machine>::EntryPoint>,
-    history: &mut P::History,
+    _history: &mut P::History,
     context: &mut P::Context<'_, '_>,
 ) -> Result<Entered<P>, EnterFailure<P>>
 where
@@ -265,8 +264,11 @@ where
     B::entry(parent, context).map_err(EnterFailure::Execution)?;
 
     let mut leaf = None;
-    let child = B::machine(parent);
-    let child_history = B::history(history);
+    let Submachine {
+        machine: child,
+        history: child_history,
+        ..
+    } = B::submachine_mut(parent);
     let child_context = B::context(context);
 
     let result = driver::initialize(child, &mut leaf, child_history, entry_point, child_context)
@@ -296,7 +298,7 @@ where
 pub fn exit<B, P>(
     parent: &mut P,
     leaf: &mut Option<P::State>,
-    history: &mut P::History,
+    _history: &mut P::History,
     context: &mut P::Context<'_, '_>,
 ) -> Result<(), P::Error>
 where
@@ -306,12 +308,11 @@ where
 {
     let mut child = leaf.take().and_then(B::leaf);
 
-    driver::exit_all(
-        B::machine(parent),
-        &mut child,
-        B::history(history),
-        B::context(context),
-    )?;
+    let Submachine {
+        machine, history, ..
+    } = B::submachine_mut(parent);
+
+    driver::exit_all(machine, &mut child, history, B::context(context))?;
 
     B::exit(parent, context)
 }

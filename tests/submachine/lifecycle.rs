@@ -32,7 +32,7 @@ fn a_parent_names_the_event_map_of_each_submachine_state() {
 // MARK: Distinct instantiation
 
 // uml[verify sm.sub.distinct-instantiation]
-// sotu[verify submachine.field]
+// sotu[verify submachine.field+2]
 #[test]
 fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
     let mut machine = started();

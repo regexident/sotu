@@ -19,18 +19,19 @@
 //! The parent keeps these parts of a submachine state, and the child keeps
 //! nothing outside of them:
 //!
-//! - The data of the child is a field of the parent. The field lives as long as
-//!   the parent, so it keeps its data while the child is not active.
+//! - The data and the history of the child are in a field of the parent. The
+//!   field has the type [`Submachine`]. It lives as long as the parent, so it
+//!   keeps the data and the history while the child is not active.
 //! - The configuration of the child is in the variant of the submachine state.
 //!   The variant holds the leaf of the child, or an `Option` of it if the
 //!   parent wants a variant for a target that holds no leaf. A transition to a
 //!   submachine state enters the child by default or through an entry point of
 //!   the child. In both cases it ignores the leaf that the variant holds. The
 //!   binding turns the variant into the leaf of the child and back.
-//! - The history of the child is a part of the history store of the parent.
 //!
-//! Two submachine states of one parent have separate fields, configurations
-//! and histories, also if their children have the same type.
+//! Two submachine states of one parent have separate fields and configurations,
+//! also if their children have the same type. The history store of the parent
+//! holds the history of the composite states of the parent only.
 //!
 //! # Events, errors and context
 //!
@@ -71,7 +72,7 @@
 //! use core::marker::PhantomData;
 //!
 //! use sotu::submachine::blocking::Binding;
-//! use sotu::{EventMap, Never, awaitable, blocking};
+//! use sotu::{EventMap, Never, Submachine, awaitable, blocking};
 //!
 //! struct Map;
 //!
@@ -96,11 +97,11 @@
 //!     type Child = C;
 //! #   type Events = Map;
 //! #
-//! #   fn machine(_parent: &mut P) -> &mut C {
+//! #   fn submachine(_parent: &P) -> &Submachine<C> {
 //! #       loop {}
 //! #   }
 //! #
-//! #   fn history(_history: &mut P::History) -> &mut C::History {
+//! #   fn submachine_mut(_parent: &mut P) -> &mut Submachine<C> {
 //! #       loop {}
 //! #   }
 //! #
@@ -126,7 +127,7 @@
 //! use core::marker::PhantomData;
 //!
 //! use sotu::submachine::blocking::Binding;
-//! use sotu::{EventMap, Never, blocking};
+//! use sotu::{EventMap, Never, Submachine, blocking};
 //!
 //! struct Map;
 //!
@@ -151,11 +152,11 @@
 //!     type Child = C;
 //! #   type Events = Map;
 //! #
-//! #   fn machine(_parent: &mut P) -> &mut C {
+//! #   fn submachine(_parent: &P) -> &Submachine<C> {
 //! #       loop {}
 //! #   }
 //! #
-//! #   fn history(_history: &mut P::History) -> &mut C::History {
+//! #   fn submachine_mut(_parent: &mut P) -> &mut Submachine<C> {
 //! #       loop {}
 //! #   }
 //! #

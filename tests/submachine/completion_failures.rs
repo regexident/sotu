@@ -3,7 +3,7 @@
 //! The parent returns the error of the completion function. The submachine
 //! state stays active and holds the leaf that the child entered last.
 
-use sotu::Failure;
+use sotu::{Failure, Submachine};
 
 use super::child::{self, Child, Input as ChildInput};
 use super::parent::{Error, Input, Parent, State};
@@ -12,10 +12,10 @@ use super::{init, run, send};
 /// Returns a parent whose child fails in the completion function of `state`.
 fn failing_in(state: child::State) -> Parent {
     Parent {
-        dock_a: Child {
+        dock_a: Submachine::new(Child {
             fail_completion: Some(state),
             ..Child::default()
-        },
+        }),
         ..Parent::default()
     }
 }

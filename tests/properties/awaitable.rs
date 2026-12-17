@@ -166,7 +166,11 @@ where
             log,
             description,
         } = self;
-        let machine = machine.into_inner();
+        let mut machine = machine.into_inner();
+
+        // The child of a submachine state keeps its history in its field, and a
+        // re-creation has no history.
+        machine.reset_submachines();
 
         // The old leaf dropped its data, which the model does not report for a
         // re-creation.

@@ -647,7 +647,7 @@ mod submachine {
     /// Running: submachine state of Valve
     /// ```
     struct Plant {
-        valve: Valve,
+        valve: sotu::Submachine<Valve>,
     }
 
     #[state_machine(initial = State::Idle, visibility = pub(self))]
@@ -698,7 +698,11 @@ mod submachine {
     }
 
     pub(super) fn benchmark(criterion: &mut Criterion) {
-        let mut machine = Plant { valve: Valve }.state_machine().init(&mut ());
+        let mut machine = Plant {
+            valve: sotu::Submachine::new(Valve),
+        }
+        .state_machine()
+        .init(&mut ());
 
         assert_eq!(run(&mut machine, &EVENTS), RESPONSES);
         assert!(matches!(machine.state(), Some(State::Idle)));

@@ -6,7 +6,7 @@ use sotu::prelude::*;
 use sotu::submachine::awaitable;
 use sotu::submachine::awaitable::Binding;
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{Probe, StateKind, StateNode, SubEvent};
+use sotu::{Probe, StateKind, StateNode, SubEvent, Submachine};
 
 use super::{Log, inner};
 use crate::pending::suspend;
@@ -50,7 +50,7 @@ pub enum State {
 /// The data of the middle machine. It owns the machine of its submachine state.
 #[derive(Default, Debug)]
 pub struct Middle {
-    pub inner: inner::Inner,
+    pub inner: Submachine<inner::Inner>,
     /// The machine has a recovery function that enters `Resting`.
     pub recoverable: bool,
     /// The error that the recovery function received.
@@ -63,12 +63,12 @@ impl Binding<Middle> for Nested {
     type Child = inner::Inner;
     type Events = Probe;
 
-    fn machine(parent: &mut Middle) -> &mut inner::Inner {
-        &mut parent.inner
+    fn submachine(parent: &Middle) -> &Submachine<inner::Inner> {
+        &parent.inner
     }
 
-    fn history(history: &mut ()) -> &mut () {
-        history
+    fn submachine_mut(parent: &mut Middle) -> &mut Submachine<inner::Inner> {
+        &mut parent.inner
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
@@ -130,6 +130,10 @@ impl Machine for Middle {
 
     fn choice_parent(choice: &Never) -> Option<Never> {
         match *choice {}
+    }
+
+    fn reset_submachines(&mut self) {
+        Submachine::reset(&mut self.inner);
     }
 }
 

@@ -9,11 +9,12 @@
 //! - the two functions that return such a target, as associated functions of
 //!   `State`: one for the default entry of the child, and one with the suffix
 //!   `_via` for an entry point of the child
-//! - a field of the hidden type `History` that holds the history of the child
 //! - a hidden unit type that implements the `Binding` of the library for the
 //!   state
 //! - one arm in each function of `Behavior` that runs an operation on the
 //!   child, and two arms in the function that enters it
+//! - one call of `Submachine::reset` for the field of the state in the function
+//!   `reset_submachines` of `Machine`
 //!
 //! A submachine state without a child has no `machine` or no `field`. The
 //! analysis reports it, and the generator writes only its variant of `State`.
@@ -37,13 +38,10 @@ use super::{
 };
 use crate::analyze::{Mode, Model, State, Submachine};
 
-/// A submachine state that has a child, with its number among them.
+/// A submachine state that has a child.
 pub(super) struct Bound<'model> {
     pub(super) state: &'model State,
     pub(super) child: &'model Submachine,
-
-    /// The position of the state among the submachine states that have a child.
-    pub(super) number: usize,
 }
 
 /// Returns the submachine states that have a child, in source order.
@@ -51,12 +49,11 @@ pub(super) fn bound(model: &Model) -> Vec<Bound<'_>> {
     model
         .states
         .iter()
-        .filter_map(|state| state.submachine.as_ref().map(|child| (state, child)))
-        .enumerate()
-        .map(|(number, (state, child))| Bound {
-            state,
-            child,
-            number,
+        .filter_map(|state| {
+            state
+                .submachine
+                .as_ref()
+                .map(|child| Bound { state, child })
         })
         .collect()
 }
@@ -69,12 +66,6 @@ pub(super) fn any(model: &Model) -> bool {
 /// Returns the place of the value of the key `machine`.
 fn place(child: &Submachine) -> Span {
     child.machine.span()
-}
-
-/// Returns the name of the field of `History` that holds the history of the
-/// child of the submachine state with the number `number`.
-fn slot(number: usize) -> Ident {
-    Ident::new(&format!("submachine_{number}"), Span::call_site())
 }
 
 /// Returns the name of the unit type that implements `Binding` for `state`.
@@ -160,6 +151,49 @@ pub(super) fn entry_type(model: &Model) -> Option<TokenStream> {
         #[doc(hidden)]
         #visibility enum SubmachineEntry {
             #(#variants,)*
+        }
+    })
+}
+
+/// Generates the items of the impl of `Machine` that belong to submachine
+/// states: the methods `submachine_parent` and `reset_submachines`.
+pub(super) fn machine_items(model: &Model) -> TokenStream {
+    let parent = entry_parent(model);
+    let reset = reset_submachines(model);
+
+    quote! {
+        #parent
+
+        #reset
+    }
+}
+
+/// Generates the method `reset_submachines` of `Machine`, or `None` if the
+/// machine has no submachine state with a child. The default method does
+/// nothing.
+///
+/// The method calls `Submachine::reset` on the field of each submachine state.
+/// The engine calls it before the initial transition of a root machine. It
+/// cannot find the fields from the configuration, because a reset has to clear
+/// also the field of a submachine state that is not active. The call has the
+/// span of the field, so that the compiler reports a field that has another
+/// type than `Submachine` of the child there.
+pub(super) fn reset_submachines(model: &Model) -> Option<TokenStream> {
+    let bound = bound(model);
+
+    if bound.is_empty() {
+        return None;
+    }
+
+    let resets = bound.iter().map(|bound| {
+        let field = &bound.child.field;
+
+        quote_spanned!(field.span()=> ::sotu::__private::Submachine::reset(&mut self.#field);)
+    });
+
+    Some(quote! {
+        fn reset_submachines(&mut self) {
+            #(#resets)*
         }
     })
 }
@@ -269,36 +303,6 @@ pub(super) fn entry_functions(model: &Model) -> Option<TokenStream> {
     })
 }
 
-// MARK: History
-
-/// Returns the declaration of the field of `History` for each submachine state
-/// with a child. The field holds the history of the child.
-pub(super) fn history_fields(model: &Model) -> Vec<TokenStream> {
-    bound(model)
-        .iter()
-        .map(|bound| {
-            let field = slot(bound.number);
-            let ty = child_type(bound.child, "History");
-
-            quote!(#field: #ty)
-        })
-        .collect()
-}
-
-/// Returns the initial value of the field of `History` for each submachine
-/// state with a child: the default history of the child.
-pub(super) fn history_defaults(model: &Model) -> Vec<TokenStream> {
-    bound(model)
-        .iter()
-        .map(|bound| {
-            let field = slot(bound.number);
-            let ty = child_type(bound.child, "History");
-
-            quote_spanned!(place(bound.child)=> #field: <#ty as ::core::default::Default>::default())
-        })
-        .collect()
-}
-
 // MARK: Binding
 
 /// The tokens in which the blocking and the awaitable `Binding` differ.
@@ -340,16 +344,16 @@ pub(super) fn bindings(model: &Model) -> TokenStream {
     tokens
 }
 
-// sotu[impl submachine.field]
+// sotu[impl submachine.field+2]
 // uml[impl sm.sub.distinct-instantiation]
 // sotu[impl submachine.events]
 // sotu[impl submachine.modes]
 /// Generates the unit type of one submachine state and its impl of `Binding`.
 ///
-/// The function `machine` returns the field that the key `field` names, so that
-/// each submachine state owns its child for the whole life of the parent, also
-/// if two states have the same child type. The function `history` returns the
-/// field of `History` of the state. The type `Events` is the map that reads the
+/// The functions `submachine` and `submachine_mut` return the field that the key
+/// `field` names, so that each submachine state owns its child for the whole
+/// life of the parent, also if two states have the same child type. The field
+/// holds the data and the history of the child. The type `Events` is the map that reads the
 /// events of the parent, and the child needs a parent that carries its events.
 /// The child has to be a machine of the mode of the parent or, in an awaitable
 /// parent, a blocking machine. The `Binding` of the mode requires it.
@@ -366,9 +370,7 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
     let self_type = &model.item.self_ty;
     let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
     let state = state_path(model);
-    let history_type = history::history_path(model);
-    let slot = slot(bound.number);
-    let child_history = child_type(bound.child, "History");
+    let submachine = quote_spanned!(span=> ::sotu::__private::Submachine<#machine>);
     let child_state = child_type(bound.child, "State");
     let child_context = child_type_with(bound.child, "Context", quote!(<'ctx, 'data>));
     let parent_context = quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>);
@@ -385,14 +387,12 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
             type Child = #machine;
             type Events = #probe;
 
-            fn machine(parent: &mut #self_type) -> &mut Self::Child {
-                &mut parent.#field
+            fn submachine(parent: &#self_type) -> &#submachine {
+                &parent.#field
             }
 
-            fn history(
-                history: &mut #history_type,
-            ) -> &mut #child_history {
-                &mut history.#slot
+            fn submachine_mut(parent: &mut #self_type) -> &mut #submachine {
+                &mut parent.#field
             }
 
             fn context<'a, 'ctx, 'data: 'ctx>(

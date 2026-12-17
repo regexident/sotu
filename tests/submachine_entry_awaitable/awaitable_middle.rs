@@ -8,7 +8,7 @@ use sotu::awaitable::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::awaitable::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
+use sotu::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode, Submachine};
 
 use crate::pending::suspend;
 use crate::{Log, awaitable_inner as inner};
@@ -17,7 +17,7 @@ pub use crate::blocking_middle::{Choice, Composite, Entry, Error, History, Point
 
 #[derive(Default, Debug)]
 pub struct Middle {
-    pub inner: inner::Inner,
+    pub inner: Submachine<inner::Inner>,
     /// The completion function of `Core` fails.
     pub fail_completion: bool,
     /// The machine has a recovery function that enters `Done`.
@@ -64,6 +64,10 @@ impl Machine for Middle {
         match choice {
             Choice::Route => None,
         }
+    }
+
+    fn reset_submachines(&mut self) {
+        Submachine::reset(&mut self.inner);
     }
 }
 
@@ -311,12 +315,12 @@ impl Binding<Middle> for Slot {
     type Child = inner::Inner;
     type Events = Silent;
 
-    fn machine(parent: &mut Middle) -> &mut inner::Inner {
-        &mut parent.inner
+    fn submachine(parent: &Middle) -> &Submachine<inner::Inner> {
+        &parent.inner
     }
 
-    fn history(history: &mut History) -> &mut () {
-        &mut history.slot
+    fn submachine_mut(parent: &mut Middle) -> &mut Submachine<inner::Inner> {
+        &mut parent.inner
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {

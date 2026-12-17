@@ -25,7 +25,7 @@ pub(crate) struct Mini;
     error = Fault,
     entry_point = MiniEntry,
     visibility = pub(crate),
-    derive(Clone),
+    derive(Clone, Debug),
 )]
 impl Mini {
     #[state(entry = enter_bit, exit = leave_bit)]

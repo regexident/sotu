@@ -127,7 +127,7 @@ macro_rules! hall {
             /// A hall that owns a door.
             #[derive(Default, Debug)]
             pub(crate) struct Hall {
-                pub(crate) door: Door,
+                pub(crate) door: sotu::Submachine<Door>,
             }
 
             #[state_machine(

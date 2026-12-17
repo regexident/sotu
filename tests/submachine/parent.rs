@@ -20,6 +20,7 @@ use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{
     CompositeNode, EventMap, HistoryKind, HistoryStore, Probe, StateKind, StateNode, SubEvent,
+    Submachine,
 };
 
 use super::child::{self, Child};
@@ -117,15 +118,13 @@ pub enum Composite {
 #[derive(Default, Clone, Eq, PartialEq, Debug)]
 pub struct History {
     pub group: Option<State>,
-    pub dock_a: child::History,
-    pub dock_b: child::History,
 }
 
 /// The parent. It owns one child for each submachine state.
 #[derive(Default, Debug)]
 pub struct Parent {
-    pub dock_a: Child,
-    pub dock_b: Child,
+    pub dock_a: Submachine<Child>,
+    pub dock_b: Submachine<Child>,
     /// The parent has a recovery function that enters `Idle`.
     pub recoverable: bool,
     /// The error that the recovery function received.
@@ -162,6 +161,11 @@ impl Machine for Parent {
             Entry::DockA => Some(Composite::Group),
             Entry::DockB => None,
         }
+    }
+
+    fn reset_submachines(&mut self) {
+        Submachine::reset(&mut self.dock_a);
+        Submachine::reset(&mut self.dock_b);
     }
 }
 
@@ -217,12 +221,12 @@ impl Binding<Parent> for DockA {
     type Child = Child;
     type Events = Probe;
 
-    fn machine(parent: &mut Parent) -> &mut Child {
-        &mut parent.dock_a
+    fn submachine(parent: &Parent) -> &Submachine<Child> {
+        &parent.dock_a
     }
 
-    fn history(history: &mut History) -> &mut child::History {
-        &mut history.dock_a
+    fn submachine_mut(parent: &mut Parent) -> &mut Submachine<Child> {
+        &mut parent.dock_a
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(
@@ -261,12 +265,12 @@ impl Binding<Parent> for DockB {
     type Child = Child;
     type Events = MapB;
 
-    fn machine(parent: &mut Parent) -> &mut Child {
-        &mut parent.dock_b
+    fn submachine(parent: &Parent) -> &Submachine<Child> {
+        &parent.dock_b
     }
 
-    fn history(history: &mut History) -> &mut child::History {
-        &mut history.dock_b
+    fn submachine_mut(parent: &mut Parent) -> &mut Submachine<Child> {
+        &mut parent.dock_b
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(

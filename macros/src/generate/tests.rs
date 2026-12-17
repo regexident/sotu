@@ -3070,36 +3070,16 @@ fn function_with_the_suffix_via_of_a_raw_function_name_has_no_prefix() {
 }
 
 #[test]
-fn history_type_holds_the_history_of_the_child_of_each_submachine_state() {
+fn history_of_a_machine_with_submachine_states_and_no_composite_history_is_the_unit_type() {
     let file = generate_with("initial = State::Idle", SUBMACHINE);
-    let history = struct_named(&file, "History").expect("the output has the type `History`");
-    let default = impl_of(&file, ":: core :: default :: Default");
-    let default_history = "< < door :: Door as :: sotu :: __private :: Machine > :: History \
-                           as :: core :: default :: Default > :: default ()";
-    let expected = format!(
-        "{{ Self {{ submachine_0 : {default_history} , submachine_1 : {default_history} , }} }}"
-    );
 
-    assert_eq!(
-        history
-            .fields
+    assert!(struct_named(&file, "History").is_none());
+    assert_eq!(history_type(&file), "()");
+    assert!(
+        trait_impls(&file)
             .iter()
-            .map(|field| (
-                field
-                    .ident
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
-                field.ty.to_token_stream().to_string()
-            ))
-            .collect::<Vec<_>>(),
-        ["submachine_0", "submachine_1"].map(|name| (
-            name.to_owned(),
-            "< door :: Door as :: sotu :: __private :: Machine > :: History".to_owned()
-        ))
+            .all(|(path, _)| !path.contains("HistoryStore"))
     );
-    assert_eq!(history_type(&file), "History");
-    assert_eq!(function_bodies(default), [("default".to_owned(), expected)]);
 }
 
 #[test]
@@ -3110,24 +3090,7 @@ fn history_of_a_submachine_state_does_not_make_the_state_type_derive_clone() {
 }
 
 #[test]
-fn history_store_of_a_machine_without_composite_history_records_nothing() {
-    let file = generate_with("initial = State::Idle", SUBMACHINE);
-    let store = impl_of(&file, ":: sotu :: __private :: HistoryStore < Washer >");
-
-    assert_eq!(
-        function_bodies(store),
-        [
-            ("record".to_owned(), "{ }".to_owned()),
-            (
-                "take".to_owned(),
-                "{ :: core :: option :: Option :: None }".to_owned()
-            ),
-        ]
-    );
-}
-
-#[test]
-fn history_type_has_the_slots_of_the_composite_states_before_the_fields_of_the_children() {
+fn history_type_has_a_slot_for_each_composite_state_and_none_for_the_child_of_a_submachine_state() {
     let file = generate_with(
         "initial = State::Idle",
         "impl Washer {
@@ -3149,47 +3112,11 @@ fn history_type_has_the_slots_of_the_composite_states_before_the_fields_of_the_c
             .iter()
             .filter_map(|field| field.ident.as_ref().map(ToString::to_string))
             .collect::<Vec<_>>(),
-        ["slot_0", "submachine_0"]
+        ["slot_0"]
     );
     assert_eq!(
         state_attributes(&file).0,
         ["# [derive (:: core :: clone :: Clone)]"]
-    );
-}
-
-#[test]
-fn history_type_of_a_generic_machine_without_composite_history_keeps_a_marker_for_its_parameters() {
-    let file = generate_with(
-        "initial = State::Idle",
-        "impl<T> Washer<T> {
-            #[state]
-            fn idle(event: &Input, count: &T) -> Outcome<Self> { Handled }
-
-            #[submachine_state(machine = door::Door, field = front)]
-            fn loading(event: &Input) -> Outcome<Self> { Handled }
-        }",
-    );
-    let history = struct_named(&file, "History").expect("the output has the type `History`");
-
-    assert_eq!(
-        history
-            .fields
-            .iter()
-            .map(|field| (
-                field
-                    .ident
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
-                field.ty.to_token_stream().to_string()
-            ))
-            .collect::<Vec<_>>()
-            .last()
-            .cloned(),
-        Some((
-            "marker".to_owned(),
-            ":: core :: marker :: PhantomData < fn () -> State < T > >".to_owned()
-        ))
     );
 }
 
@@ -3260,4 +3187,101 @@ fn submachine_enter_has_no_fallback_arm_if_every_state_is_a_submachine_state() {
     let behavior = impl_of(&file, ":: sotu :: __private :: blocking :: Behavior");
 
     assert!(!body_text(behavior, "submachine_enter").contains("(state)"));
+}
+
+const BINDING: &str = ":: sotu :: __private :: submachine :: blocking :: Binding < Washer >";
+
+/// Returns the impl of `Binding` for the unit type of the submachine state
+/// `variant`.
+fn binding_of<'a>(file: &'a File, variant: &str) -> &'a ItemImpl {
+    let name = format!("{variant}Binding");
+
+    trait_impls(file)
+        .into_iter()
+        .find(|(path, item)| path == BINDING && item.self_ty.to_token_stream().to_string() == name)
+        .map(|(_, item)| item)
+        .unwrap_or_else(|| panic!("the output has no binding for `{variant}`"))
+}
+
+// MARK: Fields
+
+#[test]
+fn binding_returns_the_field_of_its_state_as_a_submachine() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let binding = binding_of(&file, "Loading");
+    let signature = |name: &str| {
+        binding
+            .items
+            .iter()
+            .find_map(|item| match item {
+                ImplItem::Fn(item) if item.sig.ident == name => {
+                    Some(item.sig.to_token_stream().to_string())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("the binding has no function `{name}`"))
+    };
+    let submachine = ":: sotu :: __private :: Submachine < door :: Door >";
+
+    assert_eq!(
+        signature("submachine"),
+        format!("fn submachine (parent : & Washer) -> & {submachine}")
+    );
+    assert_eq!(
+        signature("submachine_mut"),
+        format!("fn submachine_mut (parent : & mut Washer) -> & mut {submachine}")
+    );
+    assert_eq!(body_text(binding, "submachine"), "{ & parent . front }");
+    assert_eq!(
+        body_text(binding, "submachine_mut"),
+        "{ & mut parent . front }"
+    );
+    assert_eq!(
+        body_text(binding_of(&file, "Unloading"), "submachine_mut"),
+        "{ & mut parent . rear }"
+    );
+}
+
+#[test]
+fn binding_has_no_function_that_reaches_the_history_of_the_child() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let names: Vec<String> = binding_of(&file, "Loading")
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ImplItem::Fn(item) => Some(item.sig.ident.to_string()),
+            _ => None,
+        })
+        .collect();
+
+    assert!(
+        !names
+            .iter()
+            .any(|name| name == "history" || name == "machine")
+    );
+}
+
+#[test]
+fn reset_submachines_resets_the_field_of_each_submachine_state_in_source_order() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+
+    assert_eq!(
+        body_text(machine, "reset_submachines"),
+        "{ :: sotu :: __private :: Submachine :: reset (& mut self . front) ; \
+         :: sotu :: __private :: Submachine :: reset (& mut self . rear) ; }"
+    );
+}
+
+#[test]
+fn machine_without_submachine_states_keeps_the_default_reset_of_submachines() {
+    for source in [FLAT, HIERARCHY] {
+        let file = generate_with("initial = State::Idle", source);
+
+        assert!(
+            methods_of(&file, ":: sotu :: __private :: Machine")
+                .iter()
+                .all(|method| method.sig.ident != "reset_submachines")
+        );
+    }
 }

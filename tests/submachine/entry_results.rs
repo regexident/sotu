@@ -6,7 +6,7 @@
 //! result through a value of `State`. These tests reach the same results, with
 //! the same traces, through an entry value.
 
-use sotu::{Failure, Response, Termination};
+use sotu::{Failure, Response, Submachine, Termination};
 
 use super::child::{self, Child};
 use super::parent::{Error, Input, Parent, State};
@@ -80,10 +80,10 @@ fn an_entry_target_enters_a_child_that_is_final_and_has_no_completion_function()
 #[test]
 fn an_entry_target_whose_child_ends_the_machine_ends_the_root_machine() {
     let parent = Parent {
-        dock_a: Child {
+        dock_a: Submachine::new(Child {
             stop_on_completion: true,
             ..Child::default()
-        },
+        }),
         ..Parent::default()
     };
     let (mut machine, _) = init(parent);
@@ -152,10 +152,10 @@ fn a_failing_entry_behavior_of_the_child_fails_the_transition_of_an_entry_target
 #[test]
 fn a_failing_completion_function_of_the_child_keeps_the_entered_leaf_of_an_entry_target() {
     let parent = Parent {
-        dock_a: Child {
+        dock_a: Submachine::new(Child {
             fail_completion: Some(child::State::Leaf),
             ..Child::default()
-        },
+        }),
         ..Parent::default()
     };
     let (mut machine, _) = init(parent);

@@ -304,8 +304,8 @@ macro_rules! machines {
             /// A washer that owns one child for each submachine state.
             #[derive(Default, Debug)]
             pub(crate) struct Washer {
-                pub(crate) door: Door,
-                pub(crate) hatch: Hatch,
+                pub(crate) door: sotu::Submachine<Door>,
+                pub(crate) hatch: sotu::Submachine<Hatch>,
                 /// The error that the recovery function received last.
                 pub(crate) seen: Option<Error>,
             }
@@ -430,7 +430,7 @@ macro_rules! machines {
             /// A dryer that owns one hatch.
             #[derive(Default, Debug)]
             pub(crate) struct Dryer {
-                pub(crate) hatch: Hatch,
+                pub(crate) hatch: sotu::Submachine<Hatch>,
             }
 
             #[state_machine(

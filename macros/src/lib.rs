@@ -272,9 +272,9 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 ///   impl, for each of these types. The compiler reports a parent that does not
 ///   meet one of these rules at this value.
 /// - `field = name`: the field of the machine that holds the child. It has the
-///   type that `machine` names. Each submachine state names its own field, also
-///   if two states have the same child type, so that each state keeps its own
-///   data and history.
+///   type `Submachine<Type>`, where `Type` is the value of `machine`. Each
+///   submachine state names its own field, also if two states have the same
+///   child type, so that each state keeps its own data and history.
 /// - `parent = function`: the composite state that contains the state. Without
 ///   the key, the state is in the top region. A submachine state cannot be a
 ///   parent, because it has no region of the parent.
@@ -297,8 +297,10 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// entry behavior of the submachine state first. Then it runs the entry point
 /// function of the child and the transition that the function returns.
 ///
-/// The parent keeps the history of the child in a hidden field of its
-/// `History`. The history of the child lasts as long as the parent lives.
+/// The field holds the history of the child. It lasts as long as the parent
+/// lives, until `init`, `try_init`, `reset` or `try_reset` of the parent
+/// clears it. The macro generates `Machine::reset_submachines`, which resets
+/// each field of a submachine state.
 ///
 /// A machine can fail while it runs a child. The error of the child converts
 /// into the error of the parent. The innermost machine that selected the
