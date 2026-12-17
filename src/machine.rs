@@ -1,6 +1,6 @@
-#[cfg(doc)]
-use crate::Never;
 use crate::Target;
+#[cfg(doc)]
+use crate::{Never, Submachine};
 
 /// The static description of a state machine.
 ///
@@ -90,9 +90,9 @@ pub trait Machine: Sized {
     /// Discards the child of the submachine state `state`, without running a
     /// behavior.
     ///
-    /// The engine and `Submachine::discard` call this function if a machine
+    /// The engine and [`Submachine::discard`] call this function if a machine
     /// drops its active leaf without the exit behaviors, and the leaf is a
-    /// submachine state. The function calls `Submachine::discard` on the field
+    /// submachine state. The function calls [`Submachine::discard`] on the field
     /// of `state`. A discard drops the configuration of the child and keeps its
     /// history.
     ///
@@ -110,8 +110,8 @@ pub trait Machine: Sized {
 
     /// Resets each submachine field of the machine.
     ///
-    /// The function calls `Submachine::reset` on each field of the type
-    /// `Submachine`, also on a field whose submachine state is not active. A
+    /// The function calls [`Submachine::reset`] on each field of the type
+    /// [`Submachine`], also on a field whose submachine state is not active. A
     /// reset drops the configuration and the history of the child, and in turn
     /// the configuration and the history of its own submachine fields.
     ///
