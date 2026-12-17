@@ -87,6 +87,8 @@ macro_rules! paced {
             mod local;
             #[path = "recovery.rs"]
             mod recovery;
+            #[path = "reset_submachines.rs"]
+            mod reset_submachines;
             #[path = "selection.rs"]
             mod selection;
             #[path = "submachine_defaults.rs"]

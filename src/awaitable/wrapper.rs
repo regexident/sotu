@@ -511,8 +511,10 @@ impl<M: Behavior> StateMachine<M> {
     /// and poisoned. It drops the configuration and the termination, and it
     /// runs no exit behavior. Then it runs the initial transition in the same
     /// way as [`Uninitialized::try_init`], including the completion events
-    /// that the transition causes. The machine has no history afterwards. The
-    /// data of the machine stays as the earlier behaviors left it.
+    /// that the transition causes. The machine has no history afterwards. It
+    /// calls [`Machine::reset_submachines`] before the initial transition, so
+    /// that each submachine field has no configuration and no history either.
+    /// The data of the machine stays as the earlier behaviors left it.
     ///
     /// If the initial transition ends at a final state in the top region, at
     /// an exit point or at the terminate pseudostate, the machine is
@@ -550,11 +552,14 @@ impl<M: Behavior> StateMachine<M> {
     /// Runs the initial transition and the completion events that it causes.
     ///
     /// The function first drops the configuration and the termination of the
-    /// machine, and it empties the history. It runs no exit behavior for the
+    /// machine, and it empties the history. It also resets each submachine
+    /// field with [`Machine::reset_submachines`], so that no child keeps a
+    /// history from an earlier run. It runs no exit behavior for the
     /// configuration.
     async fn start(&mut self, context: &mut M::Context<'_, '_>) -> Result<(), Failed<M::Error>> {
         self.leaf = None;
         self.history = M::History::default();
+        self.machine.reset_submachines();
         self.termination = None;
 
         // sotu[impl lifecycle.poison]

@@ -29,6 +29,7 @@ mod infallible;
 mod lifecycle;
 mod local;
 mod recovery;
+mod reset_submachines;
 mod rig;
 mod selection;
 mod submachine_defaults;
