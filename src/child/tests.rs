@@ -1,5 +1,6 @@
 use core::cell::RefCell;
 use core::fmt;
+use std::format;
 use std::rc::Rc;
 use std::vec;
 use std::vec::Vec;
@@ -61,7 +62,7 @@ enum Group {
 }
 
 /// A history store that remembers only whether it holds a record.
-#[derive(Default)]
+#[derive(Default, Debug)]
 struct Slot {
     recorded: bool,
 }
@@ -145,6 +146,7 @@ macro_rules! level {
 }
 
 /// A machine without submachine states.
+#[derive(Debug)]
 struct Bottom {
     marker: u8,
 }
@@ -158,7 +160,7 @@ impl Default for Bottom {
 level!(Bottom {});
 
 /// A machine with one submachine field.
-#[derive(Default)]
+#[derive(Default, Debug)]
 struct Middle {
     bottom: Submachine<Bottom>,
 }
@@ -312,4 +314,38 @@ fn reset_empties_the_history_and_resets_children_that_are_not_active() {
     assert!(!recorded::<Middle>(&mut top.middle.history));
     assert!(!recorded::<Bottom>(&mut top.middle.bottom.history));
     assert_eq!(*log.borrow(), vec!["bottom"]);
+}
+
+// MARK: Debug output
+
+#[test]
+fn debug_output_shows_the_data_the_leaf_and_the_history_of_a_child() {
+    let mut child = Submachine::resume(Bottom::default(), Leaf::Idle);
+
+    record::<Bottom>(&mut child.history);
+
+    assert_eq!(
+        format!("{child:?}"),
+        "Submachine { machine: Bottom { marker: 7 }, leaf: Some(Idle), history: Slot { recorded: true } }"
+    );
+}
+
+#[test]
+fn debug_output_of_a_child_without_a_leaf_shows_no_leaf_and_an_empty_history() {
+    let child = Submachine::new(Bottom::default());
+
+    assert_eq!(
+        format!("{child:?}"),
+        "Submachine { machine: Bottom { marker: 7 }, leaf: None, history: Slot { recorded: false } }"
+    );
+}
+
+#[test]
+fn debug_output_of_a_nested_child_shows_the_child_of_the_child_in_its_data() {
+    let middle = Submachine::resume(Middle::default(), Leaf::Idle);
+
+    assert_eq!(
+        format!("{middle:?}"),
+        "Submachine { machine: Middle { bottom: Submachine { machine: Bottom { marker: 7 }, leaf: None, history: Slot { recorded: false } } }, leaf: Some(Idle), history: Slot { recorded: false } }"
+    );
 }

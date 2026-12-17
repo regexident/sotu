@@ -1,3 +1,4 @@
+use core::fmt;
 use core::ops::{Deref, DerefMut};
 
 use crate::{Machine, StateKind, StateNode};
@@ -169,6 +170,28 @@ impl<C: Machine + Default> Default for Submachine<C> {
     /// Returns [`Submachine::new`] with the default data.
     fn default() -> Self {
         Self::new(C::default())
+    }
+}
+
+impl<C> fmt::Debug for Submachine<C>
+where
+    C: Machine + fmt::Debug,
+    C::State: fmt::Debug,
+    C::History: fmt::Debug,
+{
+    /// Formats the data, the active leaf, and the history of the submachine,
+    /// in the fields `machine`, `leaf` and `history`.
+    ///
+    /// The data of the child holds the fields of the submachines of the child.
+    /// The output of a nested submachine appears inside the output of its
+    /// parent for this reason.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Submachine")
+            .field("machine", &self.machine)
+            .field("leaf", &self.leaf)
+            .field("history", &self.history)
+            .finish()
     }
 }
 
