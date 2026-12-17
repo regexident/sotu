@@ -216,10 +216,10 @@ macro_rules! docks {
 
             /// A bay that owns one pump for each of its submachine states and
             /// has a recovery function.
-            #[derive(Default, Debug)]
+            #[derive(Default)]
             pub(crate) struct Bay {
-                pub(crate) dock_a: Pump,
-                pub(crate) dock_b: Pump,
+                pub(crate) dock_a: sotu::Submachine<Pump>,
+                pub(crate) dock_b: sotu::Submachine<Pump>,
                 /// The error that the recovery function received last.
                 pub(crate) seen: Option<Error>,
             }

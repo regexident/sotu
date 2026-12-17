@@ -19,7 +19,8 @@ use sotu::prelude::*;
 use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{
-    CompositeNode, Failure, HistoryKind, Probe, StateKind, StateNode, SubEvent, Termination,
+    CompositeNode, Failure, HistoryKind, Probe, StateKind, StateNode, SubEvent, Submachine,
+    Termination,
 };
 
 type Log = Vec<&'static str>;
@@ -71,7 +72,7 @@ enum Frame {
 /// The data of the top machine. It owns the machine of its submachine state.
 #[derive(Default)]
 struct Top {
-    middle: middle::Middle,
+    middle: Submachine<middle::Middle>,
     /// The machine has a recovery function that enters `Idle`.
     recoverable: bool,
     /// The error that the recovery function received.
@@ -84,12 +85,12 @@ impl Binding<Top> for Hosted {
     type Child = middle::Middle;
     type Events = Probe;
 
-    fn machine(parent: &mut Top) -> &mut middle::Middle {
-        &mut parent.middle
+    fn submachine(parent: &Top) -> &Submachine<middle::Middle> {
+        &parent.middle
     }
 
-    fn history(history: &mut ()) -> &mut () {
-        history
+    fn submachine_mut(parent: &mut Top) -> &mut Submachine<middle::Middle> {
+        &mut parent.middle
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
@@ -143,6 +144,10 @@ impl Machine for Top {
 
     fn choice_parent(choice: &Never) -> Option<Frame> {
         match *choice {}
+    }
+
+    fn reset_submachines(&mut self) {
+        Submachine::reset(&mut self.middle);
     }
 }
 

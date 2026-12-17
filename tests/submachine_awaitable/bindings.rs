@@ -4,10 +4,10 @@
 //! entry and then suspend once.
 
 use sotu::submachine::awaitable::Binding;
-use sotu::{Machine, Probe};
+use sotu::{Machine, Probe, Submachine};
 
 use super::child::{self, Child};
-use super::parent::{Error, History, MapB, Parent, State};
+use super::parent::{Error, MapB, Parent, State};
 use crate::pending::suspend;
 
 type Trace = Vec<&'static str>;
@@ -18,12 +18,12 @@ impl Binding<Parent> for DockA {
     type Child = Child;
     type Events = Probe;
 
-    fn machine(parent: &mut Parent) -> &mut Child {
-        &mut parent.dock_a
+    fn submachine(parent: &Parent) -> &Submachine<Child> {
+        &parent.dock_a
     }
 
-    fn history(history: &mut History) -> &mut child::History {
-        &mut history.dock_a
+    fn submachine_mut(parent: &mut Parent) -> &mut Submachine<Child> {
+        &mut parent.dock_a
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {
@@ -68,12 +68,12 @@ impl Binding<Parent> for DockB {
     type Child = Child;
     type Events = MapB;
 
-    fn machine(parent: &mut Parent) -> &mut Child {
-        &mut parent.dock_b
+    fn submachine(parent: &Parent) -> &Submachine<Child> {
+        &parent.dock_b
     }
 
-    fn history(history: &mut History) -> &mut child::History {
-        &mut history.dock_b
+    fn submachine_mut(parent: &mut Parent) -> &mut Submachine<Child> {
+        &mut parent.dock_b
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {

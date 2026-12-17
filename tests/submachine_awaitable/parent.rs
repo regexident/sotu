@@ -21,7 +21,7 @@ use sotu::awaitable::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::awaitable;
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{CompositeNode, EventMap, HistoryKind, HistoryStore, StateKind, StateNode, SubEvent};
+use sotu::{CompositeNode, EventMap, HistoryKind, HistoryStore, StateKind, StateNode, SubEvent, Submachine};
 
 use super::bindings::{DockA, DockB};
 use super::child::{self, Child};
@@ -122,15 +122,13 @@ pub enum Composite {
 #[derive(Default, Clone, Eq, PartialEq, Debug)]
 pub struct History {
     pub group: Option<State>,
-    pub dock_a: child::History,
-    pub dock_b: child::History,
 }
 
 /// The parent. It owns one child for each submachine state.
 #[derive(Default, Debug)]
 pub struct Parent {
-    pub dock_a: Child,
-    pub dock_b: Child,
+    pub dock_a: Submachine<Child>,
+    pub dock_b: Submachine<Child>,
     /// The parent has a recovery function that enters `Idle`.
     pub recoverable: bool,
     /// The error that the recovery function received.
@@ -167,6 +165,11 @@ impl Machine for Parent {
             Entry::DockA => Some(Composite::Group),
             Entry::DockB => None,
         }
+    }
+
+    fn reset_submachines(&mut self) {
+        Submachine::reset(&mut self.dock_a);
+        Submachine::reset(&mut self.dock_b);
     }
 }
 

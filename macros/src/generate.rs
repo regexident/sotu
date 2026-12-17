@@ -332,7 +332,7 @@ fn machine(model: &Model, event: &TokenStream) -> TokenStream {
     let history = history::history_path(model);
     let choice_parent = choice::choice_parent(model);
     let submachine_entry = submachine::entry_path(model);
-    let submachine_parent = submachine::entry_parent(model);
+    let submachine_parent = submachine::machine_items(model);
     let effect = model
         .effect
         .as_ref()

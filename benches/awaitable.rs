@@ -599,7 +599,7 @@ mod submachine {
     /// Running: submachine state of Valve
     /// ```
     struct Plant {
-        valve: Valve,
+        valve: sotu::Submachine<Valve>,
     }
 
     #[state_machine(initial = State::Idle, visibility = pub(self))]
@@ -653,7 +653,13 @@ mod submachine {
     }
 
     pub(super) fn benchmark(criterion: &mut Criterion) {
-        let mut machine = block_on(Plant { valve: Valve }.state_machine().init(&mut ()));
+        let mut machine = block_on(
+            Plant {
+                valve: sotu::Submachine::new(Valve),
+            }
+            .state_machine()
+            .init(&mut ()),
+        );
 
         // The responses must be the ones that the sequence is for, so the
         // measured time is the time of the child and of the handler and not of

@@ -55,7 +55,7 @@ enum Input {
 
 #[derive(Default)]
 struct Hall {
-    door: door::Door,
+    door: sotu::Submachine<door::Door>,
 }
 
 #[state_machine(initial = State::Lobby, event = event: Input)]

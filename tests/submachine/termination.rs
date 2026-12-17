@@ -1,7 +1,7 @@
 //! Tests of a child that ends the root machine while the parent enters it or
 //! while the child recovers.
 
-use sotu::{Failure, Response, Termination};
+use sotu::{Failure, Response, Submachine, Termination};
 
 use super::child::{self, Child, Input as ChildInput};
 use super::parent::{Error, Input, Parent};
@@ -10,10 +10,10 @@ use super::{init, run, send};
 #[test]
 fn a_child_that_terminates_while_the_parent_enters_it_ends_the_root_machine() {
     let parent = Parent {
-        dock_a: Child {
+        dock_a: Submachine::new(Child {
             stop_on_completion: true,
             ..Child::default()
-        },
+        }),
         ..Parent::default()
     };
     let (mut machine, _) = init(parent);
@@ -48,11 +48,11 @@ fn a_child_that_terminates_while_the_parent_enters_it_ends_the_root_machine() {
 #[test]
 fn a_child_that_recovers_into_terminate_ends_the_root_machine_and_reports_the_failure() {
     let parent = Parent {
-        dock_a: Child {
+        dock_a: Submachine::new(Child {
             recoverable: true,
             recover_to_terminate: true,
             ..Child::default()
-        },
+        }),
         recoverable: true,
         ..Parent::default()
     };

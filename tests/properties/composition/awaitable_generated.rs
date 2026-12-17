@@ -39,9 +39,9 @@ macro_rules! composition {
 
             /// The parent. It owns one child for each submachine state.
             pub(crate) struct Parent {
-                alpha: Gadget,
-                beta: Gadget,
-                gamma: Mini,
+                alpha: sotu::Submachine<Gadget>,
+                beta: sotu::Submachine<Gadget>,
+                gamma: sotu::Submachine<Mini>,
             }
 
             #[state_machine(
@@ -254,9 +254,9 @@ macro_rules! composition {
 
                 fn new() -> Self {
                     Self {
-                        alpha: Gadget,
-                        beta: Gadget,
-                        gamma: Mini,
+                        alpha: sotu::Submachine::new(Gadget),
+                        beta: sotu::Submachine::new(Gadget),
+                        gamma: sotu::Submachine::new(Mini),
                     }
                 }
 

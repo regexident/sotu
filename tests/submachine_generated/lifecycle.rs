@@ -1,6 +1,6 @@
 //! Tests of what a generated parent keeps for its children between the
-//! activations of its submachine states: the history of a child, which the
-//! parent keeps in its generated history, and the data of a child.
+//! activations of its submachine states: the history of a child, which the field
+//! of the child holds, and the data of a child.
 //!
 //! The scenarios run in each combination of modes, with the same steps and the
 //! same expected traces.
@@ -80,7 +80,7 @@ fn a_history_target_of_the_parent_that_restores_a_submachine_state_enters_its_ch
 }
 
 // uml[verify sm.sub.distinct-instantiation]
-// sotu[verify submachine.field]
+// sotu[verify submachine.field+2]
 #[test]
 fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
     let (mut machine, _) = init_bay(Default::default());

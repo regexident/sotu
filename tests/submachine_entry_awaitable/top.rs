@@ -17,7 +17,7 @@ use sotu::awaitable::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::awaitable::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{CompositeNode, EventMap, HistoryKind, HistoryStore, StateKind, StateNode};
+use sotu::{CompositeNode, EventMap, HistoryKind, StateKind, StateNode, Submachine};
 
 use super::middle;
 use crate::Log;
@@ -63,12 +63,6 @@ pub enum Composite {
     Frame,
 }
 
-/// The history store of the parent. It holds the history of the child only.
-#[derive(Default, Debug)]
-pub struct History {
-    pub dock: middle::History,
-}
-
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum Error {
     Middle(middle::Error),
@@ -82,7 +76,7 @@ impl From<middle::Error> for Error {
 
 #[derive(Default, Debug)]
 pub struct Top {
-    pub middle: middle::Middle,
+    pub middle: Submachine<middle::Middle>,
     /// The parent has a recovery function that enters `Idle`.
     pub recoverable: bool,
 }
@@ -92,7 +86,7 @@ impl Machine for Top {
     type CompositeState = Composite;
     type Choice = Never;
     type SubmachineEntry = Entry;
-    type History = History;
+    type History = ();
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
@@ -116,6 +110,10 @@ impl Machine for Top {
         match entry {
             Entry::Dock(_) => Some(Composite::Frame),
         }
+    }
+
+    fn reset_submachines(&mut self) {
+        Submachine::reset(&mut self.middle);
     }
 }
 
@@ -153,26 +151,18 @@ impl CompositeNode<Top> for Composite {
     }
 }
 
-impl HistoryStore<Top> for History {
-    fn record(&mut self, _composite: Composite, _state: &State) {}
-
-    fn take(&mut self, _composite: Composite) -> Option<State> {
-        None
-    }
-}
-
 pub struct Dock;
 
 impl Binding<Top> for Dock {
     type Child = middle::Middle;
     type Events = Isolated;
 
-    fn machine(parent: &mut Top) -> &mut middle::Middle {
-        &mut parent.middle
+    fn submachine(parent: &Top) -> &Submachine<middle::Middle> {
+        &parent.middle
     }
 
-    fn history(history: &mut History) -> &mut middle::History {
-        &mut history.dock
+    fn submachine_mut(parent: &mut Top) -> &mut Submachine<middle::Middle> {
+        &mut parent.middle
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
@@ -362,7 +352,7 @@ impl Behavior for Top {
     async fn submachine_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
         leaf: &mut Option<State>,
-        history: &mut History,
+        history: &mut (),
         event: Input,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
@@ -377,7 +367,7 @@ impl Behavior for Top {
     async fn submachine_enter<'ctx, 'data: 'ctx>(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut History,
+        history: &mut (),
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
@@ -394,7 +384,7 @@ impl Behavior for Top {
     async fn submachine_exit<'ctx, 'data: 'ctx>(
         &mut self,
         leaf: &mut Option<State>,
-        history: &mut History,
+        history: &mut (),
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), Error> {
         match leaf {

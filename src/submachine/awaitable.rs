@@ -29,7 +29,7 @@ use crate::awaitable::{Behavior, driver};
 use crate::blocking;
 use crate::planner::{Conclusion, Interruption, StepFailure, Stepped, completed as completed_leaf};
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, report};
-use crate::{EventMap, Machine, Never};
+use crate::{EventMap, Machine, Never, Submachine};
 
 // uml[impl sm.core.submachine-state]
 // uml[impl sm.sub.submachine-reference]
@@ -38,11 +38,10 @@ use crate::{EventMap, Machine, Never};
 ///
 /// The parent has one binding for each submachine state, also if two submachine
 /// states have a child of the same type. A binding names the child and gives
-/// the operations access to the three parts of the submachine state that the
-/// parent keeps: the field with the data of the child, the history of the child
-/// in the history store of the parent, and the context. It also holds the entry
-/// behavior and the exit behavior of the submachine state itself, which run in
-/// the parent and can suspend.
+/// the operations access to the parts of the submachine state that the parent
+/// keeps: the field that holds the data and the history of the child, and the
+/// context. It also holds the entry behavior and the exit behavior of the
+/// submachine state itself, which run in the parent and can suspend.
 ///
 /// The error type of the parent must be a type that the error type of the child
 /// converts into with [`From`]. The operations require this.
@@ -68,16 +67,18 @@ pub trait Binding<P: Behavior> {
     /// types can name a map of its own.
     type Events: EventMap<P::Event, <Self::Child as Machine>::Event>;
 
-    // sotu[impl submachine.field]
-    /// Returns the field of the parent that holds the data of the child.
+    // sotu[impl submachine.field+2]
+    /// Returns the field of the parent that holds the submachine.
     ///
     /// Each submachine state has its own field. The field lives as long as the
-    /// parent, so it keeps its data while the child is not active.
-    fn machine(parent: &mut P) -> &mut Self::Child;
+    /// parent. It holds the data of the child and the history of its composite
+    /// states, so the child keeps both while its submachine state is not active.
+    fn submachine(parent: &P) -> &Submachine<Self::Child>;
 
-    /// Returns the part of the history store of the parent that belongs to the
-    /// child.
-    fn history(history: &mut P::History) -> &mut <Self::Child as Machine>::History;
+    /// Returns the field of the parent that holds the submachine, for a change.
+    ///
+    /// The function returns the field that [`Binding::submachine`] returns.
+    fn submachine_mut(parent: &mut P) -> &mut Submachine<Self::Child>;
 
     // sotu[related submachine.context]
     /// Returns the context that the child receives for one operation.
@@ -311,7 +312,7 @@ where
 pub async fn dispatch<B, P, Mode>(
     parent: &mut P,
     leaf: &mut Option<P::State>,
-    history: &mut P::History,
+    _history: &mut P::History,
     event: P::Event,
     context: &mut P::Context<'_, '_>,
 ) -> Result<Dispatched<P>, DispatchFailure<P>>
@@ -327,14 +328,12 @@ where
     };
 
     let mut child = leaf.take().and_then(B::leaf);
-    let stepped = <B::Child as Engine<Mode>>::step(
-        B::machine(parent),
-        &mut child,
-        B::history(history),
-        event,
-        B::context(context),
-    )
-    .await;
+    let Submachine {
+        machine, history, ..
+    } = B::submachine_mut(parent);
+    let stepped =
+        <B::Child as Engine<Mode>>::step(machine, &mut child, history, event, B::context(context))
+            .await;
 
     *leaf = child.map(B::state);
 
@@ -393,7 +392,7 @@ where
 pub async fn enter<B, P, Mode>(
     parent: &mut P,
     entry_point: Option<<B::Child as Machine>::EntryPoint>,
-    history: &mut P::History,
+    _history: &mut P::History,
     context: &mut P::Context<'_, '_>,
 ) -> Result<Entered<P>, EnterFailure<P>>
 where
@@ -407,11 +406,14 @@ where
         .map_err(EnterFailure::Execution)?;
 
     let mut leaf = None;
+    let Submachine {
+        machine, history, ..
+    } = B::submachine_mut(parent);
 
     let result = <B::Child as Engine<Mode>>::enter(
-        B::machine(parent),
+        machine,
         &mut leaf,
-        B::history(history),
+        history,
         entry_point,
         B::context(context),
     )
@@ -440,7 +442,7 @@ where
 pub async fn exit<B, P, Mode>(
     parent: &mut P,
     leaf: &mut Option<P::State>,
-    history: &mut P::History,
+    _history: &mut P::History,
     context: &mut P::Context<'_, '_>,
 ) -> Result<(), P::Error>
 where
@@ -451,13 +453,11 @@ where
 {
     let mut child = leaf.take().and_then(B::leaf);
 
-    <B::Child as Engine<Mode>>::exit(
-        B::machine(parent),
-        &mut child,
-        B::history(history),
-        B::context(context),
-    )
-    .await?;
+    let Submachine {
+        machine, history, ..
+    } = B::submachine_mut(parent);
+
+    <B::Child as Engine<Mode>>::exit(machine, &mut child, history, B::context(context)).await?;
 
     B::exit(parent, context).await
 }

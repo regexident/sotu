@@ -69,7 +69,7 @@ pub enum Signal {
 /// Running: submachine state of Valve
 /// ```
 pub struct Plant {
-    valve: Valve,
+    valve: sotu::Submachine<Valve>,
 }
 
 #[state_machine(initial = State::Idle)]
@@ -98,7 +98,13 @@ export_size!(LAYOUT_SUBMACHINE_STATE, State);
 /// Creates the machine if `slot` is empty, and then handles `event`.
 #[unsafe(no_mangle)]
 pub fn size_sample_submachine(slot: &mut Option<StateMachine<Plant>>, event: Signal) -> u8 {
-    let machine = slot.get_or_insert_with(|| Plant { valve: Valve }.state_machine().init(&mut ()));
+    let machine = slot.get_or_insert_with(|| {
+        Plant {
+            valve: sotu::Submachine::new(Valve),
+        }
+        .state_machine()
+        .init(&mut ())
+    });
 
     crate::response_code(machine.handle(event, &mut ()))
 }

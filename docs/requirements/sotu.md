@@ -177,8 +177,8 @@ UML 2.5.1 leaves open when a composite state with history records its leaf. Thes
 
 ### Field of a submachine state
 
-sotu[submachine.field]
-Each submachine state names its own field of the parent, which holds the submachine's data for the parent's whole life.
+sotu[submachine.field+2]
+Each submachine state names its own field of the parent. The field holds the submachine for the parent's whole life: its data, and its configuration and history while they exist.
 Source: OMG UML 2.5.1, 14.2.3.4.7 (NOTE), p. 311.
 
 ### Events at a submachine boundary

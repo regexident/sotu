@@ -17,7 +17,7 @@ use sotu::blocking::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{CompositeNode, EventMap, HistoryKind, HistoryStore, StateKind, StateNode};
+use sotu::{CompositeNode, EventMap, HistoryKind, HistoryStore, StateKind, StateNode, Submachine};
 
 use crate::{Log, inner};
 
@@ -99,16 +99,15 @@ pub enum Composite {
     Shell,
 }
 
-/// The history of the child: the slot of `Shell`, and the history of `Slot`.
+/// The history of the child: the slot of `Shell`.
 #[derive(Default, Debug)]
 pub struct History {
     pub shell: Option<State>,
-    pub slot: (),
 }
 
 #[derive(Default, Debug)]
 pub struct Middle {
-    pub inner: inner::Inner,
+    pub inner: Submachine<inner::Inner>,
     /// The completion function of `Core` fails.
     pub fail_completion: bool,
     /// The machine has a recovery function that enters `Done`.
@@ -155,6 +154,10 @@ impl Machine for Middle {
         match choice {
             Choice::Route => None,
         }
+    }
+
+    fn reset_submachines(&mut self) {
+        Submachine::reset(&mut self.inner);
     }
 }
 
@@ -359,12 +362,12 @@ impl Binding<Middle> for Slot {
     type Child = inner::Inner;
     type Events = Silent;
 
-    fn machine(parent: &mut Middle) -> &mut inner::Inner {
-        &mut parent.inner
+    fn submachine(parent: &Middle) -> &Submachine<inner::Inner> {
+        &parent.inner
     }
 
-    fn history(history: &mut History) -> &mut () {
-        &mut history.slot
+    fn submachine_mut(parent: &mut Middle) -> &mut Submachine<inner::Inner> {
+        &mut parent.inner
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
