@@ -216,7 +216,7 @@ macro_rules! docks {
 
             /// A bay that owns one pump for each of its submachine states and
             /// has a recovery function.
-            #[derive(Default)]
+            #[derive(Default, Debug)]
             pub(crate) struct Bay {
                 pub(crate) dock_a: sotu::Submachine<Pump>,
                 pub(crate) dock_b: sotu::Submachine<Pump>,

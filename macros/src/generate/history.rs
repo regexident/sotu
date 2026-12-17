@@ -57,6 +57,25 @@ fn is_clone(path: &Path) -> bool {
         .all(|segment| segment.arguments.is_none())
 }
 
+/// Returns whether `path` names the trait `Debug`, with or without the path of
+/// the module of the standard library that holds it.
+fn is_debug(path: &Path) -> bool {
+    let names: Vec<String> = path
+        .segments
+        .iter()
+        .map(|segment| segment.ident.to_string())
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+
+    matches!(
+        names.as_slice(),
+        ["Debug"] | ["fmt", "Debug"] | ["core" | "std", "fmt", "Debug"]
+    ) && path
+        .segments
+        .iter()
+        .all(|segment| segment.arguments.is_none())
+}
+
 /// Returns the type of the history storage: the generated `History`, or `()`
 /// for a machine without history.
 pub(super) fn history_path(model: &Model) -> TokenStream {
@@ -100,6 +119,12 @@ fn slots(model: &Model) -> Vec<(&Ident, Ident)> {
 /// parameter. A new storage has an empty slot for each composite state. The
 /// storage holds no history of a child. The field of a submachine state holds
 /// it.
+///
+/// The `Debug` impl formats each slot. It exists if the key `derive` lists
+/// `Debug`, so that a parent that derives `Debug` can format the history of its
+/// child. A machine without this derive gets no impl, because the compiler
+/// rejects an impl whose bound on a type without parameters is not true. The
+/// impl is written out for the same reason as the `Default` impl.
 pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
     if !declares_history(model) {
         return None;
@@ -116,6 +141,29 @@ pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
     let empty = slots
         .iter()
         .map(|(_, field)| quote!(#field: ::core::option::Option::None));
+    let names = slots.iter().map(|(_, field)| field.to_string());
+    let formatted = slots.iter().map(|(_, field)| field);
+    let mut debug_generics = generics.clone();
+
+    debug_generics
+        .make_where_clause()
+        .predicates
+        .push(syn::parse_quote!(#state: ::core::fmt::Debug));
+
+    let (debug_impl_generics, _, debug_where_clause) = debug_generics.split_for_impl();
+    let debug = model.derives.iter().any(is_debug).then(|| {
+        quote! {
+            #[automatically_derived]
+            impl #debug_impl_generics ::core::fmt::Debug for History #arguments #debug_where_clause {
+                fn fmt(&self, formatter: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    formatter
+                        .debug_struct("History")
+                        #(.field(#names, &self.#formatted))*
+                        .finish()
+                }
+            }
+        }
+    });
 
     Some(quote! {
         #[doc(hidden)]
@@ -131,6 +179,8 @@ pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
                 }
             }
         }
+
+        #debug
     })
 }
 
