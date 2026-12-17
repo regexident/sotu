@@ -1,6 +1,6 @@
 use core::ops::{Deref, DerefMut};
 
-use crate::Machine;
+use crate::{Machine, StateKind, StateNode};
 
 /// A submachine that runs in a submachine state of its parent.
 ///
@@ -138,15 +138,30 @@ impl<C: Machine> Submachine<C> {
 
     /// Drops the active leaf without a behavior, and keeps the history.
     ///
-    /// The function does nothing if the submachine has no leaf.
+    /// If the leaf is a submachine state, the function first calls
+    /// [`Machine::discard_submachine`] on the data. The data of the leaf of the
+    /// submachine of that state then drops before the data of the leaf of this
+    /// submachine, so the leaves drop innermost first. The function does
+    /// nothing if the submachine has no leaf.
     pub fn discard(&mut self) {
+        if let Some(leaf) = self.leaf.as_ref()
+            && leaf.kind() == StateKind::Submachine
+        {
+            self.machine.discard_submachine(leaf);
+        }
+
         self.leaf = None;
     }
 
     /// Drops the active leaf and the history without a behavior.
+    ///
+    /// The function also calls [`Machine::reset_submachines`] on the data, so
+    /// that each submachine field of the data resets, also those whose
+    /// submachine state is not active.
     pub fn reset(&mut self) {
         self.leaf = None;
         self.history = C::History::default();
+        self.machine.reset_submachines();
     }
 }
 

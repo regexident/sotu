@@ -9,7 +9,7 @@ use crate::{
     Target,
 };
 
-// MARK: Machine
+// MARK: Machines with state-local drop probes
 
 /// The names of the probes in the order in which they dropped.
 type Log = Rc<RefCell<Vec<&'static str>>>;
@@ -47,10 +47,12 @@ impl fmt::Debug for Probe {
     }
 }
 
+/// The leaves that every machine of this file shares.
 #[derive(PartialEq, Debug)]
 enum Leaf {
     Idle,
     Busy(Probe),
+    Nested(Probe),
 }
 
 #[derive(Copy, Clone, PartialEq, Debug)]
@@ -64,22 +66,25 @@ struct Slot {
     recorded: bool,
 }
 
-impl StateNode<Bottom> for Leaf {
+impl<M: Machine<CompositeState = Group>> StateNode<M> for Leaf {
     fn parent(&self) -> Option<Group> {
         None
     }
 
     fn kind(&self) -> StateKind {
-        StateKind::Simple
+        match self {
+            Self::Idle | Self::Busy(_) => StateKind::Simple,
+            Self::Nested(_) => StateKind::Submachine,
+        }
     }
 }
 
-impl CompositeNode<Bottom> for Group {
+impl<M: Machine<State = Leaf, CompositeState = Group>> CompositeNode<M> for Group {
     fn parent(self) -> Option<Self> {
         None
     }
 
-    fn initial(self) -> Target<Bottom> {
+    fn initial(self) -> Target<M> {
         Target::state(Leaf::Idle)
     }
 
@@ -87,12 +92,12 @@ impl CompositeNode<Bottom> for Group {
         Some(HistoryKind::Shallow)
     }
 
-    fn history_default(self) -> Option<Target<Bottom>> {
+    fn history_default(self) -> Option<Target<M>> {
         None
     }
 }
 
-impl HistoryStore<Bottom> for Slot {
+impl<M: Machine<State = Leaf, CompositeState = Group>> HistoryStore<M> for Slot {
     fn record(&mut self, _composite: Group, _state: &Leaf) {
         self.recorded = true;
     }
@@ -104,8 +109,42 @@ impl HistoryStore<Bottom> for Slot {
     }
 }
 
-/// A machine without submachine states and with data that is not the default
-/// of its type.
+/// Implements `Machine` for a type with the shared leaves, so that each level
+/// of a nesting is a machine of its own type. The items are the functions that
+/// differ between the levels.
+macro_rules! level {
+    ($machine:ident { $($item:item)* }) => {
+        impl Machine for $machine {
+            type State = Leaf;
+            type CompositeState = Group;
+            type Choice = Never;
+            type SubmachineEntry = Never;
+            type History = Slot;
+            type Event = ();
+            type Context<'ctx, 'data: 'ctx> = ();
+            type Effect = Never;
+            type Error = Never;
+            type EntryPoint = Never;
+            type ExitPoint = Never;
+
+            fn initial() -> Target<Self> {
+                Target::state(Leaf::Idle)
+            }
+
+            fn entry_point(entry_point: Never) -> Target<Self> {
+                match entry_point {}
+            }
+
+            fn choice_parent(choice: &Never) -> Option<Group> {
+                match *choice {}
+            }
+
+            $($item)*
+        }
+    };
+}
+
+/// A machine without submachine states.
 struct Bottom {
     marker: u8,
 }
@@ -116,54 +155,77 @@ impl Default for Bottom {
     }
 }
 
-impl Machine for Bottom {
-    type State = Leaf;
-    type CompositeState = Group;
-    type Choice = Never;
-    type SubmachineEntry = Never;
-    type History = Slot;
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
-    type Effect = Never;
-    type Error = Never;
-    type EntryPoint = Never;
-    type ExitPoint = Never;
+level!(Bottom {});
 
-    fn initial() -> Target<Self> {
-        Target::state(Leaf::Idle)
-    }
-
-    fn entry_point(entry_point: Never) -> Target<Self> {
-        match entry_point {}
-    }
-
-    fn choice_parent(choice: &Never) -> Option<Group> {
-        match *choice {}
-    }
+/// A machine with one submachine field.
+#[derive(Default)]
+struct Middle {
+    bottom: Submachine<Bottom>,
 }
 
-/// Records a history entry in `child`.
-fn record(child: &mut Submachine<Bottom>) {
-    child.history.record(Group::Region, &Leaf::Idle);
+level!(Middle {
+    fn discard_submachine(&mut self, state: &Leaf) {
+        assert!(matches!(state, Leaf::Nested(_)));
+
+        self.bottom.discard();
+    }
+
+    fn reset_submachines(&mut self) {
+        self.bottom.reset();
+    }
+});
+
+/// A machine whose child has a submachine field in turn.
+#[derive(Default)]
+struct Top {
+    middle: Submachine<Middle>,
 }
 
-/// Takes the history entry out of `child`, and says whether there was one.
-fn recorded(child: &mut Submachine<Bottom>) -> bool {
-    child.history.take(Group::Region).is_some()
+level!(Top {
+    fn discard_submachine(&mut self, state: &Leaf) {
+        assert!(matches!(state, Leaf::Nested(_)));
+
+        self.middle.discard();
+    }
+
+    fn reset_submachines(&mut self) {
+        self.middle.reset();
+    }
+});
+
+/// Records a history entry in `history`.
+fn record<M: Machine<State = Leaf, CompositeState = Group>>(history: &mut M::History) {
+    history.record(Group::Region, &Leaf::Idle);
+}
+
+/// Takes the history entry out of `history`, and says whether there was one.
+fn recorded<M: Machine<State = Leaf, CompositeState = Group>>(history: &mut M::History) -> bool {
+    history.take(Group::Region).is_some()
+}
+
+/// Returns three nested children that all have an active leaf, and the log of
+/// their probes. The leaf of each level is a submachine state, except the
+/// innermost one.
+fn active_nesting() -> (Submachine<Top>, Log) {
+    let log = Log::default();
+    let bottom = Submachine::resume(Bottom::default(), Leaf::Busy(Probe::new("bottom", &log)));
+    let middle = Submachine::resume(Middle { bottom }, Leaf::Nested(Probe::new("middle", &log)));
+    let top = Submachine::resume(Top { middle }, Leaf::Nested(Probe::new("top", &log)));
+
+    (top, log)
 }
 
 // MARK: Construction and access
 
 #[test]
 fn a_new_child_has_no_leaf_and_a_resumed_child_has_the_given_leaf() {
-    let log = Log::default();
     let mut new = Submachine::new(Bottom::default());
-    let mut resumed = Submachine::resume(Bottom::default(), Leaf::Busy(Probe::new("busy", &log)));
+    let mut resumed = Submachine::resume(Bottom::default(), Leaf::Idle);
 
     assert_eq!(new.state(), None);
-    assert_eq!(resumed.state(), Some(&Leaf::Busy(Probe::new("busy", &log))));
-    assert!(!recorded(&mut new));
-    assert!(!recorded(&mut resumed));
+    assert_eq!(resumed.state(), Some(&Leaf::Idle));
+    assert!(!recorded::<Bottom>(&mut new.history));
+    assert!(!recorded::<Bottom>(&mut resumed.history));
 }
 
 #[test]
@@ -181,40 +243,73 @@ fn default_child_wraps_default_data_and_gives_it_back_after_a_change() {
 // MARK: Discard
 
 #[test]
-fn discard_drops_the_leaf_and_keeps_the_recorded_history() {
+fn discard_drops_nested_leaves_innermost_first_and_leaves_no_state() {
+    let (mut top, log) = active_nesting();
+
+    top.discard();
+
+    assert_eq!(*log.borrow(), vec!["bottom", "middle", "top"]);
+    assert_eq!(top.state(), None);
+    assert_eq!(top.middle.state(), None);
+    assert_eq!(top.middle.bottom.state(), None);
+}
+
+#[test]
+fn discard_keeps_the_recorded_history() {
     let log = Log::default();
     let mut child = Submachine::resume(Bottom::default(), Leaf::Busy(Probe::new("busy", &log)));
 
-    record(&mut child);
+    record::<Bottom>(&mut child.history);
     child.discard();
 
     assert_eq!(*log.borrow(), vec!["busy"]);
     assert_eq!(child.state(), None);
-    assert!(recorded(&mut child));
+    assert!(recorded::<Bottom>(&mut child.history));
+}
+
+#[test]
+fn discard_of_a_simple_leaf_does_not_call_the_hook_for_submachine_states() {
+    // `Bottom` has no submachine states, so its hook asserts in a debug build.
+    let log = Log::default();
+    let mut child = Submachine::resume(Bottom::default(), Leaf::Busy(Probe::new("busy", &log)));
+
+    child.discard();
+
+    assert_eq!(*log.borrow(), vec!["busy"]);
+    assert_eq!(child.state(), None);
 }
 
 #[test]
 fn discard_without_a_leaf_changes_nothing() {
-    let mut child = Submachine::new(Bottom::default());
+    let mut child = Submachine::<Top>::default();
 
-    record(&mut child);
+    record::<Top>(&mut child.history);
     child.discard();
 
     assert_eq!(child.state(), None);
-    assert!(recorded(&mut child));
+    assert!(recorded::<Top>(&mut child.history));
 }
 
 // MARK: Reset
 
 #[test]
-fn reset_drops_the_leaf_and_empties_the_history() {
+fn reset_empties_the_history_and_resets_children_that_are_not_active() {
     let log = Log::default();
-    let mut child = Submachine::resume(Bottom::default(), Leaf::Busy(Probe::new("busy", &log)));
+    let bottom = Submachine::resume(Bottom::default(), Leaf::Busy(Probe::new("bottom", &log)));
+    let middle = Submachine::resume(Middle { bottom }, Leaf::Idle);
+    let mut top = Submachine::resume(Top { middle }, Leaf::Idle);
 
-    record(&mut child);
-    child.reset();
+    record::<Top>(&mut top.history);
+    record::<Middle>(&mut top.middle.history);
+    record::<Bottom>(&mut top.middle.bottom.history);
 
-    assert_eq!(*log.borrow(), vec!["busy"]);
-    assert_eq!(child.state(), None);
-    assert!(!recorded(&mut child));
+    top.reset();
+
+    assert_eq!(top.state(), None);
+    assert_eq!(top.middle.state(), None);
+    assert_eq!(top.middle.bottom.state(), None);
+    assert!(!recorded::<Top>(&mut top.history));
+    assert!(!recorded::<Middle>(&mut top.middle.history));
+    assert!(!recorded::<Bottom>(&mut top.middle.bottom.history));
+    assert_eq!(*log.borrow(), vec!["bottom"]);
 }
