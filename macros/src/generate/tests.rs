@@ -2583,6 +2583,72 @@ fn history_type_starts_with_empty_slots_without_a_bound_on_its_parameters() {
 }
 
 #[test]
+fn history_type_formats_each_slot_if_the_key_derive_lists_debug() {
+    let file = generate_with("initial = State::Idle, derive(Debug)", HISTORY_COMPOSITES);
+    let debug = impl_of(&file, ":: core :: fmt :: Debug");
+    let expected = quote::quote! {
+        {
+            formatter
+                .debug_struct("History")
+                .field("slot_0", &self.slot_0)
+                .field("slot_1", &self.slot_1)
+                .finish()
+        }
+    };
+
+    assert_eq!(debug.self_ty.to_token_stream().to_string(), "History");
+    assert_eq!(
+        debug.generics.where_clause.to_token_stream().to_string(),
+        "where State : :: core :: fmt :: Debug"
+    );
+    assert_eq!(
+        function_bodies(debug),
+        [("fmt".to_owned(), expected.to_string())]
+    );
+}
+
+#[test]
+fn history_type_debug_impl_adds_its_bound_to_the_where_clause_of_the_state_type() {
+    let file = generate_with(
+        "initial = State::Idle, derive(::core::fmt::Debug)",
+        "impl<'a, T: Clone, U> Lamp<'a, T, U> where T: Copy, U: Default {
+            #[state]
+            fn idle(event: &Input, items: &mut Vec<T>) -> Outcome<Self> { Handled }
+            #[composite_state(initial = State::Idle, history = deep)]
+            fn outer(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let debug = impl_of(&file, ":: core :: fmt :: Debug");
+
+    assert_eq!(
+        debug.generics.to_token_stream().to_string(),
+        "< T : Clone >"
+    );
+    assert_eq!(
+        debug.generics.where_clause.to_token_stream().to_string(),
+        "where T : Copy , State < T > : :: core :: fmt :: Debug"
+    );
+    assert_eq!(debug.self_ty.to_token_stream().to_string(), "History < T >");
+}
+
+#[test]
+fn history_type_has_no_debug_impl_unless_the_key_derive_lists_debug() {
+    for key in [
+        "initial = State::Idle",
+        "initial = State::Idle, derive(Clone)",
+    ] {
+        let file = generate_with(key, HISTORY_COMPOSITES);
+
+        assert!(
+            trait_impls(&file)
+                .iter()
+                .all(|(path, _)| !path.contains("Debug")),
+            "{key}"
+        );
+    }
+}
+
+#[test]
 fn history_store_records_a_copy_of_the_state_and_takes_it_out_of_the_slot() {
     let file = generate_with("initial = State::Idle", HISTORY_COMPOSITES);
     let store = impl_of(&file, ":: sotu :: __private :: HistoryStore < Lamp >");

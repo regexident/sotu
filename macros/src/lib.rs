@@ -58,7 +58,8 @@ mod parse;
 ///   the block has one
 /// - the enum `Choice`, with one variant for each choice, if the block has one
 /// - the struct `History`, which is hidden from the documentation, if a
-///   composite state declares history or if the block has a submachine state
+///   composite state declares history. It implements `Debug` if the key
+///   `derive` lists `Debug`.
 /// - the enum `SubmachineEntry`, which is hidden from the documentation, with
 ///   one variant for each submachine state, and the associated function of
 ///   `State` that returns the target of each of these states
