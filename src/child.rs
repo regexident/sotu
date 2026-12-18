@@ -91,6 +91,22 @@ pub struct Submachine<C: Machine> {
     pub(crate) history: C::History,
 }
 
+/// Drops `leaf` without a behavior.
+///
+/// If the leaf is a submachine state, the function first calls
+/// [`Machine::discard_submachine`] on `machine`, so that the leaf of the
+/// submachine drops before the leaf of `machine`. A machine calls this function
+/// at each place where it drops its leaf without the exit behaviors.
+pub(crate) fn discard_leaf<M: Machine>(machine: &mut M, leaf: &mut Option<M::State>) {
+    if let Some(state) = leaf.as_ref()
+        && state.kind() == StateKind::Submachine
+    {
+        machine.discard_submachine(state);
+    }
+
+    *leaf = None;
+}
+
 impl<C: Machine> Submachine<C> {
     /// Returns a submachine that holds `machine`, has no active leaf, and has
     /// an empty history.
@@ -145,22 +161,18 @@ impl<C: Machine> Submachine<C> {
     /// submachine, so the leaves drop innermost first. The function does
     /// nothing if the submachine has no leaf.
     pub fn discard(&mut self) {
-        if let Some(leaf) = self.leaf.as_ref()
-            && leaf.kind() == StateKind::Submachine
-        {
-            self.machine.discard_submachine(leaf);
-        }
-
-        self.leaf = None;
+        discard_leaf(&mut self.machine, &mut self.leaf);
     }
 
     /// Drops the active leaf and the history without a behavior.
     ///
-    /// The function also calls [`Machine::reset_submachines`] on the data, so
-    /// that each submachine field of the data resets, also those whose
-    /// submachine state is not active.
+    /// The function drops the leaf in the same way as [`Submachine::discard`],
+    /// so the leaves of a chain of active submachines drop innermost first. It
+    /// then calls [`Machine::reset_submachines`] on the data, so that each
+    /// submachine field of the data resets, also those whose submachine state
+    /// is not active.
     pub fn reset(&mut self) {
-        self.leaf = None;
+        discard_leaf(&mut self.machine, &mut self.leaf);
         self.history = C::History::default();
         self.machine.reset_submachines();
     }
