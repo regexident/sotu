@@ -132,6 +132,12 @@ impl Machine for Middle {
         match *choice {}
     }
 
+    fn discard_submachine(&mut self, state: &State) {
+        if matches!(state, State::Nested(_)) {
+            Submachine::discard(&mut self.inner);
+        }
+    }
+
     fn reset_submachines(&mut self) {
         Submachine::reset(&mut self.inner);
     }

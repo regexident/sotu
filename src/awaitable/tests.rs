@@ -14,6 +14,7 @@
 mod dropped;
 mod pending;
 mod rig;
+mod start_drop_order;
 mod suspension;
 
 /// Defines a module with the scenario tests, run with behaviors that suspend

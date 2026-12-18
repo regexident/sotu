@@ -1,6 +1,7 @@
 use core::ops::{Deref, DerefMut};
 
 use crate::blocking::{Behavior, driver};
+use crate::child::discard_leaf;
 use crate::planner::{Interruption, Recovery, Reported, StepFailure, Stepped};
 use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
@@ -579,7 +580,7 @@ impl<M: Behavior> StateMachine<M> {
     /// history from an earlier run. It runs no exit behavior for the
     /// configuration.
     fn start(&mut self, context: &mut M::Context<'_, '_>) -> Result<(), Failed<M::Error>> {
-        self.leaf = None;
+        discard_leaf(&mut self.machine, &mut self.leaf);
         self.history = M::History::default();
         self.machine.reset_submachines();
         self.termination = None;
@@ -672,7 +673,7 @@ impl<M: Behavior> StateMachine<M> {
     /// Ends the machine with `termination`. The machine has no configuration
     /// afterwards.
     fn terminate(&mut self, termination: Termination<M>) {
-        self.leaf = None;
+        discard_leaf(&mut self.machine, &mut self.leaf);
         self.termination = Some(termination);
     }
 

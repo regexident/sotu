@@ -1,10 +1,55 @@
 use core::ops::{Deref, DerefMut};
 
 use crate::awaitable::{Behavior, driver};
+use crate::child::discard_leaf;
 use crate::planner::{Interruption, Recovery, Reported, StepFailure, Stepped};
 use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
 use crate::{Machine, Outcome};
+
+/// Lends the machine to the driver while a future runs a step, and resets each
+/// submachine field if the caller drops the future before the step ends.
+///
+/// The leaf of the machine drops with the future, which leaves the machine
+/// poisoned. The configuration of a child lives in a field of the machine, so
+/// it needs this guard to drop at the same time. The reset drops the leaves of
+/// a chain of children innermost first, and it also empties the history of the
+/// child. A step that ends calls [`Unfinished::finish`], which keeps the
+/// configuration and the history.
+struct Unfinished<'a, M: Behavior> {
+    machine: &'a mut M,
+}
+
+impl<'a, M: Behavior> Unfinished<'a, M> {
+    fn new(machine: &'a mut M) -> Self {
+        Self { machine }
+    }
+
+    /// Ends the guard without a reset of the submachine fields.
+    fn finish(self) {
+        core::mem::forget(self);
+    }
+}
+
+impl<M: Behavior> Deref for Unfinished<'_, M> {
+    type Target = M;
+
+    fn deref(&self) -> &M {
+        self.machine
+    }
+}
+
+impl<M: Behavior> DerefMut for Unfinished<'_, M> {
+    fn deref_mut(&mut self) -> &mut M {
+        self.machine
+    }
+}
+
+impl<M: Behavior> Drop for Unfinished<'_, M> {
+    fn drop(&mut self) {
+        self.machine.reset_submachines();
+    }
+}
 
 /// A machine that has no configuration yet.
 ///
@@ -440,14 +485,11 @@ impl<M: Behavior> StateMachine<M> {
         // that did not finish. The leaf moves out inside the future, so a
         // future that nobody polled leaves the machine as it was.
         let mut leaf = self.leaf.take();
-        let stepped = driver::step(
-            &mut self.machine,
-            &mut leaf,
-            &mut self.history,
-            event,
-            context,
-        )
-        .await;
+        let mut guard = Unfinished::new(&mut self.machine);
+        let stepped =
+            driver::step::<M>(&mut guard, &mut leaf, &mut self.history, event, context).await;
+
+        guard.finish();
 
         // The reports below suspend nowhere, so the step ends with the leaf
         // that they leave.
@@ -557,7 +599,7 @@ impl<M: Behavior> StateMachine<M> {
     /// history from an earlier run. It runs no exit behavior for the
     /// configuration.
     async fn start(&mut self, context: &mut M::Context<'_, '_>) -> Result<(), Failed<M::Error>> {
-        self.leaf = None;
+        discard_leaf(&mut self.machine, &mut self.leaf);
         self.history = M::History::default();
         self.machine.reset_submachines();
         self.termination = None;
@@ -567,8 +609,9 @@ impl<M: Behavior> StateMachine<M> {
         // The leaf that the transition builds is a local value of the future, so
         // a dropped future leaves the machine poisoned.
         let mut leaf = None;
+        let mut guard = Unfinished::new(&mut self.machine);
         let result = match driver::initialize(
-            &mut self.machine,
+            &mut *guard,
             &mut leaf,
             &mut self.history,
             None,
@@ -578,7 +621,7 @@ impl<M: Behavior> StateMachine<M> {
         {
             Ok(conclusion) => {
                 driver::settle(
-                    &mut self.machine,
+                    &mut *guard,
                     &mut leaf,
                     &mut self.history,
                     conclusion,
@@ -588,6 +631,8 @@ impl<M: Behavior> StateMachine<M> {
             }
             Err(interruption) => Err(interruption),
         };
+
+        guard.finish();
 
         let outcome = match result {
             Ok(conclusion) => {
@@ -630,7 +675,12 @@ impl<M: Behavior> StateMachine<M> {
         leaf: &mut Option<M::State>,
         context: &mut M::Context<'_, '_>,
     ) -> Reported<M::Error> {
-        match driver::recover(&mut self.machine, leaf, &mut self.history, error, context).await {
+        let mut guard = Unfinished::new(&mut self.machine);
+        let recovered = driver::recover(&mut *guard, leaf, &mut self.history, error, context).await;
+
+        guard.finish();
+
+        match recovered {
             Ok(recovery) => Reported::Execution(self.report(leaf, recovery)),
             Err(error) => Reported::Completion(error),
         }

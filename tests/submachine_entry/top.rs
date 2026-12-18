@@ -108,6 +108,12 @@ impl Machine for Top {
         }
     }
 
+    fn discard_submachine(&mut self, state: &State) {
+        if matches!(state, State::Dock(_)) {
+            Submachine::discard(&mut self.middle);
+        }
+    }
+
     fn reset_submachines(&mut self) {
         Submachine::reset(&mut self.middle);
     }
