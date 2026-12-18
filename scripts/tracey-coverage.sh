@@ -120,6 +120,7 @@ sotu_table() {
         'history.kind source' \
         'history.record none' \
         'submachine.field source' \
+        'submachine.encapsulation none' \
         'submachine.events none' \
         'submachine.context none' \
         'submachine.modes none' \

@@ -181,6 +181,11 @@ sotu[submachine.field+2]
 Each submachine state names its own field of the parent. The field holds the submachine for the parent's whole life: its data, and its configuration and history while they exist.
 Source: OMG UML 2.5.1, 14.2.3.4.7 (NOTE), p. 311.
 
+### Encapsulation of a submachine
+
+sotu[submachine.encapsulation]
+A parent stores no configuration, no history and no part of a transition of a submachine. It reaches the submachine only through the operations on the field.
+
 ### Events at a submachine boundary
 
 sotu[submachine.events]

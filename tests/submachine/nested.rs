@@ -146,6 +146,12 @@ impl Machine for Top {
         match *choice {}
     }
 
+    fn discard_submachine(&mut self, state: &State) {
+        if matches!(state, State::Hosted(_)) {
+            Submachine::discard(&mut self.middle);
+        }
+    }
+
     fn reset_submachines(&mut self) {
         Submachine::reset(&mut self.middle);
     }

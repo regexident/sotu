@@ -32,6 +32,7 @@ mod recovery;
 mod reset_submachines;
 mod rig;
 mod selection;
+mod start_drop_order;
 mod submachine_defaults;
 mod termination;
 mod transitions;

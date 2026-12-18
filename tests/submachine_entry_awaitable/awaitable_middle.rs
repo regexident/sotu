@@ -66,6 +66,12 @@ impl Machine for Middle {
         }
     }
 
+    fn discard_submachine(&mut self, state: &State) {
+        if matches!(state, State::Slot(_)) {
+            Submachine::discard(&mut self.inner);
+        }
+    }
+
     fn reset_submachines(&mut self) {
         Submachine::reset(&mut self.inner);
     }

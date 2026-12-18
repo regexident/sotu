@@ -156,16 +156,66 @@ pub(super) fn entry_type(model: &Model) -> Option<TokenStream> {
 }
 
 /// Generates the items of the impl of `Machine` that belong to submachine
-/// states: the methods `submachine_parent` and `reset_submachines`.
+/// states: the methods `submachine_parent`, `discard_submachine` and
+/// `reset_submachines`.
 pub(super) fn machine_items(model: &Model) -> TokenStream {
     let parent = entry_parent(model);
+    let discard = discard_submachine(model);
     let reset = reset_submachines(model);
 
     quote! {
         #parent
 
+        #discard
+
         #reset
     }
+}
+
+// sotu[impl submachine.encapsulation]
+/// Generates the method `discard_submachine` of `Machine`, or `None` if the
+/// machine has no submachine state with a child. The default method asserts.
+///
+/// The method has one arm for each submachine state, which calls
+/// `Submachine::discard` on the field of the state. The engine calls it with the
+/// active leaf at each place where the machine drops the leaf without the exit
+/// behaviors, because the leaf holds the configuration of the child and its
+/// drop does not reach the child. A state that is no submachine state is a logic
+/// error of the caller. A debug build asserts this, and a release build does
+/// nothing. The call has the span of the field, so that the compiler reports a
+/// field that has another type than `Submachine` of the child there.
+pub(super) fn discard_submachine(model: &Model) -> Option<TokenStream> {
+    let bound = bound(model);
+
+    if bound.is_empty() {
+        return None;
+    }
+
+    let all = bound.len() == model.states.len();
+    let state = state_path(model);
+    let name = parameter("state", true);
+    let arms = bound.iter().map(|bound| {
+        let (variant, field) = (&bound.state.variant, &bound.child.field);
+
+        quote_spanned!(field.span()=> State::#variant(_) => ::sotu::__private::Submachine::discard(&mut self.#field))
+    });
+    let other = (!all).then(|| {
+        quote! {
+            _ => ::core::debug_assert!(
+                false,
+                "only a submachine state has a submachine to discard"
+            ),
+        }
+    });
+
+    Some(quote! {
+        fn discard_submachine(&mut self, #name: &#state) {
+            match #name {
+                #(#arms,)*
+                #other
+            }
+        }
+    })
 }
 
 /// Generates the method `reset_submachines` of `Machine`, or `None` if the

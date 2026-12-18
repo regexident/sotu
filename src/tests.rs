@@ -17,6 +17,8 @@ use crate::prelude::{Machine, Target};
 use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
 
+pub(crate) mod chain;
+
 pub(crate) struct Washer;
 
 #[derive(Clone, Eq, PartialEq, Debug)]

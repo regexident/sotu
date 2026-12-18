@@ -167,6 +167,14 @@ impl Machine for Parent {
         }
     }
 
+    fn discard_submachine(&mut self, state: &State) {
+        match state {
+            State::DockA(_) => Submachine::discard(&mut self.dock_a),
+            State::DockB(_) => Submachine::discard(&mut self.dock_b),
+            _ => {}
+        }
+    }
+
     fn reset_submachines(&mut self) {
         Submachine::reset(&mut self.dock_a);
         Submachine::reset(&mut self.dock_b);
