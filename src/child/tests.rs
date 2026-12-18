@@ -316,6 +316,18 @@ fn reset_empties_the_history_and_resets_children_that_are_not_active() {
     assert_eq!(*log.borrow(), vec!["bottom"]);
 }
 
+#[test]
+fn reset_drops_nested_leaves_innermost_first_and_leaves_no_state() {
+    let (mut top, log) = active_nesting();
+
+    top.reset();
+
+    assert_eq!(*log.borrow(), vec!["bottom", "middle", "top"]);
+    assert_eq!(top.state(), None);
+    assert_eq!(top.middle.state(), None);
+    assert_eq!(top.middle.bottom.state(), None);
+}
+
 // MARK: Debug output
 
 #[test]
