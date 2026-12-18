@@ -94,6 +94,16 @@ pub(crate) fn run_bay(machine: &mut StateMachine<Bay>, event: bay::Input) -> Tra
     trace
 }
 
+/// Resets `machine` and returns the trace of the reset.
+pub(crate) fn reset_bay(machine: &mut StateMachine<Bay>) -> Trace {
+    let mut trace = Vec::new();
+    let result = block_on(machine.try_reset(&mut trace));
+
+    assert!(result.is_ok(), "the reset failed: {result:?}");
+
+    trace
+}
+
 /// Initializes `dryer`.
 pub(crate) fn init_dryer(dryer: Dryer) -> StateMachine<Dryer> {
     let mut trace = Vec::new();

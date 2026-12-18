@@ -5,7 +5,7 @@ use sotu::Response;
 
 use super::child::{self, Input as ChildInput, Who};
 use super::parent::{Input, Parent, State};
-use super::{StateMachine, init, run, send};
+use super::{StateMachine, init, reset, run, send};
 
 fn started() -> StateMachine<Parent> {
     init(Parent::default()).0
@@ -227,5 +227,78 @@ fn a_history_target_that_restores_a_submachine_state_enters_its_child_by_default
     assert_eq!(
         machine.state(),
         Some(&State::DockA(Some(child::State::Side)))
+    );
+}
+
+// MARK: Reset
+
+/// The trace of the entry of `DockA` with a transition from `Idle`, for a child
+/// that starts at its default.
+const TO_A_BY_DEFAULT: [&str; 8] = [
+    "idle.event",
+    "idle.exit",
+    "to_a",
+    "group.entry",
+    "a.entry",
+    "child.initial",
+    "region.entry",
+    "leaf.entry",
+];
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn a_reset_clears_the_history_of_the_child_of_a_submachine_state_that_is_not_active() {
+    let mut machine = started();
+
+    run(&mut machine, Input::ToA);
+    run(&mut machine, Input::A(ChildInput::Step));
+    // `DockA` exits with the child in `Side`, and the child records it.
+    run(&mut machine, Input::ToB);
+
+    let reset_trace = reset(&mut machine);
+    let enter = run(&mut machine, Input::ToA);
+
+    assert_eq!(reset_trace, ["idle.entry"]);
+    // Without the reset, the child resumes in `Side` and does not enter `Leaf`.
+    assert_eq!(enter, TO_A_BY_DEFAULT);
+    assert_eq!(
+        machine.state(),
+        Some(&State::DockA(Some(child::State::Leaf)))
+    );
+    // The reset keeps the data of the child, which counted the first entry.
+    assert_eq!(machine.dock_a.entered, 2);
+}
+
+// sotu[verify lifecycle.reset]
+#[test]
+fn a_reset_clears_the_history_of_the_child_of_the_active_submachine_state() {
+    let mut machine = started();
+
+    run(&mut machine, Input::ToA);
+    run(&mut machine, Input::A(ChildInput::Step));
+    // The child leaves `Region` and stays active in `Idle`. `Region` records
+    // `Side` for its history.
+    let to_idle = run(&mut machine, Input::A(ChildInput::Conflict));
+
+    assert_eq!(
+        to_idle,
+        [
+            "side.event",
+            "region.event",
+            "side.exit",
+            "region.exit",
+            "region.conflict",
+            "idle.entry",
+        ]
+    );
+
+    let reset_trace = reset(&mut machine);
+    let enter = run(&mut machine, Input::ToA);
+
+    assert_eq!(reset_trace, ["idle.entry"]);
+    assert_eq!(enter, TO_A_BY_DEFAULT);
+    assert_eq!(
+        machine.state(),
+        Some(&State::DockA(Some(child::State::Leaf)))
     );
 }

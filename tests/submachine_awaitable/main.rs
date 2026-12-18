@@ -35,7 +35,7 @@ macro_rules! combination {
         #[path = "rig.rs"]
         mod rig;
 
-        use rig::{StateMachine, init, run, send};
+        use rig::{StateMachine, init, reset, run, send};
 
         #[path = "../submachine/completion.rs"]
         mod completion;
