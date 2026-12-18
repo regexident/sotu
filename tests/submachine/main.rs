@@ -59,3 +59,13 @@ fn run(machine: &mut StateMachine<Parent>, event: Input) -> Trace {
 
     trace
 }
+
+/// Resets `machine` and returns the trace of the reset.
+fn reset(machine: &mut StateMachine<Parent>) -> Trace {
+    let mut trace = Vec::new();
+    let result = machine.try_reset(&mut trace);
+
+    assert!(result.is_ok(), "the reset failed: {result:?}");
+
+    trace
+}
