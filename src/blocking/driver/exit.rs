@@ -37,7 +37,7 @@ pub(super) fn exit_below<M: Behavior>(
 
     record_step::<M>(history, state, boundary, target);
 
-    exit_leaf(machine, leaf, history, boundary, context)
+    exit_leaf(machine, leaf, boundary, context)
 }
 
 /// Exits every active state of the machine, innermost first.
@@ -60,7 +60,7 @@ pub(crate) fn exit_all<M: Behavior>(
 
     record_exit::<M>(history, state);
 
-    exit_leaf(machine, leaf, history, None, context)
+    exit_leaf(machine, leaf, None, context)
 }
 
 // uml[impl sm.entry.state-exit-behavior]
@@ -77,7 +77,6 @@ pub(crate) fn exit_all<M: Behavior>(
 fn exit_leaf<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
-    history: &mut M::History,
     boundary: Region<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<(), M::Error> {
@@ -88,7 +87,7 @@ fn exit_leaf<M: Behavior>(
 
     match state.kind() {
         StateKind::Simple => machine.state_exit(state, context)?,
-        StateKind::Submachine => machine.submachine_exit(leaf, history, context)?,
+        StateKind::Submachine => machine.submachine_exit(state, context)?,
         StateKind::Final => {}
     }
 

@@ -219,17 +219,17 @@ pub trait Behavior: Machine {
     /// Offers `event` to the child of the active submachine state.
     ///
     /// The engine calls this function before it selects a transition, if the
-    /// active leaf is a submachine state, so the child selects first. `leaf` is
-    /// the active leaf of the machine, and it holds the submachine state. If
+    /// active leaf is a submachine state, so the child selects first. `state`
+    /// is the active leaf of the machine, and it names the submachine state. If
     /// the child does not handle the event, the function returns
     /// [`Dispatched::Unhandled`] with the event. The engine then calls
     /// [`Behavior::state_event`] for the leaf, and the handlers of the composite
     /// states that contain it. The module [`crate::submachine`] describes what
     /// each result means.
     ///
-    /// Match the leaf on its variants. The function of a submachine state calls
+    /// Match `state` on its variants. The function of a submachine state calls
     /// [`dispatch`](crate::submachine::blocking::dispatch) with the binding of
-    /// the state and with `leaf`. The function of each other variant returns
+    /// the state. The function of each other variant returns
     /// [`Dispatched::Unhandled`] with the event.
     ///
     /// A machine without submachine states uses the default function, which
@@ -237,8 +237,7 @@ pub trait Behavior: Machine {
     /// release build returns [`Dispatched::Unhandled`].
     fn submachine_dispatch(
         &mut self,
-        _leaf: &mut Option<Self::State>,
-        _history: &mut Self::History,
+        _state: &Self::State,
         event: Self::Event,
         _context: &mut Self::Context<'_, '_>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
@@ -251,26 +250,26 @@ pub trait Behavior: Machine {
     }
 
     /// Enters the submachine state that `entrance` names, and returns its
-    /// variant with the active leaf of the child.
+    /// variant.
     ///
     /// The engine calls this function when a transition enters a submachine
     /// state. `entrance` has the case [`Entrance::State`] if the target names
     /// the state with a value of `State`, also if a history restores the state.
     /// It has the case [`Entrance::Entry`] if the target was made with
     /// [`Target::submachine`]. The child is entered by default for the first
-    /// case, and the configuration in a [`Entrance::State`] value is not used.
-    /// The second case holds the entry point of the child to enter through, or
-    /// no entry point for default entry. The engine enters the composite states
-    /// that contain the submachine state first. For [`Entrance::Entry`], it
-    /// finds them with [`Machine::submachine_parent`].
+    /// case. The second case holds the entry point of the child to enter
+    /// through, or no entry point for default entry. The engine enters the
+    /// composite states that contain the submachine state first. For
+    /// [`Entrance::Entry`], it finds them with [`Machine::submachine_parent`].
     ///
     /// The function of a submachine state calls
     /// [`enter`](crate::submachine::blocking::enter) with the binding of the
-    /// state, for both cases. It gives `None` as entry point for the first case
-    /// and the entry point of the value for the second. The engine makes the
-    /// returned value the active leaf. It does not call
-    /// [`Behavior::state_entry`] for it, because the binding holds the entry
-    /// behavior of the submachine state.
+    /// state, for both cases. It gives the value of `State` that names the
+    /// submachine state, and `None` as entry point for the first case and the
+    /// entry point of the value for the second. The child keeps its leaf in its
+    /// field. The engine makes the returned value of `State` the active leaf.
+    /// It does not call [`Behavior::state_entry`] for it, because the binding
+    /// holds the entry behavior of the submachine state.
     ///
     /// A machine without submachine states uses the default function, which
     /// the engine never calls. A debug build asserts if the engine calls it. A
@@ -279,7 +278,6 @@ pub trait Behavior: Machine {
     fn submachine_enter(
         &mut self,
         entrance: Entrance<Self>,
-        _history: &mut Self::History,
         _context: &mut Self::Context<'_, '_>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         debug_assert!(
@@ -297,21 +295,20 @@ pub trait Behavior: Machine {
     /// state itself.
     ///
     /// The engine calls this function in place of [`Behavior::state_exit`] if
-    /// the active leaf is a submachine state. `leaf` is the active leaf of the
-    /// machine, and it holds the submachine state. The engine removes the leaf
+    /// the active leaf is a submachine state. `state` is the active leaf of the
+    /// machine, and it names the submachine state. The engine removes the leaf
     /// after this function returns.
     ///
     /// The function of a submachine state calls
-    /// [`exit`](crate::submachine::blocking::exit) with the binding of the state
-    /// and with `leaf`.
+    /// [`exit`](crate::submachine::blocking::exit) with the binding of the
+    /// state.
     ///
     /// A machine without submachine states uses the default function, which
     /// the engine never calls. A debug build asserts if the engine calls it. A
     /// release build runs no behavior.
     fn submachine_exit(
         &mut self,
-        _leaf: &mut Option<Self::State>,
-        _history: &mut Self::History,
+        _state: &Self::State,
         _context: &mut Self::Context<'_, '_>,
     ) -> Result<(), Self::Error> {
         debug_assert!(
@@ -332,8 +329,7 @@ pub trait Behavior: Machine {
     ///
     /// The function of a submachine state calls
     /// [`completed`](crate::submachine::blocking::completed) with the binding of
-    /// the state, and with the configuration of the child that the variant
-    /// holds.
+    /// the state.
     ///
     /// A machine without submachine states uses the default function, which
     /// the engine never calls. A debug build asserts if the engine calls it. A

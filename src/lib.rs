@@ -20,6 +20,19 @@
 //! module [`awaitable`] runs a machine that has at least one `async` function.
 //! The module [`submachine`] has what a parent machine needs to run a child
 //! machine in one of its states.
+//!
+//! # Submachine states
+//!
+//! A submachine state runs a child machine. The parent owns the child in a
+//! field of the type [`Submachine`]. The field holds the data, the
+//! configuration and the history of the child. The variant of the submachine
+//! state in the type `State` of the parent is a unit variant. To read the
+//! state of the child, call [`Submachine::state`] on the field.
+//!
+//! If a machine drops its configuration without exit behaviors, it discards the
+//! active child with [`Machine::discard_submachine`]. A reset clears each
+//! submachine field with [`Machine::reset_submachines`]. The module
+//! [`submachine`] has an example.
 
 // sotu[impl platform.no-std]
 #![no_std]

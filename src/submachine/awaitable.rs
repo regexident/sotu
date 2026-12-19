@@ -18,18 +18,13 @@
 //! and it suspends only where the parent suspends. An operation on an awaitable
 //! child awaits each behavior of the child. If the caller drops the future of an
 //! operation, the step of the root machine stops at once, as it does for any
-//! other behavior. The child has no flag for this, because the active leaf of
-//! the child is a part of the leaf of the parent.
-//!
-//! A child that has exit points cannot be bound. The binding requires a child
-//! whose [`Machine::ExitPoint`] is [`Never`], so no transition of the child can
-//! leave through an exit point.
+//! other behavior.
 
 use crate::awaitable::{Behavior, driver};
 use crate::blocking;
 use crate::planner::{Conclusion, Interruption, StepFailure, Stepped, completed as completed_leaf};
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, report};
-use crate::{EventMap, Machine, Never, Submachine};
+use crate::{EventMap, Machine, Never, StateKind, StateNode, Submachine};
 
 // uml[impl sm.core.submachine-state]
 // uml[impl sm.sub.submachine-reference]
@@ -39,8 +34,8 @@ use crate::{EventMap, Machine, Never, Submachine};
 /// The parent has one binding for each submachine state, also if two submachine
 /// states have a child of the same type. A binding names the child and gives
 /// the operations access to the parts of the submachine state that the parent
-/// keeps: the field that holds the data and the history of the child, and the
-/// context. It also holds the entry behavior and the exit behavior of the
+/// keeps: the field that holds the data, the configuration and the history of
+/// the child, and the context. It also holds the entry behavior and the exit behavior of the
 /// submachine state itself, which run in the parent and can suspend.
 ///
 /// The error type of the parent must be a type that the error type of the child
@@ -54,9 +49,6 @@ use crate::{EventMap, Machine, Never, Submachine};
 )]
 pub trait Binding<P: Behavior> {
     /// The machine of the submachine state.
-    ///
-    /// The child has no exit point, because an exit point needs a continuation
-    /// of the parent.
     type Child: Machine<ExitPoint = Never>;
 
     // sotu[impl submachine.events]
@@ -68,11 +60,13 @@ pub trait Binding<P: Behavior> {
     type Events: EventMap<P::Event, <Self::Child as Machine>::Event>;
 
     // sotu[impl submachine.field+2]
+    // sotu[impl submachine.encapsulation]
     /// Returns the field of the parent that holds the submachine.
     ///
     /// Each submachine state has its own field. The field lives as long as the
-    /// parent. It holds the data of the child and the history of its composite
-    /// states, so the child keeps both while its submachine state is not active.
+    /// parent. It holds the data of the child, its configuration and the history
+    /// of its composite states. The child keeps the data and the history while
+    /// its submachine state is not active.
     fn submachine(parent: &P) -> &Submachine<Self::Child>;
 
     /// Returns the field of the parent that holds the submachine, for a change.
@@ -88,19 +82,6 @@ pub trait Binding<P: Behavior> {
     fn context<'a, 'ctx, 'data: 'ctx>(
         context: &'a mut P::Context<'ctx, 'data>,
     ) -> &'a mut <Self::Child as Machine>::Context<'ctx, 'data>;
-
-    /// Returns the variant of the submachine state that holds `leaf`.
-    ///
-    /// `leaf` is the active leaf of the child.
-    fn state(leaf: <Self::Child as Machine>::State) -> P::State;
-
-    /// Returns the active leaf of the child that `state` holds.
-    ///
-    /// The operations call the function with the variant of the submachine
-    /// state of this binding. A variant that holds no leaf, as the variant of a
-    /// target can, answers `None`. A value of any other variant is a logic
-    /// error that the function answers with `None`.
-    fn leaf(state: P::State) -> Option<<Self::Child as Machine>::State>;
 
     /// Runs the entry behavior of the submachine state.
     ///
@@ -262,6 +243,10 @@ where
 // uml[impl sm.evt.priority-partial-order]
 // uml[impl sm.evt.priority-by-source-state]
 // uml[impl sm.evt.priority-comparison]
+// uml[impl sm.sub.exit-reference-source]
+// uml[impl sm.sub.exit-point-kind]
+// uml[impl sm.sub.exit-point-inverse]
+// uml[impl sm.sub.connection-point-reference]
 // sotu[impl error.submachine]
 /// Offers `event` to the child of a submachine state.
 ///
@@ -285,10 +270,12 @@ where
 ///   reached a final state of its top region, or [`Dispatched::Terminated`] if
 ///   the transition went to the terminate pseudostate.
 ///
-/// `leaf` is the active leaf of the parent. It holds the variant of the
-/// submachine state. The function lends the configuration of the child to the
-/// child and writes the variant back with the leaf that the child has after the
-/// step. If the child has no leaf after a failure, `leaf` is `None`.
+/// The child runs on the configuration in its field. The leaf of the parent
+/// stays in place. A field without a configuration gives the event back as
+/// [`Dispatched::Unhandled`], so that the handler of the submachine state
+/// receives it. Before the function reports [`Dispatched::Terminated`],
+/// [`DispatchFailure::Execution`] or [`DispatchFailure::Terminated`], it
+/// discards what the child left, so that the field has no configuration.
 ///
 /// # Errors
 ///
@@ -305,14 +292,8 @@ where
 /// [`DispatchFailure::Execution`] in each other case. The parent applies its own
 /// recovery after the last one. Errors are in the error type of the parent.
 ///
-/// # Panics
-///
-/// Panics in a debug build if `leaf` holds no leaf of the child. A child that
-/// is active has a leaf. A release build returns [`Dispatched::Unhandled`].
 pub async fn dispatch<B, P, Mode>(
     parent: &mut P,
-    leaf: &mut Option<P::State>,
-    _history: &mut P::History,
     event: P::Event,
     context: &mut P::Context<'_, '_>,
 ) -> Result<Dispatched<P>, DispatchFailure<P>>
@@ -322,22 +303,38 @@ where
     B::Child: Engine<Mode>,
     P::Error: From<<B::Child as Machine>::Error>,
 {
+    // A resumed submachine state whose field was not resumed has no child to
+    // offer the event to.
+    if B::submachine(parent).leaf.is_none() {
+        return Ok(Dispatched::Unhandled(event));
+    }
+
     let event = match project::<B, P>(event) {
         Ok(event) => event,
         Err(event) => return Ok(Dispatched::Unhandled(event)),
     };
 
-    let mut child = leaf.take().and_then(B::leaf);
     let Submachine {
-        machine, history, ..
+        machine,
+        leaf,
+        history,
     } = B::submachine_mut(parent);
     let stepped =
-        <B::Child as Engine<Mode>>::step(machine, &mut child, history, event, B::context(context))
-            .await;
+        <B::Child as Engine<Mode>>::step(machine, leaf, history, event, B::context(context)).await;
 
-    *leaf = child.map(B::state);
+    let reported = report::dispatched::<P, B::Child>(stepped, embed::<B, P>);
 
-    report::dispatched::<P, B::Child>(stepped, embed::<B, P>)
+    // A child that ended or failed without a recovery keeps no configuration,
+    // and no behavior runs for what it leaves.
+    if matches!(
+        reported,
+        Ok(Dispatched::Terminated)
+            | Err(DispatchFailure::Execution(_) | DispatchFailure::Terminated(_))
+    ) {
+        B::submachine_mut(parent).discard();
+    }
+
+    reported
 }
 
 // uml[impl sm.sub.entry-via-initial]
@@ -358,9 +355,12 @@ where
 /// that can suspend, and it has the same results and the same errors. The
 /// function runs the entry behavior of the submachine state. It then runs a
 /// compound transition of the child and raises the completion events of the
-/// child, as the initial transition of a root machine does. The function
-/// returns the variant of the submachine state that holds the active leaf of the
-/// child.
+/// child, as the initial transition of a root machine does. The child keeps its
+/// leaf in the field. The function returns `state`, which is the variant of the
+/// submachine state.
+///
+/// If the field still holds a configuration, the function discards it before it
+/// enters the child.
 ///
 /// If `entry_point` is `None`, the transition is the initial transition of the
 /// child. If it is `Some`, the transition is the one that
@@ -380,6 +380,15 @@ where
 /// The data of the field stays as it was, and the history of the child is the
 /// history that earlier exits recorded.
 ///
+/// The caller must pass the variant of `state` for the submachine state of this
+/// binding. The check does not distinguish two submachine states. A
+/// `state` that is not a submachine state is a logic error. A release build
+/// does not check it, and the function makes `state` the leaf as it is.
+///
+/// # Panics
+///
+/// Panics in a debug build if `state` is not a submachine state.
+///
 /// # Errors
 ///
 /// Returns [`EnterFailure::Execution`] if the entry behavior of the submachine
@@ -391,8 +400,8 @@ where
 /// fails. The error is in the error type of the parent.
 pub async fn enter<B, P, Mode>(
     parent: &mut P,
+    state: P::State,
     entry_point: Option<<B::Child as Machine>::EntryPoint>,
-    _history: &mut P::History,
     context: &mut P::Context<'_, '_>,
 ) -> Result<Entered<P>, EnterFailure<P>>
 where
@@ -401,27 +410,46 @@ where
     B::Child: Engine<Mode>,
     P::Error: From<<B::Child as Machine>::Error>,
 {
-    B::entry(parent, context)
-        .await
-        .map_err(EnterFailure::Execution)?;
+    debug_assert!(
+        state.kind() == StateKind::Submachine,
+        "the operation `enter` needs the state of its submachine state"
+    );
 
-    let mut leaf = None;
+    if let Err(error) = B::entry(parent, context).await {
+        B::submachine_mut(parent).discard();
+
+        return Err(EnterFailure::Execution(error));
+    }
+
+    // The field can hold a configuration that no entry made, for example after
+    // a resume. The child enters by default or through the entry point, so the
+    // configuration is of no use.
+    B::submachine_mut(parent).discard();
+
     let Submachine {
-        machine, history, ..
+        machine,
+        leaf,
+        history,
     } = B::submachine_mut(parent);
 
-    let result = <B::Child as Engine<Mode>>::enter(
-        machine,
-        &mut leaf,
-        history,
-        entry_point,
-        B::context(context),
-    )
-    .await;
+    let result =
+        <B::Child as Engine<Mode>>::enter(machine, leaf, history, entry_point, B::context(context))
+            .await;
+    let entered = report::entered::<P, B::Child>(result, leaf.is_some(), state);
 
-    report::entered::<P, B::Child>(result, leaf, B::state)
+    // A child that did not settle keeps no configuration.
+    if matches!(
+        entered,
+        Ok(Entered::Terminated) | Err(EnterFailure::Execution(_))
+    ) {
+        B::submachine_mut(parent).discard();
+    }
+
+    entered
 }
 
+// uml[impl sm.sub.submachine-exit]
+// uml[impl sm.entry.exit-point-exit-behavior]
 /// Exits the child of a submachine state.
 ///
 /// The operation is [`exit`](crate::submachine::blocking::exit) of a parent that
@@ -430,9 +458,9 @@ where
 /// submachine state. The field keeps its data. The composite states of the child
 /// that have history record the leaf that was active.
 ///
-/// `leaf` is the active leaf of the parent. It holds the variant of the
-/// submachine state. The function removes it. A child without a leaf has no
-/// state to exit.
+/// A child that left through an exit point has no configuration. The function
+/// then exits nothing in the child and runs the exit behavior of the submachine
+/// state only.
 ///
 /// # Errors
 ///
@@ -441,8 +469,6 @@ where
 /// function. The failure is a failure of the transition of the parent.
 pub async fn exit<B, P, Mode>(
     parent: &mut P,
-    leaf: &mut Option<P::State>,
-    _history: &mut P::History,
     context: &mut P::Context<'_, '_>,
 ) -> Result<(), P::Error>
 where
@@ -451,13 +477,21 @@ where
     B::Child: Engine<Mode>,
     P::Error: From<<B::Child as Machine>::Error>,
 {
-    let mut child = leaf.take().and_then(B::leaf);
-
     let Submachine {
-        machine, history, ..
+        machine,
+        leaf,
+        history,
     } = B::submachine_mut(parent);
 
-    <B::Child as Engine<Mode>>::exit(machine, &mut child, history, B::context(context)).await?;
+    // A child that fails to exit does not stay in the field, so that its
+    // state-local data drops before the parent recovers.
+    if let Err(error) =
+        <B::Child as Engine<Mode>>::exit(machine, leaf, history, B::context(context)).await
+    {
+        B::submachine_mut(parent).discard();
+
+        return Err(error.into());
+    }
 
     B::exit(parent, context).await
 }
@@ -466,10 +500,13 @@ where
 ///
 /// The completion event of a submachine state exists only while its child is in
 /// such a final state.
-pub fn completed<B, P>(leaf: &<B::Child as Machine>::State) -> bool
+pub fn completed<B, P>(parent: &P) -> bool
 where
     P: Behavior,
     B: Binding<P>,
 {
-    completed_leaf::<B::Child>(leaf)
+    B::submachine(parent)
+        .leaf
+        .as_ref()
+        .is_some_and(completed_leaf::<B::Child>)
 }

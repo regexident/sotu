@@ -56,6 +56,7 @@ pub trait Machine: Sized {
     /// machine as a submachine.
     type EntryPoint;
 
+    // uml[impl sm.meta.machine-connection-point-kinds]
     /// The exit points of the machine, for use when a parent continues from
     /// the machine as a submachine.
     type ExitPoint;
@@ -113,7 +114,8 @@ pub trait Machine: Sized {
     /// The function calls [`Submachine::reset`] on each field of the type
     /// [`Submachine`], also on a field whose submachine state is not active. A
     /// reset drops the configuration and the history of the child, and in turn
-    /// the configuration and the history of its own submachine fields.
+    /// the configuration and the history of its own submachine fields. It drops
+    /// the data of the leaves of a chain of active children innermost first.
     ///
     /// The default function does nothing. A hand-written machine with
     /// submachine states has to write this function. The engine cannot detect
