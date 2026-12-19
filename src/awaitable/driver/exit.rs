@@ -8,6 +8,26 @@ use crate::planner::{Region, exit_path, record_exit, record_step};
 use crate::target::Vertex;
 use crate::{StateKind, StateNode};
 
+/// Runs [`Behavior::submachine_exit`] for the active leaf, which is a submachine
+/// state.
+///
+/// The leaf stays in place while the child exits. A machine without a leaf here
+/// is a logic error that a debug build asserts. A release build runs no
+/// behavior.
+pub(super) async fn exit_submachine<M: Behavior>(
+    machine: &mut M,
+    leaf: &Option<M::State>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<(), M::Error> {
+    let Some(state) = leaf.as_ref() else {
+        debug_assert!(false, "the exit of a submachine state needs its leaf");
+
+        return Ok(());
+    };
+
+    machine.submachine_exit(state, context).await
+}
+
 // uml[impl sm.trans.external-group-transition]
 // sotu[impl history.record]
 /// Exits the active leaf and then the composite states below `boundary`,

@@ -24,7 +24,7 @@ use crate::target::Vertex;
 use crate::{CompositeNode, Outcome, StateKind, StateNode, Target};
 
 pub(crate) use self::exit::exit_all;
-use self::exit::exit_below;
+use self::exit::{exit_below, exit_submachine};
 
 // sotu[impl vp.selection]
 // sotu[impl error.selection]
@@ -447,6 +447,8 @@ fn offer<M: Behavior>(
     let Some(state) = leaf.as_ref() else {
         return ControlFlow::Continue(event);
     };
+    let region = state.parent();
+
     match machine.submachine_dispatch(state, event, context) {
         Ok(Dispatched::Unhandled(event)) => ControlFlow::Continue(event),
         Ok(Dispatched::Consumed) => ControlFlow::Break(Ok(Stepped::Consumed)),
@@ -456,6 +458,33 @@ fn offer<M: Behavior>(
         }
         Ok(Dispatched::Completed) => {
             let result = settle(machine, leaf, history, Conclusion::Settled, context);
+
+            ControlFlow::Break(conclude(machine, leaf, history, result, context))
+        }
+        // uml[impl sm.entry.exit-point-behavior-sequence]
+        Ok(Dispatched::Exited { target }) => {
+            let result = match target.vertex() {
+                // sotu[impl submachine.exit-terminate]
+                // The submachine state exits, and the composite states that
+                // contain it stay as they are, because the machine ends.
+                Vertex::Terminate => exit_submachine(machine, leaf, context)
+                    .map_err(Interruption::Execution)
+                    .and_then(|()| {
+                        *leaf = None;
+
+                        enter_segment(machine, leaf, history, None, target, context)
+                    }),
+                _ => execute(
+                    machine,
+                    leaf,
+                    history,
+                    Answerer::Leaf(region),
+                    Kind::External,
+                    target,
+                    context,
+                ),
+            }
+            .and_then(|conclusion| settle(machine, leaf, history, conclusion, context));
 
             ControlFlow::Break(conclude(machine, leaf, history, result, context))
         }

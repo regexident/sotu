@@ -30,7 +30,7 @@ use crate::target::Vertex;
 use crate::{CompositeNode, Outcome, StateKind, StateNode, Target};
 
 pub(crate) use self::exit::exit_all;
-use self::exit::exit_below;
+use self::exit::{exit_below, exit_submachine};
 
 // sotu[impl vp.selection]
 // sotu[impl error.selection]
@@ -463,6 +463,8 @@ async fn offer<M: Behavior>(
     let Some(state) = leaf.as_ref() else {
         return ControlFlow::Continue(event);
     };
+    let region = state.parent();
+
     match machine.submachine_dispatch(state, event, context).await {
         Ok(Dispatched::Unhandled(event)) => ControlFlow::Continue(event),
         Ok(Dispatched::Consumed) => ControlFlow::Break(Ok(Stepped::Consumed)),
@@ -472,6 +474,40 @@ async fn offer<M: Behavior>(
         }
         Ok(Dispatched::Completed) => {
             let result = settle(machine, leaf, history, Conclusion::Settled, context).await;
+
+            ControlFlow::Break(conclude(machine, leaf, history, result, context).await)
+        }
+        // uml[impl sm.entry.exit-point-behavior-sequence]
+        Ok(Dispatched::Exited { target }) => {
+            let result = match target.vertex() {
+                // sotu[impl submachine.exit-terminate]
+                // The submachine state exits, and the composite states that
+                // contain it stay as they are, because the machine ends.
+                Vertex::Terminate => match exit_submachine(machine, leaf, context).await {
+                    Ok(()) => {
+                        *leaf = None;
+
+                        enter_segment(machine, leaf, history, None, target, context).await
+                    }
+                    Err(error) => Err(Interruption::Execution(error)),
+                },
+                _ => {
+                    execute(
+                        machine,
+                        leaf,
+                        history,
+                        Answerer::Leaf(region),
+                        Kind::External,
+                        target,
+                        context,
+                    )
+                    .await
+                }
+            };
+            let result = match result {
+                Ok(conclusion) => settle(machine, leaf, history, conclusion, context).await,
+                Err(interruption) => Err(interruption),
+            };
 
             ControlFlow::Break(conclude(machine, leaf, history, result, context).await)
         }
