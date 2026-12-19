@@ -110,8 +110,8 @@ pub enum Entry {
 pub enum State {
     Idle,
     Held,
-    DockA(Option<child::State>),
-    DockB(Option<child::State>),
+    DockA,
+    DockB,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -169,8 +169,8 @@ impl Machine for Parent {
 
     fn discard_submachine(&mut self, state: &State) {
         match state {
-            State::DockA(_) => Submachine::discard(&mut self.dock_a),
-            State::DockB(_) => Submachine::discard(&mut self.dock_b),
+            State::DockA => Submachine::discard(&mut self.dock_a),
+            State::DockB => Submachine::discard(&mut self.dock_b),
             _ => {}
         }
     }
@@ -184,15 +184,15 @@ impl Machine for Parent {
 impl StateNode<Parent> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
-            Self::Held | Self::DockA(_) => Some(Composite::Group),
-            Self::Idle | Self::DockB(_) => None,
+            Self::Held | Self::DockA => Some(Composite::Group),
+            Self::Idle | Self::DockB => None,
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
             Self::Idle | Self::Held => StateKind::Simple,
-            Self::DockA(_) | Self::DockB(_) => StateKind::Submachine,
+            Self::DockA | Self::DockB => StateKind::Submachine,
         }
     }
 }
@@ -230,8 +230,8 @@ impl HistoryStore<Parent> for History {
 /// The transitions that each state except `Group` takes for the `To` events.
 fn route(event: &Input) -> Outcome<Parent> {
     match event {
-        Input::ToA => Transition(Target::state(State::DockA(None)).with("to_a")),
-        Input::ToB => Transition(Target::state(State::DockB(None)).with("to_b")),
+        Input::ToA => Transition(Target::state(State::DockA).with("to_a")),
+        Input::ToB => Transition(Target::state(State::DockB).with("to_b")),
         Input::EntryA => Transition(Target::submachine(Entry::DockA).with("entry_a")),
         Input::EntryB => Transition(Target::submachine(Entry::DockB).with("entry_b")),
         Input::ToGroupHistory => Transition(Target::history(Composite::Group).with("to_group")),
@@ -255,7 +255,7 @@ impl Parent {
 
                 route(event)
             }
-            State::DockA(_) => {
+            State::DockA => {
                 trace.push("a.event");
 
                 match event {
@@ -268,7 +268,7 @@ impl Parent {
                     _ => route(event),
                 }
             }
-            State::DockB(_) => {
+            State::DockB => {
                 trace.push("b.event");
 
                 match event {
@@ -300,7 +300,7 @@ impl Parent {
         match state {
             State::Idle => trace.push("idle.entry"),
             State::Held => trace.push("held.entry"),
-            State::DockA(_) | State::DockB(_) => {}
+            State::DockA | State::DockB => {}
         }
     }
 
@@ -308,13 +308,13 @@ impl Parent {
         match state {
             State::Idle => trace.push("idle.exit"),
             State::Held => trace.push("held.exit"),
-            State::DockA(_) | State::DockB(_) => {}
+            State::DockA | State::DockB => {}
         }
     }
 
     fn completion(state: &State, trace: &mut Trace) -> Outcome<Self> {
         match state {
-            State::DockA(_) => {
+            State::DockA => {
                 trace.push("a.completion");
 
                 Transition(Target::state(State::Idle).with("a.completed"))
@@ -444,34 +444,32 @@ impl Behavior for Parent {
 
     async fn submachine_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut History,
+        state: &State,
         event: Input,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match leaf {
-            Some(State::DockA(_)) => {
-                awaitable::dispatch::<DockA, _, _>(self, leaf, history, event, context).await
+        match state {
+            State::DockA => {
+                awaitable::dispatch::<DockA, _, _>(self, event, context).await
             }
-            Some(State::DockB(_)) => {
-                awaitable::dispatch::<DockB, _, _>(self, leaf, history, event, context).await
+            State::DockB => {
+                awaitable::dispatch::<DockB, _, _>(self, event, context).await
             }
-            Some(State::Idle | State::Held) | None => Ok(Dispatched::Unhandled(event)),
+            State::Idle | State::Held => Ok(Dispatched::Unhandled(event)),
         }
     }
 
     async fn submachine_enter<'ctx, 'data: 'ctx>(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut History,
-        context: &mut Self::Context<'ctx, 'data>,
+                context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
-            Entrance::State(State::DockA(_)) | Entrance::Entry(Entry::DockA) => {
-                awaitable::enter::<DockA, _, _>(self, None, history, context).await
+            Entrance::State(State::DockA) | Entrance::Entry(Entry::DockA) => {
+                awaitable::enter::<DockA, _, _>(self, State::DockA, None, context).await
             }
-            Entrance::State(State::DockB(_)) | Entrance::Entry(Entry::DockB) => {
-                awaitable::enter::<DockB, _, _>(self, None, history, context).await
+            Entrance::State(State::DockB) | Entrance::Entry(Entry::DockB) => {
+                awaitable::enter::<DockB, _, _>(self, State::DockB, None, context).await
             }
             Entrance::State(state @ (State::Idle | State::Held)) => Ok(Entered::State(state)),
         }
@@ -479,29 +477,24 @@ impl Behavior for Parent {
 
     async fn submachine_exit<'ctx, 'data: 'ctx>(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut History,
+        state: &State,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), Error> {
-        match leaf {
-            Some(State::DockA(_)) => {
-                awaitable::exit::<DockA, _, _>(self, leaf, history, context).await
+        match state {
+            State::DockA => {
+                awaitable::exit::<DockA, _, _>(self, context).await
             }
-            Some(State::DockB(_)) => {
-                awaitable::exit::<DockB, _, _>(self, leaf, history, context).await
+            State::DockB => {
+                awaitable::exit::<DockB, _, _>(self, context).await
             }
-            Some(State::Idle | State::Held) | None => Ok(()),
+            State::Idle | State::Held => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::DockA(leaf) => leaf
-                .as_ref()
-                .is_some_and(awaitable::completed::<DockA, Self>),
-            State::DockB(leaf) => leaf
-                .as_ref()
-                .is_some_and(awaitable::completed::<DockB, Self>),
+            State::DockA => awaitable::completed::<DockA, Self>(self),
+            State::DockB => awaitable::completed::<DockB, Self>(self),
             State::Idle | State::Held => false,
         }
     }

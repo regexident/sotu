@@ -90,6 +90,10 @@ fn assert_poisoned(machine: &StateMachine<Parent>) {
     assert!(machine.is_poisoned());
     assert_eq!(machine.state(), None);
     assert!(machine.termination().is_none());
+    // The configuration of a child drops with the future, so the fields of the
+    // submachine states hold none.
+    assert_eq!(machine.dock_a.state(), None);
+    assert_eq!(machine.dock_b.state(), None);
 }
 
 // sotu[verify lifecycle.poison]
@@ -187,10 +191,8 @@ fn a_poisoned_machine_rejects_the_next_event_and_a_reset_makes_it_work_again() {
             "leaf.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
 }
 
 #[test]
@@ -205,8 +207,6 @@ fn a_step_that_is_polled_to_the_end_leaves_the_machine_unpoisoned() {
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(trace, DOCK_B_TO_A);
     assert!(!machine.is_poisoned());
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
 }
