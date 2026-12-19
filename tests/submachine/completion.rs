@@ -79,18 +79,14 @@ fn a_final_child_without_a_completion_function_stays_and_the_submachine_state_ha
         finish_trace,
         ["leaf.event", "leaf.exit", "region.exit", "child.finish"]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockB(Some(child::State::Done)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockB));
+    assert_eq!(machine.dock_b.state(), Some(&child::State::Done));
 
     // `Leaf` would handle `Step`, but the child is final and handles nothing.
     let (step, step_trace) = send(&mut machine, Input::B(ChildInput::Step));
 
     assert!(matches!(step, Ok(Response::Consumed)), "{step:?}");
     assert_eq!(step_trace, ["b.event"]);
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockB(Some(child::State::Done)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockB));
+    assert_eq!(machine.dock_b.state(), Some(&child::State::Done));
 }

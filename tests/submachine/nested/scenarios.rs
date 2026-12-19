@@ -53,7 +53,6 @@ fn a_transition_out_of_the_outer_submachine_state_exits_each_level_innermost_fir
 #[test]
 fn a_failing_handler_in_the_innermost_machine_returns_the_event_and_error_of_the_root() {
     let (mut machine, _) = started();
-    let configuration = machine.state().cloned();
 
     let (result, trace) = send(
         &mut machine,
@@ -73,13 +72,9 @@ fn a_failing_handler_in_the_innermost_machine_returns_the_event_and_error_of_the
     assert_eq!(event, Input::Down(middle::Input::Down(inner::Input::Boom)));
     // No further function runs: neither `Middle` nor `Top` selects.
     assert_eq!(trace, ["run.event"]);
-    assert_eq!(
-        configuration,
-        Some(State::Hosted(Some(middle::State::Nested(Some(
-            inner::State::Run
-        )))))
-    );
-    assert_eq!(machine.state(), configuration.as_ref());
+    assert_eq!(machine.state(), Some(&State::Hosted));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Nested));
+    assert_eq!(machine.middle.inner.state(), Some(&inner::State::Run));
     assert!(!machine.is_poisoned());
 
     // The machine stays active and handles the next event normally.
@@ -128,12 +123,9 @@ fn the_innermost_machine_recovers_from_a_failure_in_its_own_transition() {
         ]
     );
     // Both submachine states stay active, and `Inner` is in its recovery target.
-    assert_eq!(
-        machine.state(),
-        Some(&State::Hosted(Some(middle::State::Nested(Some(
-            inner::State::Idle
-        )))))
-    );
+    assert_eq!(machine.state(), Some(&State::Hosted));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Nested));
+    assert_eq!(machine.middle.inner.state(), Some(&inner::State::Idle));
     assert!(!machine.is_poisoned());
 
     // The submachine state of `Middle` is active, so it handles its own event.
@@ -180,10 +172,9 @@ fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function
             "resting.entry"
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::Hosted(Some(middle::State::Resting)))
-    );
+    assert_eq!(machine.state(), Some(&State::Hosted));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Resting));
+    assert_eq!(machine.middle.inner.state(), None);
     assert!(!machine.is_poisoned());
 
     // The submachine state of `Top` is still active: its handler and the handler

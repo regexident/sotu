@@ -47,10 +47,8 @@ fn a_failing_completion_function_while_the_parent_enters_the_child_keeps_the_ent
         ]
     );
     // The submachine state is active and holds the leaf that the child entered.
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
     assert!(!machine.is_poisoned());
     assert!(machine.termination().is_none());
 
@@ -83,10 +81,8 @@ fn a_failing_completion_function_after_a_transition_of_the_child_keeps_the_enter
             "side.completion",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Side)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Side));
     assert!(!machine.is_poisoned());
     assert!(machine.termination().is_none());
 

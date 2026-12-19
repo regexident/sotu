@@ -29,10 +29,8 @@ fn the_transition_of_the_leaf_of_the_child_fires_before_each_containing_state() 
         trace,
         ["leaf.event", "leaf.exit", "child.conflict", "side.entry"]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Side)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Side));
 }
 
 // uml[verify sm.evt.priority-partial-order]
@@ -58,10 +56,8 @@ fn the_transition_of_a_composite_state_of_the_child_fires_before_the_submachine_
             "idle.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Idle)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Idle));
 }
 
 // uml[verify sm.evt.priority-partial-order]

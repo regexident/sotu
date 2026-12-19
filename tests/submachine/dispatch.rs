@@ -45,10 +45,8 @@ fn entering_a_submachine_state_runs_its_entry_and_then_the_initial_transition_of
             "leaf.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
 }
 
 // MARK: Priority
@@ -159,10 +157,8 @@ fn a_transition_inside_the_child_leaves_the_submachine_state_active() {
         trace,
         ["leaf.event", "leaf.exit", "child.step", "side.entry"]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Side)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Side));
     assert_eq!(machine.dock_a.entered, 1);
 }
 
@@ -182,10 +178,8 @@ fn a_deferral_in_the_child_returns_the_event_of_the_parent_with_its_payload() {
 
     assert_eq!(event, Input::A(ChildInput::Wait(7)));
     assert_eq!(trace, ["leaf.event"]);
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
 }
 
 // MARK: Termination
@@ -249,8 +243,6 @@ fn a_failing_handler_in_the_child_returns_the_event_of_the_parent_and_changes_no
     assert_eq!(error, Error::Child(child::Error::Handler));
     assert_eq!(event, Input::A(ChildInput::Boom));
     assert_eq!(trace, ["leaf.event"]);
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
 }

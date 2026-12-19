@@ -41,7 +41,7 @@ impl SubEvent<Input> for inner::Input {
 
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub enum State {
-    Nested(Option<inner::State>),
+    Nested,
     Resting,
 }
 
@@ -73,17 +73,6 @@ impl Binding<Middle> for Nested {
         context
     }
 
-    fn state(leaf: inner::State) -> State {
-        State::Nested(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<inner::State> {
-        match state {
-            State::Nested(leaf) => leaf,
-            State::Resting => None,
-        }
-    }
-
     fn entry(_parent: &mut Middle, context: &mut Log) -> Result<(), Error> {
         context.push("nested.entry");
 
@@ -111,7 +100,7 @@ impl Machine for Middle {
     type ExitPoint = Never;
 
     fn initial() -> Target<Self> {
-        Target::state(State::Nested(None))
+        Target::state(State::Nested)
     }
 
     fn entry_point(entry_point: Never) -> Target<Self> {
@@ -123,7 +112,7 @@ impl Machine for Middle {
     }
 
     fn discard_submachine(&mut self, state: &State) {
-        if matches!(state, State::Nested(_)) {
+        if state == &State::Nested {
             Submachine::discard(&mut self.inner);
         }
     }
@@ -140,7 +129,7 @@ impl StateNode<Middle> for State {
 
     fn kind(&self) -> StateKind {
         match self {
-            Self::Nested(_) => StateKind::Submachine,
+            Self::Nested => StateKind::Submachine,
             Self::Resting => StateKind::Simple,
         }
     }
@@ -154,13 +143,13 @@ impl Behavior for Middle {
         context: &mut Log,
     ) -> Result<Outcome<Self>, Error> {
         context.push(match state {
-            State::Nested(_) => "middle.event",
+            State::Nested => "middle.event",
             State::Resting => "resting.event",
         });
 
         Ok(match (state, event) {
-            (State::Nested(_), Input::Own) => Handled,
-            (State::Nested(_), Input::Down(_)) | (State::Resting, _) => Unhandled,
+            (State::Nested, Input::Own) => Handled,
+            (State::Nested, Input::Down(_)) | (State::Resting, _) => Unhandled,
         })
     }
 
@@ -204,50 +193,39 @@ impl Behavior for Middle {
 
     fn submachine_dispatch(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut (),
+        state: &State,
         event: Input,
         context: &mut Log,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match leaf {
-            Some(State::Nested(_)) => {
-                blocking::dispatch::<Nested, _>(self, leaf, history, event, context)
-            }
-            Some(State::Resting) | None => Ok(Dispatched::Unhandled(event)),
+        match state {
+            State::Nested => blocking::dispatch::<Nested, _>(self, event, context),
+            State::Resting => Ok(Dispatched::Unhandled(event)),
         }
     }
 
     fn submachine_enter(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut (),
         context: &mut Log,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
-            Entrance::State(State::Nested(_)) => {
-                blocking::enter::<Nested, _>(self, None, history, context)
+            Entrance::State(State::Nested) => {
+                blocking::enter::<Nested, _>(self, State::Nested, None, context)
             }
             Entrance::State(state @ State::Resting) => Ok(Entered::State(state)),
         }
     }
 
-    fn submachine_exit(
-        &mut self,
-        leaf: &mut Option<State>,
-        history: &mut (),
-        context: &mut Log,
-    ) -> Result<(), Error> {
-        match leaf {
-            Some(State::Nested(_)) => blocking::exit::<Nested, _>(self, leaf, history, context),
-            Some(State::Resting) | None => Ok(()),
+    fn submachine_exit(&mut self, state: &State, context: &mut Log) -> Result<(), Error> {
+        match state {
+            State::Nested => blocking::exit::<Nested, _>(self, context),
+            State::Resting => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::Nested(leaf) => leaf
-                .as_ref()
-                .is_some_and(blocking::completed::<Nested, Self>),
+            State::Nested => blocking::completed::<Nested, Self>(self),
             State::Resting => false,
         }
     }
