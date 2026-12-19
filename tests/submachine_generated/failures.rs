@@ -51,7 +51,8 @@ fn a_failing_handler_in_the_child_returns_the_event_of_the_parent_and_changes_no
     assert_eq!(error, Error::Door(door::Fault::Handler));
     assert_eq!(event, Input::Slam(Slam));
     assert_eq!(trace, ["closed.event"]);
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
     assert_eq!(machine.seen, None);
 }
 
@@ -76,7 +77,8 @@ fn a_child_with_a_recovery_function_recovers_from_a_failure_in_its_own_transitio
             "closed.entry"
         ]
     );
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
     assert_eq!(machine.seen, None);
 }
 
@@ -185,7 +187,8 @@ fn a_failing_completion_function_of_the_child_keeps_the_entered_leaf() {
         ]
     );
     // The submachine state is active and holds the leaf that the child entered.
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
     assert!(!machine.is_poisoned());
     assert!(machine.termination().is_none());
 

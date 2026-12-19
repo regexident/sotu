@@ -41,7 +41,8 @@ fn a_target_that_names_a_leaf_of_the_child_enters_the_child_at_its_initial_leaf(
             "closed.entry"
         ]
     );
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
 }
 
 #[test]
@@ -61,7 +62,8 @@ fn the_function_of_a_submachine_state_gives_a_target_that_enters_the_child_at_it
             "closed.entry"
         ]
     );
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
 }
 
 #[test]
@@ -82,7 +84,8 @@ fn a_child_that_the_parent_left_starts_again_at_its_initial_leaf() {
             "closed.entry"
         ]
     );
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
 }
 
 // MARK: Events
@@ -100,7 +103,8 @@ fn an_event_of_the_child_is_handled_inside_the_child_and_the_parent_shows_the_ne
         trace,
         ["closed.event", "closed.exit", "open", "opened.entry"]
     );
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Opened)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Opened));
 
     let trace = run(&mut machine, Input::Close(Close));
 
@@ -108,7 +112,8 @@ fn an_event_of_the_child_is_handled_inside_the_child_and_the_parent_shows_the_ne
         trace,
         ["opened.event", "opened.exit", "close", "closed.entry"]
     );
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
 }
 
 #[test]
@@ -119,7 +124,8 @@ fn an_event_that_the_child_leaves_unhandled_goes_to_the_handler_of_the_submachin
 
     assert!(matches!(result, Ok(Response::Discarded)), "{result:?}");
     assert_eq!(trace, ["closed.event", "loading.event"]);
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
 }
 
 #[test]
@@ -130,7 +136,8 @@ fn an_event_of_the_parent_that_the_child_does_not_carry_goes_to_the_submachine_s
 
     assert!(matches!(result, Ok(Response::Consumed)), "{result:?}");
     assert_eq!(trace, ["loading.event"]);
-    assert_eq!(machine.state(), Some(&State::Loading(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
 }
 
 #[test]

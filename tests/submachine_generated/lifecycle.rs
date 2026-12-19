@@ -18,7 +18,8 @@ fn left_with_the_pump_in_side() -> StateMachine<Bay> {
     run_bay(&mut machine, Input::Command(Command::EnterA));
     run_bay(&mut machine, Input::Step(Step));
 
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Side)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Side));
 
     run_bay(&mut machine, Input::Command(Command::Leave));
 
@@ -50,7 +51,8 @@ fn the_target_of_a_submachine_state_resumes_the_child_where_its_own_history_says
             "side.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Side)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Side));
 }
 
 #[test]
@@ -76,7 +78,8 @@ fn a_history_target_of_the_parent_that_restores_a_submachine_state_enters_its_ch
             "side.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Side)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Side));
 }
 
 // uml[verify sm.sub.distinct-instantiation]
@@ -106,7 +109,8 @@ fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
             "leaf.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockB(pump::State::Leaf)));
+    assert_eq!(machine.state(), Some(&State::DockB));
+    assert_eq!(machine.dock_b.state(), Some(&pump::State::Leaf));
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 1));
 
     let to_a = run_bay(&mut machine, Input::Command(Command::EnterA));
@@ -128,14 +132,16 @@ fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
             "side.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Side)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Side));
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 1));
 
     run_bay(&mut machine, Input::Command(Command::EnterB));
 
     // `DockB` resumes in `Leaf` and counts its second entry. `DockA` stays at
     // one.
-    assert_eq!(machine.state(), Some(&State::DockB(pump::State::Leaf)));
+    assert_eq!(machine.state(), Some(&State::DockB));
+    assert_eq!(machine.dock_b.state(), Some(&pump::State::Leaf));
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 2));
 }
 
@@ -165,7 +171,8 @@ fn a_reset_clears_the_history_of_the_pump_of_a_submachine_state_that_is_not_acti
     assert_eq!(reset, ["idle.entry"]);
     // Without the reset, the pump resumes in `Side` and does not enter `Leaf`.
     assert_eq!(enter, ENTER_A_BY_DEFAULT);
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Leaf)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
     // The reset keeps the data of the pump, which counted the first entry of
     // `Leaf`.
     assert_eq!(machine.dock_a.entered, 2);
@@ -193,12 +200,14 @@ fn a_reset_clears_the_history_of_the_pump_of_the_active_submachine_state() {
             "idle.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Idle)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Idle));
 
     let reset = reset_bay(&mut machine);
     let enter = run_bay(&mut machine, Input::Command(Command::EnterA));
 
     assert_eq!(reset, ["idle.entry"]);
     assert_eq!(enter, ENTER_A_BY_DEFAULT);
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Leaf)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
 }
