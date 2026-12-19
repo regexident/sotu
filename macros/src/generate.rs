@@ -86,9 +86,10 @@ fn event_type(model: &Model) -> TokenStream {
 /// `#![deny(missing_docs)]` must still compile.
 ///
 /// The type has the visibility of the key `visibility` and derives the traits
-/// of the key `derive`. A state without data is a unit variant. A state with
-/// data is a struct variant with one field for each data parameter, and the
-/// type declares the generic parameters that these fields mention.
+/// of the key `derive`. A state without data and a submachine state are unit
+/// variants. The field of the parent holds the child of a submachine state. A
+/// state with data is a struct variant with one field for each data parameter,
+/// and the type declares the generic parameters that these fields mention.
 ///
 /// A machine with history also derives `Clone`, because the history copies the
 /// state. The derive does not repeat a `Clone` that the key `derive` lists.
@@ -96,11 +97,7 @@ fn state_type(model: &Model) -> TokenStream {
     let variants = model.states.iter().map(|state| {
         let variant = &state.variant;
 
-        if state.kind == StateKind::Submachine {
-            let fields = submachine::variant_fields(state);
-
-            quote!(#variant #fields)
-        } else if state.fields.is_empty() {
+        if state.kind == StateKind::Submachine || state.fields.is_empty() {
             quote!(#variant)
         } else {
             let fields = state.fields.iter().map(|field| {
@@ -156,11 +153,7 @@ fn state_path(model: &Model) -> TokenStream {
 fn state_pattern(state: &State, call: Option<&Call>) -> TokenStream {
     let variant = &state.variant;
 
-    if state.kind == StateKind::Submachine {
-        return submachine::variant_pattern(state);
-    }
-
-    if state.fields.is_empty() {
+    if state.kind == StateKind::Submachine || state.fields.is_empty() {
         return quote!(State::#variant);
     }
 

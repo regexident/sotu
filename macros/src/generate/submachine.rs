@@ -1,8 +1,9 @@
 //! The items of the submachine states.
 //!
-//! A submachine state runs a child machine. The state has a variant of `State`
-//! that holds the configuration of the child. For each submachine state that
-//! has a child, the generator writes these items:
+//! A submachine state runs a child machine. The state has a unit variant of
+//! `State`, and the field of the parent holds the child with its configuration.
+//! For each submachine state that has a child, the generator writes these
+//! items:
 //!
 //! - a variant of the hidden enum `SubmachineEntry`, which names the state as
 //!   the target of `Target::submachine`
@@ -13,6 +14,8 @@
 //!   state
 //! - one arm in each function of `Behavior` that runs an operation on the
 //!   child, and two arms in the function that enters it
+//! - one arm for the state in the function `discard_submachine` of `Machine`,
+//!   which calls `Submachine::discard` for the field of the state
 //! - one call of `Submachine::reset` for the field of the state in the function
 //!   `reset_submachines` of `Machine`
 //!
@@ -33,7 +36,7 @@ use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 
 use super::{
-    Argument, answer_with, call_in, context_type, error_type, event_type, history, mode, parameter,
+    Argument, answer_with, call_in, context_type, error_type, event_type, mode, parameter,
     parent_body, state_path,
 };
 use crate::analyze::{Mode, Model, State, Submachine};
@@ -80,34 +83,6 @@ fn child_type(child: &Submachine, name: &str) -> TokenStream {
     let name = Ident::new(name, place(child));
 
     quote_spanned!(place(child)=> <#machine as ::sotu::__private::Machine>::#name)
-}
-
-// MARK: State
-
-/// Returns the fields of the variant of the submachine state `state` in the
-/// type `State`: the configuration of the child, or `()` for a state without a
-/// child.
-///
-/// The variant of a state without a child holds a placeholder, so that the
-/// variant exists and the compiler reports no error that follows from the one
-/// of the analysis.
-pub(super) fn variant_fields(state: &State) -> TokenStream {
-    match &state.submachine {
-        Some(child) => {
-            let configuration = child_type(child, "State");
-
-            quote!((#configuration))
-        }
-        None => quote!((())),
-    }
-}
-
-/// Returns the pattern of the variant of a submachine state in the type
-/// `State`.
-pub(super) fn variant_pattern(state: &State) -> TokenStream {
-    let variant = &state.variant;
-
-    quote!(State::#variant(_))
 }
 
 // MARK: Entry
@@ -179,11 +154,11 @@ pub(super) fn machine_items(model: &Model) -> TokenStream {
 /// The method has one arm for each submachine state, which calls
 /// `Submachine::discard` on the field of the state. The engine calls it with the
 /// active leaf at each place where the machine drops the leaf without the exit
-/// behaviors, because the leaf holds the configuration of the child and its
-/// drop does not reach the child. A state that is no submachine state is a logic
-/// error of the caller. A debug build asserts this, and a release build does
-/// nothing. The call has the span of the field, so that the compiler reports a
-/// field that has another type than `Submachine` of the child there.
+/// behaviors, because the leaf is a unit variant and its drop does not reach the
+/// child. A state that is no submachine state is a logic error of the caller. A
+/// debug build asserts this, and a release build does nothing. The call has the
+/// span of the field, so that the compiler reports a field that has another
+/// type than `Submachine` of the child there.
 pub(super) fn discard_submachine(model: &Model) -> Option<TokenStream> {
     let bound = bound(model);
 
@@ -197,7 +172,7 @@ pub(super) fn discard_submachine(model: &Model) -> Option<TokenStream> {
     let arms = bound.iter().map(|bound| {
         let (variant, field) = (&bound.state.variant, &bound.child.field);
 
-        quote_spanned!(field.span()=> State::#variant(_) => ::sotu::__private::Submachine::discard(&mut self.#field))
+        quote_spanned!(field.span()=> State::#variant => ::sotu::__private::Submachine::discard(&mut self.#field))
     });
     let other = (!all).then(|| {
         quote! {
@@ -382,8 +357,7 @@ fn flavor(model: &Model) -> Flavor {
 /// of `Binding`. The result is empty for a machine without such a state.
 ///
 /// The type is private and hidden. Only the impl of `Behavior` names it. The
-/// impl gives the library the child of the state and the way to move between
-/// the configuration of the parent and the one of the child.
+/// impl gives the library the child of the state and the field that holds it.
 pub(super) fn bindings(model: &Model) -> TokenStream {
     let mut tokens = TokenStream::new();
 
@@ -403,8 +377,9 @@ pub(super) fn bindings(model: &Model) -> TokenStream {
 /// The functions `submachine` and `submachine_mut` return the field that the key
 /// `field` names, so that each submachine state owns its child for the whole
 /// life of the parent, also if two states have the same child type. The field
-/// holds the data and the history of the child. The type `Events` is the map that reads the
-/// events of the parent, and the child needs a parent that carries its events.
+/// holds the data, the configuration and the history of the child. The type
+/// `Events` is the map that reads the events of the parent, and the child needs
+/// a parent that carries its events.
 /// The child has to be a machine of the mode of the parent or, in an awaitable
 /// parent, a blocking machine. The `Binding` of the mode requires it.
 ///
@@ -415,17 +390,14 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
     let span = place(bound.child);
     let machine = &bound.child.machine;
     let field = &bound.child.field;
-    let variant = &bound.state.variant;
     let name = binding_name(bound.state, bound.state.variant.span());
     let self_type = &model.item.self_ty;
-    let (impl_generics, _, where_clause) = model.item.generics.split_for_impl();
-    let state = state_path(model);
+    let (impl_generics, _, _) = model.item.generics.split_for_impl();
+    let where_clause = binding_where(model, bound);
     let submachine = quote_spanned!(span=> ::sotu::__private::Submachine<#machine>);
-    let child_state = child_type(bound.child, "State");
     let child_context = child_type_with(bound.child, "Context", quote!(<'ctx, 'data>));
     let parent_context = quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>);
     let probe = quote_spanned!(span=> ::sotu::__private::Probe);
-    let fallback = (model.states.len() > 1).then(|| quote!(_ => ::core::option::Option::None,));
     let behaviors = behavior_functions(model, bound);
 
     quote! {
@@ -451,18 +423,43 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
                 context
             }
 
-            fn state(leaf: #child_state) -> #state {
-                State::#variant(leaf)
-            }
-
-            fn leaf(state: #state) -> ::core::option::Option<#child_state> {
-                match state {
-                    State::#variant(leaf) => ::core::option::Option::Some(leaf),
-                    #fallback
-                }
-            }
-
             #behaviors
+        }
+    }
+}
+
+// uml[impl sm.sub.exit-point-inverse]
+/// Returns the where clause of the impl of `Binding` for `bound`.
+///
+/// The clause has the predicates of the block of the user. A submachine state
+/// without the key `exit_point` adds the predicate that the exit point type of
+/// the child is `WithoutExitPoints`, so that the compiler rejects a child that
+/// has exit points. The predicate has the place of the value of the key
+/// `machine`, so that the compiler reports the child there.
+fn binding_where(model: &Model, _bound: &Bound<'_>) -> TokenStream {
+    let existing: Vec<_> = model
+        .item
+        .generics
+        .where_clause
+        .iter()
+        .flat_map(|clause| clause.predicates.iter())
+        .collect();
+
+    if existing.is_empty() {
+        return TokenStream::new();
+    }
+
+    quote!(where #(#existing,)*)
+}
+
+/// Returns the type of the context in the signature of a function of a binding.
+fn parent_context(model: &Model) -> TokenStream {
+    match model.mode {
+        Mode::Blocking => context_type(model),
+        Mode::Awaitable => {
+            let self_type = &model.item.self_ty;
+
+            quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>)
         }
     }
 }
@@ -485,12 +482,7 @@ fn behavior_functions(model: &Model, bound: &Bound<'_>) -> TokenStream {
         asyncness,
         generics,
     } = mode::prefix(model);
-    let context = match model.mode {
-        Mode::Blocking => context_type(model),
-        Mode::Awaitable => {
-            quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>)
-        }
-    };
+    let context = parent_context(model);
     let functions = [("entry", &bound.state.entry), ("exit", &bound.state.exit)];
     let mut tokens = TokenStream::new();
 
@@ -540,7 +532,6 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
 
     let event = event_type(model);
     let state = state_path(model);
-    let history_type = history::history_path(model);
     let context = context_type(model);
     let error = error_type(model);
     let results = quote!(::sotu::__private::submachine);
@@ -549,8 +540,6 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
         generics,
     } = mode::prefix(model);
     let all = bound.len() == model.states.len();
-    let leaf = parameter("leaf", true);
-    let history = parameter("history", true);
     let context_name = parameter("context", true);
     let event_name = parameter("event", true);
     let state_name = parameter("state", true);
@@ -559,14 +548,9 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
 
     let dispatch_arms = bound.iter().map(|bound| {
         let variant = &bound.state.variant;
-        let call = operation(
-            model,
-            bound,
-            "dispatch",
-            quote!(#leaf, #history, #event_name, #context_name),
-        );
+        let call = operation(model, bound, "dispatch", quote!(#event_name, #context_name));
 
-        quote!(::core::option::Option::Some(State::#variant(_)) => #call)
+        quote!(State::#variant => #call)
     });
     let enter_arms = bound.iter().map(|bound| {
         let variant = &bound.state.variant;
@@ -574,26 +558,27 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
             model,
             bound,
             "enter",
-            quote!(::core::option::Option::None, #history, #context_name),
+            quote!(State::#variant, ::core::option::Option::None, #context_name),
         );
         let through = operation(
             model,
             bound,
             "enter",
-            quote!(#entry_point_name, #history, #context_name),
+            quote!(State::#variant, #entry_point_name, #context_name),
         );
 
         quote! {
-            #results::Entrance::State(State::#variant(_)) => #by_default,
+            #results::Entrance::State(State::#variant) => #by_default,
             #results::Entrance::Entry(SubmachineEntry::#variant(#entry_point_name)) => #through
         }
     });
     let exit_arms = bound.iter().map(|bound| {
         let variant = &bound.state.variant;
-        let call = operation(model, bound, "exit", quote!(#leaf, #history, #context_name));
+        let call = operation(model, bound, "exit", quote!(#context_name));
 
-        quote!(::core::option::Option::Some(State::#variant(_)) => #call)
+        quote!(State::#variant => #call)
     });
+    let other = (!all).then(|| quote!(_ => ::core::result::Result::Ok(()),));
     let completed_arms = bound.iter().map(|bound| {
         let variant = &bound.state.variant;
         let operations = flavor(model).operations;
@@ -601,7 +586,7 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
         let completed = Ident::new("completed", place(bound.child));
         let path = quote_spanned!(place(bound.child)=> #operations::#completed::<#binding, Self>);
 
-        quote!(State::#variant(leaf) => #path(leaf))
+        quote!(State::#variant => #path(self))
     });
     let keep = (!all).then(|| {
         quote! {
@@ -611,28 +596,31 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
         }
     });
     let not_complete = (!all).then(|| quote!(_ => false,));
+    let unhandled = (!all).then(|| {
+        quote! {
+            _ => ::core::result::Result::Ok(#results::Dispatched::Unhandled(#event_name)),
+        }
+    });
 
     Some(quote! {
         #asyncness fn submachine_dispatch #generics (
             &mut self,
-            #leaf: &mut ::core::option::Option<#state>,
-            #history: &mut #history_type,
+            #state_name: &#state,
             #event_name: #event,
             #context_name: &mut #context,
         ) -> ::core::result::Result<
             #results::Dispatched<Self>,
             #results::DispatchFailure<Self>,
         > {
-            match #leaf {
+            match #state_name {
                 #(#dispatch_arms,)*
-                _ => ::core::result::Result::Ok(#results::Dispatched::Unhandled(#event_name)),
+                #unhandled
             }
         }
 
         #asyncness fn submachine_enter #generics (
             &mut self,
             #entrance_name: #results::Entrance<Self>,
-            #history: &mut #history_type,
             #context_name: &mut #context,
         ) -> ::core::result::Result<
             #results::Entered<Self>,
@@ -646,13 +634,12 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
 
         #asyncness fn submachine_exit #generics (
             &mut self,
-            #leaf: &mut ::core::option::Option<#state>,
-            #history: &mut #history_type,
+            #state_name: &#state,
             #context_name: &mut #context,
         ) -> ::core::result::Result<(), #error> {
-            match #leaf {
+            match #state_name {
                 #(#exit_arms,)*
-                _ => ::core::result::Result::Ok(()),
+                #other
             }
         }
 
