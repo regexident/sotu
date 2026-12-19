@@ -55,7 +55,7 @@ pub enum Entry {
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub enum State {
     Idle,
-    Dock(Option<middle::State>),
+    Dock,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -113,7 +113,7 @@ impl Machine for Top {
     }
 
     fn discard_submachine(&mut self, state: &State) {
-        if matches!(state, State::Dock(_)) {
+        if state == &State::Dock {
             Submachine::discard(&mut self.middle);
         }
     }
@@ -127,14 +127,14 @@ impl StateNode<Top> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Idle => None,
-            Self::Dock(_) => Some(Composite::Frame),
+            Self::Dock => Some(Composite::Frame),
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
             Self::Idle => StateKind::Simple,
-            Self::Dock(_) => StateKind::Submachine,
+            Self::Dock => StateKind::Submachine,
         }
     }
 }
@@ -145,7 +145,7 @@ impl CompositeNode<Top> for Composite {
     }
 
     fn initial(self) -> Target<Top> {
-        Target::state(State::Dock(None))
+        Target::state(State::Dock)
     }
 
     fn history(self) -> Option<HistoryKind> {
@@ -173,17 +173,6 @@ impl Binding<Top> for Dock {
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
         context
-    }
-
-    fn state(leaf: middle::State) -> State {
-        State::Dock(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<middle::State> {
-        match state {
-            State::Dock(leaf) => leaf,
-            State::Idle => None,
-        }
     }
 
     async fn entry<'ctx, 'data: 'ctx>(
@@ -228,7 +217,7 @@ impl Behavior for Top {
                     Input::Leave => Unhandled,
                 }
             }
-            State::Dock(_) => match event {
+            State::Dock => match event {
                 Input::Leave => Transition(Target::state(State::Idle).with("top.leave")),
                 Input::Via(_) | Input::Default => Unhandled,
             },
@@ -246,7 +235,7 @@ impl Behavior for Top {
     ) -> Result<(), Error> {
         match state {
             State::Idle => context.push("idle.entry"),
-            State::Dock(_) => {}
+            State::Dock => {}
         }
 
         suspend().await;
@@ -283,7 +272,7 @@ impl Behavior for Top {
     ) -> Result<(), Error> {
         match state {
             State::Idle => context.push("idle.exit"),
-            State::Dock(_) => {}
+            State::Dock => {}
         }
 
         suspend().await;
@@ -308,7 +297,7 @@ impl Behavior for Top {
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Outcome<Self>, Error> {
         let outcome = match state {
-            State::Dock(_) => {
+            State::Dock => {
                 context.push("dock.completion");
 
                 Transition(Target::state(State::Idle).with("top.completed"))
@@ -357,31 +346,29 @@ impl Behavior for Top {
 
     async fn submachine_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut (),
+        state: &State,
         event: Input,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match leaf {
-            Some(State::Dock(_)) => {
-                awaitable::dispatch::<Dock, _, _>(self, leaf, history, event, context).await
+        match state {
+            State::Dock => {
+                awaitable::dispatch::<Dock, _, _>(self, event, context).await
             }
-            Some(State::Idle) | None => Ok(Dispatched::Unhandled(event)),
+            State::Idle => Ok(Dispatched::Unhandled(event)),
         }
     }
 
     async fn submachine_enter<'ctx, 'data: 'ctx>(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut (),
-        context: &mut Self::Context<'ctx, 'data>,
+                context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
-            Entrance::State(State::Dock(_)) => {
-                awaitable::enter::<Dock, _, _>(self, None, history, context).await
+            Entrance::State(State::Dock) => {
+                awaitable::enter::<Dock, _, _>(self, State::Dock, None, context).await
             }
             Entrance::Entry(Entry::Dock(entry_point)) => {
-                awaitable::enter::<Dock, _, _>(self, entry_point, history, context).await
+                awaitable::enter::<Dock, _, _>(self, State::Dock, entry_point, context).await
             }
             Entrance::State(state @ State::Idle) => Ok(Entered::State(state)),
         }
@@ -389,23 +376,20 @@ impl Behavior for Top {
 
     async fn submachine_exit<'ctx, 'data: 'ctx>(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut (),
+        state: &State,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), Error> {
-        match leaf {
-            Some(State::Dock(_)) => {
-                awaitable::exit::<Dock, _, _>(self, leaf, history, context).await
+        match state {
+            State::Dock => {
+                awaitable::exit::<Dock, _, _>(self, context).await
             }
-            Some(State::Idle) | None => Ok(()),
+            State::Idle => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::Dock(leaf) => leaf
-                .as_ref()
-                .is_some_and(awaitable::completed::<Dock, Self>),
+            State::Dock => awaitable::completed::<Dock, Self>(self),
             State::Idle => false,
         }
     }

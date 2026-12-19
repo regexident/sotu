@@ -33,10 +33,8 @@ fn an_entry_point_to_a_state_in_a_composite_state_skips_every_initial_transition
             "core.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::Dock(Some(middle::State::Core)))
-    );
+    assert_eq!(machine.state(), Some(&State::Dock));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Core));
 }
 
 #[test]
@@ -61,10 +59,8 @@ fn an_entry_point_to_a_composite_state_runs_the_initial_transition_of_that_state
             "core.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::Dock(Some(middle::State::Core)))
-    );
+    assert_eq!(machine.state(), Some(&State::Dock));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Core));
 }
 
 #[test]
@@ -88,10 +84,8 @@ fn an_entry_point_to_a_history_without_a_record_enters_the_default_history_targe
             "core.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::Dock(Some(middle::State::Core)))
-    );
+    assert_eq!(machine.state(), Some(&State::Dock));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Core));
 }
 
 #[test]
@@ -129,10 +123,8 @@ fn an_entry_point_to_a_history_restores_the_leaf_that_the_last_exit_recorded() {
             "edge.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::Dock(Some(middle::State::Edge)))
-    );
+    assert_eq!(machine.state(), Some(&State::Dock));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Edge));
 }
 
 #[test]
@@ -157,10 +149,8 @@ fn an_entry_point_to_a_choice_resolves_the_choice_inside_the_child() {
             "edge.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::Dock(Some(middle::State::Edge)))
-    );
+    assert_eq!(machine.state(), Some(&State::Dock));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Edge));
 }
 
 #[test]
@@ -186,12 +176,9 @@ fn an_entry_point_that_goes_to_a_submachine_state_enters_through_both_levels() {
             "away.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::Dock(Some(middle::State::Slot(Some(
-            inner::State::Away
-        )))))
-    );
+    assert_eq!(machine.state(), Some(&State::Dock));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Slot));
+    assert_eq!(machine.middle.inner.state(), Some(&inner::State::Away));
 }
 
 // uml[verify sm.entry.entry-point-default-entry]

@@ -67,7 +67,7 @@ impl Machine for Middle {
     }
 
     fn discard_submachine(&mut self, state: &State) {
-        if matches!(state, State::Slot(_)) {
+        if state == &State::Slot {
             Submachine::discard(&mut self.inner);
         }
     }
@@ -81,14 +81,14 @@ impl StateNode<Middle> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Core | Self::Edge => Some(Composite::Shell),
-            Self::Slot(_) | Self::Done => None,
+            Self::Slot | Self::Done => None,
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
             Self::Core | Self::Edge => StateKind::Simple,
-            Self::Slot(_) => StateKind::Submachine,
+            Self::Slot => StateKind::Submachine,
             Self::Done => StateKind::Final,
         }
     }
@@ -149,7 +149,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.entry"),
             State::Edge => context.push("edge.entry"),
-            State::Slot(_) | State::Done => {}
+            State::Slot | State::Done => {}
         }
 
         suspend().await;
@@ -176,7 +176,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.exit"),
             State::Edge => context.push("edge.exit"),
-            State::Slot(_) | State::Done => {}
+            State::Slot | State::Done => {}
         }
 
         suspend().await;
@@ -257,33 +257,27 @@ impl Behavior for Middle {
 
     async fn submachine_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut History,
+        state: &State,
         event: Never,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match leaf {
-            Some(State::Slot(_)) => {
-                awaitable::dispatch::<Slot, _, _>(self, leaf, history, event, context).await
-            }
-            Some(State::Core | State::Edge | State::Done) | None => {
-                Ok(Dispatched::Unhandled(event))
-            }
+        match state {
+            State::Slot => awaitable::dispatch::<Slot, _, _>(self, event, context).await,
+            State::Core | State::Edge | State::Done => Ok(Dispatched::Unhandled(event)),
         }
     }
 
     async fn submachine_enter<'ctx, 'data: 'ctx>(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut History,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
-            Entrance::State(State::Slot(_)) => {
-                awaitable::enter::<Slot, _, _>(self, None, history, context).await
+            Entrance::State(State::Slot) => {
+                awaitable::enter::<Slot, _, _>(self, State::Slot, None, context).await
             }
             Entrance::Entry(Entry::Slot(entry_point)) => {
-                awaitable::enter::<Slot, _, _>(self, entry_point, history, context).await
+                awaitable::enter::<Slot, _, _>(self, State::Slot, entry_point, context).await
             }
             Entrance::State(state @ (State::Core | State::Edge | State::Done)) => {
                 Ok(Entered::State(state))
@@ -293,23 +287,18 @@ impl Behavior for Middle {
 
     async fn submachine_exit<'ctx, 'data: 'ctx>(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut History,
+        state: &State,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), Error> {
-        match leaf {
-            Some(State::Slot(_)) => {
-                awaitable::exit::<Slot, _, _>(self, leaf, history, context).await
-            }
-            Some(State::Core | State::Edge | State::Done) | None => Ok(()),
+        match state {
+            State::Slot => awaitable::exit::<Slot, _, _>(self, context).await,
+            State::Core | State::Edge | State::Done => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::Slot(leaf) => leaf
-                .as_ref()
-                .is_some_and(awaitable::completed::<Slot, Self>),
+            State::Slot => awaitable::completed::<Slot, Self>(self),
             State::Core | State::Edge | State::Done => false,
         }
     }
@@ -331,17 +320,6 @@ impl Binding<Middle> for Slot {
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
         context
-    }
-
-    fn state(leaf: inner::State) -> State {
-        State::Slot(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<inner::State> {
-        match state {
-            State::Slot(leaf) => leaf,
-            State::Core | State::Edge | State::Done => None,
-        }
     }
 
     async fn entry<'ctx, 'data: 'ctx>(
