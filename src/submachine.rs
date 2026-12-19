@@ -5,11 +5,11 @@
 //! The child is a machine in its own right and never sees its parent. The
 //! parent reaches the child only through four operations: the parent offers an
 //! event to the child, enters the child, exits the child, and asks whether the
-//! child completed. Each operation is a function that takes a binding type.
-//! The binding names the child and the other things that the parent supplies.
-//! The module [`blocking`] has the operations and the binding trait for a
-//! parent and a child that do not suspend. The module [`awaitable`] has them for
-//! a parent that can suspend.
+//! child is in a final state of its top region. Each operation is a function
+//! that takes a binding type. The binding names the child and the other things
+//! that the parent supplies. The module [`blocking`] has the operations and the
+//! binding trait for a parent and a child that do not suspend. The module
+//! [`awaitable`] has them for a parent that can suspend.
 //!
 //! The types of this module are the results of the operations. They do not
 //! depend on the way that a machine runs.
@@ -19,19 +19,24 @@
 //! The parent keeps these parts of a submachine state, and the child keeps
 //! nothing outside of them:
 //!
-//! - The data and the history of the child are in a field of the parent. The
-//!   field has the type [`Submachine`]. It lives as long as the parent, so it
-//!   keeps the data and the history while the child is not active.
-//! - The configuration of the child is in the variant of the submachine state.
-//!   The variant holds the leaf of the child, or an `Option` of it if the
-//!   parent wants a variant for a target that holds no leaf. A transition to a
-//!   submachine state enters the child by default or through an entry point of
-//!   the child. In both cases it ignores the leaf that the variant holds. The
-//!   binding turns the variant into the leaf of the child and back.
+//! - The data, the configuration and the history of the child are in a field of
+//!   the parent. The field has the type [`Submachine`](crate::Submachine). It
+//!   lives as long as the parent, so it keeps the data and the history while
+//!   the child is not active. The configuration exists while the submachine
+//!   state is active.
+//! - The variant of the submachine state in the type `State` of the parent is a
+//!   unit variant. The parent reads the configuration of the child from the
+//!   field, with [`Submachine::state`](crate::Submachine::state).
 //!
-//! Two submachine states of one parent have separate fields and configurations,
-//! also if their children have the same type. The history store of the parent
-//! holds the history of the composite states of the parent only.
+//! Two submachine states of one parent have separate fields, also if their
+//! children have the same type. The history store of the parent holds the
+//! history of the composite states of the parent only.
+//!
+//! A parent that resumes in a submachine state gives the field its
+//! configuration with [`Submachine::resume`](crate::Submachine::resume). A
+//! resumed parent whose field has no configuration is a logic error. The child
+//! then handles no event, and the handler of the submachine state receives
+//! each event.
 //!
 //! # Events, errors and context
 //!
@@ -110,14 +115,6 @@
 //! #   ) -> &'a mut C::Context<'ctx, 'data> {
 //! #       loop {}
 //! #   }
-//! #
-//! #   fn state(_leaf: C::State) -> P::State {
-//! #       loop {}
-//! #   }
-//! #
-//! #   fn leaf(_state: P::State) -> Option<C::State> {
-//! #       loop {}
-//! #   }
 //! }
 //! ```
 //!
@@ -163,14 +160,6 @@
 //! #   fn context<'a, 'ctx, 'data: 'ctx>(
 //! #       _context: &'a mut P::Context<'ctx, 'data>,
 //! #   ) -> &'a mut C::Context<'ctx, 'data> {
-//! #       loop {}
-//! #   }
-//! #
-//! #   fn state(_leaf: C::State) -> P::State {
-//! #       loop {}
-//! #   }
-//! #
-//! #   fn leaf(_state: P::State) -> Option<C::State> {
 //! #       loop {}
 //! #   }
 //! }
@@ -272,8 +261,7 @@ pub enum DispatchFailure<P: Machine> {
 pub enum Entrance<P: Machine> {
     /// A value of the type `State` that names the submachine state. A target
     /// that names the state has this case, and so has a leaf that a history
-    /// restores. The child enters by default, and the configuration of the
-    /// child in the value is not used.
+    /// restores. The child enters by default.
     State(P::State),
 
     /// A value that [`Target::submachine`](crate::Target::submachine) made. It
@@ -285,8 +273,9 @@ pub enum Entrance<P: Machine> {
 
 /// The result of the entry of a child.
 pub enum Entered<P: Machine> {
-    /// The child is active, and its leaf is in the variant `state` of the
-    /// submachine state. The child can be in a final state of its top region.
+    /// The child is active, and its leaf is in its field. The value is the
+    /// variant of the submachine state. The child can be in a final state of
+    /// its top region.
     State(P::State),
 
     /// The initial transition of the child went to the terminate pseudostate.
@@ -304,10 +293,10 @@ pub enum EnterFailure<P: Machine> {
     Execution(P::Error),
 
     /// A completion function of the child failed. The child is active in the
-    /// state that it entered last, and its leaf is in the variant `state`. The
-    /// completion event is consumed.
+    /// state that it entered last, and its leaf is in its field. The completion
+    /// event is consumed.
     Completion {
-        /// The variant of the submachine state that holds the child.
+        /// The variant of the submachine state.
         state: P::State,
 
         /// The error that the completion function returned.

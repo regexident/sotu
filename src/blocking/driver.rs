@@ -8,11 +8,12 @@
 //! Selection finishes before execution starts. Selection calls only the
 //! handlers of the states, and it changes no configuration.
 
-use core::ops::ControlFlow;
-
 mod exit;
 
+use core::ops::ControlFlow;
+
 use crate::blocking::Behavior;
+use crate::child::discard_leaf;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Region, Selection, SelectionFailure,
     StepFailure, Stepped, boundary, choice_boundary, completion_target, entry_path, exit_path,
@@ -46,20 +47,23 @@ use self::exit::exit_below;
 /// composite states. The first answer other than [`Outcome::Unhandled`] ends
 /// the selection, so a state has a higher priority than each state that
 /// contains it. The function calls no behavior other than the handlers, and it
-/// does not change the configuration. If no state answers, the function gives
-/// the event back in [`Selection::Discarded`].
+/// does not change the configuration. If no state answers, the function returns
+/// [`Selection::Discarded`].
 ///
 /// A final state has no outgoing transition, so the function does not call
 /// [`Behavior::state_event`] if `leaf` is a final state. The offer then starts
 /// at the composite state that contains the final state.
 ///
 /// If a handler returns an error, the selection calls no further handler and
-/// returns the error together with the event. The leaf state is the same as
-/// before the call.
+/// returns the error. The leaf state is the same as before the call.
 ///
 /// The selection reports the kind of the transition and the state that
 /// answered. It does not check whether a local transition is well-formed,
 /// because that check is a part of the execution.
+///
+/// The function borrows the event, so the caller still has it. A caller that
+/// runs a submachine needs it after the selection if its parent refuses the
+/// transition.
 pub(crate) fn select<M: Behavior>(
     machine: &mut M,
     leaf: &mut M::State,
@@ -329,8 +333,9 @@ pub(crate) fn recover<M: Behavior>(
 
     // sotu[impl error.execution]
     // A failed step leaves no configuration, also if the failing function was
-    // the entry behavior of the new leaf. This drops the data of the leaf.
-    *leaf = None;
+    // the entry behavior of the new leaf. This drops the data of the leaf, and
+    // the child of a submachine state with it.
+    discard_leaf(machine, leaf);
 
     let Some(target) = target else {
         return Ok(Recovery::Poisoned(error));
@@ -353,6 +358,10 @@ pub(crate) fn recover<M: Behavior>(
 ///
 /// The step does not end a machine. The caller reads the conclusion of a
 /// transition and ends a root machine.
+///
+/// A transition to an exit point runs to its end, whether the machine is a root
+/// or the child of a submachine state. The conclusion [`Conclusion::Exited`]
+/// carries the exit point, and the parent maps it afterwards.
 pub(crate) fn step<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -415,6 +424,19 @@ pub(crate) fn step<M: Behavior>(
 /// of this machine, or of a transition of this machine. The last one makes this
 /// machine recover. If the child recovered, it is active in its recovery target,
 /// and the submachine state stays active.
+///
+/// If the child left through an exit point, the child finished its transition
+/// already, and it has no configuration. The function runs the transition from
+/// the submachine state to the target that the continuation of this machine
+/// returned. The transition is external, so it records history, exits the
+/// submachine state and the composite states below the boundary, runs the
+/// effect, and enters the target, as [`execute`] says.
+///
+/// A target that is the terminate pseudostate is the exception. The function
+/// runs [`Behavior::submachine_exit`] and removes the leaf. It then runs the
+/// effect of the target and returns [`Conclusion::Terminated`]. The composite
+/// states of this machine stay as they are, and the history records nothing. A
+/// debug build and a release build run this branch in the same way.
 fn offer<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -422,11 +444,10 @@ fn offer<M: Behavior>(
     event: M::Event,
     context: &mut M::Context<'_, '_>,
 ) -> ControlFlow<Result<Stepped<M>, StepFailure<M>>, M::Event> {
-    if leaf.is_none() {
+    let Some(state) = leaf.as_ref() else {
         return ControlFlow::Continue(event);
-    }
-
-    match machine.submachine_dispatch(leaf, history, event, context) {
+    };
+    match machine.submachine_dispatch(state, event, context) {
         Ok(Dispatched::Unhandled(event)) => ControlFlow::Continue(event),
         Ok(Dispatched::Consumed) => ControlFlow::Break(Ok(Stepped::Consumed)),
         Ok(Dispatched::Deferred(event)) => ControlFlow::Break(Ok(Stepped::Deferred(event))),
@@ -574,7 +595,7 @@ pub(crate) fn enter_segment<M: Behavior>(
 
         let composite = match vertex {
             Vertex::State(state) => {
-                return enter_state(machine, leaf, history, boundary, state, context);
+                return enter_state(machine, leaf, boundary, state, context);
             }
             Vertex::Composite(composite) => composite,
             // A history target enters its composite state and then runs the
@@ -602,6 +623,7 @@ pub(crate) fn enter_segment<M: Behavior>(
                 enter_path(machine, boundary, position, context)?;
 
                 target = machine.choice(choice, context)?;
+
                 boundary = choice_boundary::<M>(position, &target);
 
                 for composite in exit_path::<M>(position, boundary) {
@@ -611,14 +633,7 @@ pub(crate) fn enter_segment<M: Behavior>(
                 continue;
             }
             Vertex::Submachine(entry) => {
-                return enter_submachine(
-                    machine,
-                    leaf,
-                    history,
-                    boundary,
-                    Entrance::Entry(entry),
-                    context,
-                );
+                return enter_submachine(machine, leaf, boundary, Entrance::Entry(entry), context);
             }
         };
 
@@ -663,11 +678,10 @@ fn enter_path<M: Behavior>(
 /// A final state has no behavior, so its entry runs no function.
 ///
 /// A submachine state enters its child by default, as [`enter_submachine`]
-/// does, and the configuration that `state` holds is not used.
+/// does.
 fn enter_state<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
-    history: &mut M::History,
     boundary: Region<M>,
     state: M::State,
     context: &mut M::Context<'_, '_>,
@@ -688,14 +702,9 @@ fn enter_state<M: Behavior>(
 
             Ok(Conclusion::Settled)
         }
-        StateKind::Submachine => enter_submachine(
-            machine,
-            leaf,
-            history,
-            boundary,
-            Entrance::State(state),
-            context,
-        ),
+        StateKind::Submachine => {
+            enter_submachine(machine, leaf, boundary, Entrance::State(state), context)
+        }
     }
 }
 
@@ -706,14 +715,13 @@ fn enter_state<M: Behavior>(
 /// [`Entrance::State`], or the ones that [`crate::Machine::submachine_parent`] gives
 /// for [`Entrance::Entry`]. [`Behavior::submachine_enter`] enters the child.
 ///
-/// The variant that holds the active leaf of the child exists only after the
-/// child entered. The function writes it then. It does so also if a completion
+/// The leaf of this machine is the submachine state only after the child
+/// entered. The function writes it then. It does so also if a completion
 /// function of the child failed, because the child is active in this case. If
 /// the child ends the machine, the leaf stays as it is.
 fn enter_submachine<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
-    history: &mut M::History,
     boundary: Region<M>,
     entrance: Entrance<M>,
     context: &mut M::Context<'_, '_>,
@@ -725,7 +733,7 @@ fn enter_submachine<M: Behavior>(
 
     enter_path(machine, boundary, parent, context)?;
 
-    match machine.submachine_enter(entrance, history, context) {
+    match machine.submachine_enter(entrance, context) {
         Ok(Entered::State(state)) => {
             *leaf = Some(state);
 

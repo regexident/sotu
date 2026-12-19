@@ -136,6 +136,11 @@ impl<M: Behavior> Uninitialized<M> {
     /// composite state, the engine enters the composite states that contain it
     /// and runs no initial transition of them.
     ///
+    /// Before the transition, the function resets each submachine field of the
+    /// data with [`Machine::reset_submachines`]. A child that still holds a
+    /// configuration drops it without an exit behavior, and the data of the
+    /// leaves of a chain of children drops innermost first.
+    ///
     /// If the initial transition ends at a final state in the top region, the
     /// returned machine is terminated with [`Termination::Completed`]. If it
     /// goes to an exit point, the machine is terminated with
@@ -213,6 +218,13 @@ impl<M: Behavior> Uninitialized<M> {
     /// runs no initial transition, no entry behavior, no effect and no
     /// completion event. The machine has no history, which is the history of
     /// a machine that did not run yet.
+    ///
+    /// If `state` is a submachine state, its child runs in the configuration
+    /// that its field holds. Give the field a configuration with
+    /// [`Submachine::resume`](crate::Submachine::resume) before the call. The
+    /// call runs no behavior for the child. If the field has no configuration,
+    /// the child handles no event, and the handler of the submachine state
+    /// receives each event.
     ///
     /// The engine does not check `state`. Use a leaf state that a machine can
     /// be active in. A final state in the top region ends a machine when a
@@ -551,12 +563,15 @@ impl<M: Behavior> StateMachine<M> {
     ///
     /// This function works in each status of the machine: active, terminated
     /// and poisoned. It drops the configuration and the termination, and it
-    /// runs no exit behavior. Then it runs the initial transition in the same
-    /// way as [`Uninitialized::try_init`], including the completion events
-    /// that the transition causes. The machine has no history afterwards. It
-    /// calls [`Machine::reset_submachines`] before the initial transition, so
-    /// that each submachine field has no configuration and no history either.
-    /// The data of the machine stays as the earlier behaviors left it.
+    /// runs no exit behavior. If the active leaf is a submachine state, the
+    /// machine first drops the active chain of its children, so the data of
+    /// the leaves drops innermost first. Then it runs the initial transition in
+    /// the same way as [`Uninitialized::try_init`], including the completion
+    /// events that the transition causes. The machine has no history
+    /// afterwards. It calls [`Machine::reset_submachines`] before the initial
+    /// transition, so that each submachine field has no configuration and no
+    /// history either. The data of the machine stays as the earlier behaviors
+    /// left it.
     ///
     /// If the initial transition ends at a final state in the top region, at
     /// an exit point or at the terminate pseudostate, the machine is
@@ -594,10 +609,12 @@ impl<M: Behavior> StateMachine<M> {
     /// Runs the initial transition and the completion events that it causes.
     ///
     /// The function first drops the configuration and the termination of the
-    /// machine, and it empties the history. It also resets each submachine
-    /// field with [`Machine::reset_submachines`], so that no child keeps a
-    /// history from an earlier run. It runs no exit behavior for the
-    /// configuration.
+    /// machine, and it empties the history. It runs no exit behavior for the
+    /// configuration. If the leaf is a submachine state, the function drops the
+    /// active chain of the children first, so the data of the leaves drops
+    /// innermost first. It then resets each submachine field with
+    /// [`Machine::reset_submachines`], so that no child keeps a configuration
+    /// or a history from an earlier run.
     async fn start(&mut self, context: &mut M::Context<'_, '_>) -> Result<(), Failed<M::Error>> {
         discard_leaf(&mut self.machine, &mut self.leaf);
         self.history = M::History::default();
@@ -713,9 +730,11 @@ impl<M: Behavior> StateMachine<M> {
     }
 
     /// Ends the machine with `termination`. The step that owns `leaf` has no
-    /// configuration afterwards.
+    /// configuration afterwards. The function discards the child of a leaf that
+    /// is a submachine state, because the machine ends without the exit
+    /// behaviors.
     fn terminate(&mut self, leaf: &mut Option<M::State>, termination: Termination<M>) {
-        *leaf = None;
+        discard_leaf(&mut self.machine, leaf);
         self.termination = Some(termination);
     }
 
