@@ -327,7 +327,7 @@ macro_rules! machines {
 
                     match event {
                         Input::Command(Command::Load) => {
-                            Transition(State::Loading(door::State::Opened).into()).with("load")
+                            Transition(State::Loading.into()).with("load")
                         }
                         Input::Command(Command::Fill) => Transition(State::loading()).with("fill"),
                         Input::Command(Command::Drain) => {

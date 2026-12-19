@@ -25,7 +25,8 @@ fn the_transition_of_the_leaf_of_the_child_fires_before_each_containing_state() 
         trace,
         ["leaf.event", "leaf.exit", "child.conflict", "side.entry"]
     );
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Side)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Side));
 }
 
 #[test]
@@ -50,7 +51,8 @@ fn the_transition_of_a_composite_state_of_the_child_fires_before_the_submachine_
             "idle.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Idle)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Idle));
 }
 
 #[test]

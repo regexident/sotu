@@ -25,5 +25,6 @@ fn an_event_that_the_child_defers_returns_to_the_caller_as_the_event_of_the_pare
     // Neither the handler of the submachine state nor the handler of the
     // composite state runs, and the configuration stays as it was.
     assert_eq!(trace, ["leaf.event"]);
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Leaf)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
 }

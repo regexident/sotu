@@ -29,7 +29,8 @@ fn the_default_entry_of_the_child_runs_its_initial_transition() {
             "closed.entry"
         ]
     );
-    assert_eq!(machine.state(), Some(&State::Doorway(door::State::Closed)));
+    assert_eq!(machine.state(), Some(&State::Doorway));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
 }
 
 // uml[verify sm.sub.entry-point-regions]
@@ -53,7 +54,8 @@ fn an_entry_point_runs_the_entry_behavior_of_the_submachine_state_before_the_ent
             "ajar.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::Doorway(door::State::Ajar)));
+    assert_eq!(machine.state(), Some(&State::Doorway));
+    assert_eq!(machine.door.state(), Some(&door::State::Ajar));
 }
 
 // uml[verify sm.sub.entry-point-kind]
@@ -75,7 +77,8 @@ fn each_entry_point_enters_the_state_that_its_function_returns() {
             "locked.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::Doorway(door::State::Locked)));
+    assert_eq!(machine.state(), Some(&State::Doorway));
+    assert_eq!(machine.door.state(), Some(&door::State::Locked));
 }
 
 #[test]

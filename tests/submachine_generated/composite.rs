@@ -32,7 +32,8 @@ fn the_target_of_a_submachine_state_in_a_composite_state_enters_the_composite_st
             "leaf.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockA(pump::State::Leaf)));
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
 }
 
 #[test]
