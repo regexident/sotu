@@ -399,6 +399,7 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
     let parent_context = quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>);
     let probe = quote_spanned!(span=> ::sotu::__private::Probe);
     let behaviors = behavior_functions(model, bound);
+    let continuation = continuation_functions(model, bound);
 
     quote! {
         #[doc(hidden)]
@@ -423,6 +424,8 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
                 context
             }
 
+            #continuation
+
             #behaviors
         }
     }
@@ -436,7 +439,7 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
 /// the child is `WithoutExitPoints`, so that the compiler rejects a child that
 /// has exit points. The predicate has the place of the value of the key
 /// `machine`, so that the compiler reports the child there.
-fn binding_where(model: &Model, _bound: &Bound<'_>) -> TokenStream {
+fn binding_where(model: &Model, bound: &Bound<'_>) -> TokenStream {
     let existing: Vec<_> = model
         .item
         .generics
@@ -444,12 +447,17 @@ fn binding_where(model: &Model, _bound: &Bound<'_>) -> TokenStream {
         .iter()
         .flat_map(|clause| clause.predicates.iter())
         .collect();
+    let without = bound.child.continuation.is_none().then(|| {
+        let exit_point = child_type(bound.child, "ExitPoint");
 
-    if existing.is_empty() {
+        quote_spanned!(place(bound.child)=> #exit_point: ::sotu::__private::submachine::WithoutExitPoints)
+    });
+
+    if existing.is_empty() && without.is_none() {
         return TokenStream::new();
     }
 
-    quote!(where #(#existing,)*)
+    quote!(where #(#existing,)* #without)
 }
 
 /// Returns the type of the context in the signature of a function of a binding.
@@ -460,6 +468,40 @@ fn parent_context(model: &Model) -> TokenStream {
             let self_type = &model.item.self_ty;
 
             quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>)
+        }
+    }
+}
+
+// uml[impl sm.sub.exit-point-inverse]
+// uml[impl sm.sub.exit-reference-source]
+// uml[impl sm.meta.submachine-connection-matching]
+// sotu[impl submachine.continuation]
+/// Generates the function `exit_point` of `Binding` for a submachine state, or
+/// nothing if the state has no key `exit_point`.
+///
+/// The function is one call of the continuation, which takes the exit point of
+/// the child by value and returns the target of the parent, as `entry_point`
+/// does for an entry point. It is a plain function in both modes, because the
+/// continuation reads no state and does not wait. A continuation that the
+/// analysis rejected has a body that never returns, which the analysis reports as
+/// an error.
+fn continuation_functions(model: &Model, bound: &Bound<'_>) -> TokenStream {
+    let Some(continuation) = &bound.child.continuation else {
+        return TokenStream::new();
+    };
+    let self_type = &model.item.self_ty;
+    let exit_point = child_type(bound.child, "ExitPoint");
+    let (point_name, body) = match &continuation.call {
+        Some(call) => (
+            parameter("exit_point", call.arguments.contains(&Argument::ExitPoint)),
+            call_in(call, Some(self_type), "parent"),
+        ),
+        None => (parameter("exit_point", false), quote!(loop {})),
+    };
+
+    quote! {
+        fn exit_point(#point_name: #exit_point) -> ::sotu::__private::Target<#self_type> {
+            #body
         }
     }
 }

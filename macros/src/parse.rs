@@ -134,6 +134,9 @@ enum NodeSetting {
     Machine(Box<Type>),
     /// The field of the parent that holds the child machine.
     Field(Ident),
+    /// The function that continues the parent when the child leaves through
+    /// an exit point.
+    ExitPoint(Ident),
 }
 
 /// The kind of history that a composite state records.
@@ -159,7 +162,7 @@ pub(crate) struct History {
 const STATE_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY, ENTRY_KEY, EXIT_KEY, COMPLETION_KEY];
 
 /// The keys that `#[submachine_state(...)]` accepts. The keys `machine` and
-/// `field` are the ones that only a submachine state has.
+/// `field` and `exit_point` are the ones that only a submachine state has.
 const SUBMACHINE_KEYS: &[Key<NodeSetting>] = &[
     PARENT_KEY,
     ENTRY_KEY,
@@ -172,6 +175,10 @@ const SUBMACHINE_KEYS: &[Key<NodeSetting>] = &[
     Key {
         name: "field",
         parse: |input| Ok(NodeSetting::Field(equals_then(input)?)),
+    },
+    Key {
+        name: "exit_point",
+        parse: |input| Ok(NodeSetting::ExitPoint(equals_then(input)?)),
     },
 ];
 
@@ -584,6 +591,9 @@ pub(crate) struct SubmachineAttribute {
     /// The value of the key `field`, if the attribute has a valid one.
     pub(crate) field: Option<Ident>,
 
+    /// The value of the key `exit_point`, if the attribute has a valid one.
+    pub(crate) exit_point: Option<Ident>,
+
     /// Whether the key `machine` has a value that is not valid. The stage has
     /// reported the value, and the analysis does not report the key again as
     /// missing.
@@ -689,6 +699,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
                     keys: read.keys,
                     machine: read.machine,
                     field: read.field,
+                    exit_point: read.exit_point,
                     machine_malformed: read.machine_malformed,
                     field_malformed: read.field_malformed,
                 }))
@@ -769,6 +780,10 @@ struct NodeRead {
     /// accepts the key.
     field: Option<Ident>,
 
+    /// The value of the key `exit_point`. Only the table of a submachine state
+    /// accepts the key.
+    exit_point: Option<Ident>,
+
     /// Whether the key `machine` has a value that is not valid.
     machine_malformed: bool,
 
@@ -791,6 +806,7 @@ fn read_node_keys(
         history: None,
         machine: None,
         field: None,
+        exit_point: None,
         machine_malformed: false,
         field_malformed: false,
     };
@@ -813,6 +829,7 @@ fn read_node_keys(
             NodeSetting::History(history) => read.history = Some(*history),
             NodeSetting::Machine(machine) => read.machine = Some(*machine),
             NodeSetting::Field(field) => read.field = Some(field),
+            NodeSetting::ExitPoint(function) => read.exit_point = Some(function),
         }
     }
 

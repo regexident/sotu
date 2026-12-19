@@ -1569,7 +1569,7 @@ fn submachine_attribute_without_keys_reads_none_and_marks_none_malformed() {
 }
 
 #[test]
-fn unknown_key_of_a_submachine_attribute_lists_the_accepted_keys_with_machine_and_field() {
+fn unknown_key_of_a_submachine_attribute_lists_the_accepted_keys_with_the_keys_of_the_child() {
     let syntax = syntax_of(
         "",
         "impl Washer { #[submachine_state(initial = State::Off)] fn loading() {} }",
@@ -1579,11 +1579,93 @@ fn unknown_key_of_a_submachine_attribute_lists_the_accepted_keys_with_machine_an
         syntax.errors.iter().map(located).collect::<Vec<_>>(),
         [(
             "Unknown key `initial`. The accepted keys are \
-             `parent`, `entry`, `exit`, `completion`, `machine`, `field`."
+             `parent`, `entry`, `exit`, `completion`, `machine`, `field`, `exit_point`."
                 .to_owned(),
             Some("initial".to_owned())
         )]
     );
+}
+
+#[test]
+fn key_exit_point_of_a_submachine_attribute_gives_the_name_of_the_continuation() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer { #[submachine_state(machine = Door, field = door, exit_point = land)] fn loading() {} }",
+    );
+
+    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
+        panic!("the function declares a submachine state");
+    };
+
+    assert!(syntax.errors.is_empty());
+    assert_eq!(
+        submachine.exit_point.as_ref().map(ToString::to_string),
+        Some("land".to_owned())
+    );
+}
+
+#[test]
+fn submachine_attribute_without_the_key_exit_point_has_no_continuation() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer { #[submachine_state(machine = Door, field = door)] fn loading() {} }",
+    );
+
+    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
+        panic!("the function declares a submachine state");
+    };
+
+    assert!(submachine.exit_point.is_none());
+}
+
+#[test]
+fn only_a_submachine_attribute_accepts_the_key_exit_point() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer {
+            #[state(exit_point = land)]
+            fn idle() {}
+
+            #[composite_state(exit_point = land)]
+            fn cycle() {}
+        }",
+    );
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [
+            (
+                "Unknown key `exit_point`. \
+                 The accepted keys are `parent`, `entry`, `exit`, `completion`."
+                    .to_owned(),
+                Some("exit_point".to_owned())
+            ),
+            (
+                "Unknown key `exit_point`. \
+                 The accepted keys are `parent`, `entry`, `exit`, `completion`, `initial`, `history`."
+                    .to_owned(),
+                Some("exit_point".to_owned())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn value_of_the_key_exit_point_that_is_not_a_name_is_reported_once() {
+    let syntax = syntax_of(
+        "",
+        "impl Washer { #[submachine_state(machine = Door, field = door, exit_point = 3)] fn loading() {} }",
+    );
+
+    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
+        panic!("the function declares a submachine state");
+    };
+
+    assert_eq!(
+        syntax.errors.iter().map(located).collect::<Vec<_>>(),
+        [("expected identifier".to_owned(), Some("3".to_owned()))]
+    );
+    assert!(submachine.exit_point.is_none());
 }
 
 #[test]

@@ -162,6 +162,12 @@ pub(super) fn analyze_call(
 /// The check is by the written name. A type alias with another name is not
 /// recognized, and neither is a `Result` in another position of the type.
 fn fallible_output(output: &ReturnType) -> Option<Span> {
+    returns_named(output, &["Result"])
+}
+
+/// Returns the place of the return type if it is a path whose last segment has
+/// one of the names `names`, as [`fallible_output`] does for `Result`.
+fn returns_named(output: &ReturnType, names: &[&str]) -> Option<Span> {
     let ReturnType::Type(_, ty) = output else {
         return None;
     };
@@ -170,7 +176,57 @@ fn fallible_output(output: &ReturnType) -> Option<Span> {
     };
     let last = path.path.segments.last()?;
 
-    (path.qself.is_none() && last.ident == "Result").then(|| ty.span())
+    (path.qself.is_none() && names.iter().any(|name| last.ident == name)).then(|| ty.span())
+}
+
+// sotu[impl submachine.continuation]
+/// Checks the signature of the function that the key `exit_point` of a submachine
+/// state names, and returns its call, or `None` if the signature breaks the
+/// rule.
+///
+/// The continuation maps an exit point to a target. It is a function of one
+/// parameter, the exit point of the child, and it returns the target, as the
+/// entry point function of a machine does for an entry point. It has no
+/// receiver, no context and no event, it does not return a `Result` or an
+/// `Outcome`, and it is not `async`. Each other shape gets one error at the
+/// signature, because each of them asks the continuation to read a state, to
+/// fail or to wait, and a continuation does none of these. The exit point type
+/// and the return type are for the compiler to check.
+pub(super) fn analyze_continuation(
+    signature: &Signature,
+    names: &Names,
+    errors: &mut Vec<Error>,
+) -> Option<Call> {
+    let mut parameters = signature.inputs.iter();
+    let takes_exit_point = match (parameters.next(), parameters.next()) {
+        (Some(FnArg::Typed(parameter)), None) => !matches!(
+            &*parameter.pat,
+            Pat::Ident(pattern) if pattern.ident == names.event || pattern.ident == names.context
+        ),
+        _ => false,
+    };
+    let answers_target = returns_named(&signature.output, &["Result", "Outcome"]).is_none();
+
+    if !takes_exit_point || !answers_target || signature.asyncness.is_some() {
+        errors.push(Error::new_spanned(
+            signature,
+            format!(
+                "The continuation `{}` must be `fn(ExitPoint) -> Target<Self>`. \
+                 Remove the receiver, the context, the `Result` and `async`. \
+                 To decide at run time, return a target that is a choice.",
+                signature.ident,
+            ),
+        ));
+
+        return None;
+    }
+
+    Some(Call {
+        function: signature.ident.clone(),
+        arguments: vec![Argument::ExitPoint],
+        asynchronous: false,
+        fallible: None,
+    })
 }
 
 /// Returns whether the receiver is `&self`, `&mut self`, `self: &Self` or
