@@ -2850,8 +2850,6 @@ const SUBMACHINE: &str = "impl Washer {
     fn unloading(event: &Input) -> Outcome<Self> { Handled }
 }";
 
-const DOOR_STATE: &str = "< door :: Door as :: sotu :: __private :: Machine > :: State";
-
 /// Returns the inherent impl blocks of the output, which the block of the user
 /// comes first among.
 fn inherent_impls(file: &File) -> Vec<&ItemImpl> {
@@ -2865,7 +2863,7 @@ fn inherent_impls(file: &File) -> Vec<&ItemImpl> {
 }
 
 #[test]
-fn submachine_state_is_a_variant_that_holds_the_state_of_its_child() {
+fn submachine_state_is_a_unit_variant() {
     let file = generate_with("initial = State::Idle", SUBMACHINE);
     let state = enum_named(&file, "State").expect("the output has the `State` type");
 
@@ -2880,8 +2878,8 @@ fn submachine_state_is_a_variant_that_holds_the_state_of_its_child() {
             .collect::<Vec<_>>(),
         [
             ("Idle".to_owned(), String::new()),
-            ("Loading".to_owned(), format!("({DOOR_STATE})")),
-            ("Unloading".to_owned(), format!("({DOOR_STATE})")),
+            ("Loading".to_owned(), String::new()),
+            ("Unloading".to_owned(), String::new()),
         ]
     );
 }
@@ -2898,7 +2896,7 @@ fn state_structure_answers_the_kind_submachine_for_each_submachine_state() {
                 "parent".to_owned(),
                 "{ match self { State :: Idle => \
                  :: core :: option :: Option :: Some (CompositeState :: Cycle) , \
-                 State :: Loading (_) => \
+                 State :: Loading => \
                  :: core :: option :: Option :: Some (CompositeState :: Cycle) , \
                  _ => :: core :: option :: Option :: None , } }"
                     .to_owned()
@@ -2906,8 +2904,8 @@ fn state_structure_answers_the_kind_submachine_for_each_submachine_state() {
             (
                 "kind".to_owned(),
                 "{ match self { \
-                 State :: Loading (_) => :: sotu :: __private :: StateKind :: Submachine , \
-                 State :: Unloading (_) => :: sotu :: __private :: StateKind :: Submachine , \
+                 State :: Loading => :: sotu :: __private :: StateKind :: Submachine , \
+                 State :: Unloading => :: sotu :: __private :: StateKind :: Submachine , \
                  _ => :: sotu :: __private :: StateKind :: Simple , } }"
                     .to_owned()
             ),
@@ -2921,8 +2919,8 @@ fn state_event_calls_the_handler_of_a_submachine_state_like_the_one_of_a_simple_
     let behavior = impl_of(&file, ":: sotu :: __private :: blocking :: Behavior");
     let body = body_text(behavior, "state_event");
 
-    assert!(body.contains("State :: Loading (_) => :: core :: result :: Result :: Ok"));
-    assert!(body.contains("State :: Unloading (_) => :: core :: result :: Result :: Ok"));
+    assert!(body.contains("State :: Loading => :: core :: result :: Result :: Ok"));
+    assert!(body.contains("State :: Unloading => :: core :: result :: Result :: Ok"));
 }
 
 #[test]
@@ -3205,7 +3203,7 @@ fn submachine_state_without_a_child_keeps_only_its_variant() {
         .find(|variant| variant.ident == "Loading")
         .expect("the type has the variant");
 
-    assert_eq!(loading.fields.to_token_stream().to_string(), "(())");
+    assert_eq!(loading.fields.to_token_stream().to_string(), "");
     assert!(enum_named(&file, "SubmachineEntry").is_none());
     assert!(struct_named(&file, "History").is_none());
     assert_eq!(history_type(&file), "()");
@@ -3222,10 +3220,10 @@ fn submachine_enter_has_an_arm_for_each_entrance_of_each_state() {
         );
 
         format!(
-            "{entrance} :: State (State :: {variant} (_)) => \
-             {call} (self , :: core :: option :: Option :: None , history , context) , \
+            "{entrance} :: State (State :: {variant}) => \
+             {call} (self , State :: {variant} , :: core :: option :: Option :: None , context) , \
              {entrance} :: Entry (SubmachineEntry :: {variant} (entry_point)) => \
-             {call} (self , entry_point , history , context) ,"
+             {call} (self , State :: {variant} , entry_point , context) ,"
         )
     };
 
@@ -3337,6 +3335,53 @@ fn reset_submachines_resets_the_field_of_each_submachine_state_in_source_order()
         "{ :: sotu :: __private :: Submachine :: reset (& mut self . front) ; \
          :: sotu :: __private :: Submachine :: reset (& mut self . rear) ; }"
     );
+}
+
+// sotu[verify submachine.encapsulation]
+#[test]
+fn discard_submachine_discards_the_field_of_the_given_submachine_state() {
+    let file = generate_with("initial = State::Idle", SUBMACHINE);
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+
+    assert_eq!(
+        body_text(machine, "discard_submachine"),
+        "{ match state { \
+         State :: Loading => :: sotu :: __private :: Submachine :: discard (& mut self . front) , \
+         State :: Unloading => :: sotu :: __private :: Submachine :: discard (& mut self . rear) , \
+         _ => :: core :: debug_assert ! (false , \
+         \"only a submachine state has a submachine to discard\") , } }"
+    );
+}
+
+#[test]
+fn discard_submachine_has_no_fallback_arm_if_every_state_is_a_submachine_state() {
+    let file = generate_with(
+        "initial = State::Loading",
+        "impl Washer {
+            #[submachine_state(machine = door::Door, field = front)]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let machine = impl_of(&file, ":: sotu :: __private :: Machine");
+
+    assert_eq!(
+        body_text(machine, "discard_submachine"),
+        "{ match state { \
+         State :: Loading => :: sotu :: __private :: Submachine :: discard (& mut self . front) , } }"
+    );
+}
+
+#[test]
+fn machine_without_submachine_states_keeps_the_default_discard_of_submachines() {
+    for source in [FLAT, HIERARCHY] {
+        let file = generate_with("initial = State::Idle", source);
+
+        assert!(
+            methods_of(&file, ":: sotu :: __private :: Machine")
+                .iter()
+                .all(|method| method.sig.ident != "discard_submachine")
+        );
+    }
 }
 
 #[test]
