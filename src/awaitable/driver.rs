@@ -69,9 +69,9 @@ use self::exit::exit_below;
 pub(crate) async fn select<M: Behavior>(
     machine: &mut M,
     leaf: &mut M::State,
-    event: M::Event,
+    event: &M::Event,
     context: &mut M::Context<'_, '_>,
-) -> Result<Selection<M>, SelectionFailure<M>> {
+) -> Result<Selection<M>, M::Error> {
     // The state that answered last. The composite state of its region is the
     // next state that the event goes to.
     let mut answerer = Answerer::Leaf(leaf.parent());
@@ -80,10 +80,7 @@ pub(crate) async fn select<M: Behavior>(
     let mut outcome = match leaf.kind() {
         StateKind::Final => Outcome::Unhandled,
         StateKind::Simple | StateKind::Submachine => {
-            match machine.state_event(leaf, &event, context).await {
-                Ok(outcome) => outcome,
-                Err(error) => return Err(SelectionFailure { error, event }),
-            }
+            machine.state_event(leaf, event, context).await?
         }
     };
 
@@ -94,13 +91,13 @@ pub(crate) async fn select<M: Behavior>(
             // uml[impl sm.meta.internal-self-loop]
             // sotu[impl am.entry-behavior]
             Outcome::Handled => return Ok(Selection::Consumed),
-            // The event returns by value, so that the caller can store it
-            // without a copy. A state that defers ends the selection, so it
-            // hides the answer of each state that contains it.
+            // A state that defers ends the selection, so it hides the answer
+            // of each state that contains it. The caller stores the event
+            // without a copy.
             // sotu[impl vp.deferred-storage]
             // uml[impl sm.evt.discard-unmatched-event]
             // uml[impl sm.evt.deferred-triggers]
-            Outcome::Defer => return Ok(Selection::Deferred(event)),
+            Outcome::Defer => return Ok(Selection::Deferred),
             Outcome::Transition(target) => {
                 return Ok(Selection::Transition {
                     answerer,
@@ -119,14 +116,11 @@ pub(crate) async fn select<M: Behavior>(
 
         let Some(composite) = answerer.region() else {
             // uml[impl sm.evt.discard-unmatched-event]
-            return Ok(Selection::Discarded(event));
+            return Ok(Selection::Discarded);
         };
 
         answerer = Answerer::Composite(composite);
-        outcome = match machine.composite_event(composite, &event, context).await {
-            Ok(outcome) => outcome,
-            Err(error) => return Err(SelectionFailure { error, event }),
-        };
+        outcome = machine.composite_event(composite, event, context).await?;
     }
 }
 
@@ -399,10 +393,10 @@ pub(crate) async fn step<M: Behavior>(
         return Ok(Stepped::Discarded(event));
     };
 
-    match select(machine, state, event, context).await {
-        Ok(Selection::Discarded(event)) => Ok(Stepped::Discarded(event)),
+    match select(machine, state, &event, context).await {
+        Ok(Selection::Discarded) => Ok(Stepped::Discarded(event)),
         Ok(Selection::Consumed) => Ok(Stepped::Consumed),
-        Ok(Selection::Deferred(event)) => Ok(Stepped::Deferred(event)),
+        Ok(Selection::Deferred) => Ok(Stepped::Deferred(event)),
         Ok(Selection::Transition {
             answerer,
             kind,
@@ -416,7 +410,7 @@ pub(crate) async fn step<M: Behavior>(
 
             conclude(machine, leaf, history, result, context).await
         }
-        Err(failure) => Err(StepFailure::Selection(failure)),
+        Err(error) => Err(StepFailure::Selection(SelectionFailure { error, event })),
     }
 }
 
