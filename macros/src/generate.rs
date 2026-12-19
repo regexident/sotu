@@ -789,6 +789,11 @@ fn call_in(call: &Call, owner: Option<&syn::Type>, receiver: &str) -> TokenStrea
 
             quote::quote_spanned!(span=> #name)
         }
+        Argument::ExitPoint => {
+            let name = parameter_at("exit_point", true, span);
+
+            quote::quote_spanned!(span=> #name)
+        }
         Argument::Field(name) => {
             let mut name = name.clone();
 

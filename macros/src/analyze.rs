@@ -25,10 +25,10 @@ mod hierarchy;
 mod mode;
 mod submachine;
 
-use call::{Role, analyze_call};
+use call::{Role, analyze_call, analyze_continuation};
 pub(crate) use entry_point::EntryPoint;
 use entry_point::analyze_entry_point;
-pub(crate) use submachine::Submachine;
+pub(crate) use submachine::{Continuation, Submachine};
 
 // MARK: Model
 
@@ -277,6 +277,10 @@ pub(crate) enum Argument {
     /// function.
     EntryPoint,
 
+    /// The exit point of the child, for the one further parameter of the
+    /// continuation of a submachine state.
+    ExitPoint,
+
     /// A field of the data of the state, for a parameter with the name of the
     /// field.
     Field(Ident),
@@ -452,7 +456,19 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             // The functions of a submachine state take no data parameter. The
             // data of the state is the configuration of its child.
             Vertex::Submachine(attribute) => {
-                let submachine = submachine::child_of(attribute, &mut errors);
+                let mut submachine = submachine::child_of(attribute, &mut errors);
+                // The function of the key is analyzed also if the child is
+                // missing, so that the analysis reports each mistake at once.
+                let continuation = attribute.exit_point.as_ref().map(|name| Continuation {
+                    call: find_function(&functions, Some(name), &mut errors).and_then(|named| {
+                        analyze_continuation(&named.signature, &names, &mut errors)
+                    }),
+                });
+
+                if let Some(child) = &mut submachine {
+                    child.continuation = continuation;
+                }
+
                 let state = node_variant(function, "state").map(|variant| State {
                     variant,
                     function: function.signature.ident.clone(),

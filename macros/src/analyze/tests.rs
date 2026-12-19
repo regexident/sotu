@@ -3513,6 +3513,259 @@ fn submachine_state_function_that_is_async_makes_the_machine_awaitable() {
 }
 
 #[test]
+fn function_of_the_key_exit_point_that_is_plain_keeps_the_machine_blocking() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[submachine_state(machine = door::Door, field = door, exit_point = land)]
+            fn loading(event: &Input) {}
+
+            fn land(point: Exit) -> Target<Self> {}
+            async fn unused(&self) {}
+        }",
+    );
+
+    assert_eq!(analysis.model.mode, Mode::Blocking);
+}
+
+// MARK: Continuation
+
+/// The continuation of a submachine state: `None` if the state has no key
+/// `exit_point`, and else the function and the arguments, or `None` for a
+/// continuation without a valid call.
+type Continued = Option<Option<(String, Vec<Argument>)>>;
+
+/// An error message with the source text that its span covers.
+type Located = (String, Option<String>);
+
+/// Returns the continuation of the submachine state `variant`.
+fn continuation_of(analysis: &Analysis, variant: &str) -> Continued {
+    let state = analysis
+        .model
+        .states
+        .iter()
+        .find(|state| state.variant == variant)
+        .expect("the model has the state");
+    let continuation = state.submachine.as_ref()?.continuation.as_ref()?;
+
+    Some(
+        continuation
+            .call
+            .as_ref()
+            .map(|call| (call.function.to_string(), call.arguments.clone())),
+    )
+}
+
+/// Analyzes a machine whose submachine state `Loading` names the function
+/// `land`, which `function` defines, and returns the errors with their places
+/// and the continuation of the state.
+fn analyze_continuation_of(function: &str) -> (Vec<Located>, Continued) {
+    let analysis = analyze_source(
+        INITIAL,
+        &format!(
+            "impl Washer {{
+                #[state]
+                fn idle(event: &Input) {{}}
+
+                #[submachine_state(machine = door::Door, field = door, exit_point = land)]
+                fn loading(event: &Input) {{}}
+
+                {function}
+            }}"
+        ),
+    );
+
+    (
+        analysis.errors.iter().map(located).collect(),
+        continuation_of(&analysis, "Loading"),
+    )
+}
+
+/// Returns the error that a continuation with the signature `signature` must
+/// get: one error with the text of the rule, at the signature.
+fn continuation_error(signature: &str) -> Vec<Located> {
+    vec![(
+        "The continuation `land` must be `fn(ExitPoint) -> Target<Self>`. \
+         Remove the receiver, the context, the `Result` and `async`. \
+         To decide at run time, return a target that is a choice."
+            .to_owned(),
+        Some(signature.to_owned()),
+    )]
+}
+
+#[test]
+fn key_exit_point_gives_the_call_with_the_exit_point_only() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[submachine_state(machine = door::Door, field = door, exit_point = land)]
+            fn loading(event: &Input) {}
+
+            #[submachine_state(machine = door::Door, field = rear)]
+            fn draining(event: &Input) {}
+
+            fn land(point: Exit) -> Target<Self> {}
+        }",
+    );
+
+    assert!(analysis.errors.is_empty(), "{:?}", analysis.errors);
+    assert_eq!(
+        continuation_of(&analysis, "Loading"),
+        Some(Some(("land".to_owned(), vec![Argument::ExitPoint])))
+    );
+    assert_eq!(continuation_of(&analysis, "Draining"), None);
+
+    let call = analysis.model.states[1]
+        .submachine
+        .as_ref()
+        .and_then(|child| child.continuation.as_ref())
+        .and_then(|continuation| continuation.call.as_ref())
+        .expect("the continuation has a call");
+
+    assert!(!call.asynchronous);
+    assert!(call.fallible.is_none());
+}
+
+#[test]
+fn key_exit_point_with_the_name_of_no_function_is_reported_at_the_name() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[submachine_state(machine = door::Door, field = door, exit_point = land)]
+            fn loading(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "No function named `land` in this `impl` block. \
+             Name a function of the block, or remove the key."
+                .to_owned(),
+            Some("land".to_owned())
+        )]
+    );
+    assert_eq!(continuation_of(&analysis, "Loading"), Some(None));
+}
+
+#[test]
+fn continuation_with_a_receiver_is_reported_at_the_signature() {
+    let signature = "fn land(&self, point: Exit) -> Target<Self>";
+    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
+
+    assert_eq!(errors, continuation_error(signature));
+    assert_eq!(continuation, Some(None));
+}
+
+#[test]
+fn continuation_with_a_context_parameter_is_reported_at_the_signature() {
+    let signature = "fn land(point: Exit, context: &mut Log) -> Target<Self>";
+    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
+
+    assert_eq!(errors, continuation_error(signature));
+    assert_eq!(continuation, Some(None));
+}
+
+#[test]
+fn continuation_with_an_event_parameter_is_reported_at_the_signature() {
+    let signature = "fn land(point: Exit, event: &Input) -> Target<Self>";
+    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
+
+    assert_eq!(errors, continuation_error(signature));
+    assert_eq!(continuation, Some(None));
+}
+
+#[test]
+fn continuation_that_returns_a_result_is_reported_at_the_signature() {
+    let signature = "fn land(point: Exit) -> Result<Target<Self>, Error>";
+    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
+
+    assert_eq!(errors, continuation_error(signature));
+    assert_eq!(continuation, Some(None));
+}
+
+#[test]
+fn continuation_that_returns_an_outcome_is_reported_at_the_signature() {
+    let signature = "fn land(point: Exit) -> Outcome<Self>";
+    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
+
+    assert_eq!(errors, continuation_error(signature));
+    assert_eq!(continuation, Some(None));
+}
+
+#[test]
+fn continuation_that_is_async_is_reported_at_the_signature_and_leaves_the_machine_blocking() {
+    let signature = "async fn land(point: Exit) -> Target<Self>";
+    let analysis = analyze_source(
+        INITIAL,
+        &format!(
+            "impl Washer {{
+                #[state]
+                fn idle(event: &Input) {{}}
+
+                #[submachine_state(machine = door::Door, field = door, exit_point = land)]
+                fn loading(event: &Input) {{}}
+
+                {signature} {{}}
+            }}"
+        ),
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        continuation_error(signature)
+    );
+    assert_eq!(analysis.model.mode, Mode::Blocking);
+}
+
+#[test]
+fn continuation_without_a_parameter_is_reported_at_the_signature() {
+    let signature = "fn land() -> Target<Self>";
+    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
+
+    assert_eq!(errors, continuation_error(signature));
+    assert_eq!(continuation, Some(None));
+}
+
+#[test]
+fn continuation_with_a_second_parameter_is_reported_at_the_signature() {
+    let signature = "fn land(point: Exit, other: Exit) -> Target<Self>";
+    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
+
+    assert_eq!(errors, continuation_error(signature));
+    assert_eq!(continuation, Some(None));
+}
+
+#[test]
+fn continuation_of_a_state_without_a_child_is_not_kept() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) {}
+
+            #[submachine_state(field = door, exit_point = land)]
+            fn loading(event: &Input) {}
+
+            fn land(point: Exit, event: &Input) -> Target<Self> {}
+        }",
+    );
+
+    // The missing key and the event parameter are both reported.
+    assert_eq!(analysis.errors.len(), 2);
+    assert_eq!(continuation_of(&analysis, "Loading"), None);
+}
+
+#[test]
 fn submachine_state_and_state_with_one_variant_name_are_reported_at_the_second_function() {
     let analysis = analyze_source(
         INITIAL,

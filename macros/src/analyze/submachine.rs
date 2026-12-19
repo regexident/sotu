@@ -3,10 +3,13 @@
 //! A submachine state runs a child machine. The key `machine` names the type of
 //! the child, and the key `field` names the field of the parent that holds the
 //! child. The parent owns one child for each submachine state, so that two
-//! submachine states of one child type use two fields.
+//! submachine states of one child type use two fields. The key `exit_point`
+//! names the function that maps an exit point of the child to a target of the
+//! parent.
 
 use syn::{Error, Ident, Type};
 
+use super::Call;
 use crate::parse::SubmachineAttribute;
 
 /// The child machine that a submachine state runs.
@@ -16,6 +19,18 @@ pub(crate) struct Submachine {
 
     /// The field of the machine that holds the child.
     pub(crate) field: Ident,
+
+    /// The continuation of the state, or `None` if the state has no key
+    /// `exit_point`.
+    pub(crate) continuation: Option<Continuation>,
+}
+
+/// The function that the key `exit_point` of a submachine state names.
+pub(crate) struct Continuation {
+    /// The call of the function, or `None` if the key names no function of the
+    /// block or the signature of the function breaks a rule. The analysis has
+    /// reported the mistake.
+    pub(crate) call: Option<Call>,
 }
 
 /// Returns the child machine of a submachine state, and reports each of the
@@ -23,7 +38,8 @@ pub(crate) struct Submachine {
 ///
 /// A value that is not valid is a mistake that the parse stage reported, and
 /// the check does not report the key again as missing. The result is `None` if
-/// one of the keys is absent or not valid.
+/// one of the keys is absent or not valid. The result has no continuation,
+/// which the caller sets after it analyzes the function.
 pub(super) fn child_of(
     attribute: &SubmachineAttribute,
     errors: &mut Vec<Error>,
@@ -56,5 +72,6 @@ pub(super) fn child_of(
     Some(Submachine {
         machine: attribute.machine.clone()?,
         field: attribute.field.clone()?,
+        continuation: None,
     })
 }

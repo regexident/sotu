@@ -3253,20 +3253,6 @@ fn submachine_enter_has_no_fallback_arm_if_every_state_is_a_submachine_state() {
     assert!(!body_text(behavior, "submachine_enter").contains("(state)"));
 }
 
-const BINDING: &str = ":: sotu :: __private :: submachine :: blocking :: Binding < Washer >";
-
-/// Returns the impl of `Binding` for the unit type of the submachine state
-/// `variant`.
-fn binding_of<'a>(file: &'a File, variant: &str) -> &'a ItemImpl {
-    let name = format!("{variant}Binding");
-
-    trait_impls(file)
-        .into_iter()
-        .find(|(path, item)| path == BINDING && item.self_ty.to_token_stream().to_string() == name)
-        .map(|(_, item)| item)
-        .unwrap_or_else(|| panic!("the output has no binding for `{variant}`"))
-}
-
 // MARK: Fields
 
 #[test]
@@ -3395,4 +3381,184 @@ fn machine_without_submachine_states_keeps_the_default_reset_of_submachines() {
                 .all(|method| method.sig.ident != "reset_submachines")
         );
     }
+}
+
+// MARK: Continuations
+
+const CONTINUING: &str = "impl Washer {
+    #[state]
+    fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+    #[submachine_state(machine = door::Door, field = front, exit_point = land)]
+    fn loading(event: &Input) -> Outcome<Self> { Handled }
+
+    #[submachine_state(machine = door::Door, field = rear)]
+    fn unloading(event: &Input) -> Outcome<Self> { Handled }
+
+    fn land(point: door::Exit) -> Target<Self> { Target::terminate() }
+}";
+
+const BINDING: &str = ":: sotu :: __private :: submachine :: blocking :: Binding < Washer >";
+
+/// Returns the impl of `Binding` for the unit type of the submachine state
+/// `variant`.
+fn binding_of<'a>(file: &'a File, variant: &str) -> &'a ItemImpl {
+    let name = format!("{variant}Binding");
+
+    trait_impls(file)
+        .into_iter()
+        .find(|(path, item)| path == BINDING && item.self_ty.to_token_stream().to_string() == name)
+        .map(|(_, item)| item)
+        .unwrap_or_else(|| panic!("the output has no binding for `{variant}`"))
+}
+
+#[test]
+fn continuation_is_one_plain_call_that_maps_the_exit_point_of_the_child_to_a_target() {
+    let file = generate_with("initial = State::Idle", CONTINUING);
+    let binding = binding_of(&file, "Loading");
+    let exit_point = binding
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == "exit_point" => Some(item),
+            _ => None,
+        })
+        .expect("the binding has the function `exit_point`");
+
+    assert_eq!(
+        exit_point.sig.to_token_stream().to_string(),
+        "fn exit_point (exit_point : \
+         < door :: Door as :: sotu :: __private :: Machine > :: ExitPoint) \
+         -> :: sotu :: __private :: Target < Washer >"
+    );
+    assert_eq!(
+        exit_point.block.to_token_stream().to_string(),
+        "{ < Washer > :: land (exit_point) }"
+    );
+}
+
+#[test]
+fn exit_of_the_submachine_state_calls_the_operation_for_the_state() {
+    let file = generate_with("initial = State::Idle", CONTINUING);
+    let behavior = impl_of(&file, ":: sotu :: __private :: blocking :: Behavior");
+    let exit = ":: sotu :: __private :: submachine :: blocking :: exit :: < ";
+
+    assert_eq!(
+        body_text(behavior, "submachine_exit"),
+        format!(
+            "{{ match state {{ \
+             State :: Loading => {exit}LoadingBinding , _ > (self , context) , \
+             State :: Unloading => {exit}UnloadingBinding , _ > (self , context) , \
+             _ => :: core :: result :: Result :: Ok (()) , }} }}"
+        )
+    );
+}
+
+#[test]
+fn state_without_a_continuation_requires_that_its_child_has_no_exit_points() {
+    let file = generate_with("initial = State::Idle", CONTINUING);
+    let bound = |variant: &str| {
+        binding_of(&file, variant)
+            .generics
+            .where_clause
+            .as_ref()
+            .map(|clause| clause.to_token_stream().to_string())
+    };
+
+    assert_eq!(bound("Loading"), None);
+    assert_eq!(
+        bound("Unloading").as_deref(),
+        Some(
+            "where < door :: Door as :: sotu :: __private :: Machine > :: ExitPoint : \
+             :: sotu :: __private :: submachine :: WithoutExitPoints"
+        )
+    );
+}
+
+#[test]
+fn bound_of_the_exit_points_keeps_the_predicates_of_the_block() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl<T> Washer<T> where T: Copy {
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(machine = door::Door, field = front)]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+        }",
+    );
+    let binding = trait_impls(&file)
+        .into_iter()
+        .find(|(path, _)| path.contains("Binding"))
+        .map(|(_, item)| item)
+        .expect("the output has a binding");
+
+    assert_eq!(
+        binding
+            .generics
+            .where_clause
+            .as_ref()
+            .map(|clause| clause.to_token_stream().to_string())
+            .as_deref(),
+        Some(
+            "where T : Copy , < door :: Door as :: sotu :: __private :: Machine > :: ExitPoint : \
+             :: sotu :: __private :: submachine :: WithoutExitPoints"
+        )
+    );
+}
+
+#[test]
+fn continuation_that_the_analysis_rejected_never_returns() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(machine = door::Door, field = front, exit_point = land)]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+
+            fn land(&self, point: door::Exit) -> Target<Self> { Target::terminate() }
+        }",
+    );
+
+    assert_eq!(
+        body_text(binding_of(&file, "Loading"), "exit_point"),
+        "{ loop { } }"
+    );
+}
+
+#[test]
+fn continuation_of_an_awaitable_parent_is_a_plain_function() {
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Washer {
+            #[state]
+            async fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(machine = door::Door, field = front, exit_point = land)]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+
+            fn land(point: door::Exit) -> Target<Self> { Target::terminate() }
+        }",
+    );
+    let binding = trait_impls(&file)
+        .into_iter()
+        .find(|(path, _)| path.contains("awaitable :: Binding"))
+        .map(|(_, item)| item)
+        .expect("the output has an awaitable binding");
+    let exit_point = binding
+        .items
+        .iter()
+        .find_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == "exit_point" => Some(item),
+            _ => None,
+        })
+        .expect("the binding has the function `exit_point`");
+
+    assert!(exit_point.sig.asyncness.is_none());
+    assert_eq!(
+        exit_point.block.to_token_stream().to_string(),
+        "{ < Washer > :: land (exit_point) }"
+    );
 }
