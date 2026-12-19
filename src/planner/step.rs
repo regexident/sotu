@@ -196,15 +196,14 @@ pub(crate) fn failed<M: Machine>(recovery: Result<Recovery<M>, M::Error>) -> Ste
     }
 }
 
+// The order of the variants changes the size of the generated code. After a
+// change of the order, run `scripts/size-report.sh` again.
 /// How a transition or a chain of completion transitions ended.
 pub enum Conclusion<M: Machine> {
     /// The machine is in an active leaf and waits for the next event, or it has
     /// no configuration because a transition ended at a vertex that the driver
     /// cannot enter.
     Settled,
-
-    /// The top region of the machine reached a final state.
-    Completed,
 
     /// A transition left the machine through an exit point. The machine
     /// exited every state before it ran the effect of the transition. A parent
@@ -214,6 +213,9 @@ pub enum Conclusion<M: Machine> {
     /// A transition went to the terminate pseudostate. The machine ran no exit
     /// behavior. The leaf is the leaf that was active before the transition.
     Terminated,
+
+    /// The top region of the machine reached a final state.
+    Completed,
 }
 
 impl<M: Machine> Conclusion<M> {
