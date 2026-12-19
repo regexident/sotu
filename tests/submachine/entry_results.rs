@@ -71,10 +71,8 @@ fn an_entry_target_enters_a_child_that_is_final_and_has_no_completion_function()
             "child.finish",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockB(Some(child::State::Done)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockB));
+    assert_eq!(machine.dock_b.state(), Some(&child::State::Done));
 }
 
 #[test]
@@ -181,10 +179,8 @@ fn a_failing_completion_function_of_the_child_keeps_the_entered_leaf_of_an_entry
             "leaf.completion",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
     assert!(!machine.is_poisoned());
     assert!(machine.termination().is_none());
 

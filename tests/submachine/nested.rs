@@ -60,7 +60,7 @@ impl SubEvent<Input> for middle::Input {
 
 #[derive(Clone, Eq, PartialEq, Debug)]
 enum State {
-    Hosted(Option<middle::State>),
+    Hosted,
     Idle,
 }
 
@@ -97,17 +97,6 @@ impl Binding<Top> for Hosted {
         context
     }
 
-    fn state(leaf: middle::State) -> State {
-        State::Hosted(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<middle::State> {
-        match state {
-            State::Hosted(leaf) => leaf,
-            State::Idle => None,
-        }
-    }
-
     fn entry(_parent: &mut Top, context: &mut Log) -> Result<(), Error> {
         context.push("hosted.entry");
 
@@ -135,7 +124,7 @@ impl Machine for Top {
     type ExitPoint = Never;
 
     fn initial() -> Target<Self> {
-        Target::state(State::Hosted(None))
+        Target::state(State::Hosted)
     }
 
     fn entry_point(entry_point: Never) -> Target<Self> {
@@ -147,7 +136,7 @@ impl Machine for Top {
     }
 
     fn discard_submachine(&mut self, state: &State) {
-        if matches!(state, State::Hosted(_)) {
+        if state == &State::Hosted {
             Submachine::discard(&mut self.middle);
         }
     }
@@ -160,14 +149,14 @@ impl Machine for Top {
 impl StateNode<Top> for State {
     fn parent(&self) -> Option<Frame> {
         match self {
-            Self::Hosted(_) => Some(Frame::Frame),
+            Self::Hosted => Some(Frame::Frame),
             Self::Idle => None,
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
-            Self::Hosted(_) => StateKind::Submachine,
+            Self::Hosted => StateKind::Submachine,
             Self::Idle => StateKind::Simple,
         }
     }
@@ -179,7 +168,7 @@ impl CompositeNode<Top> for Frame {
     }
 
     fn initial(self) -> Target<Top> {
-        Target::state(State::Hosted(None))
+        Target::state(State::Hosted)
     }
 
     fn history(self) -> Option<HistoryKind> {
@@ -199,7 +188,7 @@ impl Behavior for Top {
         context: &mut Log,
     ) -> Result<Outcome<Self>, Error> {
         Ok(match state {
-            State::Hosted(_) => {
+            State::Hosted => {
                 context.push("hosted.event");
 
                 match event {
@@ -269,50 +258,39 @@ impl Behavior for Top {
 
     fn submachine_dispatch(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut (),
+        state: &State,
         event: Input,
         context: &mut Log,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match leaf {
-            Some(State::Hosted(_)) => {
-                blocking::dispatch::<Hosted, _>(self, leaf, history, event, context)
-            }
-            Some(State::Idle) | None => Ok(Dispatched::Unhandled(event)),
+        match state {
+            State::Hosted => blocking::dispatch::<Hosted, _>(self, event, context),
+            State::Idle => Ok(Dispatched::Unhandled(event)),
         }
     }
 
     fn submachine_enter(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut (),
         context: &mut Log,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
-            Entrance::State(State::Hosted(_)) => {
-                blocking::enter::<Hosted, _>(self, None, history, context)
+            Entrance::State(State::Hosted) => {
+                blocking::enter::<Hosted, _>(self, State::Hosted, None, context)
             }
             Entrance::State(state @ State::Idle) => Ok(Entered::State(state)),
         }
     }
 
-    fn submachine_exit(
-        &mut self,
-        leaf: &mut Option<State>,
-        history: &mut (),
-        context: &mut Log,
-    ) -> Result<(), Error> {
-        match leaf {
-            Some(State::Hosted(_)) => blocking::exit::<Hosted, _>(self, leaf, history, context),
-            Some(State::Idle) | None => Ok(()),
+    fn submachine_exit(&mut self, state: &State, context: &mut Log) -> Result<(), Error> {
+        match state {
+            State::Hosted => blocking::exit::<Hosted, _>(self, context),
+            State::Idle => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::Hosted(leaf) => leaf
-                .as_ref()
-                .is_some_and(blocking::completed::<Hosted, Self>),
+            State::Hosted => blocking::completed::<Hosted, Self>(self),
             State::Idle => false,
         }
     }
@@ -355,12 +333,9 @@ fn entering_the_outer_submachine_state_enters_each_level_in_order() {
         trace,
         ["frame.entry", "hosted.entry", "nested.entry", "run.entry"]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::Hosted(Some(middle::State::Nested(Some(
-            inner::State::Run
-        )))))
-    );
+    assert_eq!(machine.state(), Some(&State::Hosted));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Nested));
+    assert_eq!(machine.middle.inner.state(), Some(&inner::State::Run));
 }
 
 #[test]

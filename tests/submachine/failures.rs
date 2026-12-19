@@ -55,10 +55,8 @@ fn a_child_with_a_recovery_function_recovers_from_a_failure_in_its_own_transitio
             "idle.entry"
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Idle)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Idle));
     assert_eq!(machine.seen, None);
 }
 
@@ -121,6 +119,7 @@ fn a_parent_recovers_from_a_failure_in_a_transition_of_a_child_without_recovery(
     );
     assert_eq!(machine.seen, Some(Error::Child(child::Error::Effect)));
     assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
 }
 
 #[test]
@@ -136,6 +135,7 @@ fn a_failure_in_a_transition_of_a_child_poisons_the_machine_if_no_machine_recove
     assert_eq!(trace, ["leaf.event", "leaf.exit", "fail"]);
     assert_eq!(machine.state(), None);
     assert!(machine.is_poisoned());
+    assert_eq!(machine.dock_a.state(), None);
 }
 
 // MARK: Failure in a transition of the parent

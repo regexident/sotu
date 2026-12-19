@@ -106,8 +106,8 @@ pub enum Entry {
 pub enum State {
     Idle,
     Held,
-    DockA(Option<child::State>),
-    DockB(Option<child::State>),
+    DockA,
+    DockB,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -165,8 +165,8 @@ impl Machine for Parent {
 
     fn discard_submachine(&mut self, state: &State) {
         match state {
-            State::DockA(_) => self.dock_a.discard(),
-            State::DockB(_) => self.dock_b.discard(),
+            State::DockA => self.dock_a.discard(),
+            State::DockB => self.dock_b.discard(),
             State::Idle | State::Held => {}
         }
     }
@@ -180,15 +180,15 @@ impl Machine for Parent {
 impl StateNode<Parent> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
-            Self::Held | Self::DockA(_) => Some(Composite::Group),
-            Self::Idle | Self::DockB(_) => None,
+            Self::Held | Self::DockA => Some(Composite::Group),
+            Self::Idle | Self::DockB => None,
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
             Self::Idle | Self::Held => StateKind::Simple,
-            Self::DockA(_) | Self::DockB(_) => StateKind::Submachine,
+            Self::DockA | Self::DockB => StateKind::Submachine,
         }
     }
 }
@@ -243,17 +243,6 @@ impl Binding<Parent> for DockA {
         context
     }
 
-    fn state(leaf: child::State) -> State {
-        State::DockA(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<child::State> {
-        match state {
-            State::DockA(leaf) => leaf,
-            State::Idle | State::Held | State::DockB(_) => None,
-        }
-    }
-
     fn entry(_parent: &mut Parent, context: &mut Vec<&'static str>) -> Result<(), Error> {
         context.push("a.entry");
 
@@ -287,17 +276,6 @@ impl Binding<Parent> for DockB {
         context
     }
 
-    fn state(leaf: child::State) -> State {
-        State::DockB(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<child::State> {
-        match state {
-            State::DockB(leaf) => leaf,
-            State::Idle | State::Held | State::DockA(_) => None,
-        }
-    }
-
     fn entry(_parent: &mut Parent, context: &mut Vec<&'static str>) -> Result<(), Error> {
         context.push("b.entry");
 
@@ -316,8 +294,8 @@ impl Binding<Parent> for DockB {
 /// The transitions that each state except `Group` takes for the `To` events.
 fn route(event: &Input) -> Outcome<Parent> {
     match event {
-        Input::ToA => Transition(Target::state(State::DockA(None)).with("to_a")),
-        Input::ToB => Transition(Target::state(State::DockB(None)).with("to_b")),
+        Input::ToA => Transition(Target::state(State::DockA).with("to_a")),
+        Input::ToB => Transition(Target::state(State::DockB).with("to_b")),
         Input::EntryA => Transition(Target::submachine(Entry::DockA).with("entry_a")),
         Input::EntryB => Transition(Target::submachine(Entry::DockB).with("entry_b")),
         Input::ToGroupHistory => Transition(Target::history(Composite::Group).with("to_group")),
@@ -344,7 +322,7 @@ impl Behavior for Parent {
 
                 route(event)
             }
-            State::DockA(_) => {
+            State::DockA => {
                 context.push("a.event");
 
                 match event {
@@ -357,7 +335,7 @@ impl Behavior for Parent {
                     _ => route(event),
                 }
             }
-            State::DockB(_) => {
+            State::DockB => {
                 context.push("b.event");
 
                 match event {
@@ -398,7 +376,7 @@ impl Behavior for Parent {
         match state {
             State::Idle => context.push("idle.entry"),
             State::Held => context.push("held.entry"),
-            State::DockA(_) | State::DockB(_) => {}
+            State::DockA | State::DockB => {}
         }
 
         Ok(())
@@ -422,7 +400,7 @@ impl Behavior for Parent {
         match state {
             State::Idle => context.push("idle.exit"),
             State::Held => context.push("held.exit"),
-            State::DockA(_) | State::DockB(_) => {}
+            State::DockA | State::DockB => {}
         }
 
         Ok(())
@@ -444,7 +422,7 @@ impl Behavior for Parent {
         context: &mut Vec<&'static str>,
     ) -> Result<Outcome<Self>, Error> {
         Ok(match state {
-            State::DockA(_) => {
+            State::DockA => {
                 context.push("a.completion");
 
                 Transition(Target::state(State::Idle).with("a.completed"))
@@ -484,34 +462,28 @@ impl Behavior for Parent {
 
     fn submachine_dispatch(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut History,
+        state: &State,
         event: Input,
         context: &mut Vec<&'static str>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match leaf {
-            Some(State::DockA(_)) => {
-                blocking::dispatch::<DockA, _>(self, leaf, history, event, context)
-            }
-            Some(State::DockB(_)) => {
-                blocking::dispatch::<DockB, _>(self, leaf, history, event, context)
-            }
-            Some(State::Idle | State::Held) | None => Ok(Dispatched::Unhandled(event)),
+        match state {
+            State::DockA => blocking::dispatch::<DockA, _>(self, event, context),
+            State::DockB => blocking::dispatch::<DockB, _>(self, event, context),
+            State::Idle | State::Held => Ok(Dispatched::Unhandled(event)),
         }
     }
 
     fn submachine_enter(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut History,
         context: &mut Vec<&'static str>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
-            Entrance::State(State::DockA(_)) | Entrance::Entry(Entry::DockA) => {
-                blocking::enter::<DockA, _>(self, None, history, context)
+            Entrance::State(State::DockA) | Entrance::Entry(Entry::DockA) => {
+                blocking::enter::<DockA, _>(self, State::DockA, None, context)
             }
-            Entrance::State(State::DockB(_)) | Entrance::Entry(Entry::DockB) => {
-                blocking::enter::<DockB, _>(self, None, history, context)
+            Entrance::State(State::DockB) | Entrance::Entry(Entry::DockB) => {
+                blocking::enter::<DockB, _>(self, State::DockB, None, context)
             }
             Entrance::State(state @ (State::Idle | State::Held)) => Ok(Entered::State(state)),
         }
@@ -519,25 +491,20 @@ impl Behavior for Parent {
 
     fn submachine_exit(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut History,
+        state: &State,
         context: &mut Vec<&'static str>,
     ) -> Result<(), Error> {
-        match leaf {
-            Some(State::DockA(_)) => blocking::exit::<DockA, _>(self, leaf, history, context),
-            Some(State::DockB(_)) => blocking::exit::<DockB, _>(self, leaf, history, context),
-            Some(State::Idle | State::Held) | None => Ok(()),
+        match state {
+            State::DockA => blocking::exit::<DockA, _>(self, context),
+            State::DockB => blocking::exit::<DockB, _>(self, context),
+            State::Idle | State::Held => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::DockA(leaf) => leaf
-                .as_ref()
-                .is_some_and(blocking::completed::<DockA, Self>),
-            State::DockB(leaf) => leaf
-                .as_ref()
-                .is_some_and(blocking::completed::<DockB, Self>),
+            State::DockA => blocking::completed::<DockA, Self>(self),
+            State::DockB => blocking::completed::<DockB, Self>(self),
             State::Idle | State::Held => false,
         }
     }

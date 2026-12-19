@@ -57,10 +57,8 @@ fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
             "leaf.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockB(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockB));
+    assert_eq!(machine.dock_b.state(), Some(&child::State::Leaf));
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 1));
 
     let to_a = run(&mut machine, Input::ToA);
@@ -82,19 +80,47 @@ fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
             "side.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Side)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Side));
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 1));
 
     run(&mut machine, Input::ToB);
 
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockB(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockB));
+    assert_eq!(machine.dock_b.state(), Some(&child::State::Leaf));
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 2));
+}
+
+// MARK: State of a child
+
+// sotu[verify submachine.encapsulation]
+#[test]
+fn the_field_of_a_submachine_state_reports_the_leaf_of_its_child_only_while_the_state_is_active() {
+    let mut machine = started();
+
+    // Before the first entry, the field has no configuration.
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
+
+    run(&mut machine, Input::ToA);
+
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
+
+    // A transition inside the child changes the leaf in the field and leaves
+    // the leaf of the parent as it is.
+    run(&mut machine, Input::A(ChildInput::Step));
+
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Side));
+
+    // A transition of the parent out of the submachine state removes the
+    // configuration of the child and keeps the field of the other state.
+    run(&mut machine, Input::Leave);
+
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
+    assert_eq!(machine.dock_b.state(), None);
 }
 
 // MARK: Entry through an entry value
@@ -119,10 +145,8 @@ fn an_entry_target_enters_the_composite_states_and_the_child_at_its_initial_leaf
             "leaf.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 0));
 }
 
@@ -145,10 +169,8 @@ fn an_entry_target_of_a_submachine_state_outside_any_composite_state_enters_only
             "leaf.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockB(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockB));
+    assert_eq!(machine.dock_b.state(), Some(&child::State::Leaf));
 }
 
 #[test]
@@ -175,10 +197,8 @@ fn an_entry_target_runs_the_initial_transition_of_the_child_with_its_own_history
             "side.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Side)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Side));
 }
 
 // MARK: History of the parent
@@ -224,10 +244,8 @@ fn a_history_target_that_restores_a_submachine_state_enters_its_child_by_default
             "side.entry",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Side)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Side));
 }
 
 // MARK: Reset
@@ -256,15 +274,16 @@ fn a_reset_clears_the_history_of_the_child_of_a_submachine_state_that_is_not_act
     run(&mut machine, Input::ToB);
 
     let reset_trace = reset(&mut machine);
+
+    assert_eq!(machine.dock_a.state(), None);
+
     let enter = run(&mut machine, Input::ToA);
 
     assert_eq!(reset_trace, ["idle.entry"]);
     // Without the reset, the child resumes in `Side` and does not enter `Leaf`.
     assert_eq!(enter, TO_A_BY_DEFAULT);
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
     // The reset keeps the data of the child, which counted the first entry.
     assert_eq!(machine.dock_a.entered, 2);
 }
@@ -293,12 +312,13 @@ fn a_reset_clears_the_history_of_the_child_of_the_active_submachine_state() {
     );
 
     let reset_trace = reset(&mut machine);
+
+    assert_eq!(machine.dock_a.state(), None);
+
     let enter = run(&mut machine, Input::ToA);
 
     assert_eq!(reset_trace, ["idle.entry"]);
     assert_eq!(enter, TO_A_BY_DEFAULT);
-    assert_eq!(
-        machine.state(),
-        Some(&State::DockA(Some(child::State::Leaf)))
-    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&child::State::Leaf));
 }
