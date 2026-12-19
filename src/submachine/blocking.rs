@@ -12,11 +12,15 @@
 //! the configuration and the history in the field that the parent lends. The
 //! child does not know that it is a submachine, so a child that has its own
 //! submachine states works in the same way, at any depth.
+//!
+//! A child that has exit points needs a continuation in the binding. The
+//! function [`Binding::exit_point`] receives the exit point that a transition of
+//! the child reached and returns the target of the parent that continues it.
 
 use crate::blocking::{Behavior, driver};
-use crate::planner::completed as completed_leaf;
+use crate::planner::{Conclusion, Stepped, completed as completed_leaf};
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, report};
-use crate::{EventMap, Machine, Never, StateKind, StateNode, Submachine};
+use crate::{EventMap, Machine, StateKind, StateNode, Submachine, Target};
 
 // uml[impl sm.core.submachine-state]
 // uml[impl sm.sub.submachine-reference]
@@ -38,7 +42,7 @@ pub trait Binding<P: Behavior> {
     /// The child is a blocking machine. An awaitable machine does not satisfy
     /// the bound, so a blocking parent cannot name it.
     // sotu[impl submachine.modes]
-    type Child: Behavior<ExitPoint = Never>;
+    type Child: Behavior;
 
     // sotu[impl submachine.events]
     /// The conversion of events between the parent and the child.
@@ -71,6 +75,36 @@ pub trait Binding<P: Behavior> {
     fn context<'a, 'ctx, 'data: 'ctx>(
         context: &'a mut P::Context<'ctx, 'data>,
     ) -> &'a mut <Self::Child as Machine>::Context<'ctx, 'data>;
+
+    // sotu[impl submachine.continuation]
+    // uml[impl sm.entry.encapsulated-states]
+    // uml[impl sm.meta.reference-exit-point-kind]
+    // uml[impl sm.meta.submachine-connection-matching]
+    /// Returns the target of the parent that continues a transition of the child
+    /// to `exit_point`.
+    ///
+    /// The function maps each exit point of the child to one target of the
+    /// parent, as [`Machine::entry_point`] maps each entry point of a machine. It
+    /// reads no state, so it has no receiver, no context and no event, and it
+    /// cannot fail. The transition from the submachine state to the target is
+    /// external. The target can be a choice of the parent. The choice then runs
+    /// after the child and the submachine state exited, and it decides the
+    /// target from the data of the parent.
+    ///
+    /// The operation [`dispatch`] calls this function when a transition of the
+    /// child goes to an exit point.
+    ///
+    /// The default function is for a child without exit points, which the
+    /// operation never calls it for. A debug build asserts if the operation
+    /// calls it. A release build returns [`Target::terminate`].
+    fn exit_point(_exit_point: <Self::Child as Machine>::ExitPoint) -> Target<P> {
+        debug_assert!(
+            false,
+            "a submachine state whose child has exit points needs the function `exit_point`"
+        );
+
+        Target::terminate()
+    }
 
     /// Runs the entry behavior of the submachine state.
     ///
@@ -134,6 +168,13 @@ where
 ///   [`Dispatched::Transitioned`], or [`Dispatched::Completed`] if the child
 ///   reached a final state of its top region, or [`Dispatched::Terminated`] if
 ///   the transition went to the terminate pseudostate.
+/// - If the transition goes to an exit point of the child, a handler, a choice
+///   or a completion function selected it. The child runs its transition to the
+///   end, as a root machine does: it exits its states innermost first and runs
+///   the effect. The function then maps the exit point with
+///   [`Binding::exit_point`] and returns [`Dispatched::Exited`] with the target.
+///   The parent runs the rest of the compound transition, as the step of the
+///   parent says.
 ///
 /// The child runs on the configuration in its field. The leaf of the parent
 /// stays in place. A field without a configuration gives the event back as
@@ -185,6 +226,14 @@ where
         history,
     } = B::submachine_mut(parent);
     let stepped = driver::step(machine, leaf, history, event, B::context(context));
+
+    // The child ran the whole transition, so it has no configuration. The
+    // continuation maps the exit point, and the parent runs the rest.
+    if let Ok(Stepped::Concluded(Conclusion::Exited(exit_point))) = stepped {
+        return Ok(Dispatched::Exited {
+            target: B::exit_point(exit_point),
+        });
+    }
 
     let reported = report::dispatched::<P, B::Child>(stepped, embed::<B, P>);
 

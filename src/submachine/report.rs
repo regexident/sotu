@@ -6,21 +6,26 @@
 //! once for both modes.
 
 use crate::Machine;
-use crate::Never;
 use crate::planner::{Conclusion, Interruption, Recovery, StepFailure, Stepped};
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
 
-/// Returns what a parent learns from one step of the child.
+/// Returns what a parent learns from one step of the child, apart from the
+/// conclusions that leave through an exit point.
 ///
 /// `embed` turns an event of the child into an event of the parent. The function
 /// converts each error of the child with [`From`].
+///
+/// The operation `dispatch` maps a step that left the child through an exit
+/// point before it calls this function. A parent that gives such a step to this
+/// function has made a logic error. A debug build asserts this, and a release
+/// build ends the root machine.
 pub(crate) fn dispatched<P, C>(
     stepped: Result<Stepped<C>, StepFailure<C>>,
     embed: impl FnOnce(C::Event) -> P::Event,
 ) -> Result<Dispatched<P>, DispatchFailure<P>>
 where
     P: Machine,
-    C: Machine<ExitPoint = Never>,
+    C: Machine,
     P::Error: From<C::Error>,
 {
     match stepped {
@@ -31,7 +36,11 @@ where
             Conclusion::Settled => Ok(Dispatched::Transitioned),
             Conclusion::Completed => Ok(Dispatched::Completed),
             Conclusion::Terminated => Ok(Dispatched::Terminated),
-            Conclusion::Exited(exit_point) => match exit_point {},
+            Conclusion::Exited(_) => {
+                debug_assert!(false, "an exit point needs the continuation of the parent");
+
+                Ok(Dispatched::Terminated)
+            }
         },
         Err(StepFailure::Selection(failure)) => Err(DispatchFailure::Selection {
             error: failure.error.into(),
@@ -50,7 +59,13 @@ where
             Recovery::Ended(error, Conclusion::Completed | Conclusion::Settled) => {
                 DispatchFailure::Recovered(error.into())
             }
-            Recovery::Ended(_, Conclusion::Exited(exit_point)) => match exit_point {},
+            // A recovery target that is an exit point leaves the child, and the
+            // continuation of the parent does not map the exit point of a
+            // recovery. The parent takes it as a failure that the child could
+            // not recover from.
+            Recovery::Ended(error, Conclusion::Exited(_)) => {
+                DispatchFailure::Execution(error.into())
+            }
         }),
     }
 }
@@ -65,6 +80,10 @@ where
 /// debug build asserts, and a release build reports [`Entered::Terminated`], so
 /// that the parent has no leaf for a child without a leaf. A completion failure
 /// without a leaf is an execution failure.
+///
+/// The parent has no continuation for an entry. An entry that ends at an exit
+/// point of the child is a logic error. A debug build asserts this, and a
+/// release build reports [`Entered::Terminated`].
 pub(crate) fn entered<P, C>(
     result: Result<Conclusion<C>, Interruption<C::Error>>,
     active: bool,
@@ -72,7 +91,7 @@ pub(crate) fn entered<P, C>(
 ) -> Result<Entered<P>, EnterFailure<P>>
 where
     P: Machine,
-    C: Machine<ExitPoint = Never>,
+    C: Machine,
     P::Error: From<C::Error>,
 {
     match result {
@@ -86,7 +105,14 @@ where
             }
         }
         Ok(Conclusion::Terminated) => Ok(Entered::Terminated),
-        Ok(Conclusion::Exited(exit_point)) => match exit_point {},
+        Ok(Conclusion::Exited(_)) => {
+            debug_assert!(
+                false,
+                "the entry of a submachine cannot end at an exit point of the submachine"
+            );
+
+            Ok(Entered::Terminated)
+        }
         Err(Interruption::Completion(error)) => Err(if active {
             EnterFailure::Completion {
                 state,

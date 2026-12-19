@@ -53,6 +53,176 @@
 //!
 //! The child receives the context of the parent.
 //!
+//! # Exit points
+//!
+//! A transition of the child can go to an exit point of the child. The child
+//! runs this transition to its end with its ordinary step: it exits its active
+//! states, innermost first, and runs the effect. The child then has no
+//! configuration. The binding of the submachine state supplies a continuation.
+//! The continuation is a function that maps the exit point to a target of the
+//! parent. It reads no state and cannot fail, in the same way as
+//! [`Machine::entry_point`]. A parent that needs a decision at run time maps the
+//! exit point to a choice. The parent runs the choice after the child and the
+//! submachine state exited.
+//!
+//! The parent then runs an ordinary external transition from the submachine
+//! state to the target. The transition records history, runs the exit behavior
+//! of the submachine state, exits each composite state of the parent up to the
+//! boundary of the transition, runs the effect of the target, and enters the
+//! target. If the target is an exit point of the parent, the parent reports it
+//! to its own parent in the same way. A root machine ends with
+//! [`Termination::Exited`](crate::Termination::Exited).
+//!
+//! # The terminate pseudostate
+//!
+//! If the continuation maps an exit point to [`Target::terminate`], the child
+//! and the submachine state exit, and the effect of the continuation runs. The
+//! root machine then ends with
+//! [`Termination::Terminated`](crate::Termination::Terminated). No composite
+//! state of the parent and no state of an outer machine runs an exit behavior,
+//! and the parent records no history.
+//!
+//! A transition of the child directly to the terminate pseudostate is
+//! different. It runs its effect and no exit behavior at any level.
+//!
+//! # Calls of `discard` and `reset`
+//!
+//! A machine drops its active leaf without exit behaviors in a recovery, at the
+//! start of `init` and `reset`, and at the end of the root machine. If the leaf
+//! is a submachine state, the machine first calls
+//! [`Machine::discard_submachine`], which calls
+//! [`Submachine::discard`](crate::Submachine::discard) on the field. A discard
+//! drops the configuration of the child and runs no behavior. It drops the
+//! data of the active leaves innermost first, and it keeps the history of the
+//! child.
+//!
+//! `init`, `try_init`, `reset` and `try_reset` also call
+//! [`Machine::reset_submachines`], which resets each submachine field with
+//! [`Submachine::reset`](crate::Submachine::reset). A call of `reset` drops the
+//! configuration and the history of the child, also if its submachine state is
+//! not active, and it resets the fields of the child in turn. It drops the data
+//! of the leaves of a chain of active children innermost first, as a discard
+//! does. The macro generates both functions. A hand-written parent writes
+//! them, and the engine cannot detect that `reset_submachines` is missing.
+//!
+//! # Examples
+//!
+//! A plant has a valve in its submachine state `running`. The valve leaves
+//! through the exit point `Closed`, and the continuation of the plant maps this
+//! exit point to the state `idle`:
+//!
+//! ```
+//! # #[cfg(feature = "macros")]
+//! # fn main() {
+//! use sotu::prelude::*;
+//! use sotu::{Submachine, submachine_state};
+//!
+//! // The macro generates the type `State` in the module of the machine, so the
+//! // child has a module of its own.
+//! mod valve {
+//!     use sotu::prelude::*;
+//!
+//!     pub struct Turn;
+//!
+//!     #[derive(Event)]
+//!     pub enum Knob {
+//!         Turn(Turn),
+//!     }
+//!
+//!     pub enum Exit {
+//!         Closed,
+//!     }
+//!
+//!     #[derive(Default)]
+//!     pub struct Valve;
+//!
+//!     #[state_machine(initial = State::Shut, exit_point = Exit, derive(Debug, PartialEq))]
+//!     impl Valve {
+//!         #[state]
+//!         fn shut(event: &Knob) -> Outcome<Self> {
+//!             match event {
+//!                 Knob::Turn(_) => Transition(State::Open.into()),
+//!             }
+//!         }
+//!
+//!         #[state]
+//!         fn open(event: &Knob) -> Outcome<Self> {
+//!             match event {
+//!                 Knob::Turn(_) => Transition(Target::exit(Exit::Closed)),
+//!             }
+//!         }
+//!     }
+//! }
+//!
+//! pub struct Start;
+//!
+//! #[derive(Event)]
+//! pub enum Signal {
+//!     Start(Start),
+//!     Turn(valve::Turn),
+//! }
+//!
+//! // The field `valve` holds the data, the configuration and the history of the
+//! // child. The variant `State::Running` is a unit variant.
+//! pub struct Plant {
+//!     valve: Submachine<valve::Valve>,
+//! }
+//!
+//! #[state_machine(initial = State::Idle, derive(Debug, PartialEq))]
+//! impl Plant {
+//!     #[state]
+//!     fn idle(event: &Signal) -> Outcome<Self> {
+//!         match event {
+//!             Signal::Start(_) => Transition(State::running()),
+//!             Signal::Turn(_) => Unhandled,
+//!         }
+//!     }
+//!
+//!     #[submachine_state(machine = valve::Valve, field = valve, exit_point = after_valve)]
+//!     fn running() -> Outcome<Self> {
+//!         Unhandled
+//!     }
+//!
+//!     // The continuation takes the exit point and returns a target of the
+//!     // parent. It has no receiver and no context, and it cannot fail.
+//!     fn after_valve(exit_point: valve::Exit) -> Target<Self> {
+//!         match exit_point {
+//!             valve::Exit::Closed => State::Idle.into(),
+//!         }
+//!     }
+//! }
+//!
+//! let valve = Submachine::new(valve::Valve);
+//! let mut plant = Plant { valve }.state_machine().init(&mut ());
+//!
+//! assert_eq!(plant.valve.state(), None);
+//!
+//! assert!(matches!(
+//!     plant.handle(Signal::Start(Start), &mut ()),
+//!     Ok(Response::Transitioned)
+//! ));
+//! assert_eq!(plant.state(), Some(&State::Running));
+//! assert_eq!(plant.valve.state(), Some(&valve::State::Shut));
+//!
+//! assert!(matches!(
+//!     plant.handle(Signal::Turn(valve::Turn), &mut ()),
+//!     Ok(Response::Transitioned)
+//! ));
+//! assert_eq!(plant.valve.state(), Some(&valve::State::Open));
+//!
+//! // The valve leaves through its exit point. The plant continues in `Idle`,
+//! // and the valve has no configuration.
+//! assert!(matches!(
+//!     plant.handle(Signal::Turn(valve::Turn), &mut ()),
+//!     Ok(Response::Transitioned)
+//! ));
+//! assert_eq!(plant.state(), Some(&State::Idle));
+//! assert_eq!(plant.valve.state(), None);
+//! # }
+//! # #[cfg(not(feature = "macros"))]
+//! # fn main() {}
+//! ```
+//!
 //! # Modes
 //!
 //! A machine is a blocking machine or an awaitable machine, and it implements
@@ -179,7 +349,7 @@ pub mod awaitable;
 pub mod blocking;
 mod report;
 
-use crate::Machine;
+use crate::{Machine, Target};
 
 /// What happened to an event that a parent offered to the child of a
 /// submachine state.
@@ -211,9 +381,27 @@ pub enum Dispatched<P: Machine> {
     /// state.
     Completed,
 
-    /// A transition of the child went to the terminate pseudostate. The child
-    /// ran the effect of the transition and no exit behavior. The root machine
-    /// ends.
+    /// The child ran a transition to an exit point to its end, and the
+    /// continuation of the binding mapped the exit point to a target of the
+    /// parent. The child has exited every state and has run the effect of its
+    /// transition, so the field of the child holds no configuration. The parent
+    /// runs the transition to the target with the submachine state as source.
+    Exited {
+        /// The target that the continuation returned.
+        target: Target<P>,
+    },
+
+    /// The child ended the machine, and the root machine ends. A transition of
+    /// the child went to the terminate pseudostate, or a continuation inside the
+    /// child mapped an exit point to it.
+    ///
+    /// The child ran the effect of the transition. It ran no exit behavior
+    /// unless a continuation inside the child ran the exits of its own child and
+    /// submachine state.
+    ///
+    /// A continuation of this parent that maps an exit point of the child to the
+    /// terminate pseudostate gives the result [`Dispatched::Exited`]. The parent
+    /// then exits the submachine state before the machine ends.
     Terminated,
 }
 
@@ -303,3 +491,6 @@ pub enum EnterFailure<P: Machine> {
         error: P::Error,
     },
 }
+
+#[cfg(test)]
+mod tests;

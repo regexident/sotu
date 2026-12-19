@@ -29,6 +29,13 @@
 //! state in the type `State` of the parent is a unit variant. To read the
 //! state of the child, call [`Submachine::state`] on the field.
 //!
+//! A child that has exit points needs a continuation. The continuation is a
+//! function without receiver that maps an exit point of the child to a target
+//! of the parent. It cannot fail and it reads no state. To decide at run time,
+//! map the exit point to a choice. If the continuation maps an exit point to
+//! the terminate pseudostate, the child and the submachine state exit, and the
+//! machine ends without further exit behaviors.
+//!
 //! If a machine drops its configuration without exit behaviors, it discards the
 //! active child with [`Machine::discard_submachine`]. A reset clears each
 //! submachine field with [`Machine::reset_submachines`]. The module
@@ -88,6 +95,20 @@ pub mod __private {
     /// The items of the submachine states.
     pub mod submachine {
         pub use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
+
+        /// Marks the exit point type of a child that has no exit point.
+        ///
+        /// The code of a submachine state without the key `exit_point` needs
+        /// the mark, so that the compiler rejects a child that can leave
+        /// through an exit point and has no continuation.
+        #[diagnostic::on_unimplemented(
+            message = "The child of this submachine state has exit points, but the state has no key `exit_point`.",
+            label = "This child has exit points.",
+            note = "Add the key `exit_point = function` to `#[submachine_state]`. The function takes the exit point and returns the target of the parent."
+        )]
+        pub trait WithoutExitPoints {}
+
+        impl WithoutExitPoints for crate::Never {}
 
         /// The operations of the blocking engine.
         pub mod blocking {
