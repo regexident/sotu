@@ -13,12 +13,12 @@ help: the trait `From<Jammed>` is not implemented for `Broken`
  29 | struct Broken;
     | ^^^^^^^^^^^^^
 note: required by a bound in `sotu::submachine::blocking::dispatch`
-   --> /src/submachine/blocking.rs:188:15
+   --> /src/submachine/blocking.rs:169:15
     |
-178 | pub fn dispatch<B, P>(
+161 | pub fn dispatch<B, P>(
     |        -------- required by a bound in this function
 ...
-188 |     P::Error: From<<B::Child as Machine>::Error>,
+169 |     P::Error: From<<B::Child as Machine>::Error>,
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `dispatch`
 
 error[E0277]: the trait bound `Broken: From<Jammed>` is not satisfied
@@ -36,12 +36,12 @@ help: the trait `From<Jammed>` is not implemented for `Broken`
  29 | struct Broken;
     | ^^^^^^^^^^^^^
 note: required by a bound in `sotu::submachine::blocking::enter`
-   --> /src/submachine/blocking.rs:262:15
+   --> /src/submachine/blocking.rs:272:15
     |
-253 | pub fn enter<B, P>(
+263 | pub fn enter<B, P>(
     |        ----- required by a bound in this function
 ...
-262 |     P::Error: From<<B::Child as Machine>::Error>,
+272 |     P::Error: From<<B::Child as Machine>::Error>,
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `enter`
 
 error[E0277]: the trait bound `Broken: From<Jammed>` is not satisfied
@@ -59,12 +59,12 @@ help: the trait `From<Jammed>` is not implemented for `Broken`
  29 | struct Broken;
     | ^^^^^^^^^^^^^
 note: required by a bound in `sotu::submachine::blocking::exit`
-   --> /src/submachine/blocking.rs:307:15
+   --> /src/submachine/blocking.rs:336:15
     |
-298 | pub fn exit<B, P>(
+332 | pub fn exit<B, P>(parent: &mut P, context: &mut P::Context<'_, '_>) -> Result<(), P::Error>
     |        ---- required by a bound in this function
 ...
-307 |     P::Error: From<<B::Child as Machine>::Error>,
+336 |     P::Error: From<<B::Child as Machine>::Error>,
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `exit`
 
 For more information about this error, try `rustc --explain E0277`.
