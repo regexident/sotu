@@ -52,7 +52,7 @@ pub enum Point {
 pub enum State {
     Core,
     Edge,
-    Slot(Option<inner::State>),
+    Slot,
     Done,
 }
 
@@ -157,7 +157,7 @@ impl Machine for Middle {
     }
 
     fn discard_submachine(&mut self, state: &State) {
-        if matches!(state, State::Slot(_)) {
+        if state == &State::Slot {
             Submachine::discard(&mut self.inner);
         }
     }
@@ -171,14 +171,14 @@ impl StateNode<Middle> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Core | Self::Edge => Some(Composite::Shell),
-            Self::Slot(_) | Self::Done => None,
+            Self::Slot | Self::Done => None,
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
             Self::Core | Self::Edge => StateKind::Simple,
-            Self::Slot(_) => StateKind::Submachine,
+            Self::Slot => StateKind::Submachine,
             Self::Done => StateKind::Final,
         }
     }
@@ -235,7 +235,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.entry"),
             State::Edge => context.push("edge.entry"),
-            State::Slot(_) | State::Done => {}
+            State::Slot | State::Done => {}
         }
 
         Ok(())
@@ -251,7 +251,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.exit"),
             State::Edge => context.push("edge.exit"),
-            State::Slot(_) | State::Done => {}
+            State::Slot | State::Done => {}
         }
 
         Ok(())
@@ -308,33 +308,27 @@ impl Behavior for Middle {
 
     fn submachine_dispatch(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut History,
+        state: &State,
         event: Never,
         context: &mut Log,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match leaf {
-            Some(State::Slot(_)) => {
-                blocking::dispatch::<Slot, _>(self, leaf, history, event, context)
-            }
-            Some(State::Core | State::Edge | State::Done) | None => {
-                Ok(Dispatched::Unhandled(event))
-            }
+        match state {
+            State::Slot => blocking::dispatch::<Slot, _>(self, event, context),
+            State::Core | State::Edge | State::Done => Ok(Dispatched::Unhandled(event)),
         }
     }
 
     fn submachine_enter(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut History,
         context: &mut Log,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
-            Entrance::State(State::Slot(_)) => {
-                blocking::enter::<Slot, _>(self, None, history, context)
+            Entrance::State(State::Slot) => {
+                blocking::enter::<Slot, _>(self, State::Slot, None, context)
             }
             Entrance::Entry(Entry::Slot(entry_point)) => {
-                blocking::enter::<Slot, _>(self, entry_point, history, context)
+                blocking::enter::<Slot, _>(self, State::Slot, entry_point, context)
             }
             Entrance::State(state @ (State::Core | State::Edge | State::Done)) => {
                 Ok(Entered::State(state))
@@ -342,21 +336,16 @@ impl Behavior for Middle {
         }
     }
 
-    fn submachine_exit(
-        &mut self,
-        leaf: &mut Option<State>,
-        history: &mut History,
-        context: &mut Log,
-    ) -> Result<(), Error> {
-        match leaf {
-            Some(State::Slot(_)) => blocking::exit::<Slot, _>(self, leaf, history, context),
-            Some(State::Core | State::Edge | State::Done) | None => Ok(()),
+    fn submachine_exit(&mut self, state: &State, context: &mut Log) -> Result<(), Error> {
+        match state {
+            State::Slot => blocking::exit::<Slot, _>(self, context),
+            State::Core | State::Edge | State::Done => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::Slot(leaf) => leaf.as_ref().is_some_and(blocking::completed::<Slot, Self>),
+            State::Slot => blocking::completed::<Slot, Self>(self),
             State::Core | State::Edge | State::Done => false,
         }
     }
@@ -378,17 +367,6 @@ impl Binding<Middle> for Slot {
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
         context
-    }
-
-    fn state(leaf: inner::State) -> State {
-        State::Slot(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<inner::State> {
-        match state {
-            State::Slot(leaf) => leaf,
-            State::Core | State::Edge | State::Done => None,
-        }
     }
 
     fn entry(_parent: &mut Middle, context: &mut Log) -> Result<(), Error> {

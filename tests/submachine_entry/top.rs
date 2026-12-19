@@ -62,7 +62,7 @@ pub enum Entry {
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub enum State {
     Idle,
-    Dock(Option<middle::State>),
+    Dock,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -109,7 +109,7 @@ impl Machine for Top {
     }
 
     fn discard_submachine(&mut self, state: &State) {
-        if matches!(state, State::Dock(_)) {
+        if state == &State::Dock {
             Submachine::discard(&mut self.middle);
         }
     }
@@ -123,14 +123,14 @@ impl StateNode<Top> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Idle => None,
-            Self::Dock(_) => Some(Composite::Frame),
+            Self::Dock => Some(Composite::Frame),
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
             Self::Idle => StateKind::Simple,
-            Self::Dock(_) => StateKind::Submachine,
+            Self::Dock => StateKind::Submachine,
         }
     }
 }
@@ -141,7 +141,7 @@ impl CompositeNode<Top> for Composite {
     }
 
     fn initial(self) -> Target<Top> {
-        Target::state(State::Dock(None))
+        Target::state(State::Dock)
     }
 
     fn history(self) -> Option<HistoryKind> {
@@ -169,17 +169,6 @@ impl Binding<Top> for Dock {
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
         context
-    }
-
-    fn state(leaf: middle::State) -> State {
-        State::Dock(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<middle::State> {
-        match state {
-            State::Dock(leaf) => leaf,
-            State::Idle => None,
-        }
     }
 
     fn entry(_parent: &mut Top, context: &mut Log) -> Result<(), Error> {
@@ -214,7 +203,7 @@ impl Behavior for Top {
 
                 Transition(Target::submachine(entry).with("top.incoming"))
             }
-            State::Dock(_) => match event {
+            State::Dock => match event {
                 Input::Leave => Transition(Target::state(State::Idle).with("top.leave")),
                 Input::Via(_) | Input::Default => Unhandled,
             },
@@ -224,7 +213,7 @@ impl Behavior for Top {
     fn state_entry(&mut self, state: &mut State, context: &mut Log) -> Result<(), Error> {
         match state {
             State::Idle => context.push("idle.entry"),
-            State::Dock(_) => {}
+            State::Dock => {}
         }
 
         Ok(())
@@ -248,7 +237,7 @@ impl Behavior for Top {
     fn state_exit(&mut self, state: &mut State, context: &mut Log) -> Result<(), Error> {
         match state {
             State::Idle => context.push("idle.exit"),
-            State::Dock(_) => {}
+            State::Dock => {}
         }
 
         Ok(())
@@ -266,7 +255,7 @@ impl Behavior for Top {
         context: &mut Log,
     ) -> Result<Outcome<Self>, Error> {
         Ok(match state {
-            State::Dock(_) => {
+            State::Dock => {
                 context.push("dock.completion");
 
                 Transition(Target::state(State::Idle).with("top.completed"))
@@ -297,51 +286,42 @@ impl Behavior for Top {
 
     fn submachine_dispatch(
         &mut self,
-        leaf: &mut Option<State>,
-        history: &mut (),
+        state: &State,
         event: Input,
         context: &mut Log,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
-        match leaf {
-            Some(State::Dock(_)) => {
-                blocking::dispatch::<Dock, _>(self, leaf, history, event, context)
-            }
-            Some(State::Idle) | None => Ok(Dispatched::Unhandled(event)),
+        match state {
+            State::Dock => blocking::dispatch::<Dock, _>(self, event, context),
+            State::Idle => Ok(Dispatched::Unhandled(event)),
         }
     }
 
     fn submachine_enter(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut (),
         context: &mut Log,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
-            Entrance::State(State::Dock(_)) => {
-                blocking::enter::<Dock, _>(self, None, history, context)
+            Entrance::State(State::Dock) => {
+                blocking::enter::<Dock, _>(self, State::Dock, None, context)
             }
             Entrance::Entry(Entry::Dock(entry_point)) => {
-                blocking::enter::<Dock, _>(self, entry_point, history, context)
+                blocking::enter::<Dock, _>(self, State::Dock, entry_point, context)
             }
             Entrance::State(state @ State::Idle) => Ok(Entered::State(state)),
         }
     }
 
-    fn submachine_exit(
-        &mut self,
-        leaf: &mut Option<State>,
-        history: &mut (),
-        context: &mut Log,
-    ) -> Result<(), Error> {
-        match leaf {
-            Some(State::Dock(_)) => blocking::exit::<Dock, _>(self, leaf, history, context),
-            Some(State::Idle) | None => Ok(()),
+    fn submachine_exit(&mut self, state: &State, context: &mut Log) -> Result<(), Error> {
+        match state {
+            State::Dock => blocking::exit::<Dock, _>(self, context),
+            State::Idle => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
-            State::Dock(leaf) => leaf.as_ref().is_some_and(blocking::completed::<Dock, Self>),
+            State::Dock => blocking::completed::<Dock, Self>(self),
             State::Idle => false,
         }
     }

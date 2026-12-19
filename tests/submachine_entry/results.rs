@@ -189,10 +189,8 @@ fn a_failing_completion_function_of_the_child_keeps_the_leaf_of_an_entry_point()
             "core.completion",
         ]
     );
-    assert_eq!(
-        machine.state(),
-        Some(&State::Dock(Some(middle::State::Core)))
-    );
+    assert_eq!(machine.state(), Some(&State::Dock));
+    assert_eq!(machine.middle.state(), Some(&middle::State::Core));
     assert!(!machine.is_poisoned());
 
     // The completion event is consumed, so the next step leaves the child
