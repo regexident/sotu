@@ -15,7 +15,7 @@ use super::{
 };
 use crate::harness::{Fault, GUARD_A, GUARD_B, Input, Log};
 use crate::model::{Call, Configuration, Description, Name};
-use crate::subject::{Fixture, configuration_of};
+use crate::subject::{Fixture, child_leaf, configuration_of};
 
 /// Returns the configuration that has the submachine state `name` with the
 /// configuration `inside` of its child.
@@ -265,9 +265,9 @@ macro_rules! composition {
                     match state {
                         State::Idle => ("Idle", None),
                         State::Held => ("Held", None),
-                        State::Alpha(_) => ("Alpha", None),
-                        State::Beta(_) => ("Beta", None),
-                        State::Gamma(_) => ("Gamma", None),
+                        State::Alpha => ("Alpha", None),
+                        State::Beta => ("Beta", None),
+                        State::Gamma => ("Gamma", None),
                     }
                 }
 
@@ -279,17 +279,23 @@ macro_rules! composition {
                     }
                 }
 
-                fn configuration(description: &Description, state: &State) -> Configuration {
+                fn configuration(&self, description: &Description, state: &State) -> Configuration {
                     match state {
-                        State::Alpha(child) => {
-                            nested(description, "Alpha", gadget::configuration(child))
-                        }
-                        State::Beta(child) => {
-                            nested(description, "Beta", gadget::configuration(child))
-                        }
-                        State::Gamma(child) => {
-                            nested(description, "Gamma", mini::configuration(child))
-                        }
+                        State::Alpha => nested(
+                            description,
+                            "Alpha",
+                            gadget::configuration(child_leaf(&self.alpha)),
+                        ),
+                        State::Beta => nested(
+                            description,
+                            "Beta",
+                            gadget::configuration(child_leaf(&self.beta)),
+                        ),
+                        State::Gamma => nested(
+                            description,
+                            "Gamma",
+                            mini::configuration(child_leaf(&self.gamma)),
+                        ),
                         State::Idle | State::Held => {
                             let (leaf, data) = Self::leaf(state);
 
@@ -298,15 +304,27 @@ macro_rules! composition {
                     }
                 }
 
-                fn resumed(configuration: &Configuration) -> State {
+                fn resumed(&mut self, configuration: &Configuration) -> State {
                     let Some(leaf) = configuration.active.last() else {
                         panic!("the configuration has no state");
                     };
 
                     match (leaf.name, configuration.inside.as_deref()) {
-                        ("Alpha", Some(inside)) => State::Alpha(gadget::resumed(inside)),
-                        ("Beta", Some(inside)) => State::Beta(gadget::resumed(inside)),
-                        ("Gamma", Some(inside)) => State::Gamma(mini::resumed(inside)),
+                        ("Alpha", Some(inside)) => {
+                            self.alpha = sotu::Submachine::resume(Gadget, gadget::resumed(inside));
+
+                            State::Alpha
+                        }
+                        ("Beta", Some(inside)) => {
+                            self.beta = sotu::Submachine::resume(Gadget, gadget::resumed(inside));
+
+                            State::Beta
+                        }
+                        ("Gamma", Some(inside)) => {
+                            self.gamma = sotu::Submachine::resume(Mini, mini::resumed(inside));
+
+                            State::Gamma
+                        }
                         (name, _) => Self::state(name, leaf.data),
                     }
                 }
