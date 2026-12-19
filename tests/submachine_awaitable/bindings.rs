@@ -6,8 +6,8 @@
 use sotu::submachine::awaitable::Binding;
 use sotu::{Machine, Probe, Submachine};
 
-use super::child::{self, Child};
-use super::parent::{Error, MapB, Parent, State};
+use super::child::Child;
+use super::parent::{Error, MapB, Parent};
 use crate::pending::suspend;
 
 type Trace = Vec<&'static str>;
@@ -28,17 +28,6 @@ impl Binding<Parent> for DockA {
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {
         context
-    }
-
-    fn state(leaf: child::State) -> State {
-        State::DockA(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<child::State> {
-        match state {
-            State::DockA(leaf) => leaf,
-            State::Idle | State::Held | State::DockB(_) => None,
-        }
     }
 
     async fn entry<'ctx, 'data: 'ctx>(
@@ -78,17 +67,6 @@ impl Binding<Parent> for DockB {
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {
         context
-    }
-
-    fn state(leaf: child::State) -> State {
-        State::DockB(Some(leaf))
-    }
-
-    fn leaf(state: State) -> Option<child::State> {
-        match state {
-            State::DockB(leaf) => leaf,
-            State::Idle | State::Held | State::DockA(_) => None,
-        }
     }
 
     async fn entry<'ctx, 'data: 'ctx>(
