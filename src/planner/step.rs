@@ -17,16 +17,13 @@ use crate::{CompositeNode, Failed, Machine, Outcome, StateKind, StateNode, Targe
 /// The result of a selection that did not fail.
 pub(crate) enum Selection<M: Machine> {
     /// No state answered, so the event is discarded.
-    ///
-    /// The event returns by value. A submachine gives it back to its parent,
-    /// which offers it to the next state.
-    Discarded(M::Event),
+    Discarded,
 
     /// A state ran an internal transition.
     Consumed,
 
     /// A state deferred the event.
-    Deferred(M::Event),
+    Deferred,
 
     /// A state selected a transition of the kind `kind`. The transition leaves
     /// the vertex of the state that answered.
