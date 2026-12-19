@@ -66,25 +66,27 @@ pub trait Fixture: Machine<Event = Input, Error = Fault> + 'static {
     /// is the value of an active state.
     fn state(leaf: Name, data: Option<u32>) -> Self::State;
 
-    /// Returns the configuration of a machine in `state`, for the description
-    /// `description` of the machine.
+    /// Returns the configuration of the machine in `state`, for the
+    /// description `description` of the machine.
     ///
     /// The configuration of a leaf follows from its name and its data. A
     /// machine with submachine states replaces this function, because the
-    /// configuration of a child lies inside the configuration of its parent.
-    fn configuration(description: &Description, state: &Self::State) -> Configuration {
+    /// configuration of a child lies inside the configuration of its parent
+    /// and the child keeps it in its field.
+    fn configuration(&self, description: &Description, state: &Self::State) -> Configuration {
         let (leaf, data) = Self::leaf(state);
 
         configuration_of(description, leaf, data)
     }
 
-    /// Returns the state that a machine has after a re-creation at
+    /// Returns the state that the machine has after a re-creation at
     /// `configuration`. The configuration is valid for the description of the
     /// machine.
     ///
     /// A machine with submachine states replaces this function, because the
-    /// configuration inside a submachine state is the state of its child.
-    fn resumed(configuration: &Configuration) -> Self::State {
+    /// configuration inside a submachine state is the state of its child. The
+    /// replacement gives the field of the submachine state that state.
+    fn resumed(&mut self, configuration: &Configuration) -> Self::State {
         let Some(leaf) = configuration.active.last() else {
             panic!("the configuration has no state");
         };
@@ -102,6 +104,19 @@ pub trait Fixture: Machine<Event = Input, Error = Fault> + 'static {
             choices: Self::CHOICES,
         }
     }
+}
+
+/// Returns the leaf of the child in `field`.
+///
+/// A parent whose submachine state is active has a child with a leaf. Only the
+/// generated fixtures with submachine states use the function.
+#[cfg(feature = "macros")]
+pub fn child_leaf<C: Machine>(field: &sotu::Submachine<C>) -> &C::State {
+    let Some(leaf) = field.state() else {
+        panic!("the child of an active submachine state has a leaf");
+    };
+
+    leaf
 }
 
 /// Returns the configuration with the leaf `leaf` and its data `data`.
@@ -208,8 +223,10 @@ where
         // re-creation.
         discard_drops();
 
+        let state = machine.resumed(configuration);
+
         Self {
-            machine: Uninitialized::new(machine).resume(F::resumed(configuration)),
+            machine: Uninitialized::new(machine).resume(state),
             log,
             description,
         }
@@ -223,7 +240,10 @@ where
     /// Returns the configuration, or `None` if the machine ended or is
     /// poisoned.
     pub fn configuration(&self) -> Option<Configuration> {
-        Some(F::configuration(&self.description, self.machine.state()?))
+        Some(
+            self.machine
+                .configuration(&self.description, self.machine.state()?),
+        )
     }
 
     /// Returns how the machine ended, or `None` if it did not end.

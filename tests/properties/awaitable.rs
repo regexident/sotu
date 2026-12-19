@@ -176,8 +176,10 @@ where
         // re-creation.
         discard_drops();
 
+        let state = machine.resumed(configuration);
+
         Self {
-            machine: Uninitialized::new(machine).resume(F::resumed(configuration)),
+            machine: Uninitialized::new(machine).resume(state),
             log,
             description,
         }
@@ -188,7 +190,10 @@ where
     }
 
     fn configuration(&self) -> Option<Configuration> {
-        Some(F::configuration(&self.description, self.machine.state()?))
+        Some(
+            self.machine
+                .configuration(&self.description, self.machine.state()?),
+        )
     }
 
     fn termination(&self) -> Option<Termination> {
