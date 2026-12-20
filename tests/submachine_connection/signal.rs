@@ -54,3 +54,24 @@ pub(crate) enum Order {
     /// Enters `Draining`, which runs the back lid.
     Drain,
 }
+
+/// Presses the button of a cell.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Press;
+
+/// Makes the handler of a cell fail.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Hit;
+
+/// Locks a cell, so that its completion function leaves through an exit point.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Lock;
+
+/// The events of a tower that its shaft does not carry.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) enum Task {
+    /// Enters `Hold` through the default entry of its shaft.
+    Enter,
+    /// Enters `Hold` through the entry point `Low` of its shaft.
+    EnterLow,
+}
