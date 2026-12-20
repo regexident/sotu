@@ -19,3 +19,38 @@ pub(crate) enum Command {
     /// Leaves the doorway.
     Leave,
 }
+
+/// Closes a lid.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Close;
+
+/// Jams a lid, so that it cannot close.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Jam;
+
+/// Seals a lid, so that it reaches its final state.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Seal;
+
+/// Makes the handler of a lid fail.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Break;
+
+/// Latches a lid, so that its completion function leaves through an exit
+/// point.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Latch;
+
+/// Sorts a lid, so that its completion function goes to a choice that returns
+/// an exit point.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Sort;
+
+/// The events of a washer that its lid does not carry.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) enum Order {
+    /// Enters `Filling`, which runs the front lid.
+    Fill,
+    /// Enters `Draining`, which runs the back lid.
+    Drain,
+}
