@@ -526,7 +526,7 @@ macro_rules! ill_formed_completion {
             }
 
             #[cfg(not(debug_assertions))]
-            // sotu[verify illformed.outcome]
+            // sotu[verify illformed.outcome+2]
             #[test]
             fn init_takes_the_answer_as_unhandled_in_a_release_build() {
                 let (machine, trace) = init::<Start>();
