@@ -6,6 +6,7 @@ use sotu::blocking::Uninitialized;
 use sotu::{Failure, Response};
 
 use super::hall::{self, Hall};
+use super::tower::{self, Tower};
 use super::washer::{self, Washer};
 use crate::signal::Trace;
 
@@ -70,6 +71,37 @@ pub(crate) fn send_washer(
 /// returns a response that is not a failure.
 pub(crate) fn run_washer(machine: &mut StateMachine<Washer>, event: washer::Input) -> Trace {
     let (result, trace) = send_washer(machine, event);
+
+    assert!(result.is_ok(), "the step failed: {result:?}");
+
+    trace
+}
+
+/// Initializes `tower` and returns it with the trace of the initial
+/// transition.
+pub(crate) fn init_tower(tower: Tower) -> (StateMachine<Tower>, Trace) {
+    let mut trace = Vec::new();
+    let machine = match Uninitialized::new(tower).try_init(&mut trace) {
+        Ok(machine) => machine,
+        Err(failure) => panic!("the initial transition failed with {:?}", failure.error),
+    };
+
+    (machine, trace)
+}
+
+/// Sends `event` to `machine` and returns the result with the trace of the
+/// step.
+pub(crate) fn send_tower(machine: &mut StateMachine<Tower>, event: tower::Input) -> Step<Tower> {
+    let mut trace = Vec::new();
+    let result = machine.handle(event, &mut trace);
+
+    (result, trace)
+}
+
+/// Sends `event` to `machine` and returns the trace of the step. The step
+/// returns a response that is not a failure.
+pub(crate) fn run_tower(machine: &mut StateMachine<Tower>, event: tower::Input) -> Trace {
+    let (result, trace) = send_tower(machine, event);
 
     assert!(result.is_ok(), "the step failed: {result:?}");
 

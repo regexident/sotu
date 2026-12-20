@@ -22,6 +22,8 @@ mod signal;
 #[macro_use]
 mod hall;
 #[macro_use]
+mod tower;
+#[macro_use]
 mod washer;
 
 /// Includes the machines and the scenario files of one combination in the
@@ -34,10 +36,13 @@ macro_rules! combination {
         mod rig;
 
         hall!($($parent)?; $($child)?);
+        tower!($($parent)?; $($child)?);
         washer!($($parent)?; $($child)?);
 
         #[path = "entry.rs"]
         mod entry;
+        #[path = "nested.rs"]
+        mod nested;
         #[path = "exit.rs"]
         mod exit;
     };
