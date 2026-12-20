@@ -1,0 +1,294 @@
+//! The machines of the exit points.
+//!
+//! A washer runs a lid in its submachine states `Filling` and `Draining`. The
+//! lid has the exit points `Closed` and `Jammed`. Each submachine state has a
+//! continuation that maps an exit point of its lid to a target.
+//!
+//! ```plain
+//! Washer                                 Lid
+//!   Idle                                   Up (initial)
+//!   Filling: submachine state of Lid         Close: exit point Closed
+//!   Draining: submachine state of Lid        Jam: exit point Jammed
+//!   Washing                                  Break: the handler fails
+//!                                            Seal: goes to Sealed
+//!                                            Latch: goes to Latched
+//!                                            Sort: goes to Sorting
+//!                                          Sealed: final state
+//!                                          Latched: completes to Closed
+//!                                          Sorting: completes to the choice
+//!                                            Sorted, which returns Jammed
+//! ```
+//!
+//! The continuation of `Filling` goes to `Washing` for the exit point `Closed`
+//! and to `Idle` for `Jammed`. The continuation of `Draining` goes to the choice
+//! `Checked` for each exit point. The choice fails if the field `refuse` is set,
+//! and goes to `Idle` otherwise. If the lid reaches its final state, the
+//! completion function of `Filling` goes to `Idle`.
+//!
+//! The macro `washer!` writes the machines of one combination of modes. A
+//! function of the washer or of the lid is `async` if the tokens before the
+//! semicolon or after it are `async`. The continuations are never `async`.
+
+macro_rules! washer {
+    ($($parent:ident)?; $($child:ident)?) => {
+        /// A child with two exit points.
+        pub(crate) mod lid {
+            use sotu::prelude::*;
+
+            use crate::signal::{Break, Close, Jam, Latch, Seal, Sort, Trace};
+
+            /// The events of a lid.
+            #[derive(Eq, PartialEq, Debug, Event)]
+            pub(crate) enum Input {
+                Close(Close),
+                Jam(Jam),
+                Seal(Seal),
+                Break(Break),
+                Latch(Latch),
+                Sort(Sort),
+            }
+
+            /// The exit points of a lid.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Exit {
+                Closed,
+                Jammed,
+            }
+
+            /// The error of a lid.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) struct Fault;
+
+            /// A lid.
+            #[derive(Default, Debug)]
+            pub(crate) struct Lid;
+
+            #[state_machine(
+                initial = State::Up,
+                event = event: Input,
+                context = trace: Trace,
+                effect = &'static str,
+                error = Fault,
+                exit_point = Exit,
+                visibility = pub(crate),
+                derive(Copy, Clone, Eq, PartialEq, Debug),
+            )]
+            impl Lid {
+                #[state(exit = up_exit)]
+                $($child)? fn up(trace: &mut Trace, event: &Input) -> Result<Outcome<Self>, Fault> {
+                    trace.push("up.event");
+
+                    match event {
+                        Input::Close(_) => {
+                            Ok(Transition(Target::exit(Exit::Closed).with("lid.close")))
+                        }
+                        Input::Jam(_) => Ok(Transition(Target::exit(Exit::Jammed).with("lid.jam"))),
+                        Input::Seal(_) => Ok(Transition(State::Sealed.into()).with("lid.seal")),
+                        Input::Break(_) => Err(Fault),
+                        Input::Latch(_) => Ok(Transition(State::Latched.into())),
+                        Input::Sort(_) => Ok(Transition(State::Sorting.into())),
+                    }
+                }
+
+                #[state(entry = latched_entry, exit = latched_exit, completion = latched_completion)]
+                fn latched() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[state(entry = sorting_entry, exit = sorting_exit, completion = sorting_completion)]
+                fn sorting() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[choice]
+                $($child)? fn sorted(trace: &mut Trace) -> Result<Target<Self>, Fault> {
+                    trace.push("lid.sorted");
+
+                    Ok(Target::exit(Exit::Jammed).with("lid.sort"))
+                }
+
+                #[final_state]
+                fn sealed() {}
+
+                fn up_exit(trace: &mut Trace) {
+                    trace.push("up.exit");
+                }
+
+                fn latched_entry(trace: &mut Trace) {
+                    trace.push("latched.entry");
+                }
+
+                fn latched_exit(trace: &mut Trace) {
+                    trace.push("latched.exit");
+                }
+
+                $($child)? fn latched_completion(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("latched.completion");
+
+                    Transition(Target::exit(Exit::Closed).with("lid.latch"))
+                }
+
+                fn sorting_entry(trace: &mut Trace) {
+                    trace.push("sorting.entry");
+                }
+
+                fn sorting_exit(trace: &mut Trace) {
+                    trace.push("sorting.exit");
+                }
+
+                $($child)? fn sorting_completion(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("sorting.completion");
+
+                    Transition(Choice::Sorted.into())
+                }
+
+                #[effect]
+                fn apply(trace: &mut Trace, effect: &'static str) {
+                    trace.push(effect);
+                }
+            }
+        }
+
+        /// A parent with two continuations.
+        pub(crate) mod washer {
+            use sotu::prelude::*;
+
+            use super::lid::{self, Lid};
+            use crate::signal::{Break, Close, Jam, Latch, Order, Seal, Sort, Trace};
+
+            /// The events of the washer: its own orders and the events of the
+            /// lid.
+            #[derive(Eq, PartialEq, Debug, Event)]
+            pub(crate) enum Input {
+                Order(Order),
+                Close(Close),
+                Jam(Jam),
+                Seal(Seal),
+                Break(Break),
+                Latch(Latch),
+                Sort(Sort),
+            }
+
+            /// The error of the washer. It holds the error of the lid.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Error {
+                Lid(lid::Fault),
+                Overflow,
+            }
+
+            impl From<lid::Fault> for Error {
+                fn from(fault: lid::Fault) -> Self {
+                    Self::Lid(fault)
+                }
+            }
+
+            /// A washer that owns one lid for each submachine state.
+            #[derive(Default, Debug)]
+            pub(crate) struct Washer {
+                pub(crate) front: sotu::Submachine<Lid>,
+                pub(crate) back: sotu::Submachine<Lid>,
+                /// Makes the choice that the continuation of `Draining` targets
+                /// fail.
+                pub(crate) refuse: bool,
+            }
+
+            #[state_machine(
+                initial = State::Idle,
+                event = event: Input,
+                context = trace: Trace,
+                effect = &'static str,
+                error = Error,
+                visibility = pub(crate),
+                derive(Clone, Eq, PartialEq, Debug),
+            )]
+            impl Washer {
+                #[state]
+                $($parent)? fn idle(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("idle.event");
+
+                    match event {
+                        Input::Order(Order::Fill) => Transition(State::filling()).with("fill"),
+                        Input::Order(Order::Drain) => Transition(State::draining()).with("drain"),
+                        _ => Unhandled,
+                    }
+                }
+
+                #[submachine_state(
+                    machine = Lid,
+                    field = front,
+                    entry = filling_entry,
+                    exit = filling_exit,
+                    completion = filling_completion,
+                    exit_point = land,
+                )]
+                fn filling(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("filling.event");
+
+                    match event {
+                        Input::Jam(_) => Handled,
+                        _ => Unhandled,
+                    }
+                }
+
+                #[submachine_state(machine = Lid, field = back, exit_point = land_checked)]
+                fn draining(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("draining.event");
+
+                    Unhandled
+                }
+
+                #[state(entry = washing_entry)]
+                fn washing() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                fn land(point: lid::Exit) -> Target<Self> {
+                    match point {
+                        lid::Exit::Closed => Target::state(State::Washing).with("washer.start"),
+                        lid::Exit::Jammed => Target::state(State::Idle).with("washer.jam"),
+                    }
+                }
+
+                fn land_checked(_point: lid::Exit) -> Target<Self> {
+                    Choice::Checked.into()
+                }
+
+                #[choice]
+                $($parent)? fn checked(&self, trace: &mut Trace) -> Result<Target<Self>, Error> {
+                    if self.refuse {
+                        trace.push("checked.refused");
+
+                        return Err(Error::Overflow);
+                    }
+
+                    trace.push("checked.closed");
+
+                    Ok(Target::state(State::Idle).with("washer.reset"))
+                }
+
+                fn filling_entry(trace: &mut Trace) {
+                    trace.push("filling.entry");
+                }
+
+                fn filling_exit(trace: &mut Trace) {
+                    trace.push("filling.exit");
+                }
+
+                $($parent)? fn filling_completion(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("filling.completion");
+
+                    Transition(State::Idle.into()).with("washer.sealed")
+                }
+
+                fn washing_entry(trace: &mut Trace) {
+                    trace.push("washing.entry");
+                }
+
+                #[effect]
+                fn apply(trace: &mut Trace, effect: &'static str) {
+                    trace.push(effect);
+                }
+            }
+        }
+    };
+}

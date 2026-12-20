@@ -21,6 +21,8 @@ mod signal;
 
 #[macro_use]
 mod hall;
+#[macro_use]
+mod washer;
 
 /// Includes the machines and the scenario files of one combination in the
 /// module that surrounds the macro. `$rig` is the file that runs the wrappers
@@ -32,9 +34,12 @@ macro_rules! combination {
         mod rig;
 
         hall!($($parent)?; $($child)?);
+        washer!($($parent)?; $($child)?);
 
         #[path = "entry.rs"]
         mod entry;
+        #[path = "exit.rs"]
+        mod exit;
     };
 }
 

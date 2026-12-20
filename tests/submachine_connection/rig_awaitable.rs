@@ -14,6 +14,7 @@ use sotu::awaitable::Uninitialized;
 use sotu::{Failure, Response};
 
 use super::hall::{self, Hall};
+use super::washer::{self, Washer};
 use crate::signal::Trace;
 
 /// The result of one event and the trace of its step.
@@ -55,6 +56,40 @@ pub(crate) fn send_hall(machine: &mut StateMachine<Hall>, event: hall::Input) ->
 /// returns a response that is not a failure.
 pub(crate) fn run_hall(machine: &mut StateMachine<Hall>, event: hall::Input) -> Trace {
     let (result, trace) = send_hall(machine, event);
+
+    assert!(result.is_ok(), "the step failed: {result:?}");
+
+    trace
+}
+
+/// Initializes `washer` and returns it with the trace of the initial
+/// transition.
+pub(crate) fn init_washer(washer: Washer) -> (StateMachine<Washer>, Trace) {
+    let mut trace = Vec::new();
+    let machine = match block_on(Uninitialized::new(washer).try_init(&mut trace)) {
+        Ok(machine) => machine,
+        Err(failure) => panic!("the initial transition failed with {:?}", failure.error),
+    };
+
+    (machine, trace)
+}
+
+/// Sends `event` to `machine` and returns the result with the trace of the
+/// step.
+pub(crate) fn send_washer(
+    machine: &mut StateMachine<Washer>,
+    event: washer::Input,
+) -> Step<Washer> {
+    let mut trace = Vec::new();
+    let result = block_on(machine.handle(event, &mut trace));
+
+    (result, trace)
+}
+
+/// Sends `event` to `machine` and returns the trace of the step. The step
+/// returns a response that is not a failure.
+pub(crate) fn run_washer(machine: &mut StateMachine<Washer>, event: washer::Input) -> Trace {
+    let (result, trace) = send_washer(machine, event);
 
     assert!(result.is_ok(), "the step failed: {result:?}");
 
