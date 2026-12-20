@@ -201,6 +201,18 @@ A submachine receives the parent's context or a value derived from it by a user 
 sotu[submachine.modes]
 A blocking machine can be a submachine of an awaitable parent. The reverse is a compile-time error.
 
+### Exit point continuation
+
+sotu[submachine.continuation]
+An exit point continuation maps each exit point of the submachine to one target of the parent. It reads no state, cannot fail and always continues.
+Source: OMG UML 2.5.1, 14.2.3.4 (Encapsulated composite States), p. 311.
+
+### Terminate after an exit point
+
+sotu[submachine.exit-terminate]
+A continuation whose target is terminate runs after the submachine and the submachine state exited. The machine exits no further state.
+Source: OMG UML 2.5.1, 14.2.3.7, p. 313.
+
 ### Ill-formed local transition
 
 sotu[illformed.local]
@@ -209,15 +221,9 @@ Source: OMG UML 2.5.1, 14.2.3.8.1, p. 314.
 
 ### Ill-formed outcome of a completion
 
-sotu[illformed.outcome]
-`Handled`, `Defer` and `LocalTransition` from a completion function or an exit point continuation count as `Unhandled`.
-Source: OMG UML 2.5.1, 14.2.3.8.3, p. 314; 14.2.3.4.6, p. 311.
-
-### Ill-formed exit point continuation
-
-sotu[illformed.continuation]
-An exit point continuation that answers `Unhandled` after the submachine already ran a choice terminates the root machine.
-Source: OMG UML 2.5.1, 14.2.3.7, p. 313 (ill-formed model).
+sotu[illformed.outcome+2]
+`Handled`, `Defer` and `LocalTransition` from a completion function count as `Unhandled`.
+Source: OMG UML 2.5.1, 14.2.3.8.3, p. 314.
 
 ### Platform without std and alloc
 

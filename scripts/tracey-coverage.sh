@@ -124,9 +124,10 @@ sotu_table() {
         'submachine.events none' \
         'submachine.context none' \
         'submachine.modes none' \
+        'submachine.continuation source' \
+        'submachine.exit-terminate source' \
         'illformed.local source' \
         'illformed.outcome source' \
-        'illformed.continuation source' \
         'platform.no-std none' \
         'platform.no-alloc none' \
         'platform.safe none'
