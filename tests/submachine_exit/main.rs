@@ -10,3 +10,25 @@ mod top;
 
 /// The trace of a step. It is also the context of the machines.
 type Log = Vec<&'static str>;
+
+/// Includes the files of one root machine in the module that surrounds them.
+/// The path makes the files, which are next to this file, the children of the
+/// module. The module `root` names the root machine of the scenarios.
+#[allow(
+    clippy::duplicate_mod,
+    reason = "each root includes the same helper file"
+)]
+#[path = "."]
+mod single {
+    mod root {
+        pub use crate::top::Top as Root;
+    }
+
+    use crate::top;
+
+    #[path = "rig.rs"]
+    mod rig;
+
+    #[path = "choice.rs"]
+    mod choice;
+}
