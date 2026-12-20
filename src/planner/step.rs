@@ -206,12 +206,15 @@ pub enum Conclusion<M: Machine> {
     Settled,
 
     /// A transition left the machine through an exit point. The machine
-    /// exited every state before it ran the effect of the transition. A parent
-    /// of a submachine reads the exit point from this value.
+    /// exited every state and ran the effect of the transition. A parent of a
+    /// submachine reads the exit point from this value and maps it to a
+    /// target.
     Exited(M::ExitPoint),
 
     /// A transition went to the terminate pseudostate. The machine ran no exit
-    /// behavior. The leaf is the leaf that was active before the transition.
+    /// behavior, except for the exit of the child and of the submachine state
+    /// that a continuation of a submachine state runs. The leaf is the leaf that
+    /// was active before the transition, or `None` after such a continuation.
     Terminated,
 
     /// The top region of the machine reached a final state.
@@ -297,7 +300,7 @@ pub(crate) fn completed<M: Machine>(leaf: &M::State) -> bool {
     leaf.kind() == StateKind::Final && leaf.parent().is_none()
 }
 
-// sotu[impl illformed.outcome]
+// sotu[impl illformed.outcome+2]
 /// Returns the target of the transition that a completion function selected,
 /// or `None` if it selected none.
 ///

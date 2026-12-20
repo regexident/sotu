@@ -82,7 +82,11 @@
 //! the initial transition or a completion transition goes to an exit point.
 //!
 //! A transition to the terminate pseudostate ends a root machine at once. The
-//! engine runs the effect of the transition and no exit behavior.
+//! engine runs the effect of the transition and no exit behavior. The
+//! exception is the continuation of a submachine state that maps an exit point
+//! of its child to the terminate pseudostate. The engine then runs the exit
+//! behaviors of the child and the exit behavior of the submachine state, and no
+//! other exit behavior.
 //! [`StateMachine::termination`] returns
 //! [`Termination::Terminated`](crate::Termination::Terminated), and
 //! [`StateMachine::handle`] returns
@@ -273,7 +277,10 @@
 //! then takes the entry as one that can reach a choice.
 //!
 //! A transition to the terminate pseudostate exits no state and makes no
-//! record. The completion of the top region makes no record.
+//! record. The completion of the top region makes no record. The continuation
+//! of a submachine state that goes to the terminate pseudostate exits the child
+//! and the submachine state first, and the history of the child records its
+//! leaf. The history of this machine records nothing.
 //!
 //! If a step fails, or if the caller drops the future of a step, the step keeps
 //! the records that it made before. [`StateMachine::reset`],

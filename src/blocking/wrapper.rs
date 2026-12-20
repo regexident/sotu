@@ -406,7 +406,9 @@ impl<M: Behavior> StateMachine<M> {
     ///
     /// A transition to the terminate pseudostate runs its effect and no exit
     /// behavior. The machine ends with [`Termination::Terminated`] and the
-    /// call returns [`Response::Terminated`].
+    /// call returns [`Response::Terminated`]. The exception is the continuation
+    /// of a submachine state whose child left through an exit point. The
+    /// child and the submachine state exit first, and no other state exits.
     ///
     /// The caller owns the event pool and chooses the order of the events,
     /// because each call handles one event.

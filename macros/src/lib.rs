@@ -107,8 +107,8 @@ mod parse;
 ///
 /// A function with [`submachine_state`] is a state that runs a child machine.
 /// The child is a machine of its own, which the parent owns in a field. The
-/// variant of the state in `State` holds the configuration of the child. A
-/// submachine state carries no data, because its configuration is the child.
+/// variant of the state in `State` is a unit variant. The field holds the
+/// configuration of the child. A submachine state carries no data.
 ///
 /// A function with [`choice`] is a choice. The machine calls it when a
 /// transition reaches the choice, and the function returns the `Target<Self>`
@@ -255,10 +255,9 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 ///
 /// A submachine state runs a child machine in place of a state. The function is
 /// the handler of the state. It takes the same parameters as the handler of a
-/// simple state, but no data, because the child holds the configuration of the
-/// state. The machine offers an event to the child first. If the child does not
-/// handle the event, the machine offers it to the handler of the submachine
-/// state, and then to the composite states that contain it.
+/// simple state, but no data. The machine offers an event to the child first.
+/// If the child does not handle the event, the machine offers it to the handler
+/// of the submachine state, and then to the composite states that contain it.
 ///
 /// The attribute accepts these keys. The keys `machine` and `field` are
 /// required.
@@ -266,12 +265,13 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// - `machine = Type`: the type of the child machine. The child is a machine of
 ///   the same mode as the parent. An awaitable parent can also use a blocking
 ///   child. A blocking parent with an awaitable child is a compile-time error
-///   at this value. The child has no exit point, and its error type converts
-///   into the error type of the parent with `From`. The event type of the
-///   parent carries each event type of the child. The `Event` derive of the
-///   child does this for a parent enum that has a variant, and a `Carries`
-///   impl, for each of these types. The compiler reports a parent that does not
-///   meet one of these rules at this value.
+///   at this value. A child that has exit points needs the key `exit_point`,
+///   or the compiler reports an error at this value. The error type of the
+///   child converts into the error type of the parent with `From`. The event
+///   type of the parent carries each event type of the child. The `Event`
+///   derive of the child does this for a parent enum that has a variant, and a
+///   `Carries` impl, for each of these types. The compiler reports a parent
+///   that does not meet one of these rules at this value.
 /// - `field = name`: the field of the machine that holds the child. It has the
 ///   type `Submachine<Type>`, where `Type` is the value of `machine`. Each
 ///   submachine state names its own field, also if two states have the same
@@ -284,30 +284,46 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 ///   and the exit behavior runs after the child ended.
 /// - `completion = function`: the completion function of the state. The machine
 ///   calls it when the child reaches a final state in its top region.
+/// - `exit_point = function`: the continuation of the state. The machine calls
+///   it when a transition of the child goes to an exit point of the child. The
+///   function has the form `fn(ExitPoint) -> Target<Self>`. It takes the exit
+///   point of the child by value and returns the target of the parent that
+///   continues the transition, as the entry point function of a machine does
+///   for an entry point. It reads no state and cannot fail, so it has no
+///   receiver, no context and no event, it does not return a `Result` or an
+///   `Outcome`, and it is not an `async fn`. The compiler reports each other
+///   shape at the function. A parent that must decide at run time returns a
+///   target that is a choice. The parent runs the choice after the child and the
+///   submachine state exited. If the function returns `Target::terminate()`, the
+///   child and the submachine state exit, the effect of the target runs, and the
+///   root machine ends. No other state exits.
 ///
-/// The type `State` has a variant with the name of the function in
-/// `PascalCase`. It holds the configuration of the child, as in
-/// `State::Loading(child::State::Opened)`. A target that names such a value
-/// enters the child at its default entry. The configuration in the value does
-/// not select where the child starts. The child runs its own initial
-/// transition, with its own history. The associated function of `State` with
-/// the name of the function gives the same target without a value, as in
-/// `State::loading()`. The associated function with the suffix `_via` takes an
-/// entry point of the child and gives the target that enters the child through
-/// it, as in `State::loading_via(child::Entry::Ajar)`. The machine runs the
+/// The type `State` has a unit variant with the name of the function in
+/// `PascalCase`, as in `State::Loading`. A target that names the variant enters
+/// the child at its default entry. The child runs its own initial transition,
+/// with its own history. The field holds the configuration of the child, which
+/// the method `state` of the field returns, as in `machine.child.state()`. The
+/// associated function of `State` with the name of the function gives the same
+/// target as the variant, as in `State::loading()`. The associated function
+/// with the suffix `_via` takes an entry point of the child and gives the
+/// target that enters the child through it, as in
+/// `State::loading_via(child::Entry::Ajar)`. The machine runs the
 /// entry behavior of the submachine state first. Then it runs the entry point
 /// function of the child and the transition that the function returns.
 ///
 /// The field holds the history of the child. It lasts as long as the parent
 /// lives, until `init`, `try_init`, `reset` or `try_reset` of the parent
 /// clears it. The macro generates `Machine::reset_submachines`, which resets
-/// each field of a submachine state.
+/// each field of a submachine state. It also generates
+/// `Machine::discard_submachine`, which the engine calls where the parent drops
+/// a submachine state without the exit behaviors. The call drops the
+/// configuration of the child and runs no behavior.
 ///
 /// A machine can fail while it runs a child. The error of the child converts
 /// into the error of the parent. The innermost machine that selected the
 /// failing transition and has a recovery function recovers.
 ///
-/// The keys `exit_point`, `events` and `context` are not available.
+/// The keys `events` and `context` are not available.
 ///
 /// The attribute has meaning only in an `impl` block that has
 /// [`state_machine`]. That attribute reads and removes it. If the block has no

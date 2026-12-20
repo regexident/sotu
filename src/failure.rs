@@ -34,7 +34,7 @@ pub enum Failure<M: Machine> {
         reason: Rejection,
     },
 
-    /// A handler or a continuation failed during selection.
+    /// A handler failed during selection.
     ///
     /// No further function ran, the configuration did not change and the
     /// machine stays active.

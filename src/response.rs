@@ -215,7 +215,10 @@ pub enum Termination<M: Machine> {
 
     /// A transition went to the terminate pseudostate.
     ///
-    /// The machine ran the effect of the transition and no exit behavior.
+    /// The machine ran the effect of the transition and no exit behavior. The
+    /// exception is the continuation of a submachine state that maps an exit
+    /// point of its child to the terminate pseudostate. The child and the
+    /// submachine state exited before the effect.
     Terminated,
 }
 
