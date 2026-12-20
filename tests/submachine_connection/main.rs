@@ -22,6 +22,8 @@ mod signal;
 #[macro_use]
 mod hall;
 #[macro_use]
+mod pier;
+#[macro_use]
 mod tower;
 #[macro_use]
 mod washer;
@@ -36,15 +38,18 @@ macro_rules! combination {
         mod rig;
 
         hall!($($parent)?; $($child)?);
-        tower!($($parent)?; $($child)?);
         washer!($($parent)?; $($child)?);
+        pier!($($parent)?; $($child)?);
+        tower!($($parent)?; $($child)?);
 
         #[path = "entry.rs"]
         mod entry;
-        #[path = "nested.rs"]
-        mod nested;
         #[path = "exit.rs"]
         mod exit;
+        #[path = "history.rs"]
+        mod history;
+        #[path = "nested.rs"]
+        mod nested;
     };
 }
 
