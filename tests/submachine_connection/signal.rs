@@ -46,15 +46,6 @@ pub(crate) struct Latch;
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Sort;
 
-/// The events of a washer that its lid does not carry.
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub(crate) enum Order {
-    /// Enters `Filling`, which runs the front lid.
-    Fill,
-    /// Enters `Draining`, which runs the back lid.
-    Drain,
-}
-
 /// Presses the button of a cell.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Press;
@@ -74,4 +65,35 @@ pub(crate) enum Task {
     Enter,
     /// Enters `Hold` through the entry point `Low` of its shaft.
     EnterLow,
+}
+
+/// The events of a washer that its lid does not carry.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) enum Order {
+    /// Enters `Filling`, which runs the front lid.
+    Fill,
+    /// Enters `Draining`, which runs the back lid.
+    Drain,
+}
+
+/// Sends a gate through its exit point.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Go;
+
+/// Sends a gate to a choice that returns its exit point.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Branch;
+
+/// The events of a pier that its gate does not carry.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) enum Berthing {
+    /// Enters `Dock`, which is inside the composite state with shallow
+    /// history.
+    Dock,
+    /// Enters `Slip`, which is inside the composite state with deep history.
+    Slip,
+    /// Enters the shallow history of `Quay`.
+    Quay,
+    /// Enters the deep history of `Mole`.
+    Mole,
 }
