@@ -31,4 +31,6 @@ mod single {
 
     #[path = "choice.rs"]
     mod choice;
+    #[path = "completion.rs"]
+    mod completion;
 }
