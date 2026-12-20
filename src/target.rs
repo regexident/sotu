@@ -147,9 +147,12 @@ impl<M: Machine> Target<M> {
 
     /// Returns a target that terminates the root machine.
     ///
-    /// The machine runs the effect of the transition, runs no exit behavior
-    /// at any level, and terminates with
-    /// [`Termination::Terminated`](crate::Termination::Terminated).
+    /// The machine runs the effect of the transition and terminates with
+    /// [`Termination::Terminated`](crate::Termination::Terminated). The
+    /// transition runs no exit behavior at any level. The exception is the
+    /// continuation of a submachine state that maps an exit point of its child
+    /// to this target. The child and the submachine state then exit first, and
+    /// no other state exits.
     ///
     /// This is an associated function, which means that it is called as
     /// `Target::terminate()` instead of `value.terminate()`.

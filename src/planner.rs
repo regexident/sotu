@@ -34,7 +34,7 @@
 //! share both modules.
 
 mod history;
-mod step;
+pub(crate) mod step;
 
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, StateNode};

@@ -335,6 +335,11 @@ pub trait Behavior: Machine {
     /// [`exit`](crate::submachine::awaitable::exit) with the binding of the
     /// state.
     ///
+    /// The machine calls the function when a transition of its own leaves the
+    /// submachine state. This includes the transition that runs after the child
+    /// left through an exit point. The child has no configuration then, and the
+    /// operation exits nothing in it.
+    ///
     /// A machine without submachine states uses the default function, which
     /// the engine never calls. A debug build asserts if the engine calls it. A
     /// release build runs no behavior.
