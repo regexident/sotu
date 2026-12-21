@@ -29,6 +29,17 @@ pub enum Input {
     Leave,
 }
 
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Error {
+    Middle(middle::Error),
+}
+
+impl From<middle::Error> for Error {
+    fn from(error: middle::Error) -> Self {
+        Self::Middle(error)
+    }
+}
+
 /// The map of `Dock`. No event of the parent crosses into the child.
 pub struct Isolated;
 
@@ -68,6 +79,8 @@ pub struct History {
 #[derive(Default, Debug)]
 pub struct Top {
     pub middle: middle::Middle,
+    /// The parent has a recovery function that enters `Idle`.
+    pub recoverable: bool,
 }
 
 impl Machine for Top {
@@ -79,7 +92,7 @@ impl Machine for Top {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Never;
     type ExitPoint = Never;
 
@@ -173,13 +186,13 @@ impl Binding<Top> for Dock {
         }
     }
 
-    fn entry(_parent: &mut Top, context: &mut Log) -> Result<(), Never> {
+    fn entry(_parent: &mut Top, context: &mut Log) -> Result<(), Error> {
         context.push("dock.entry");
 
         Ok(())
     }
 
-    fn exit(_parent: &mut Top, context: &mut Log) -> Result<(), Never> {
+    fn exit(_parent: &mut Top, context: &mut Log) -> Result<(), Error> {
         context.push("dock.exit");
 
         Ok(())
@@ -192,7 +205,7 @@ impl Behavior for Top {
         state: &mut State,
         event: &Input,
         context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         Ok(match state {
             State::Idle => {
                 context.push("idle.event");
@@ -212,7 +225,7 @@ impl Behavior for Top {
         })
     }
 
-    fn state_entry(&mut self, state: &mut State, context: &mut Log) -> Result<(), Never> {
+    fn state_entry(&mut self, state: &mut State, context: &mut Log) -> Result<(), Error> {
         match state {
             State::Idle => context.push("idle.entry"),
             State::Dock(_) => {}
@@ -226,17 +239,17 @@ impl Behavior for Top {
         _composite: Composite,
         _event: &Input,
         _context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         Ok(Unhandled)
     }
 
-    fn composite_entry(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Never> {
+    fn composite_entry(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Error> {
         context.push("frame.entry");
 
         Ok(())
     }
 
-    fn state_exit(&mut self, state: &mut State, context: &mut Log) -> Result<(), Never> {
+    fn state_exit(&mut self, state: &mut State, context: &mut Log) -> Result<(), Error> {
         match state {
             State::Idle => context.push("idle.exit"),
             State::Dock(_) => {}
@@ -245,7 +258,7 @@ impl Behavior for Top {
         Ok(())
     }
 
-    fn composite_exit(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Never> {
+    fn composite_exit(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Error> {
         context.push("frame.exit");
 
         Ok(())
@@ -255,7 +268,7 @@ impl Behavior for Top {
         &mut self,
         state: &mut State,
         context: &mut Log,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         Ok(match state {
             State::Dock(_) => {
                 context.push("dock.completion");
@@ -266,14 +279,24 @@ impl Behavior for Top {
         })
     }
 
-    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Never> {
+    fn effect(&mut self, effect: &'static str, context: &mut Log) -> Result<(), Error> {
         context.push(effect);
 
         Ok(())
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Never> {
+    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Error> {
         match choice {}
+    }
+
+    fn recovery(&mut self, _error: &Error, context: &mut Log) -> Option<Target<Self>> {
+        if !self.recoverable {
+            return None;
+        }
+
+        context.push("top.recovery");
+
+        Some(Target::state(State::Idle))
     }
 
     fn submachine_dispatch(
@@ -313,7 +336,7 @@ impl Behavior for Top {
         leaf: &mut Option<State>,
         history: &mut History,
         context: &mut Log,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         match leaf {
             Some(State::Dock(_)) => blocking::exit::<Dock, _>(self, leaf, history, context),
             Some(State::Idle) | None => Ok(()),

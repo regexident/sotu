@@ -69,9 +69,22 @@ pub struct History {
     pub dock: middle::History,
 }
 
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Error {
+    Middle(middle::Error),
+}
+
+impl From<middle::Error> for Error {
+    fn from(error: middle::Error) -> Self {
+        Self::Middle(error)
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct Top {
     pub middle: middle::Middle,
+    /// The parent has a recovery function that enters `Idle`.
+    pub recoverable: bool,
 }
 
 impl Machine for Top {
@@ -83,7 +96,7 @@ impl Machine for Top {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Error;
     type EntryPoint = Never;
     type ExitPoint = Never;
 
@@ -180,7 +193,7 @@ impl Binding<Top> for Dock {
     async fn entry<'ctx, 'data: 'ctx>(
         _parent: &mut Top,
         context: &mut <Top as Machine>::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("dock.entry");
         suspend().await;
 
@@ -190,7 +203,7 @@ impl Binding<Top> for Dock {
     async fn exit<'ctx, 'data: 'ctx>(
         _parent: &mut Top,
         context: &mut <Top as Machine>::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("dock.exit");
         suspend().await;
 
@@ -204,7 +217,7 @@ impl Behavior for Top {
         state: &mut State,
         event: &Input,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         let outcome = match state {
             State::Idle => {
                 context.push("idle.event");
@@ -234,7 +247,7 @@ impl Behavior for Top {
         &mut self,
         state: &mut State,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         match state {
             State::Idle => context.push("idle.entry"),
             State::Dock(_) => {}
@@ -250,7 +263,7 @@ impl Behavior for Top {
         _composite: Composite,
         _event: &Input,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         suspend().await;
 
         Ok(Unhandled)
@@ -260,7 +273,7 @@ impl Behavior for Top {
         &mut self,
         _composite: Composite,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("frame.entry");
         suspend().await;
 
@@ -271,7 +284,7 @@ impl Behavior for Top {
         &mut self,
         state: &mut State,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         match state {
             State::Idle => context.push("idle.exit"),
             State::Dock(_) => {}
@@ -286,7 +299,7 @@ impl Behavior for Top {
         &mut self,
         _composite: Composite,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push("frame.exit");
         suspend().await;
 
@@ -297,7 +310,7 @@ impl Behavior for Top {
         &mut self,
         state: &mut State,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Error> {
         let outcome = match state {
             State::Dock(_) => {
                 context.push("dock.completion");
@@ -316,7 +329,7 @@ impl Behavior for Top {
         &mut self,
         effect: &'static str,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         context.push(effect);
         suspend().await;
 
@@ -327,8 +340,23 @@ impl Behavior for Top {
         &mut self,
         choice: Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Target<Self>, Never> {
+    ) -> Result<Target<Self>, Error> {
         match choice {}
+    }
+
+    async fn recovery<'ctx, 'data: 'ctx>(
+        &mut self,
+        _error: &Error,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Option<Target<Self>> {
+        if !self.recoverable {
+            return None;
+        }
+
+        context.push("top.recovery");
+        suspend().await;
+
+        Some(Target::state(State::Idle))
     }
 
     async fn submachine_dispatch<'ctx, 'data: 'ctx>(
@@ -368,7 +396,7 @@ impl Behavior for Top {
         leaf: &mut Option<State>,
         history: &mut History,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Never> {
+    ) -> Result<(), Error> {
         match leaf {
             Some(State::Dock(_)) => {
                 awaitable::exit::<Dock, _, _>(self, leaf, history, context).await
