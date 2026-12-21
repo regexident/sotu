@@ -119,6 +119,13 @@ impl<M: Machine> Target<M> {
 
     /// Returns a target that enters a submachine state through `entry`.
     ///
+    /// The machine enters the composite states that contain the submachine
+    /// state, runs its entry behavior, and then enters the child. If `entry`
+    /// names an entry point of the child, the child enters through it. The
+    /// child runs the effect of the target that its function
+    /// [`Machine::entry_point`] returns, and then enters down to that target.
+    /// Otherwise the child enters by default.
+    ///
     /// This is an associated function, which means that it is called as
     /// `Target::submachine(entry)` instead of `value.submachine()`.
     pub fn submachine(entry: M::SubmachineEntry) -> Self {

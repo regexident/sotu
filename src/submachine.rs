@@ -24,9 +24,9 @@
 //! - The configuration of the child is in the variant of the submachine state.
 //!   The variant holds the leaf of the child, or an `Option` of it if the
 //!   parent wants a variant for a target that holds no leaf. A transition to a
-//!   submachine state always enters the child by default, and it ignores the
-//!   leaf that the variant holds. The binding turns the variant into the leaf
-//!   of the child and back.
+//!   submachine state enters the child by default or through an entry point of
+//!   the child. In both cases it ignores the leaf that the variant holds. The
+//!   binding turns the variant into the leaf of the child and back.
 //! - The history of the child is a part of the history store of the parent.
 //!
 //! Two submachine states of one parent have separate fields, configurations
@@ -266,16 +266,19 @@ pub enum DispatchFailure<P: Machine> {
 /// What a transition of the parent enters when it enters a submachine state.
 ///
 /// The engine gives this value to the function `submachine_enter` of the parent.
-/// Both cases enter the child in the same way: by default, with the history of
-/// the child. The parent calls the same operation for both.
+/// The parent calls the same operation for both cases. The case decides which
+/// transition of the child the operation runs.
 pub enum Entrance<P: Machine> {
     /// A value of the type `State` that names the submachine state. A target
     /// that names the state has this case, and so has a leaf that a history
-    /// restores. The configuration of the child in the value is not used.
+    /// restores. The child enters by default, and the configuration of the
+    /// child in the value is not used.
     State(P::State),
 
     /// A value that [`Target::submachine`](crate::Target::submachine) made. It
-    /// names the submachine state.
+    /// names the submachine state and, if the target has one, the entry point
+    /// of the child to enter through. Without an entry point the child enters
+    /// by default.
     Entry(P::SubmachineEntry),
 }
 
