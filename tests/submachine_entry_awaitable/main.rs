@@ -36,7 +36,7 @@ macro_rules! combination {
         #[path = "top.rs"]
         mod top;
 
-        use rig::{init, send};
+        use rig::{init, run, send};
 
         #[path = "../submachine_entry/trace.rs"]
         mod trace;

@@ -6,6 +6,7 @@
 //! Shell (shallow history, default: Core with effect "shell.default",
 //!        initial: Core with effect "shell.initial")
 //!   Core
+//!   Edge
 //! ```
 //!
 //! The machine has no event.
@@ -21,6 +22,8 @@ use crate::Log;
 pub enum Point {
     /// Goes to `Core` in `Shell`.
     Core,
+    /// Goes to `Edge` in `Shell`.
+    Edge,
     /// Goes to `Shell` itself.
     Shell,
     /// Goes to the history of `Shell`.
@@ -32,6 +35,7 @@ pub enum Point {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum State {
     Core,
+    Edge,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -68,6 +72,7 @@ impl Machine for Middle {
     fn entry_point(entry_point: Point) -> Target<Self> {
         match entry_point {
             Point::Core => Target::state(State::Core).with("point.core"),
+            Point::Edge => Target::state(State::Edge).with("point.edge"),
             Point::Shell => Target::composite(Composite::Shell).with("point.shell"),
             Point::Recall => Target::history(Composite::Shell).with("point.recall"),
             Point::Initial => Self::initial(),
@@ -82,7 +87,7 @@ impl Machine for Middle {
 impl StateNode<Middle> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
-            Self::Core => Some(Composite::Shell),
+            Self::Core | Self::Edge => Some(Composite::Shell),
         }
     }
 
@@ -141,6 +146,7 @@ impl Behavior for Middle {
     fn state_entry(&mut self, state: &mut State, context: &mut Log) -> Result<(), Never> {
         match state {
             State::Core => context.push("core.entry"),
+            State::Edge => context.push("edge.entry"),
         }
 
         Ok(())
@@ -148,6 +154,21 @@ impl Behavior for Middle {
 
     fn composite_entry(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Never> {
         context.push("shell.entry");
+
+        Ok(())
+    }
+
+    fn state_exit(&mut self, state: &mut State, context: &mut Log) -> Result<(), Never> {
+        match state {
+            State::Core => context.push("core.exit"),
+            State::Edge => context.push("edge.exit"),
+        }
+
+        Ok(())
+    }
+
+    fn composite_exit(&mut self, _composite: Composite, context: &mut Log) -> Result<(), Never> {
+        context.push("shell.exit");
 
         Ok(())
     }

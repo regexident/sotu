@@ -25,6 +25,8 @@ pub enum Input {
     Via(middle::Point),
     /// `Idle` goes to `Dock` by default.
     Default,
+    /// `Dock` goes to `Idle`.
+    Leave,
 }
 
 /// The map of `Dock`. No event of the parent crosses into the child.
@@ -198,12 +200,25 @@ impl Behavior for Top {
                 let entry = match event {
                     Input::Via(point) => Entry::Dock(Some(*point)),
                     Input::Default => Entry::Dock(None),
+                    Input::Leave => return Ok(Unhandled),
                 };
 
                 Transition(Target::submachine(entry).with("top.incoming"))
             }
-            State::Dock(_) => Unhandled,
+            State::Dock(_) => match event {
+                Input::Leave => Transition(Target::state(State::Idle).with("top.leave")),
+                Input::Via(_) | Input::Default => Unhandled,
+            },
         })
+    }
+
+    fn state_entry(&mut self, state: &mut State, context: &mut Log) -> Result<(), Never> {
+        match state {
+            State::Idle => context.push("idle.entry"),
+            State::Dock(_) => {}
+        }
+
+        Ok(())
     }
 
     fn composite_event(

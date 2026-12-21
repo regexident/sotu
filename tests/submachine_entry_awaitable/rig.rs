@@ -35,3 +35,13 @@ pub fn send(machine: &mut StateMachine<Top>, event: Input) -> Step {
 
     (result, trace)
 }
+
+/// Sends `event` to `machine` and returns the trace of the step. The step
+/// returns a response that is not a failure.
+pub fn run(machine: &mut StateMachine<Top>, event: Input) -> Log {
+    let (result, trace) = send(machine, event);
+
+    assert!(result.is_ok(), "the step failed: {result:?}");
+
+    trace
+}

@@ -36,6 +36,7 @@ impl Machine for Middle {
     fn entry_point(entry_point: Point) -> Target<Self> {
         match entry_point {
             Point::Core => Target::state(State::Core).with("point.core"),
+            Point::Edge => Target::state(State::Edge).with("point.edge"),
             Point::Shell => Target::composite(Composite::Shell).with("point.shell"),
             Point::Recall => Target::history(Composite::Shell).with("point.recall"),
             Point::Initial => Self::initial(),
@@ -50,7 +51,7 @@ impl Machine for Middle {
 impl StateNode<Middle> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
-            Self::Core => Some(Composite::Shell),
+            Self::Core | Self::Edge => Some(Composite::Shell),
         }
     }
 
@@ -113,6 +114,7 @@ impl Behavior for Middle {
     ) -> Result<(), Never> {
         match state {
             State::Core => context.push("core.entry"),
+            State::Edge => context.push("edge.entry"),
         }
 
         suspend().await;
@@ -126,6 +128,32 @@ impl Behavior for Middle {
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), Never> {
         context.push("shell.entry");
+        suspend().await;
+
+        Ok(())
+    }
+
+    async fn state_exit<'ctx, 'data: 'ctx>(
+        &mut self,
+        state: &mut State,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<(), Never> {
+        match state {
+            State::Core => context.push("core.exit"),
+            State::Edge => context.push("edge.exit"),
+        }
+
+        suspend().await;
+
+        Ok(())
+    }
+
+    async fn composite_exit<'ctx, 'data: 'ctx>(
+        &mut self,
+        _composite: Composite,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<(), Never> {
+        context.push("shell.exit");
         suspend().await;
 
         Ok(())
