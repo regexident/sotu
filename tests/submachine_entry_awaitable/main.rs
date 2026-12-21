@@ -2,17 +2,23 @@
 //! through an entry point of the child.
 //!
 //! The scenario files of the blocking parent in `tests/submachine_entry` run
-//! here with the same steps and the same expected traces. The parent is
-//! awaitable, and the child is the blocking child of the blocking fixture.
+//! here for two combinations, with the same steps and the same expected traces:
 //!
-//! Every behavior of the parent writes its name to the context, so each test
+//! - an awaitable parent and the blocking child of the blocking fixture
+//! - an awaitable parent and an awaitable child, whose behaviors suspend
+//!
+//! Every behavior of the machines writes its name to the context, so each test
 //! compares the complete trace of a step. The suspensions do not show in it.
+
+mod awaitable_middle;
 
 /// Support that makes behaviors suspend and polls a future by hand.
 #[path = "../submachine_awaitable/pending.rs"]
 mod pending;
 
-/// The blocking child of the blocking fixture.
+/// The blocking child of the blocking fixture. The awaitable child shares its
+/// types, and a combination of an awaitable parent and a blocking child runs
+/// it.
 #[path = "../submachine_entry/middle.rs"]
 mod blocking_middle;
 
@@ -48,4 +54,13 @@ macro_rules! combination {
 #[path = "."]
 mod with_blocking_child {
     combination!(blocking_middle);
+}
+
+#[allow(
+    clippy::duplicate_mod,
+    reason = "each combination includes the same scenario files"
+)]
+#[path = "."]
+mod with_awaitable_child {
+    combination!(awaitable_middle);
 }
