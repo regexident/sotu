@@ -17,7 +17,7 @@ use sotu::awaitable::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::awaitable::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{CompositeNode, EventMap, HistoryKind, StateKind, StateNode};
+use sotu::{CompositeNode, EventMap, HistoryKind, HistoryStore, StateKind, StateNode};
 
 use super::middle;
 use crate::Log;
@@ -61,6 +61,12 @@ pub enum Composite {
     Frame,
 }
 
+/// The history store of the parent. It holds the history of the child only.
+#[derive(Default, Debug)]
+pub struct History {
+    pub dock: middle::History,
+}
+
 #[derive(Default, Debug)]
 pub struct Top {
     pub middle: middle::Middle,
@@ -71,7 +77,7 @@ impl Machine for Top {
     type CompositeState = Composite;
     type Choice = Never;
     type SubmachineEntry = Entry;
-    type History = ();
+    type History = History;
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
@@ -132,6 +138,14 @@ impl CompositeNode<Top> for Composite {
     }
 }
 
+impl HistoryStore<Top> for History {
+    fn record(&mut self, _composite: Composite, _state: &State) {}
+
+    fn take(&mut self, _composite: Composite) -> Option<State> {
+        None
+    }
+}
+
 pub struct Dock;
 
 impl Binding<Top> for Dock {
@@ -142,8 +156,8 @@ impl Binding<Top> for Dock {
         &mut parent.middle
     }
 
-    fn history(history: &mut ()) -> &mut () {
-        history
+    fn history(history: &mut History) -> &mut middle::History {
+        &mut history.dock
     }
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
@@ -193,12 +207,14 @@ impl Behavior for Top {
             State::Idle => {
                 context.push("idle.event");
 
-                let entry = match event {
-                    Input::Via(point) => Entry::Dock(Some(*point)),
-                    Input::Default => Entry::Dock(None),
-                };
-
-                Transition(Target::submachine(entry).with("top.incoming"))
+                match event {
+                    Input::Via(point) => Transition(
+                        Target::submachine(Entry::Dock(Some(*point))).with("top.incoming"),
+                    ),
+                    Input::Default => {
+                        Transition(Target::submachine(Entry::Dock(None)).with("top.incoming"))
+                    }
+                }
             }
             State::Dock(_) => Unhandled,
         };
@@ -278,7 +294,7 @@ impl Behavior for Top {
     async fn submachine_dispatch<'ctx, 'data: 'ctx>(
         &mut self,
         leaf: &mut Option<State>,
-        history: &mut (),
+        history: &mut History,
         event: Input,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
@@ -293,7 +309,7 @@ impl Behavior for Top {
     async fn submachine_enter<'ctx, 'data: 'ctx>(
         &mut self,
         entrance: Entrance<Self>,
-        history: &mut (),
+        history: &mut History,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
@@ -310,7 +326,7 @@ impl Behavior for Top {
     async fn submachine_exit<'ctx, 'data: 'ctx>(
         &mut self,
         leaf: &mut Option<State>,
-        history: &mut (),
+        history: &mut History,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<(), Never> {
         match leaf {

@@ -66,6 +66,33 @@ fn an_entry_point_to_a_composite_state_runs_the_initial_transition_of_that_state
     );
 }
 
+#[test]
+fn an_entry_point_to_a_history_without_a_record_enters_the_default_history_target() {
+    let (mut machine, _) = init(Top::default());
+
+    let (result, trace) = send(&mut machine, Input::Via(Point::Recall));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "top.incoming",
+            "frame.entry",
+            "dock.entry",
+            "point.recall",
+            "shell.entry",
+            "shell.default",
+            "core.entry",
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::Dock(Some(middle::State::Core)))
+    );
+}
+
 // uml[verify sm.entry.entry-point-default-entry]
 // uml[verify sm.sub.entry-via-initial]
 #[test]

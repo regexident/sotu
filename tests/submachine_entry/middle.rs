@@ -3,7 +3,8 @@
 //! ```plain
 //! initial: Shell, effect "middle.initial"
 //!
-//! Shell (entry "shell.entry", initial: Core with effect "shell.initial")
+//! Shell (shallow history, default: Core with effect "shell.default",
+//!        initial: Core with effect "shell.initial")
 //!   Core
 //! ```
 //!
@@ -11,7 +12,7 @@
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
-use sotu::{CompositeNode, HistoryKind, StateKind, StateNode};
+use sotu::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
 
 use crate::Log;
 
@@ -22,6 +23,8 @@ pub enum Point {
     Core,
     /// Goes to `Shell` itself.
     Shell,
+    /// Goes to the history of `Shell`.
+    Recall,
     /// Returns the initial target of the machine.
     Initial,
 }
@@ -36,6 +39,12 @@ pub enum Composite {
     Shell,
 }
 
+/// The history of the child: the slot of `Shell`.
+#[derive(Default, Debug)]
+pub struct History {
+    pub shell: Option<State>,
+}
+
 #[derive(Default, Debug)]
 pub struct Middle;
 
@@ -44,7 +53,7 @@ impl Machine for Middle {
     type CompositeState = Composite;
     type Choice = Never;
     type SubmachineEntry = Never;
-    type History = ();
+    type History = History;
     type Event = Never;
     type Context<'ctx, 'data: 'ctx> = Log;
     type Effect = &'static str;
@@ -60,6 +69,7 @@ impl Machine for Middle {
         match entry_point {
             Point::Core => Target::state(State::Core).with("point.core"),
             Point::Shell => Target::composite(Composite::Shell).with("point.shell"),
+            Point::Recall => Target::history(Composite::Shell).with("point.recall"),
             Point::Initial => Self::initial(),
         }
     }
@@ -91,11 +101,21 @@ impl CompositeNode<Middle> for Composite {
     }
 
     fn history(self) -> Option<HistoryKind> {
-        None
+        Some(HistoryKind::Shallow)
     }
 
     fn history_default(self) -> Option<Target<Middle>> {
-        None
+        Some(Target::state(State::Core).with("shell.default"))
+    }
+}
+
+impl HistoryStore<Middle> for History {
+    fn record(&mut self, _composite: Composite, state: &State) {
+        self.shell = Some(*state);
+    }
+
+    fn take(&mut self, _composite: Composite) -> Option<State> {
+        self.shell.take()
     }
 }
 
