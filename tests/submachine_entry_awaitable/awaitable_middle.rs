@@ -11,7 +11,7 @@ use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entra
 use sotu::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
 
 use crate::pending::suspend;
-use crate::{Log, inner};
+use crate::{Log, awaitable_inner as inner};
 
 pub use crate::blocking_middle::{Choice, Composite, Entry, History, Point, Silent, State};
 
