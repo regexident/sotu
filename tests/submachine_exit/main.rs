@@ -55,4 +55,6 @@ mod nested {
 
     #[path = "nested_completion.rs"]
     mod completion;
+    #[path = "nested.rs"]
+    mod scenarios;
 }
