@@ -33,4 +33,6 @@ mod single {
     mod choice;
     #[path = "completion.rs"]
     mod completion;
+    #[path = "single.rs"]
+    mod scenarios;
 }
