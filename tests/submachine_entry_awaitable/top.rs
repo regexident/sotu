@@ -9,7 +9,7 @@
 //! initial: Idle
 //!
 //! Frame
-//!   Dock (submachine state of Middle)
+//!   Dock (submachine state of Middle, completes into Idle)
 //! Idle
 //! ```
 
@@ -291,6 +291,25 @@ impl Behavior for Top {
         suspend().await;
 
         Ok(())
+    }
+
+    async fn state_completion<'ctx, 'data: 'ctx>(
+        &mut self,
+        state: &mut State,
+        context: &mut Self::Context<'ctx, 'data>,
+    ) -> Result<Outcome<Self>, Never> {
+        let outcome = match state {
+            State::Dock(_) => {
+                context.push("dock.completion");
+
+                Transition(Target::state(State::Idle).with("top.completed"))
+            }
+            State::Idle => Unhandled,
+        };
+
+        suspend().await;
+
+        Ok(outcome)
     }
 
     async fn effect<'ctx, 'data: 'ctx>(

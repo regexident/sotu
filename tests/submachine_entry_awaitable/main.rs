@@ -44,6 +44,8 @@ macro_rules! combination {
 
         use rig::{init, run, send};
 
+        #[path = "../submachine_entry/results.rs"]
+        mod results;
         #[path = "../submachine_entry/trace.rs"]
         mod trace;
     };

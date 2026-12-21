@@ -8,6 +8,7 @@
 //!   Core
 //!   Edge
 //! Slot (submachine state of Inner)
+//! Done (final)
 //! ```
 //!
 //! The machine has no event.
@@ -35,6 +36,10 @@ pub enum Point {
     Route,
     /// Goes to `Slot` through the entry point `Away` of its child.
     Inner,
+    /// Goes to the final state `Done`.
+    Finish,
+    /// Goes to the terminate pseudostate.
+    Stop,
     /// Returns the initial target of the machine.
     Initial,
 }
@@ -44,6 +49,7 @@ pub enum State {
     Core,
     Edge,
     Slot(Option<inner::State>),
+    Done,
 }
 
 /// The target of `Target::submachine`: `Slot` through an entry point.
@@ -115,6 +121,8 @@ impl Machine for Middle {
             Point::Inner => {
                 Target::submachine(Entry::Slot(Some(inner::Point::Away))).with("point.inner")
             }
+            Point::Finish => Target::state(State::Done).with("point.finish"),
+            Point::Stop => Target::terminate().with("point.stop"),
             Point::Initial => Self::initial(),
         }
     }
@@ -130,7 +138,7 @@ impl StateNode<Middle> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Core | Self::Edge => Some(Composite::Shell),
-            Self::Slot(_) => None,
+            Self::Slot(_) | Self::Done => None,
         }
     }
 
@@ -138,6 +146,7 @@ impl StateNode<Middle> for State {
         match self {
             Self::Core | Self::Edge => StateKind::Simple,
             Self::Slot(_) => StateKind::Submachine,
+            Self::Done => StateKind::Final,
         }
     }
 }
@@ -193,7 +202,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.entry"),
             State::Edge => context.push("edge.entry"),
-            State::Slot(_) => {}
+            State::Slot(_) | State::Done => {}
         }
 
         Ok(())
@@ -209,7 +218,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.exit"),
             State::Edge => context.push("edge.exit"),
-            State::Slot(_) => {}
+            State::Slot(_) | State::Done => {}
         }
 
         Ok(())
@@ -248,7 +257,9 @@ impl Behavior for Middle {
             Some(State::Slot(_)) => {
                 blocking::dispatch::<Slot, _>(self, leaf, history, event, context)
             }
-            Some(State::Core | State::Edge) | None => Ok(Dispatched::Unhandled(event)),
+            Some(State::Core | State::Edge | State::Done) | None => {
+                Ok(Dispatched::Unhandled(event))
+            }
         }
     }
 
@@ -265,7 +276,9 @@ impl Behavior for Middle {
             Entrance::Entry(Entry::Slot(entry_point)) => {
                 blocking::enter::<Slot, _>(self, entry_point, history, context)
             }
-            Entrance::State(state @ (State::Core | State::Edge)) => Ok(Entered::State(state)),
+            Entrance::State(state @ (State::Core | State::Edge | State::Done)) => {
+                Ok(Entered::State(state))
+            }
         }
     }
 
@@ -277,14 +290,14 @@ impl Behavior for Middle {
     ) -> Result<(), Never> {
         match leaf {
             Some(State::Slot(_)) => blocking::exit::<Slot, _>(self, leaf, history, context),
-            Some(State::Core | State::Edge) | None => Ok(()),
+            Some(State::Core | State::Edge | State::Done) | None => Ok(()),
         }
     }
 
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
             State::Slot(leaf) => leaf.as_ref().is_some_and(blocking::completed::<Slot, Self>),
-            State::Core | State::Edge => false,
+            State::Core | State::Edge | State::Done => false,
         }
     }
 }
@@ -314,7 +327,7 @@ impl Binding<Middle> for Slot {
     fn leaf(state: State) -> Option<inner::State> {
         match state {
             State::Slot(leaf) => leaf,
-            State::Core | State::Edge => None,
+            State::Core | State::Edge | State::Done => None,
         }
     }
 
