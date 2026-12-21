@@ -245,7 +245,7 @@ impl Behavior for Middle {
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
             Entrance::State(State::Nested(_)) => {
-                awaitable::enter::<Nested, _, _>(self, history, context).await
+                awaitable::enter::<Nested, _, _>(self, None, history, context).await
             }
             Entrance::State(state @ State::Resting) => Ok(Entered::State(state)),
         }

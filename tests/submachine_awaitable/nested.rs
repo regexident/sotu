@@ -324,7 +324,7 @@ impl Behavior for Top {
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
             Entrance::State(State::Hosted(_)) => {
-                awaitable::enter::<Hosted, _, _>(self, history, context).await
+                awaitable::enter::<Hosted, _, _>(self, None, history, context).await
             }
             Entrance::State(state @ State::Idle) => Ok(Entered::State(state)),
         }

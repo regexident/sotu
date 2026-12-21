@@ -496,10 +496,10 @@ impl Behavior for Parent {
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
             Entrance::State(State::DockA(_)) | Entrance::Entry(Entry::DockA) => {
-                blocking::enter::<DockA, _>(self, history, context)
+                blocking::enter::<DockA, _>(self, None, history, context)
             }
             Entrance::State(State::DockB(_)) | Entrance::Entry(Entry::DockB) => {
-                blocking::enter::<DockB, _>(self, history, context)
+                blocking::enter::<DockB, _>(self, None, history, context)
             }
             Entrance::State(state @ (State::Idle | State::Held)) => Ok(Entered::State(state)),
         }

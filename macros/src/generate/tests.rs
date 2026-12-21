@@ -3029,16 +3029,20 @@ fn submachine_state_without_a_child_keeps_only_its_variant() {
 }
 
 #[test]
-fn submachine_enter_has_one_arm_for_each_state_that_matches_both_entrances() {
+fn submachine_enter_has_an_arm_for_each_entrance_of_each_state() {
     let file = generate_with("initial = State::Idle", SUBMACHINE);
     let behavior = impl_of(&file, ":: sotu :: __private :: blocking :: Behavior");
     let entrance = ":: sotu :: __private :: submachine :: Entrance";
     let enter = |variant: &str| {
+        let call = format!(
+            ":: sotu :: __private :: submachine :: blocking :: enter :: < {variant}Binding , _ >"
+        );
+
         format!(
-            "{entrance} :: State (State :: {variant} (_)) \
-             | {entrance} :: Entry (SubmachineEntry :: {variant} (_)) => \
-             :: sotu :: __private :: submachine :: blocking :: enter :: < {variant}Binding , _ > \
-             (self , history , context) ,"
+            "{entrance} :: State (State :: {variant} (_)) => \
+             {call} (self , :: core :: option :: Option :: None , history , context) , \
+             {entrance} :: Entry (SubmachineEntry :: {variant} (entry_point)) => \
+             {call} (self , entry_point , history , context) ,"
         )
     };
 

@@ -153,12 +153,13 @@ pub trait Engine<Mode>: Machine {
         context: &mut Self::Context<'_, '_>,
     ) -> Result<Stepped<Self>, StepFailure<Self>>;
 
-    /// Runs the initial transition of the machine and the completion events
-    /// that it causes.
+    /// Runs the initial transition of the machine, or the transition of
+    /// `entry_point` if it is `Some`, and the completion events that it causes.
     async fn enter(
         machine: &mut Self,
         leaf: &mut Option<Self::State>,
         history: &mut Self::History,
+        entry_point: Option<Self::EntryPoint>,
         context: &mut Self::Context<'_, '_>,
     ) -> Result<Conclusion<Self>, Interruption<Self::Error>>;
 
@@ -187,11 +188,12 @@ impl<C: blocking::Behavior> Engine<Blocking> for C {
         machine: &mut Self,
         leaf: &mut Option<Self::State>,
         history: &mut Self::History,
+        entry_point: Option<Self::EntryPoint>,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Conclusion<Self>, Interruption<Self::Error>> {
-        blocking::driver::initialize(machine, leaf, history, context).and_then(|conclusion| {
-            blocking::driver::settle(machine, leaf, history, conclusion, context)
-        })
+        blocking::driver::initialize(machine, leaf, history, entry_point, context).and_then(
+            |conclusion| blocking::driver::settle(machine, leaf, history, conclusion, context),
+        )
     }
 
     async fn exit<'ctx, 'data: 'ctx>(
@@ -219,9 +221,10 @@ impl<C: Behavior> Engine<Awaitable> for C {
         machine: &mut Self,
         leaf: &mut Option<Self::State>,
         history: &mut Self::History,
+        entry_point: Option<Self::EntryPoint>,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Conclusion<Self>, Interruption<Self::Error>> {
-        match driver::initialize(machine, leaf, history, context).await {
+        match driver::initialize(machine, leaf, history, entry_point, context).await {
             Ok(conclusion) => driver::settle(machine, leaf, history, conclusion, context).await,
             Err(interruption) => Err(interruption),
         }
@@ -338,29 +341,50 @@ where
     report::dispatched::<P, B::Child>(stepped, embed::<B, P>)
 }
 
-/// Enters the child of a submachine state by default.
+// uml[impl sm.sub.entry-via-initial]
+// uml[impl sm.sub.entry-via-entry-point]
+// uml[impl sm.sub.entry-reference-target]
+// uml[impl sm.sub.entry-point-kind]
+// uml[impl sm.sub.connection-point-reference]
+// uml[impl sm.sub.connection-point-matching]
+// uml[impl sm.sub.entry-point-regions]
+// uml[impl sm.entry.entry-point-effect-after-entry]
+// uml[impl sm.entry.entry-point-behavior-sequence]
+// uml[impl sm.entry.entry-point-default-entry]
+// uml[impl sm.meta.reference-entry-point-kind]
+/// Enters the child of a submachine state, by default or through an entry
+/// point.
 ///
 /// The operation is [`enter`](crate::submachine::blocking::enter) of a parent
 /// that can suspend, and it has the same results and the same errors. The
-/// function runs the entry behavior of the submachine state. It then runs the
-/// initial compound transition of the child and raises the completion events of
-/// the child, as the initial transition of a root machine does. The function
+/// function runs the entry behavior of the submachine state. It then runs a
+/// compound transition of the child and raises the completion events of the
+/// child, as the initial transition of a root machine does. The function
 /// returns the variant of the submachine state that holds the active leaf of the
 /// child.
 ///
+/// If `entry_point` is `None`, the transition is the initial transition of the
+/// child. If it is `Some`, the transition is the one that
+/// [`Machine::entry_point`] returns for it, and the initial transition of the
+/// child does not run. The transition starts in the top region of the child.
+/// It runs the effect of its target, enters the composite states of the child
+/// down to the target, and resolves the target. A composite state as target
+/// enters by default. A choice or a history as target resolves inside the
+/// child. A submachine state of the child as target enters its own child in the
+/// same way, so entry points chain through each level.
+///
 /// A child in a final state of its top region is active. The parent then raises
-/// the completion event of the submachine state. If the initial transition of
-/// the child goes to the terminate pseudostate, the function returns
+/// the completion event of the submachine state. If the transition of the child
+/// goes to the terminate pseudostate, the function returns
 /// [`Entered::Terminated`].
 ///
-/// The child enters by default each time. The data of the field stays as it
-/// was, and the history of the child is the history that earlier exits
-/// recorded.
+/// The data of the field stays as it was, and the history of the child is the
+/// history that earlier exits recorded.
 ///
 /// # Errors
 ///
 /// Returns [`EnterFailure::Execution`] if the entry behavior of the submachine
-/// state or a behavior of the initial transition fails. The child does not
+/// state or a behavior of the transition of the child fails. The child does not
 /// recover from this failure, also if it has a recovery function. The failure
 /// is a failure of the transition of the parent.
 ///
@@ -368,6 +392,7 @@ where
 /// fails. The error is in the error type of the parent.
 pub async fn enter<B, P, Mode>(
     parent: &mut P,
+    entry_point: Option<<B::Child as Machine>::EntryPoint>,
     history: &mut P::History,
     context: &mut P::Context<'_, '_>,
 ) -> Result<Entered<P>, EnterFailure<P>>
@@ -387,6 +412,7 @@ where
         B::machine(parent),
         &mut leaf,
         B::history(history),
+        entry_point,
         B::context(context),
     )
     .await;

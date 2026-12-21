@@ -566,6 +566,7 @@ impl<M: Behavior> StateMachine<M> {
             &mut self.machine,
             &mut leaf,
             &mut self.history,
+            None,
             context,
         )
         .await
