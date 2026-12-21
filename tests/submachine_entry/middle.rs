@@ -7,15 +7,18 @@
 //!        initial: Core with effect "shell.initial")
 //!   Core
 //!   Edge
+//! Slot (submachine state of Inner)
 //! ```
 //!
 //! The machine has no event.
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
-use sotu::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
+use sotu::submachine::blocking::{self, Binding};
+use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
+use sotu::{CompositeNode, EventMap, HistoryKind, HistoryStore, StateKind, StateNode};
 
-use crate::Log;
+use crate::{Log, inner};
 
 /// The entry points of the machine.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -30,6 +33,8 @@ pub enum Point {
     Recall,
     /// Goes to the choice `Route`, which selects `Edge`.
     Route,
+    /// Goes to `Slot` through the entry point `Away` of its child.
+    Inner,
     /// Returns the initial target of the machine.
     Initial,
 }
@@ -38,6 +43,26 @@ pub enum Point {
 pub enum State {
     Core,
     Edge,
+    Slot(Option<inner::State>),
+}
+
+/// The target of `Target::submachine`: `Slot` through an entry point.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Entry {
+    Slot(Option<inner::Point>),
+}
+
+/// The map of `Slot`. The machines have no event.
+pub struct Silent;
+
+impl EventMap<Never, Never> for Silent {
+    fn project(event: Never) -> Result<Never, Never> {
+        match event {}
+    }
+
+    fn embed(event: Never) -> Never {
+        match event {}
+    }
 }
 
 /// The choice pseudostates of the machine. `Route` is in the top region.
@@ -51,20 +76,23 @@ pub enum Composite {
     Shell,
 }
 
-/// The history of the child: the slot of `Shell`.
+/// The history of the child: the slot of `Shell`, and the history of `Slot`.
 #[derive(Default, Debug)]
 pub struct History {
     pub shell: Option<State>,
+    pub slot: (),
 }
 
 #[derive(Default, Debug)]
-pub struct Middle;
+pub struct Middle {
+    pub inner: inner::Inner,
+}
 
 impl Machine for Middle {
     type State = State;
     type CompositeState = Composite;
     type Choice = Choice;
-    type SubmachineEntry = Never;
+    type SubmachineEntry = Entry;
     type History = History;
     type Event = Never;
     type Context<'ctx, 'data: 'ctx> = Log;
@@ -84,6 +112,9 @@ impl Machine for Middle {
             Point::Shell => Target::composite(Composite::Shell).with("point.shell"),
             Point::Recall => Target::history(Composite::Shell).with("point.recall"),
             Point::Route => Target::choice(Choice::Route).with("point.route"),
+            Point::Inner => {
+                Target::submachine(Entry::Slot(Some(inner::Point::Away))).with("point.inner")
+            }
             Point::Initial => Self::initial(),
         }
     }
@@ -99,11 +130,15 @@ impl StateNode<Middle> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Core | Self::Edge => Some(Composite::Shell),
+            Self::Slot(_) => None,
         }
     }
 
     fn kind(&self) -> StateKind {
-        StateKind::Simple
+        match self {
+            Self::Core | Self::Edge => StateKind::Simple,
+            Self::Slot(_) => StateKind::Submachine,
+        }
     }
 }
 
@@ -158,6 +193,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.entry"),
             State::Edge => context.push("edge.entry"),
+            State::Slot(_) => {}
         }
 
         Ok(())
@@ -173,6 +209,7 @@ impl Behavior for Middle {
         match state {
             State::Core => context.push("core.exit"),
             State::Edge => context.push("edge.exit"),
+            State::Slot(_) => {}
         }
 
         Ok(())
@@ -198,5 +235,98 @@ impl Behavior for Middle {
                 Ok(Target::state(State::Edge).with("route.edge"))
             }
         }
+    }
+
+    fn submachine_dispatch(
+        &mut self,
+        leaf: &mut Option<State>,
+        history: &mut History,
+        event: Never,
+        context: &mut Log,
+    ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
+        match leaf {
+            Some(State::Slot(_)) => {
+                blocking::dispatch::<Slot, _>(self, leaf, history, event, context)
+            }
+            Some(State::Core | State::Edge) | None => Ok(Dispatched::Unhandled(event)),
+        }
+    }
+
+    fn submachine_enter(
+        &mut self,
+        entrance: Entrance<Self>,
+        history: &mut History,
+        context: &mut Log,
+    ) -> Result<Entered<Self>, EnterFailure<Self>> {
+        match entrance {
+            Entrance::State(State::Slot(_)) => {
+                blocking::enter::<Slot, _>(self, None, history, context)
+            }
+            Entrance::Entry(Entry::Slot(entry_point)) => {
+                blocking::enter::<Slot, _>(self, entry_point, history, context)
+            }
+            Entrance::State(state @ (State::Core | State::Edge)) => Ok(Entered::State(state)),
+        }
+    }
+
+    fn submachine_exit(
+        &mut self,
+        leaf: &mut Option<State>,
+        history: &mut History,
+        context: &mut Log,
+    ) -> Result<(), Never> {
+        match leaf {
+            Some(State::Slot(_)) => blocking::exit::<Slot, _>(self, leaf, history, context),
+            Some(State::Core | State::Edge) | None => Ok(()),
+        }
+    }
+
+    fn submachine_completed(&self, state: &State) -> bool {
+        match state {
+            State::Slot(leaf) => leaf.as_ref().is_some_and(blocking::completed::<Slot, Self>),
+            State::Core | State::Edge => false,
+        }
+    }
+}
+
+pub struct Slot;
+
+impl Binding<Middle> for Slot {
+    type Child = inner::Inner;
+    type Events = Silent;
+
+    fn machine(parent: &mut Middle) -> &mut inner::Inner {
+        &mut parent.inner
+    }
+
+    fn history(history: &mut History) -> &mut () {
+        &mut history.slot
+    }
+
+    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Log) -> &'a mut Log {
+        context
+    }
+
+    fn state(leaf: inner::State) -> State {
+        State::Slot(Some(leaf))
+    }
+
+    fn leaf(state: State) -> Option<inner::State> {
+        match state {
+            State::Slot(leaf) => leaf,
+            State::Core | State::Edge => None,
+        }
+    }
+
+    fn entry(_parent: &mut Middle, context: &mut Log) -> Result<(), Never> {
+        context.push("slot.entry");
+
+        Ok(())
+    }
+
+    fn exit(_parent: &mut Middle, context: &mut Log) -> Result<(), Never> {
+        context.push("slot.exit");
+
+        Ok(())
     }
 }

@@ -6,6 +6,7 @@ use sotu::Response;
 use super::middle::{self, Point};
 use super::top::{Input, State, Top};
 use super::{init, run, send};
+use crate::inner;
 
 // uml[verify sm.entry.entry-point-effect-after-entry]
 // uml[verify sm.entry.entry-point-behavior-sequence]
@@ -159,6 +160,37 @@ fn an_entry_point_to_a_choice_resolves_the_choice_inside_the_child() {
     assert_eq!(
         machine.state(),
         Some(&State::Dock(Some(middle::State::Edge)))
+    );
+}
+
+#[test]
+fn an_entry_point_that_goes_to_a_submachine_state_enters_through_both_levels() {
+    let (mut machine, _) = init(Top::default());
+
+    let (result, trace) = send(&mut machine, Input::Via(Point::Inner));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The entry behaviors run from the outer to the inner submachine state, and
+    // each level runs the effect of its entry point after them.
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "top.incoming",
+            "frame.entry",
+            "dock.entry",
+            "point.inner",
+            "slot.entry",
+            "inner.point",
+            "away.entry",
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::Dock(Some(middle::State::Slot(Some(
+            inner::State::Away
+        )))))
     );
 }
 
