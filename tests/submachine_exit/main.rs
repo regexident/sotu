@@ -37,3 +37,22 @@ mod single {
     #[path = "single.rs"]
     mod scenarios;
 }
+
+#[allow(
+    clippy::duplicate_mod,
+    reason = "each root includes the same helper file"
+)]
+#[path = "."]
+mod nested {
+    mod root {
+        pub use crate::outer::Outer as Root;
+    }
+
+    use crate::{outer, top};
+
+    #[path = "rig.rs"]
+    mod rig;
+
+    #[path = "nested_completion.rs"]
+    mod completion;
+}
