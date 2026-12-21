@@ -6,6 +6,7 @@
 //! compares the complete trace of a step.
 
 mod leaver;
+mod outer;
 mod top;
 
 /// The trace of a step. It is also the context of the machines.
