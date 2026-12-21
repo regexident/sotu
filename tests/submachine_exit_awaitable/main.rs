@@ -25,5 +25,11 @@ mod pending;
 #[path = "../submachine_exit/leaver.rs"]
 mod leaver;
 
+/// The blocking middle machine of the blocking fixture. The awaitable middle
+/// machine shares its types, and a combination with a blocking middle machine
+/// runs it.
+#[path = "../submachine_exit/top.rs"]
+mod top;
+
 /// The trace of a step. It is also the context of the machines.
 type Log = Vec<&'static str>;
