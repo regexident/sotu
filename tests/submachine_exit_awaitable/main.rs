@@ -31,5 +31,14 @@ mod leaver;
 #[path = "../submachine_exit/top.rs"]
 mod top;
 
+/// The blocking root machine of the blocking fixture. The awaitable root
+/// machine shares its types.
+#[allow(
+    dead_code,
+    reason = "the awaitable root machine uses the types of the module only"
+)]
+#[path = "../submachine_exit/outer.rs"]
+mod outer;
+
 /// The trace of a step. It is also the context of the machines.
 type Log = Vec<&'static str>;
