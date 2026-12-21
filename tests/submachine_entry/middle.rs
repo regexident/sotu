@@ -28,6 +28,8 @@ pub enum Point {
     Shell,
     /// Goes to the history of `Shell`.
     Recall,
+    /// Goes to the choice `Route`, which selects `Edge`.
+    Route,
     /// Returns the initial target of the machine.
     Initial,
 }
@@ -36,6 +38,12 @@ pub enum Point {
 pub enum State {
     Core,
     Edge,
+}
+
+/// The choice pseudostates of the machine. `Route` is in the top region.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Choice {
+    Route,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -55,7 +63,7 @@ pub struct Middle;
 impl Machine for Middle {
     type State = State;
     type CompositeState = Composite;
-    type Choice = Never;
+    type Choice = Choice;
     type SubmachineEntry = Never;
     type History = History;
     type Event = Never;
@@ -75,12 +83,15 @@ impl Machine for Middle {
             Point::Edge => Target::state(State::Edge).with("point.edge"),
             Point::Shell => Target::composite(Composite::Shell).with("point.shell"),
             Point::Recall => Target::history(Composite::Shell).with("point.recall"),
+            Point::Route => Target::choice(Choice::Route).with("point.route"),
             Point::Initial => Self::initial(),
         }
     }
 
-    fn choice_parent(choice: &Never) -> Option<Composite> {
-        match *choice {}
+    fn choice_parent(choice: &Choice) -> Option<Composite> {
+        match choice {
+            Choice::Route => None,
+        }
     }
 }
 
@@ -179,7 +190,13 @@ impl Behavior for Middle {
         Ok(())
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Log) -> Result<Target<Self>, Never> {
-        match choice {}
+    fn choice(&mut self, choice: Choice, context: &mut Log) -> Result<Target<Self>, Never> {
+        match choice {
+            Choice::Route => {
+                context.push("route.choice");
+
+                Ok(Target::state(State::Edge).with("route.edge"))
+            }
+        }
     }
 }

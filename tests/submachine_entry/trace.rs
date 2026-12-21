@@ -134,6 +134,34 @@ fn an_entry_point_to_a_history_restores_the_leaf_that_the_last_exit_recorded() {
     );
 }
 
+#[test]
+fn an_entry_point_to_a_choice_resolves_the_choice_inside_the_child() {
+    let (mut machine, _) = init(Top::default());
+
+    let (result, trace) = send(&mut machine, Input::Via(Point::Route));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "top.incoming",
+            "frame.entry",
+            "dock.entry",
+            "point.route",
+            "route.choice",
+            "route.edge",
+            "shell.entry",
+            "edge.entry",
+        ]
+    );
+    assert_eq!(
+        machine.state(),
+        Some(&State::Dock(Some(middle::State::Edge)))
+    );
+}
+
 // uml[verify sm.entry.entry-point-default-entry]
 // uml[verify sm.sub.entry-via-initial]
 #[test]

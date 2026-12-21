@@ -11,7 +11,7 @@ use sotu::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
 use crate::Log;
 use crate::pending::suspend;
 
-pub use crate::blocking_middle::{Composite, History, Point, State};
+pub use crate::blocking_middle::{Choice, Composite, History, Point, State};
 
 #[derive(Default, Debug)]
 pub struct Middle;
@@ -19,7 +19,7 @@ pub struct Middle;
 impl Machine for Middle {
     type State = State;
     type CompositeState = Composite;
-    type Choice = Never;
+    type Choice = Choice;
     type SubmachineEntry = Never;
     type History = History;
     type Event = Never;
@@ -39,12 +39,15 @@ impl Machine for Middle {
             Point::Edge => Target::state(State::Edge).with("point.edge"),
             Point::Shell => Target::composite(Composite::Shell).with("point.shell"),
             Point::Recall => Target::history(Composite::Shell).with("point.recall"),
+            Point::Route => Target::choice(Choice::Route).with("point.route"),
             Point::Initial => Self::initial(),
         }
     }
 
-    fn choice_parent(choice: &Never) -> Option<Composite> {
-        match *choice {}
+    fn choice_parent(choice: &Choice) -> Option<Composite> {
+        match choice {
+            Choice::Route => None,
+        }
     }
 }
 
@@ -172,9 +175,16 @@ impl Behavior for Middle {
 
     async fn choice<'ctx, 'data: 'ctx>(
         &mut self,
-        choice: Never,
-        _context: &mut Self::Context<'ctx, 'data>,
+        choice: Choice,
+        context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Target<Self>, Never> {
-        match choice {}
+        match choice {
+            Choice::Route => {
+                context.push("route.choice");
+                suspend().await;
+
+                Ok(Target::state(State::Edge).with("route.edge"))
+            }
+        }
     }
 }
