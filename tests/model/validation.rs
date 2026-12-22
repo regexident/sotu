@@ -8,6 +8,19 @@ use super::description::{Answer, Destination, Name, Rule, Target};
 use super::inconsistency::Inconsistency;
 use super::vertex::{Description, Vertex, VertexKind};
 
+impl Vertex {
+    /// Returns the targets that the completion function of the vertex answers.
+    fn completion_targets(&self) -> impl Iterator<Item = &Target> {
+        self.completion
+            .iter()
+            .flatten()
+            .filter_map(|rule| match &rule.answer {
+                Answer::Transition(target) | Answer::LocalTransition(target) => Some(target),
+                Answer::Unhandled | Answer::Handled | Answer::Defer => None,
+            })
+    }
+}
+
 impl Description {
     /// Checks that the model can execute this description.
     ///
@@ -35,7 +48,7 @@ impl Description {
 
     /// Checks that the entry points have distinct names and that none of them
     /// goes to an exit point. The model defines no exit point for the entry of
-    /// a child, because the parent has no continuation to ask at that moment.
+    /// a child, because the parent has no continuation to apply at that moment.
     fn check_entry_points(&self) -> Result<(), Inconsistency> {
         for (index, (name, target)) in self.entry_points.iter().enumerate() {
             let repeated = self.entry_points[..index]
@@ -128,6 +141,10 @@ impl Description {
             return Err(Inconsistency::ChildMismatch(name));
         }
 
+        if vertex.kind != VertexKind::Submachine && !vertex.replies.is_empty() {
+            return Err(Inconsistency::RepliesOutsideSubmachine(name));
+        }
+
         match vertex.kind {
             VertexKind::Simple => {
                 if vertex.initial.is_some() {
@@ -205,9 +222,18 @@ impl Description {
     }
 
     /// Checks that the child of a submachine state is a description that the
-    /// model can execute, and that none of its transitions leaves through an
-    /// exit point, because the parent of a child offers no way to continue after
-    /// one.
+    /// model can execute, and that it leaves through an exit point only in a
+    /// transition that the child runs for an event: a transition that a handler
+    /// selects, a choice, a completion function, and the continuation of one of
+    /// its own submachine states.
+    ///
+    /// The model does not define an exit point in the entry of the child, which
+    /// the parent runs without a continuation to apply, nor in its recovery.
+    /// The entry of the child is its initial transition or an entry point, with
+    /// the choices and the completion transitions that follow it. The check
+    /// refuses the descriptions where one of these can end at an exit point,
+    /// and the initial transitions and default history targets of composite
+    /// states that name one.
     fn check_child(&self, vertex: &Vertex) -> Result<(), Inconsistency> {
         let Some(child) = &vertex.child else {
             return Err(Inconsistency::ChildMismatch(vertex.name));
@@ -215,46 +241,205 @@ impl Description {
 
         child.description.validate()?;
 
-        let leaves_through_exit_point = child
+        let leaves_in_entry = child
             .description
-            .targets()
-            .any(|target| matches!(target.destination, Destination::Exit(_)));
+            .unselected_targets()
+            .any(|target| matches!(target.destination, Destination::Exit(_)))
+            || child.description.entry_reaches_exit_point();
 
-        if leaves_through_exit_point {
+        if leaves_in_entry {
             return Err(Inconsistency::ExitPointInChild(vertex.name));
+        }
+
+        for (index, reply) in vertex.replies.iter().enumerate() {
+            if !child
+                .description
+                .exit_points()
+                .any(|name| name == reply.exit_point)
+            {
+                return Err(Inconsistency::UnknownExitPoint {
+                    state: vertex.name,
+                    exit_point: reply.exit_point,
+                });
+            }
+
+            let repeated = vertex.replies[..index]
+                .iter()
+                .any(|earlier| earlier.exit_point == reply.exit_point);
+
+            if repeated {
+                return Err(Inconsistency::RepeatedExitPoint {
+                    state: vertex.name,
+                    exit_point: reply.exit_point,
+                });
+            }
+
+            self.check_target(vertex.name, &reply.target)?;
+        }
+
+        // The continuation is a function without a default, so it maps every
+        // exit point that the child can leave through.
+        for exit_point in child.description.exit_points() {
+            let mapped = vertex
+                .replies
+                .iter()
+                .any(|reply| reply.exit_point == exit_point);
+
+            if !mapped {
+                return Err(Inconsistency::UnmappedExitPoint {
+                    state: vertex.name,
+                    exit_point,
+                });
+            }
         }
 
         Ok(())
     }
 
-    /// Returns every target that the description names: the initial target, the
-    /// recovery target and the targets of the vertices.
-    fn targets(&self) -> impl Iterator<Item = &Target> {
+    /// Returns the names of the exit points that the description names.
+    fn exit_points(&self) -> impl Iterator<Item = Name> {
+        self.targets()
+            .filter_map(|target| match target.destination {
+                Destination::Exit(name) => Some(name),
+                Destination::Vertex(_) | Destination::History(_) | Destination::Terminate => None,
+            })
+    }
+
+    /// Returns the targets that no handler, choice, completion function or
+    /// continuation selects: the initial target, the recovery target, and the
+    /// initial targets and the default history targets of the composite states.
+    fn unselected_targets(&self) -> impl Iterator<Item = &Target> {
         let vertices = self.vertices.iter().flat_map(|vertex| {
-            let answers = vertex
-                .handler
-                .iter()
-                .chain(vertex.completion.iter().flatten())
-                .filter_map(|rule| match &rule.answer {
-                    Answer::Transition(target) | Answer::LocalTransition(target) => Some(target),
-                    Answer::Unhandled | Answer::Handled | Answer::Defer => None,
-                });
             let default = vertex
                 .history
                 .as_ref()
                 .and_then(|history| history.default.as_ref());
 
-            vertex
-                .initial
-                .iter()
-                .chain(default)
-                .chain(vertex.branches.iter().map(|branch| &branch.target))
-                .chain(answers)
+            vertex.initial.iter().chain(default)
         });
 
         std::iter::once(&self.initial)
             .chain(self.recovery.as_ref())
             .chain(vertices)
+    }
+
+    /// Returns `true` if the entry of the machine as a child, or its recovery,
+    /// can end at an exit point.
+    ///
+    /// The entry and the recovery start at the initial target, an entry point or
+    /// the recovery target. A submachine state of the machine whose child
+    /// recovers into a final state of its top region completes during the
+    /// recovery of that child, so its completion transition goes on in the same
+    /// way.
+    fn entry_reaches_exit_point(&self) -> bool {
+        let entry = std::iter::once(&self.initial)
+            .chain(self.recovery.as_ref())
+            .chain(self.entry_points.iter().map(|(_, target)| target))
+            .collect();
+        let recovering_child = self
+            .vertices
+            .iter()
+            .filter(|vertex| {
+                vertex
+                    .child
+                    .as_ref()
+                    .is_some_and(|child| child.description.recovery.is_some())
+            })
+            .flat_map(Vertex::completion_targets)
+            .collect();
+
+        self.reaches_exit_point(entry) || self.reaches_exit_point(recovering_child)
+    }
+
+    /// Returns `true` if a transition to one of the `targets` can end at an exit
+    /// point.
+    ///
+    /// The transition enters the target, runs the initial transition of a
+    /// composite state that the target enters, runs a choice that the target
+    /// reaches, and then raises the completion event of the state that became
+    /// active. Its completion transition goes on in the same way. The function
+    /// follows each of these ways over the targets of the description without
+    /// regard to the conditions of the rules, so it can refuse a description that
+    /// never reaches an exit point at run time.
+    ///
+    /// The history of a composite state can restore any of the states inside it,
+    /// so the function takes each of these states as entered.
+    fn reaches_exit_point<'a>(&'a self, mut pending: Vec<&'a Target>) -> bool {
+        let mut visited: Vec<Name> = Vec::new();
+
+        while let Some(target) = pending.pop() {
+            let entered: Vec<&Vertex> = match target.destination {
+                Destination::Exit(_) => return true,
+                Destination::Terminate => continue,
+                Destination::Vertex(name) => vec![self.vertex(name)],
+                Destination::History(name) => {
+                    pending.extend(
+                        self.vertex(name)
+                            .history
+                            .iter()
+                            .filter_map(|history| history.default.as_ref()),
+                    );
+
+                    self.vertices
+                        .iter()
+                        .filter(|inside| {
+                            self.properly_contains(name, inside.name)
+                                && !matches!(
+                                    inside.kind,
+                                    VertexKind::Composite | VertexKind::Choice
+                                )
+                        })
+                        .collect()
+                }
+            };
+
+            for vertex in entered {
+                if visited.contains(&vertex.name) {
+                    continue;
+                }
+
+                visited.push(vertex.name);
+
+                // The state that raises the completion event: the state itself,
+                // or the composite state around a final state.
+                let completing = match (vertex.kind, vertex.parent) {
+                    (VertexKind::Final, Some(parent)) => Some(self.vertex(parent)),
+                    (VertexKind::Simple | VertexKind::Submachine, _) => Some(vertex),
+                    (VertexKind::Final | VertexKind::Composite | VertexKind::Choice, _) => None,
+                };
+
+                pending.extend(vertex.initial.iter());
+                pending.extend(vertex.branches.iter().map(|branch| &branch.target));
+                pending.extend(completing.into_iter().flat_map(Vertex::completion_targets));
+            }
+        }
+
+        false
+    }
+
+    /// Returns every target that the description names, apart from the targets
+    /// of its entry points: the initial target, the recovery target and the
+    /// targets of the vertices.
+    fn targets(&self) -> impl Iterator<Item = &Target> {
+        let selected = self.vertices.iter().flat_map(|vertex| {
+            let answers = vertex
+                .handler
+                .iter()
+                .filter_map(|rule| match &rule.answer {
+                    Answer::Transition(target) | Answer::LocalTransition(target) => Some(target),
+                    Answer::Unhandled | Answer::Handled | Answer::Defer => None,
+                })
+                .chain(vertex.replies.iter().map(|reply| &reply.target));
+
+            vertex
+                .branches
+                .iter()
+                .map(|branch| &branch.target)
+                .chain(answers)
+                .chain(vertex.completion_targets())
+        });
+
+        self.unselected_targets().chain(selected)
     }
 
     /// Checks that a choice has the function of a choice only, that the

@@ -23,6 +23,7 @@ impl Run<'_> {
                 Err(error) => return self.fail(error),
                 Ok(Reached::Ended) => return Finish::Ended,
                 Ok(Reached::CompletionFailed(error)) => return Finish::Completion(error),
+                Ok(Reached::Left(exit_point)) => return Finish::Left(exit_point),
                 Ok(Reached::Settled) => {}
             }
 

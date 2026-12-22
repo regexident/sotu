@@ -234,6 +234,26 @@ impl Rule {
     }
 }
 
+/// One line of the continuation of a submachine state: the target of the
+/// parent that the continuation gives if the child leaves through the exit point
+/// `exit_point`.
+///
+/// A continuation is a pure mapping. It reads no event and no data, it cannot
+/// fail, and it always gives a target. A decision at run time is a target that
+/// is a choice.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct Reply {
+    pub exit_point: Name,
+    pub target: Target,
+}
+
+impl Reply {
+    /// Returns the reply that maps the exit point `exit_point` to `target`.
+    pub const fn to(exit_point: Name, target: Target) -> Self {
+        Self { exit_point, target }
+    }
+}
+
 /// One line of a choice function: the target that the function returns if the
 /// event meets the condition and the counter of the machine is high enough.
 ///

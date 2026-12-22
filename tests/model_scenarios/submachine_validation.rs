@@ -2,7 +2,7 @@
 //! execute.
 
 use crate::model::{
-    Answer, Branch, Condition, Description, HistoryKind, Inconsistency, Rule, Target, Vertex,
+    Answer, Condition, Description, HistoryKind, Inconsistency, Rule, Target, Vertex,
 };
 
 /// A child whose initial transition goes to the simple state `Inner`.
@@ -111,17 +111,11 @@ fn a_local_transition_of_a_submachine_state_is_refused() {
 }
 
 #[test]
-fn a_child_with_a_transition_to_an_exit_point_is_refused_whichever_function_names_it() {
+fn a_child_whose_entry_or_recovery_ends_at_an_exit_point_is_refused() {
     let exit = Target::exit("Out");
-    let handler = Rule::always(Answer::Transition(exit));
     let children = [
         // The initial transition of the child.
         Description::new(exit).with(Vertex::simple("Inner")),
-        // A handler.
-        Description::new(Target::vertex("Inner")).with(Vertex::simple("Inner").on(handler)),
-        // A completion function.
-        Description::new(Target::vertex("Inner"))
-            .with(Vertex::simple("Inner").with_completion([handler])),
         // The initial transition of a composite state.
         Description::new(Target::vertex("Wing"))
             .with(Vertex::composite("Wing", exit))
@@ -133,8 +127,6 @@ fn a_child_with_a_transition_to_an_exit_point_is_refused_whichever_function_name
                     .with_history(HistoryKind::Shallow, Some(exit)),
             )
             .with(Vertex::simple("Inner").inside("Wing")),
-        // A choice.
-        Description::new(Target::vertex("Pick")).with(Vertex::choice("Pick", [Branch::to(exit)])),
         // The recovery function.
         inner().with_recovery(exit),
     ];

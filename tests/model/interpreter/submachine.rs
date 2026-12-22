@@ -10,11 +10,10 @@
 
 use std::mem;
 
-use super::super::description::Event;
-use super::super::description::Name;
+use super::super::description::{Destination, Event, Name};
 use super::super::observation::{Call, Configuration, Failure, Response, Termination};
 use super::super::vertex::VertexKind;
-use super::run::{Finish, Reached, Role, Run};
+use super::run::{Answered, Finish, Reached, Role, Run};
 
 impl<'model> Run<'model> {
     /// Returns the run of the child of the submachine state `name`, with the
@@ -93,7 +92,14 @@ impl<'model> Run<'model> {
     /// active, or the machine ends if the recovery ends it. Without a recovery,
     /// or after a failure of the recovery, the child has dropped its states and
     /// the failure is a failure of the transition of the parent.
-    pub(super) fn offer_to_child(&mut self, event: Event) -> Option<Result<Response, Failure>> {
+    ///
+    /// If the child leaves through an exit point, the child ran its transition
+    /// to the end and has no state. The continuation of the submachine state
+    /// maps the exit point to a target, and this machine runs the target as the
+    /// transition of the submachine state. If the target is an exit point of
+    /// this machine, this machine is itself a child, and it reports the exit
+    /// point to its own parent after it ran its part.
+    pub(super) fn offer_to_child(&mut self, event: Event) -> Option<Answered> {
         let description = self.description;
         let leaf = self.active.last()?;
         let vertex = description.vertex(leaf.name);
@@ -104,22 +110,26 @@ impl<'model> Run<'model> {
         }
 
         let mut run = self.child_run(vertex.name, Role::Selecting);
-        let result = run.dispatch(event);
+        let answered = run.answer_event(event);
         let run = self.take_child(vertex.name, run);
+        let result = match answered {
+            Answered::Done(result) => result,
+            Answered::Left(exit_point) => return Some(self.leave_through(vertex.name, exit_point)),
+        };
 
-        match result {
-            Ok(Response::Discarded) => None,
+        let result = match result {
+            Ok(Response::Discarded) => return None,
             Ok(Response::Transitioned) if run.completed => {
                 let finish = self.settle(Ok(Reached::Settled));
 
-                Some(Self::result_of(finish))
+                Self::result_of(finish)
             }
             Ok(Response::Terminated) => {
                 self.end(Termination::Terminated);
 
-                Some(Ok(Response::Terminated))
+                Ok(Response::Terminated)
             }
-            Ok(response) => Some(Ok(response)),
+            Ok(response) => Ok(response),
             Err(Failure::Execution {
                 error,
                 recovered: true,
@@ -132,7 +142,7 @@ impl<'model> Run<'model> {
 
                 let finish = self.settle_recovery(error, Ok(Reached::Settled));
 
-                Some(Self::result_of(finish))
+                Self::result_of(finish)
             }
             Err(Failure::Execution {
                 error,
@@ -150,10 +160,42 @@ impl<'model> Run<'model> {
                     None => self.fail(error),
                 };
 
-                Some(Self::result_of(finish))
+                Self::result_of(finish)
             }
-            Err(failure) => Some(Err(failure)),
-        }
+            Err(failure) => Err(failure),
+        };
+
+        Some(Answered::Done(result))
+    }
+
+    /// Runs the transition of the submachine state `name` that continues after
+    /// the child left through the exit point `exit_point`. The child has run its
+    /// part: it exited its states and ran its effect. The continuation of `name`
+    /// maps the exit point to a target.
+    ///
+    /// The transition is external with the submachine state as source. It
+    /// records history, exits the submachine state, which has no child state to
+    /// exit, and the composite states below the boundary, runs the effect of the
+    /// target, and enters the target. A failure of a behavior is a failure of
+    /// this transition, so this machine recovers or ends poisoned.
+    ///
+    /// A transition to terminate exits the submachine state and no state that
+    /// contains it.
+    fn leave_through(&mut self, name: Name, exit_point: Name) -> Answered {
+        let next = self.map_exit_point(name, exit_point);
+        let terminating = next.destination == Destination::Terminate;
+        let depth = self.boundary_depth(name, false, &next);
+
+        self.record_step(depth, &next);
+
+        let reached = if terminating {
+            self.exit_down_to(self.active.len().saturating_sub(1))
+                .and_then(|()| self.segment(depth, &next))
+        } else {
+            self.segment(depth, &next)
+        };
+
+        Self::answered(self.settle(reached))
     }
 
     /// Enters the child of the submachine state `name`: its initial transition
@@ -180,6 +222,9 @@ impl<'model> Run<'model> {
             Finish::Ended => Ok(self.end(Termination::Terminated)),
             Finish::Completion(error) => Ok(Reached::CompletionFailed(error)),
             Finish::Execution { error, .. } => Err(error),
+            Finish::Left(_) => {
+                panic!("a child that its parent enters left through an exit point")
+            }
         }
     }
 

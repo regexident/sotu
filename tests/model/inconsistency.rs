@@ -52,6 +52,19 @@ pub enum Inconsistency {
         user: Name,
         vertex: Name,
     },
+    RepliesOutsideSubmachine(Name),
+    UnknownExitPoint {
+        state: Name,
+        exit_point: Name,
+    },
+    UnmappedExitPoint {
+        state: Name,
+        exit_point: Name,
+    },
+    RepeatedExitPoint {
+        state: Name,
+        exit_point: Name,
+    },
     IllFormedCompletion(Name),
     IllFormedLocalTransition(Name),
     TargetData {
@@ -131,7 +144,23 @@ impl fmt::Display for Inconsistency {
             ),
             Self::ExitPointInChild(name) => write!(
                 formatter,
-                "the child of the submachine state `{name}` has a transition to an exit point"
+                "the entry of the child of the submachine state `{name}`, or a recovery inside the child, can end at an exit point"
+            ),
+            Self::RepliesOutsideSubmachine(name) => write!(
+                formatter,
+                "`{name}` has a continuation and is not a submachine state"
+            ),
+            Self::UnknownExitPoint { state, exit_point } => write!(
+                formatter,
+                "the continuation of `{state}` maps the exit point `{exit_point}`, which its child does not have"
+            ),
+            Self::UnmappedExitPoint { state, exit_point } => write!(
+                formatter,
+                "the continuation of `{state}` does not map the exit point `{exit_point}` of its child"
+            ),
+            Self::RepeatedExitPoint { state, exit_point } => write!(
+                formatter,
+                "the continuation of `{state}` maps the exit point `{exit_point}` of its child twice"
             ),
             Self::DuplicateEntryPoint(name) => {
                 write!(formatter, "two entry points have the name `{name}`")

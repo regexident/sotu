@@ -3,7 +3,7 @@
 use super::super::description::{Data, Destination, Name, Target};
 use super::super::observation::{Active, Call, CallKind, Termination};
 use super::super::vertex::VertexKind;
-use super::run::{Reached, Run};
+use super::run::{Reached, Role, Run};
 
 impl Run<'_> {
     /// Returns the number of active states that stay active during a
@@ -58,12 +58,32 @@ impl Run<'_> {
 
                 Ok(self.end(Termination::Terminated))
             }
-            Destination::Exit(exit_point) => {
-                self.exit_down_to(0)?;
-                self.run_effect(target)?;
+            // A transition to an exit point runs to its end in each machine: the
+            // machine exits every state and runs the effect. A root machine
+            // ends. The child of a submachine state reports the exit point, and
+            // its parent runs the rest. This holds for each transition that the
+            // child runs for an event, also for a completion transition.
+            Destination::Exit(exit_point) => match self.role {
+                Role::Root => {
+                    self.exit_down_to(0)?;
+                    self.run_effect(target)?;
 
-                Ok(self.end(Termination::Exited(exit_point)))
-            }
+                    Ok(self.end(Termination::Exited(exit_point)))
+                }
+                Role::Selecting if !self.recovering => {
+                    self.exit_down_to(0)?;
+                    self.run_effect(target)?;
+
+                    Ok(Reached::Left(exit_point))
+                }
+                Role::Selecting | Role::Driven => panic!(
+                    "the model does not define a transition to the exit point `{exit_point}` \
+                     in the entry of a child or in a recovery, because the parent has no \
+                     continuation to apply there: the validation of the description rejects \
+                     each description in which the entry of a child or a recovery can \
+                     reach an exit point"
+                ),
+            },
             Destination::Vertex(name) => {
                 self.exit_down_to(depth)?;
                 self.run_effect(target)?;

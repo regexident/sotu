@@ -235,6 +235,9 @@ impl Model {
                 recovered: true,
             }),
             Finish::Execution { error, recovered } => Err(Failed { error, recovered }),
+            Finish::Left(_) => {
+                panic!("the initial transition of a root machine left through an exit point")
+            }
         };
 
         self.store = run.take_store();
