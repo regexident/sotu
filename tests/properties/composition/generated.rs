@@ -10,10 +10,11 @@ use super::description::description;
 use super::gadget::{self, Gadget};
 use super::mini::{self, Mini};
 use super::{
-    CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_GAMMA, HOME, KINDS,
-    PING, RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_GAMMA, alpha_entry, beta_entry, gamma_entry,
+    CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_GAMMA, GadgetEntry,
+    GadgetExit, HOME, KINDS, MiniExit, PING, RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_GAMMA,
+    alpha_entry, beta_entry, gamma_entry,
 };
-use crate::harness::{Fault, GUARD_A, GUARD_B, Input, Log};
+use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log};
 use crate::model::{Call, Configuration, Description, Name};
 use crate::subject::{Fixture, child_leaf, configuration_of};
 
@@ -121,6 +122,7 @@ macro_rules! composition {
                     parent = group,
                     entry = enter_alpha,
                     exit = leave_alpha,
+                    exit_point = land_alpha,
                 )]
                 fn alpha(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     log.simple(Call::event("Alpha"))?;
@@ -139,6 +141,7 @@ macro_rules! composition {
                     entry = enter_beta,
                     exit = leave_beta,
                     completion = complete_beta,
+                    exit_point = land_beta,
                 )]
                 fn beta(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     log.simple(Call::event("Beta"))?;
@@ -162,6 +165,7 @@ macro_rules! composition {
                     entry = enter_gamma,
                     exit = leave_gamma,
                     completion = complete_gamma,
+                    exit_point = land_gamma,
                 )]
                 fn gamma(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     log.simple(Call::event("Gamma"))?;
@@ -238,6 +242,99 @@ macro_rules! composition {
                     Ok(Transition(Target::from(State::Idle).with(Effect::Completed)))
                 }
 
+                fn land_alpha(point: GadgetExit) -> Target<Self> {
+                    match point {
+                        GadgetExit::Done => Choice::AlphaDone.into(),
+                        GadgetExit::Failed => Target::terminate().with(Effect::Continued),
+                        GadgetExit::Picked => Choice::AlphaPicked.into(),
+                    }
+                }
+
+                fn land_beta(point: GadgetExit) -> Target<Self> {
+                    match point {
+                        GadgetExit::Done | GadgetExit::Picked => Choice::BetaDone.into(),
+                        GadgetExit::Failed => Choice::BetaFailed.into(),
+                    }
+                }
+
+                fn land_gamma(point: MiniExit) -> Target<Self> {
+                    match point {
+                        MiniExit::Bye => Choice::GammaBye.into(),
+                    }
+                }
+
+                #[choice]
+                fn alpha_done(log: &mut Log) -> Result<Target<Self>, Fault> {
+                    log.simple(Call::choice("AlphaDone"))?;
+
+                    let bits = log.event.bits;
+
+                    Ok(if bits & GUARD_A != 0 {
+                        Target::from(State::Held).with(Effect::Continued)
+                    } else if bits & GUARD_B != 0 {
+                        State::alpha().with(Effect::Continued)
+                    } else if bits & GUARD_C != 0 {
+                        Target::history(CompositeState::Group).with(Effect::Continued)
+                    } else {
+                        Target::from(State::Idle).with(Effect::Continued)
+                    })
+                }
+
+                #[choice]
+                fn alpha_picked(log: &mut Log) -> Result<Target<Self>, Fault> {
+                    log.simple(Call::choice("AlphaPicked"))?;
+
+                    let bits = log.event.bits;
+
+                    Ok(if bits & GUARD_A != 0 {
+                        Target::from(State::Held).with(Effect::Continued)
+                    } else if bits & GUARD_B != 0 {
+                        Target::from(State::Idle).with(Effect::Continued)
+                    } else {
+                        Target::history(CompositeState::Group).with(Effect::Continued)
+                    })
+                }
+
+                #[choice]
+                fn beta_done(log: &mut Log) -> Result<Target<Self>, Fault> {
+                    log.simple(Call::choice("BetaDone"))?;
+
+                    let bits = log.event.bits;
+
+                    Ok(if bits & GUARD_A != 0 {
+                        Target::from(State::Idle).with(Effect::Continued)
+                    } else if bits & GUARD_B != 0 {
+                        Target::from(CompositeState::Group).with(Effect::Continued)
+                    } else {
+                        State::beta().with(Effect::Continued)
+                    })
+                }
+
+                #[choice]
+                fn beta_failed(log: &mut Log) -> Result<Target<Self>, Fault> {
+                    log.simple(Call::choice("BetaFailed"))?;
+
+                    Ok(match log.event.bits & GUARD_D != 0 {
+                        true => Target::terminate().with(Effect::Continued),
+                        false => Target::history(CompositeState::Group).with(Effect::Continued),
+                    })
+                }
+
+                #[choice]
+                fn gamma_bye(log: &mut Log) -> Result<Target<Self>, Fault> {
+                    log.simple(Call::choice("GammaBye"))?;
+
+                    let bits = log.event.bits;
+
+                    Ok(if bits & GUARD_A != 0 {
+                        Target::from(State::Idle).with(Effect::Continued)
+                    } else if bits & GUARD_C != 0 {
+                        State::alpha_via(GadgetEntry::Recall).with(Effect::Continued)
+                    } else {
+                        State::gamma().with(Effect::Continued)
+                    })
+                }
+
                 #[effect]
                 fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
                     log.simple(Call::effect(effect.name()))
@@ -248,6 +345,7 @@ macro_rules! composition {
 
             impl Fixture for Parent {
                 const KINDS: u32 = KINDS;
+                const CHOICES: bool = true;
 
                 fn new() -> Self {
                     Self {

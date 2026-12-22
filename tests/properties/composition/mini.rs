@@ -8,8 +8,10 @@
 use sotu::prelude::*;
 
 use super::description::mini as description;
-use super::{Effect, M_END, M_NEXT, M_NOTE, MiniEntry, MiniInput};
-use crate::harness::{Fault, GUARD_A, Log};
+use super::{
+    Effect, M_END, M_LEAVE, M_NEXT, M_NOTE, M_PICK, M_RELAY, MiniEntry, MiniExit, MiniInput,
+};
+use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, Log};
 use crate::model::{Call, Configuration};
 use crate::subject::configuration_of;
 
@@ -24,6 +26,7 @@ pub(crate) struct Mini;
     effect = Effect,
     error = Fault,
     entry_point = MiniEntry,
+    exit_point = MiniExit,
     visibility = pub(crate),
     derive(Clone, Debug),
 )]
@@ -36,6 +39,19 @@ impl Mini {
             M_NOTE if input.0.bits & GUARD_A != 0 => Handled,
             M_NEXT => Transition(Target::from(State::Byte).with(Effect::Taken)),
             M_END => Transition(Target::terminate().with(Effect::Taken)),
+            M_LEAVE => Transition(Target::exit(MiniExit::Bye).with(Effect::Quit)),
+            M_PICK => Transition(Target::from(Choice::Select).with(Effect::Taken)),
+            M_RELAY => Transition(Target::from(State::Bite).with(Effect::Taken)),
+            _ => Unhandled,
+        })
+    }
+
+    #[state(entry = enter_bite, exit = leave_bite, completion = complete_bite)]
+    fn bite(input: &MiniInput, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.simple(Call::event("Bite"))?;
+
+        Ok(match input.0.kind {
+            M_NEXT => Transition(Target::from(State::Over).with(Effect::Taken)),
             _ => Unhandled,
         })
     }
@@ -46,6 +62,8 @@ impl Mini {
 
         Ok(match input.0.kind {
             M_NEXT => Transition(Target::from(State::Over).with(Effect::Taken)),
+            M_LEAVE => Transition(Target::exit(MiniExit::Bye).with(Effect::Bailed)),
+            M_PICK => Transition(Target::from(Choice::Select).with(Effect::Taken)),
             _ => Unhandled,
         })
     }
@@ -53,12 +71,44 @@ impl Mini {
     #[final_state]
     fn over() {}
 
+    #[choice]
+    fn select(log: &mut Log) -> Result<Target<Self>, Fault> {
+        log.simple(Call::choice("Select"))?;
+
+        Ok(match log.event.bits & GUARD_C != 0 {
+            true => Target::exit(MiniExit::Bye).with(Effect::Picked),
+            false => Target::from(State::Byte).with(Effect::Taken),
+        })
+    }
+
     fn enter_bit(log: &mut Log) -> Result<(), Fault> {
         log.simple(Call::entry("Bit"))
     }
 
     fn leave_bit(log: &mut Log) -> Result<(), Fault> {
         log.simple(Call::exit("Bit"))
+    }
+
+    fn enter_bite(log: &mut Log) -> Result<(), Fault> {
+        log.simple(Call::entry("Bite"))
+    }
+
+    fn leave_bite(log: &mut Log) -> Result<(), Fault> {
+        log.simple(Call::exit("Bite"))
+    }
+
+    fn complete_bite(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+        log.simple(Call::completion("Bite"))?;
+
+        Ok(match log.event.bits {
+            bits if bits & GUARD_B != 0 => {
+                Transition(Target::exit(MiniExit::Bye).with(Effect::Quit))
+            }
+            bits if bits & GUARD_A != 0 => {
+                Transition(Target::from(Choice::Select).with(Effect::Taken))
+            }
+            _ => Unhandled,
+        })
     }
 
     fn enter_byte(log: &mut Log) -> Result<(), Fault> {
@@ -88,6 +138,7 @@ impl Mini {
 pub(crate) fn configuration(state: &State) -> Configuration {
     let leaf = match state {
         State::Bit => "Bit",
+        State::Bite => "Bite",
         State::Byte => "Byte",
         State::Over => "Over",
     };
@@ -107,6 +158,7 @@ pub(crate) fn resumed(configuration: &Configuration) -> State {
 
     match leaf.name {
         "Bit" => State::Bit,
+        "Bite" => State::Bite,
         "Byte" => State::Byte,
         "Over" => State::Over,
         name => panic!("the child has no state `{name}`"),
@@ -170,7 +222,7 @@ mod tests {
 
     #[test]
     fn configuration_and_resumed_state_are_the_inverse_of_each_other_for_every_state() {
-        for name in ["Bit", "Byte", "Over"] {
+        for name in ["Bit", "Bite", "Byte", "Over"] {
             let expected = configuration_of(&description(), name, None);
 
             assert_eq!(configuration(&resumed(&expected)), expected);
