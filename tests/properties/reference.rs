@@ -246,7 +246,8 @@ fn effects(description: &Description) -> BTreeSet<Name> {
         let rules = vertex
             .handler
             .iter()
-            .chain(vertex.completion.iter().flatten());
+            .chain(vertex.completion.iter().flatten())
+            .map(|rule| &rule.answer);
 
         targets.extend(vertex.initial.as_ref());
         targets.extend(
@@ -256,7 +257,8 @@ fn effects(description: &Description) -> BTreeSet<Name> {
                 .and_then(|history| history.default.as_ref()),
         );
         targets.extend(vertex.branches.iter().map(|branch| &branch.target));
-        targets.extend(rules.filter_map(|rule| match &rule.answer {
+        targets.extend(vertex.replies.iter().map(|reply| &reply.target));
+        targets.extend(rules.filter_map(|answer| match answer {
             Answer::Transition(target) | Answer::LocalTransition(target) => Some(target),
             Answer::Unhandled | Answer::Handled | Answer::Defer => None,
         }));
@@ -305,6 +307,10 @@ mod tests {
                 "Recovered",
                 "MiniStart",
                 "Entered",
+                "Quit",
+                "Bailed",
+                "Picked",
+                "Continued",
             ])
         );
     }

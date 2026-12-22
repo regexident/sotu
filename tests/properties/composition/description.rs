@@ -1,12 +1,25 @@
 //! The description of the `composition` fixture for the model.
 
 use super::{
-    CLUSTER, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_REACH, G_STEP, G_STOP, GO_ALPHA, GO_BETA,
-    GO_GAMMA, HOME, M_END, M_NEXT, M_NOTE, PING, RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_GAMMA,
-    gadget_kinds, mini_kinds,
+    CLUSTER, G_BAIL, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_PICK, G_QUIT, G_REACH, G_STEP, G_STOP,
+    GO_ALPHA, GO_BETA, GO_GAMMA, HOME, M_END, M_LEAVE, M_NEXT, M_NOTE, M_PICK, M_RELAY, PING,
+    RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_GAMMA, gadget_kinds, mini_kinds,
 };
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
-use crate::model::{Answer, Condition, Data, Description, HistoryKind, Name, Rule, Target, Vertex};
+use crate::model::{
+    Answer, Branch, Condition, Data, Description, HistoryKind, Name, Reply, Rule, Target, Vertex,
+};
+
+/// Returns the answer that leaves through the exit point `exit_point` with the
+/// effect `effect`.
+fn leave(exit_point: Name, effect: Name) -> Answer {
+    Answer::Transition(Target::exit(exit_point).with_effect(effect))
+}
+
+/// Returns the condition that holds if the event has the guard bit `bit`.
+fn with_bit(bit: u32) -> Condition {
+    Condition::ANY.with_bits_set(bit)
+}
 
 fn go(name: &'static str, effect: &'static str) -> Answer {
     Answer::Transition(Target::vertex(name).with_effect(effect))
@@ -91,7 +104,21 @@ pub fn gadget() -> Description {
                 go("Rest", "Completed"),
             )])
             .on(Rule::on_kind(G_CLASH, go("Region", "Taken")))
-            .on(Rule::on_kind(G_STOP, go("Rest", "Left"))),
+            .on(Rule::on_kind(G_STOP, go("Rest", "Left")))
+            .on(Rule::on_kind(G_BAIL, leave("Failed", "Bailed"))),
+        )
+        .with(
+            Vertex::choice(
+                "Pick",
+                [
+                    Branch::to(Target::exit("Failed").with_effect("Picked"))
+                        .if_met(with_bit(GUARD_C | GUARD_D)),
+                    Branch::to(Target::exit("Picked").with_effect("Picked"))
+                        .if_met(with_bit(GUARD_C)),
+                    Branch::to(Target::vertex("Side").with_effect("Taken")),
+                ],
+            )
+            .inside("Region"),
         )
         .with(
             Vertex::simple("Leaf")
@@ -101,7 +128,9 @@ pub fn gadget() -> Description {
                 .with_exit()
                 .on(Rule::on_kind(G_NOTE, Answer::Handled))
                 .on(Rule::on_kind(G_STEP, go("Side", "Taken")))
-                .on(Rule::on_kind(G_FINISH, go("Finished", "Taken"))),
+                .on(Rule::on_kind(G_FINISH, go("Finished", "Taken")))
+                .on(Rule::on_kind(G_QUIT, leave("Done", "Quit")))
+                .on(Rule::on_kind(G_PICK, go("Pick", "Taken"))),
         )
         .with(
             Vertex::simple("Side")
@@ -121,7 +150,9 @@ pub fn gadget() -> Description {
                     ),
                 ))
                 .on(Rule::on_kind(G_FINISH, go("Sealed", "Taken")))
-                .on(Rule::on_kind(G_STOP, stop())),
+                .on(Rule::on_kind(G_STOP, stop()))
+                .on(Rule::on_kind(G_QUIT, leave("Failed", "Bailed")))
+                .on(Rule::on_kind(G_PICK, go("Pick", "Taken"))),
         )
         .with(Vertex::final_state("Sealed").inside("Region"))
         .with(
@@ -134,6 +165,7 @@ pub fn gadget() -> Description {
                 )])
                 .on(Rule::on_kind(G_STEP, go("Region", "Taken")))
                 .on(Rule::on_kind(G_FINISH, go_plain("Finished")))
+                .on(Rule::on_kind(G_QUIT, leave("Done", "Quit")))
                 .on(Rule::on_kind(G_HOLD, Answer::Defer))
                 .on(Rule::on_kind(G_REACH, recall("Region"))),
         )
@@ -156,14 +188,36 @@ pub fn mini() -> Description {
                     Answer::Handled,
                 ))
                 .on(Rule::on_kind(M_NEXT, go("Byte", "Taken")))
-                .on(Rule::on_kind(M_END, stop())),
+                .on(Rule::on_kind(M_END, stop()))
+                .on(Rule::on_kind(M_LEAVE, leave("Bye", "Quit")))
+                .on(Rule::on_kind(M_PICK, go("Select", "Taken")))
+                .on(Rule::on_kind(M_RELAY, go("Bite", "Taken"))),
+        )
+        .with(
+            Vertex::simple("Bite")
+                .with_entry()
+                .with_exit()
+                .with_completion([
+                    Rule::if_met(with_bit(GUARD_B), leave("Bye", "Quit")),
+                    Rule::if_met(with_bit(GUARD_A), go("Select", "Taken")),
+                ])
+                .on(Rule::on_kind(M_NEXT, go("Over", "Taken"))),
         )
         .with(
             Vertex::simple("Byte")
                 .with_entry()
                 .with_exit()
-                .on(Rule::on_kind(M_NEXT, go("Over", "Taken"))),
+                .on(Rule::on_kind(M_NEXT, go("Over", "Taken")))
+                .on(Rule::on_kind(M_LEAVE, leave("Bye", "Bailed")))
+                .on(Rule::on_kind(M_PICK, go("Select", "Taken"))),
         )
+        .with(Vertex::choice(
+            "Select",
+            [
+                Branch::to(Target::exit("Bye").with_effect("Picked")).if_met(with_bit(GUARD_C)),
+                Branch::to(Target::vertex("Byte").with_effect("Taken")),
+            ],
+        ))
         .with(Vertex::final_state("Over"))
 }
 
@@ -219,7 +273,13 @@ pub fn description(recovers: bool) -> Description {
                 .with_exit()
                 .on(Rule::on_kind(G_NOTE, Answer::Handled))
                 .on(Rule::on_kind(G_HOLD, Answer::Defer))
-                .on(Rule::on_kind(G_CLASH, go("Held", "Taken"))),
+                .on(Rule::on_kind(G_CLASH, go("Held", "Taken")))
+                .replying(Reply::to("Done", Target::vertex("AlphaDone")))
+                .replying(Reply::to(
+                    "Failed",
+                    Target::terminate().with_effect("Continued"),
+                ))
+                .replying(Reply::to("Picked", Target::vertex("AlphaPicked"))),
         )
         .with(
             Vertex::submachine("Beta", gadget(), gadget_kinds())
@@ -235,7 +295,10 @@ pub fn description(recovers: bool) -> Description {
                 ))
                 .on(Rule::on_kind(HOME, go("Idle", "Left")))
                 .on(Rule::on_kind(CLUSTER, go("Group", "Taken")))
-                .on(Rule::on_kind(G_REACH, recall("Group"))),
+                .on(Rule::on_kind(G_REACH, recall("Group")))
+                .replying(Reply::to("Done", Target::vertex("BetaDone")))
+                .replying(Reply::to("Failed", Target::vertex("BetaFailed")))
+                .replying(Reply::to("Picked", Target::vertex("BetaDone"))),
         )
         .with(
             Vertex::submachine("Gamma", mini(), mini_kinds())
@@ -243,8 +306,62 @@ pub fn description(recovers: bool) -> Description {
                 .with_exit()
                 .with_completion([Rule::always(go("Idle", "Completed"))])
                 .on(Rule::on_kind(RECALL, recall("Group")))
-                .on(Rule::on_kind(PING, Answer::Handled)),
-        );
+                .on(Rule::on_kind(PING, Answer::Handled))
+                .replying(Reply::to("Bye", Target::vertex("GammaBye"))),
+        )
+        .with(Vertex::choice(
+            "AlphaDone",
+            [
+                Branch::to(Target::vertex("Held").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_A)),
+                Branch::to(Target::vertex("Alpha").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_B)),
+                Branch::to(Target::history("Group").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_C)),
+                Branch::to(Target::vertex("Idle").with_effect("Continued")),
+            ],
+        ))
+        .with(Vertex::choice(
+            "AlphaPicked",
+            [
+                Branch::to(Target::vertex("Held").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_A)),
+                Branch::to(Target::vertex("Idle").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_B)),
+                Branch::to(Target::history("Group").with_effect("Continued")),
+            ],
+        ))
+        .with(Vertex::choice(
+            "BetaDone",
+            [
+                Branch::to(Target::vertex("Idle").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_A)),
+                Branch::to(Target::vertex("Group").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_B)),
+                Branch::to(Target::vertex("Beta").with_effect("Continued")),
+            ],
+        ))
+        .with(Vertex::choice(
+            "BetaFailed",
+            [
+                Branch::to(Target::terminate().with_effect("Continued")).if_met(with_bit(GUARD_D)),
+                Branch::to(Target::history("Group").with_effect("Continued")),
+            ],
+        ))
+        .with(Vertex::choice(
+            "GammaBye",
+            [
+                Branch::to(Target::vertex("Idle").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_A)),
+                Branch::to(
+                    Target::vertex("Alpha")
+                        .via("Recall")
+                        .with_effect("Continued"),
+                )
+                .if_met(with_bit(GUARD_C)),
+                Branch::to(Target::vertex("Gamma").with_effect("Continued")),
+            ],
+        ));
 
     match recovers {
         true => description.with_recovery(Target::vertex("Idle").with_effect("Recovered")),
@@ -404,5 +521,221 @@ mod tests {
         assert_eq!(step.result, Ok(Response::Terminated));
         assert_eq!(step.trace, [Call::event("Bit"), Call::effect("Taken")]);
         assert_eq!(model.termination(), Some(Termination::Terminated));
+    }
+
+    #[test]
+    fn entering_alpha_through_the_inside_entry_point_skips_the_initial_transitions() {
+        let mut model = started();
+
+        let step = model.handle(event(VIA_ALPHA, 0));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Group"),
+                Call::entry("Alpha"),
+                Call::effect("Entered"),
+                Call::entry("Region"),
+                Call::entry("Leaf").with_data(7),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(
+                Configuration::of(&["Group", "Alpha"]).with_inside(Configuration {
+                    active: vec![Active::new("Region"), Active::new("Leaf").with_data(7)],
+                    inside: None,
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn entering_alpha_through_the_recall_entry_point_restores_the_default_without_a_record() {
+        let mut model = started();
+
+        let step = model.handle(event(VIA_ALPHA, GUARD_D));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Group"),
+                Call::entry("Alpha"),
+                Call::effect("Entered"),
+                Call::entry("Region"),
+                Call::effect("RegionInitial"),
+                Call::entry("Leaf").with_data(3),
+            ]
+        );
+    }
+
+    #[test]
+    fn entering_beta_through_the_done_entry_point_leaves_the_child_in_its_final_state() {
+        let mut model = started();
+
+        let step = model.handle(event(VIA_BETA, GUARD_D));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Beta"),
+                Call::effect("Entered"),
+                Call::completion("Beta"),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            docked(&["Beta"], &["Finished"])
+        );
+    }
+
+    #[test]
+    fn entering_gamma_through_the_last_entry_point_completes_the_submachine_state() {
+        let mut model = started();
+
+        let step = model.handle(event(VIA_GAMMA, GUARD_C));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Gamma"),
+                Call::effect("Entered"),
+                Call::completion("Gamma"),
+                Call::exit("Gamma"),
+                Call::effect("Completed"),
+                Call::entry("Idle"),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(Configuration::of(&["Idle"]))
+        );
+    }
+
+    #[test]
+    fn entering_gamma_with_both_entry_bits_set_runs_the_initial_transition_of_the_child() {
+        let mut model = started();
+
+        let step = model.handle(event(VIA_GAMMA, GUARD_C | GUARD_D));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Gamma"),
+                Call::effect("MiniStart"),
+                Call::entry("Bit"),
+            ]
+        );
+    }
+
+    #[test]
+    fn quitting_alpha_maps_the_exit_point_and_runs_the_choice_after_the_exits() {
+        let mut model = started();
+
+        model.handle(event(GO_ALPHA, 0));
+
+        let step = model.handle(event(G_QUIT, 0));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Leaf").with_data(3),
+                Call::exit("Leaf").with_data(3),
+                Call::dropped("Leaf", 3),
+                Call::exit("Region"),
+                Call::effect("Quit"),
+                Call::exit("Alpha"),
+                Call::exit("Group"),
+                Call::choice("AlphaDone"),
+                Call::effect("Continued"),
+                Call::entry("Idle"),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(Configuration::of(&["Idle"]))
+        );
+    }
+
+    #[test]
+    fn a_choice_of_the_child_that_picks_the_exit_maps_the_exit_point_after_the_choice() {
+        let mut model = started();
+
+        model.handle(event(GO_ALPHA, 0));
+
+        let step = model.handle(event(G_PICK, GUARD_C | GUARD_A));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Leaf").with_data(3),
+                Call::exit("Leaf").with_data(3),
+                Call::dropped("Leaf", 3),
+                Call::effect("Taken"),
+                Call::choice("Pick"),
+                Call::exit("Region"),
+                Call::effect("Picked"),
+                Call::exit("Alpha"),
+                Call::exit("Group"),
+                Call::choice("AlphaPicked"),
+                Call::effect("Continued"),
+                Call::entry("Group"),
+                Call::entry("Held"),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(Configuration::of(&["Group", "Held"]))
+        );
+    }
+
+    #[test]
+    fn leaving_gamma_through_the_exit_point_enters_alpha_through_an_entry_point_of_a_choice() {
+        let mut model = started();
+
+        model.handle(event(GO_GAMMA, 0));
+
+        let step = model.handle(event(M_LEAVE, GUARD_C));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Bit"),
+                Call::exit("Bit"),
+                Call::effect("Quit"),
+                Call::exit("Gamma"),
+                Call::choice("GammaBye"),
+                Call::effect("Continued"),
+                Call::entry("Group"),
+                Call::entry("Alpha"),
+                Call::effect("Entered"),
+                Call::entry("Region"),
+                Call::effect("RegionInitial"),
+                Call::entry("Leaf").with_data(3),
+            ]
+        );
     }
 }

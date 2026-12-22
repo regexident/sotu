@@ -10,9 +10,10 @@ use sotu::prelude::*;
 
 use super::description::gadget as description;
 use super::{
-    Effect, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_REACH, G_STEP, G_STOP, GadgetEntry, GadgetInput,
+    Effect, G_BAIL, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_PICK, G_QUIT, G_REACH, G_STEP, G_STOP,
+    GadgetEntry, GadgetExit, GadgetInput,
 };
-use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_D, Log, Slot};
+use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Log, Slot};
 use crate::model::{Call, Configuration, Name};
 use crate::subject::configuration_of;
 
@@ -28,6 +29,7 @@ pub(crate) struct Gadget;
     error = Fault,
     recovery = recover,
     entry_point = GadgetEntry,
+    exit_point = GadgetExit,
     visibility = pub(crate),
 )]
 impl Gadget {
@@ -47,6 +49,7 @@ impl Gadget {
         Ok(match input.0.kind {
             G_CLASH => Transition(Target::from(CompositeState::Region).with(Effect::Taken)),
             G_STOP => Transition(Target::from(State::Rest).with(Effect::Left)),
+            G_BAIL => Transition(Target::exit(GadgetExit::Failed).with(Effect::Bailed)),
             _ => Unhandled,
         })
     }
@@ -64,6 +67,8 @@ impl Gadget {
             G_NOTE => Handled,
             G_STEP => Transition(Target::from(State::Side).with(Effect::Taken)),
             G_FINISH => Transition(Target::from(State::Finished).with(Effect::Taken)),
+            G_QUIT => Transition(Target::exit(GadgetExit::Done).with(Effect::Quit)),
+            G_PICK => Transition(Target::from(Choice::Pick).with(Effect::Taken)),
             _ => Unhandled,
         })
     }
@@ -82,6 +87,8 @@ impl Gadget {
             ),
             G_FINISH => Transition(Target::from(State::Sealed).with(Effect::Taken)),
             G_STOP => Transition(Target::terminate().with(Effect::Taken)),
+            G_QUIT => Transition(Target::exit(GadgetExit::Failed).with(Effect::Bailed)),
+            G_PICK => Transition(Target::from(Choice::Pick).with(Effect::Taken)),
             _ => Unhandled,
         })
     }
@@ -96,6 +103,7 @@ impl Gadget {
         Ok(match input.0.kind {
             G_STEP => Transition(Target::from(CompositeState::Region).with(Effect::Taken)),
             G_FINISH => Transition(Target::from(State::Finished)),
+            G_QUIT => Transition(Target::exit(GadgetExit::Done).with(Effect::Quit)),
             G_HOLD => Defer,
             G_REACH => Transition(Target::history(CompositeState::Region).with(Effect::Taken)),
             _ => Unhandled,
@@ -104,6 +112,21 @@ impl Gadget {
 
     #[final_state]
     fn finished() {}
+
+    #[choice(parent = region)]
+    async fn pick(log: &mut Log) -> Result<Target<Self>, Fault> {
+        log.simple_paused(Call::choice("Pick")).await?;
+
+        let bits = log.event.bits;
+
+        Ok(if bits & (GUARD_C | GUARD_D) == GUARD_C | GUARD_D {
+            Target::exit(GadgetExit::Failed).with(Effect::Picked)
+        } else if bits & GUARD_C != 0 {
+            Target::exit(GadgetExit::Picked).with(Effect::Picked)
+        } else {
+            Target::from(State::Side).with(Effect::Taken)
+        })
+    }
 
     async fn enter_region(log: &mut Log) -> Result<(), Fault> {
         log.composite_paused(Call::entry("Region")).await

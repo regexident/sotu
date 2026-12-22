@@ -9,9 +9,9 @@
 //!     Alpha: submachine state of Gadget      Sealed (final)
 //!   Beta: submachine state of Gadget       Rest
 //!   Gamma: submachine state of Mini        Finished (final)
-//!
 //!                                        Mini (child, no recovery)
 //!                                          Bit
+//!                                          Bite
 //!                                          Byte
 //!                                          Over (final)
 //! ```
@@ -36,6 +36,17 @@
 //! final state completes its submachine state, and the completion function of
 //! the submachine state decides the next step. A transition to terminate in a
 //! child ends the root machine.
+//!
+//! A `Gadget` and a `Mini` have entry points. The events `VIA_ALPHA`,
+//! `VIA_BETA` and `VIA_GAMMA` enter the child through the entry point that the
+//! guard bits `GUARD_C` and `GUARD_D` select. A `Gadget` has the exit points
+//! `Done`, `Failed` and `Picked`, and a `Mini` has the exit point `Bye`. The
+//! continuation of each submachine state maps each exit point of its child to
+//! one target of the parent. A target that depends on the guard bits of the
+//! event is a choice of the parent, which runs after the child and the
+//! submachine state exited. The continuation of `Alpha` maps `Failed` to
+//! terminate. The choices of the parent for `Alpha` can target the history of
+//! `Group`, which contains `Alpha`.
 //!
 //! The handlers and the completion functions choose their answer from the kind
 //! and the guard bits of the event. The cases of the guard bits are in
@@ -76,6 +87,10 @@ pub enum Effect {
     Completed,
     Recovered,
     Entered,
+    Quit,
+    Bailed,
+    Picked,
+    Continued,
 }
 
 impl Effect {
@@ -92,8 +107,33 @@ impl Effect {
             Self::Completed => "Completed",
             Self::Recovered => "Recovered",
             Self::Entered => "Entered",
+            Self::Quit => "Quit",
+            Self::Bailed => "Bailed",
+            Self::Picked => "Picked",
+            Self::Continued => "Continued",
         }
     }
+}
+
+// MARK: Exit points
+
+/// The exit points of a `Gadget`. A continuation of the parent maps each of
+/// them to a target.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum GadgetExit {
+    /// The child finished its work.
+    Done,
+    /// The child gave up.
+    Failed,
+    /// A choice of the child selected the exit.
+    Picked,
+}
+
+/// The exit point of a `Mini`.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum MiniExit {
+    /// The child leaves.
+    Bye,
 }
 
 // MARK: Entry points
@@ -186,7 +226,6 @@ pub const VIA_BETA: u32 = 9;
 /// `Idle` goes to `Gamma` through an entry point of its `Mini`. The guard bits
 /// `GUARD_C` and `GUARD_D` select the entry point.
 pub const VIA_GAMMA: u32 = 10;
-
 // MARK: Event kinds of Gadget
 
 /// The first kind that a `Gadget` answers.
@@ -207,20 +246,38 @@ pub const G_HOLD: u32 = GADGET + 5;
 /// `Rest` goes to the history of `Region`. `Beta` handles the event if the
 /// child does not.
 pub const G_REACH: u32 = GADGET + 6;
+/// `Leaf` and `Rest` go to the exit point `Done`, and `Side` goes to the exit
+/// point `Failed`.
+pub const G_QUIT: u32 = GADGET + 7;
+/// `Region` goes to the exit point `Failed`.
+pub const G_BAIL: u32 = GADGET + 8;
+/// `Leaf` and `Side` go to a choice. If the guard bits `GUARD_C` and `GUARD_D`
+/// are set, the choice goes to the exit point `Failed`. If only `GUARD_C` is
+/// set, it goes to the exit point `Picked`, and otherwise to `Side`.
+pub const G_PICK: u32 = GADGET + 9;
 
 // MARK: Event kinds of Mini
 
 /// The first kind that a `Mini` answers.
-pub const MINI: u32 = GADGET + 7;
+pub const MINI: u32 = GADGET + 10;
 /// `Bit` handles the event.
 pub const M_NOTE: u32 = MINI;
 /// `Bit` goes to `Byte`, and `Byte` goes to `Over`.
 pub const M_NEXT: u32 = MINI + 1;
 /// `Bit` goes to terminate.
 pub const M_END: u32 = MINI + 2;
+/// `Bit` and `Byte` go to the exit point `Bye`.
+pub const M_LEAVE: u32 = MINI + 3;
+/// `Bit` and `Byte` go to a choice. If the guard bit `GUARD_C` is set, the
+/// choice goes to the exit point `Bye`, and otherwise to `Byte`.
+pub const M_PICK: u32 = MINI + 4;
+/// `Bit` goes to `Bite`, and `Bite` goes to `Over`. The completion function of
+/// `Bite` answers the exit point `Bye` if the guard bit `GUARD_B` is set. If
+/// only `GUARD_A` is set, it answers the choice that `M_PICK` also reaches.
+pub const M_RELAY: u32 = MINI + 5;
 
 /// The number of event kinds of the parent and of its children.
-pub const KINDS: u32 = MINI + 3;
+pub const KINDS: u32 = MINI + 6;
 
 /// Returns the kinds that a `Gadget` answers.
 pub fn gadget_kinds() -> Range<u32> {
