@@ -73,6 +73,31 @@ mod single_with_blocking_child {
     reason = "each combination includes the same scenario files"
 )]
 #[path = "."]
+mod single_with_awaitable_child {
+    use crate::awaitable_leaver as leaver;
+
+    mod root {
+        pub use super::top::Top as Root;
+    }
+
+    #[path = "rig.rs"]
+    mod rig;
+    #[path = "top.rs"]
+    mod top;
+
+    #[path = "../submachine_exit/choice.rs"]
+    mod choice;
+    #[path = "../submachine_exit/completion.rs"]
+    mod completion;
+    #[path = "../submachine_exit/single.rs"]
+    mod scenarios;
+}
+
+#[allow(
+    clippy::duplicate_mod,
+    reason = "each combination includes the same scenario files"
+)]
+#[path = "."]
 mod nested_with_blocking_child {
     use crate::top;
 
@@ -84,6 +109,31 @@ mod nested_with_blocking_child {
     mod outer;
     #[path = "rig.rs"]
     mod rig;
+
+    #[path = "../submachine_exit/nested_completion.rs"]
+    mod completion;
+    #[path = "../submachine_exit/nested.rs"]
+    mod scenarios;
+}
+
+#[allow(
+    clippy::duplicate_mod,
+    reason = "each combination includes the same scenario files"
+)]
+#[path = "."]
+mod nested_with_awaitable_child {
+    use crate::awaitable_leaver as leaver;
+
+    mod root {
+        pub use super::outer::Outer as Root;
+    }
+
+    #[path = "outer.rs"]
+    mod outer;
+    #[path = "rig.rs"]
+    mod rig;
+    #[path = "top.rs"]
+    mod top;
 
     #[path = "../submachine_exit/nested_completion.rs"]
     mod completion;
