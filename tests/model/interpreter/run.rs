@@ -60,12 +60,24 @@ pub(super) enum Reached {
     /// the segment entered the child. The child is active in the state that it
     /// entered last, and the completion event is consumed.
     CompletionFailed(Call),
+    /// A segment reached the exit point with that name. The machine exited
+    /// every state and ran the effect of the segment, so it has no state.
+    Left(Name),
+}
+
+/// The answer of a machine to an event: its result, or the exit point that its
+/// transition reached. The machine that owns the submachine state maps the exit
+/// point and runs the rest of the transition.
+pub(super) enum Answered {
+    Done(Result<Response, Failure>),
+    Left(Name),
 }
 
 /// The end of the processing of one transition and of its completion events.
 pub(super) enum Finish {
     Stable,
     Ended,
+    Left(Name),
     /// A child reached a final state in its top region and stays in it. A root
     /// machine ends in this case, so the run of a root never finishes with this
     /// value.
@@ -286,35 +298,49 @@ impl<'model> Run<'model> {
     /// event, the child receives it first. The handler of the submachine state
     /// and the handlers of its containing states receive it only if the child
     /// leaves it unhandled.
+    ///
+    /// This is the operation of a root machine, which has no continuation.
     pub(super) fn dispatch(&mut self, event: Event) -> Result<Response, Failure> {
-        if let Some(result) = self.offer_to_child(event) {
-            return result;
+        match self.answer_event(event) {
+            Answered::Done(result) => result,
+            Answered::Left(_) => {
+                panic!("the root machine left through the exit point of a child")
+            }
+        }
+    }
+
+    /// Selects the answer to `event` and executes it, or returns the transition
+    /// of a child that leaves through an exit point to the machine that owns
+    /// the submachine state.
+    pub(super) fn answer_event(&mut self, event: Event) -> Answered {
+        if let Some(answered) = self.offer_to_child(event) {
+            return answered;
         }
 
         let selected = match self.select() {
             Ok(selected) => selected,
-            Err(error) => return Err(Failure::Selection { error, event }),
+            Err(error) => return Answered::Done(Err(Failure::Selection { error, event })),
         };
         let Some((source, answer)) = selected else {
-            return Ok(Response::Discarded);
+            return Answered::Done(Ok(Response::Discarded));
         };
         let (local, target) = match answer {
             // Selection passes over every `Unhandled` answer.
-            Answer::Unhandled => return Ok(Response::Discarded),
-            Answer::Handled => return Ok(Response::Consumed),
-            Answer::Defer => return Ok(Response::Deferred(event)),
+            Answer::Unhandled => return Answered::Done(Ok(Response::Discarded)),
+            Answer::Handled => return Answered::Done(Ok(Response::Consumed)),
+            Answer::Defer => return Answered::Done(Ok(Response::Deferred(event))),
             Answer::Transition(target) => (false, target),
             Answer::LocalTransition(target) => (true, target),
         };
+
         let depth = self.boundary_depth(source, local, &target);
 
         self.record_step(depth, &target);
 
         let reached = self.segment(depth, &target);
-
         let finish = self.settle(reached);
 
-        Self::result_of(finish)
+        Self::answered(finish)
     }
 
     /// Returns the result of an event that ended with `finish`.
@@ -324,6 +350,37 @@ impl<'model> Run<'model> {
             Finish::Ended => Ok(Response::Terminated),
             Finish::Completion(error) => Err(Failure::Completion { error }),
             Finish::Execution { error, recovered } => Err(Failure::Execution { error, recovered }),
+            Finish::Left(_) => {
+                panic!("a transition that leaves through an exit point has no result of its own")
+            }
+        }
+    }
+
+    /// Maps the exit point `exit_point` of the child of the submachine state
+    /// `name` with the continuation of that state, and returns the target of
+    /// this machine.
+    ///
+    /// The mapping is a pure function, so it is no call in the trace. The
+    /// validation of the description makes sure that it maps every exit point.
+    pub(super) fn map_exit_point(&self, name: Name, exit_point: Name) -> Target {
+        let Some(reply) = self
+            .description
+            .vertex(name)
+            .replies
+            .iter()
+            .find(|reply| reply.exit_point == exit_point)
+        else {
+            panic!("the continuation of `{name}` maps no exit point `{exit_point}`");
+        };
+
+        reply.target
+    }
+
+    /// Returns what an event that ended with `finish` answers.
+    pub(super) fn answered(finish: Finish) -> Answered {
+        match finish {
+            Finish::Left(exit_point) => Answered::Left(exit_point),
+            other => Answered::Done(Self::result_of(other)),
         }
     }
 

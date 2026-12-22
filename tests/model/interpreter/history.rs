@@ -31,7 +31,7 @@ impl Run<'_> {
     ///
     /// The entry reaches a choice if the target is a choice, or if an initial
     /// target or a default history target on the way is one. A transition to
-    /// terminate exits no state and records nothing.
+    /// terminate exits no composite state of this machine and records nothing.
     pub(super) fn record_step(&mut self, depth: usize, target: &Target) {
         if target.destination == Destination::Terminate {
             return;

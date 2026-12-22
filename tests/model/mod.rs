@@ -18,7 +18,7 @@ mod validation;
 mod vertex;
 
 pub use description::{
-    Answer, Branch, Condition, Counting, Data, Destination, Event, Name, Rule, Target,
+    Answer, Branch, Condition, Counting, Data, Destination, Event, Name, Reply, Rule, Target,
 };
 pub use inconsistency::Inconsistency;
 pub use interpreter::Model;

@@ -4,7 +4,7 @@
 //! parent, so the hierarchy is a tree that the model rebuilds when it needs it.
 //! A new kind of vertex adds a variant to [`VertexKind`].
 
-use super::description::{Branch, Counting, Name, Rule, Target};
+use super::description::{Branch, Counting, Name, Reply, Rule, Target};
 
 /// The kind of a vertex.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -85,6 +85,9 @@ pub struct Vertex {
     pub branches: Vec<Branch>,
     /// The child of a submachine state. Every other vertex has none.
     pub child: Option<Child>,
+    /// The continuation of a submachine state. It has one reply for each exit
+    /// point of the child. Every other vertex has none.
+    pub replies: Vec<Reply>,
 }
 
 impl Vertex {
@@ -102,6 +105,7 @@ impl Vertex {
             handler: Vec::new(),
             branches: Vec::new(),
             child: None,
+            replies: Vec::new(),
         }
     }
 
@@ -187,6 +191,13 @@ impl Vertex {
     /// Returns this vertex with a completion function that has `rules`.
     pub fn with_completion(mut self, rules: impl IntoIterator<Item = Rule>) -> Self {
         self.completion = Some(rules.into_iter().collect());
+
+        self
+    }
+
+    /// Returns this vertex with the reply `reply` appended to its continuation.
+    pub fn replying(mut self, reply: Reply) -> Self {
+        self.replies.push(reply);
 
         self
     }
