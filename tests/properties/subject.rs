@@ -110,7 +110,6 @@ pub trait Fixture: Machine<Event = Input, Error = Fault> + 'static {
 ///
 /// A parent whose submachine state is active has a child with a leaf. Only the
 /// generated fixtures with submachine states use the function.
-#[cfg(feature = "macros")]
 pub fn child_leaf<C: Machine>(field: &sotu::Submachine<C>) -> &C::State {
     let Some(leaf) = field.state() else {
         panic!("the child of an active submachine state has a leaf");
