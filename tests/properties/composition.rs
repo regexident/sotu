@@ -1,5 +1,5 @@
-//! The `composition` fixture: a parent machine with three submachine states
-//! that run two child types.
+//! The `composition` fixture: a parent machine with four submachine states
+//! that run three child types.
 //!
 //! ```plain
 //! Parent                                 Gadget (child, recovers)
@@ -9,11 +9,16 @@
 //!     Alpha: submachine state of Gadget      Sealed (final)
 //!   Beta: submachine state of Gadget       Rest
 //!   Gamma: submachine state of Mini        Finished (final)
+//!   Delta: submachine state of Nest
 //!                                        Mini (child, no recovery)
 //!                                          Bit
 //!                                          Bite
 //!                                          Byte
 //!                                          Over (final)
+//!
+//!                                        Nest (child, no recovery)
+//!                                          Lobby
+//!                                          Bay: submachine state of Mini
 //! ```
 //!
 //! `Alpha` and `Beta` run two instances of `Gadget`. Each instance has its own
@@ -48,6 +53,16 @@
 //! terminate. The choices of the parent for `Alpha` can target the history of
 //! `Group`, which contains `Alpha`.
 //!
+//! `Delta` runs a `Nest`, and the `Nest` runs a `Mini` in its submachine state
+//! `Bay`. The continuation of `Bay` maps the exit point `Bye` of the `Mini` to
+//! the exit point `Chain` of the `Nest`. The continuation of `Delta` maps
+//! `Chain` and `Out` to choices of the parent. The events `GO_DELTA` and
+//! `VIA_DELTA` enter `Delta`. A choice of the `Mini` can pick the exit point
+//! `Bye`, so a choice of a child that runs inside two submachine states can end
+//! in a target of the parent. The completion function of the state `Bite` of the
+//! `Mini` can answer the exit point `Bye` or that choice, so a completion
+//! transition can end in a target of the parent in the same way.
+//!
 //! The handlers and the completion functions choose their answer from the kind
 //! and the guard bits of the event. The cases of the guard bits are in
 //! "description.rs".
@@ -55,10 +70,12 @@
 mod awaitable_gadget;
 mod awaitable_generated;
 mod awaitable_mini;
+mod awaitable_nest;
 pub mod description;
 mod gadget;
 mod generated;
 mod mini;
+mod nest;
 
 pub(crate) use awaitable_generated::plain::Parent as AwaitableGenerated;
 pub(crate) use awaitable_generated::recovering::Parent as AwaitableGeneratedRecovering;
@@ -91,6 +108,7 @@ pub enum Effect {
     Bailed,
     Picked,
     Continued,
+    NestStart,
 }
 
 impl Effect {
@@ -111,6 +129,7 @@ impl Effect {
             Self::Bailed => "Bailed",
             Self::Picked => "Picked",
             Self::Continued => "Continued",
+            Self::NestStart => "NestStart",
         }
     }
 }
@@ -127,6 +146,16 @@ pub enum GadgetExit {
     Failed,
     /// A choice of the child selected the exit.
     Picked,
+}
+
+/// The exit points of a `Nest`.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum NestExit {
+    /// `Lobby` leaves.
+    Out,
+    /// The continuation of `Bay` maps the exit point `Bye` of its `Mini` to this
+    /// exit point.
+    Chain,
 }
 
 /// The exit point of a `Mini`.
@@ -154,6 +183,19 @@ pub enum GadgetEntry {
     Parked,
     /// `Finished`, which completes the submachine state.
     Done,
+}
+
+/// The entry points of a `Nest`.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum NestEntry {
+    /// The initial transition of the child.
+    Initial,
+    /// `Lobby`.
+    Lobby,
+    /// `Bay`, through its initial transition.
+    Bay,
+    /// `Bay`, through the entry point `Skip` of its `Mini`.
+    Deep,
 }
 
 /// The entry points of a `Mini`.
@@ -199,6 +241,17 @@ pub fn gamma_entry(bits: u32) -> MiniEntry {
     }
 }
 
+/// Returns the entry point of `Delta` that the guard bits `GUARD_C` and
+/// `GUARD_D` of `bits` select.
+pub fn delta_entry(bits: u32) -> NestEntry {
+    match (bits & GUARD_C != 0, bits & GUARD_D != 0) {
+        (true, true) => NestEntry::Initial,
+        (true, false) => NestEntry::Lobby,
+        (false, true) => NestEntry::Bay,
+        (false, false) => NestEntry::Deep,
+    }
+}
+
 // MARK: Event kinds of the parent
 
 /// `Idle` and `Held` go to `Alpha`.
@@ -226,10 +279,16 @@ pub const VIA_BETA: u32 = 9;
 /// `Idle` goes to `Gamma` through an entry point of its `Mini`. The guard bits
 /// `GUARD_C` and `GUARD_D` select the entry point.
 pub const VIA_GAMMA: u32 = 10;
+/// `Idle` goes to `Delta`.
+pub const GO_DELTA: u32 = 11;
+/// `Idle` goes to `Delta` through an entry point of its `Nest`. The guard bits
+/// `GUARD_C` and `GUARD_D` select the entry point.
+pub const VIA_DELTA: u32 = 12;
+
 // MARK: Event kinds of Gadget
 
 /// The first kind that a `Gadget` answers.
-pub const GADGET: u32 = 11;
+pub const GADGET: u32 = 13;
 /// `Leaf` handles the event. `Alpha` handles it if the child does not.
 pub const G_NOTE: u32 = GADGET;
 /// `Leaf` goes to `Side`, `Side` goes to `Leaf`, and `Rest` goes to `Region`.
@@ -276,8 +335,22 @@ pub const M_PICK: u32 = MINI + 4;
 /// only `GUARD_A` is set, it answers the choice that `M_PICK` also reaches.
 pub const M_RELAY: u32 = MINI + 5;
 
+// MARK: Event kinds of Nest
+
+/// The first kind that a `Nest` answers. A `Nest` also passes the kinds of a
+/// `Mini` to the `Mini` in its submachine state.
+pub const NEST: u32 = MINI + 6;
+/// `Lobby` handles the event. `Delta` handles it if the child does not.
+pub const N_NOTE: u32 = NEST;
+/// `Lobby` goes to `Bay`.
+pub const N_STEP: u32 = NEST + 1;
+/// `Lobby` goes to the exit point `Out`.
+pub const N_QUIT: u32 = NEST + 2;
+/// `Bay` goes to `Lobby`.
+pub const N_BACK: u32 = NEST + 3;
+
 /// The number of event kinds of the parent and of its children.
-pub const KINDS: u32 = MINI + 6;
+pub const KINDS: u32 = NEST + 4;
 
 /// Returns the kinds that a `Gadget` answers.
 pub fn gadget_kinds() -> Range<u32> {
@@ -286,6 +359,12 @@ pub fn gadget_kinds() -> Range<u32> {
 
 /// Returns the kinds that a `Mini` answers.
 pub fn mini_kinds() -> Range<u32> {
+    MINI..NEST
+}
+
+/// Returns the kinds that a `Nest` answers: its own kinds and the kinds of the
+/// `Mini` in its submachine state.
+pub fn nest_kinds() -> Range<u32> {
     MINI..KINDS
 }
 
@@ -323,5 +402,36 @@ impl SubEvent<Input> for MiniInput {
 
     fn embed(self) -> Input {
         self.0
+    }
+}
+
+/// The event of a `Nest`: an event of the parent that has a kind of a `Nest` or
+/// of the `Mini` in the submachine state of the `Nest`.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct NestInput(pub Input);
+
+impl SubEvent<Input> for NestInput {
+    fn project(event: Input) -> Result<Self, Input> {
+        match nest_kinds().contains(&event.kind) {
+            true => Ok(Self(event)),
+            false => Err(event),
+        }
+    }
+
+    fn embed(self) -> Input {
+        self.0
+    }
+}
+
+impl SubEvent<NestInput> for MiniInput {
+    fn project(event: NestInput) -> Result<Self, NestInput> {
+        match mini_kinds().contains(&event.0.kind) {
+            true => Ok(Self(event.0)),
+            false => Err(event),
+        }
+    }
+
+    fn embed(self) -> NestInput {
+        NestInput(self.0)
     }
 }
