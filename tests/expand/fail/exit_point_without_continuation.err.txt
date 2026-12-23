@@ -72,4 +72,4 @@ note: required by a bound in `sotu::submachine::blocking::completed`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 For more information about this error, try `rustc --explain E0277`.
-error: could not compile `<CRATE>` (bin "<BIN>") due to 5 previous errors
+error: could not compile `<CRATE>` (bin "<BIN>") due to 3 previous errors
