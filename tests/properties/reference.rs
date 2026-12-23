@@ -311,6 +311,7 @@ mod tests {
                 "Bailed",
                 "Picked",
                 "Continued",
+                "NestStart",
             ])
         );
     }
@@ -365,7 +366,7 @@ mod tests {
         #[strategy(any_configuration(&description(false)))] configuration: Configuration,
     ) {
         let leaf = configuration.active.last().map(|active| active.name);
-        let child = matches!(leaf, Some("Alpha" | "Beta" | "Gamma"));
+        let child = matches!(leaf, Some("Alpha" | "Beta" | "Gamma" | "Delta"));
         let mut model = Model::new(description(false));
 
         model.start_at(&configuration);

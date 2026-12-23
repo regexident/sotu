@@ -2,8 +2,9 @@
 
 use super::{
     CLUSTER, G_BAIL, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_PICK, G_QUIT, G_REACH, G_STEP, G_STOP,
-    GO_ALPHA, GO_BETA, GO_GAMMA, HOME, M_END, M_LEAVE, M_NEXT, M_NOTE, M_PICK, M_RELAY, PING,
-    RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_GAMMA, gadget_kinds, mini_kinds,
+    GO_ALPHA, GO_BETA, GO_DELTA, GO_GAMMA, HOME, M_END, M_LEAVE, M_NEXT, M_NOTE, M_PICK, M_RELAY,
+    N_BACK, N_NOTE, N_QUIT, N_STEP, PING, RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA,
+    VIA_GAMMA, gadget_kinds, mini_kinds, nest_kinds,
 };
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
 use crate::model::{
@@ -46,6 +47,9 @@ const BETA_POINTS: [Name; 4] = ["Initial", "Parked", "Done", "Inside"];
 
 /// The entry points of `Gamma` for the same four cases.
 const GAMMA_POINTS: [Name; 4] = ["Initial", "Last", "Skip", "Skip"];
+
+/// The entry points of `Delta` for the same four cases.
+const DELTA_POINTS: [Name; 4] = ["Initial", "Lobby", "Bay", "Deep"];
 
 /// Returns `vertex` with the four rules of the event kind `kind` that go to the
 /// submachine state `state` through an entry point. The guard bits `GUARD_C` and
@@ -173,6 +177,38 @@ pub fn gadget() -> Description {
         .with_recovery(Target::vertex("Rest").with_effect("Recovered"))
 }
 
+/// Returns the description of the child type `Nest`. Its submachine state `Bay`
+/// runs a `Mini`.
+pub fn nest() -> Description {
+    Description::new(Target::vertex("Lobby").with_effect("NestStart"))
+        .with_entry_point("Initial", Target::vertex("Lobby").with_effect("NestStart"))
+        .with_entry_point("Lobby", Target::vertex("Lobby").with_effect("Entered"))
+        .with_entry_point("Bay", Target::vertex("Bay").with_effect("Entered"))
+        .with_entry_point(
+            "Deep",
+            Target::vertex("Bay").via("Skip").with_effect("Entered"),
+        )
+        .with(
+            Vertex::simple("Lobby")
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(N_NOTE, Answer::Handled))
+                .on(Rule::on_kind(N_STEP, go("Bay", "Taken")))
+                .on(Rule::on_kind(N_QUIT, leave("Out", "Quit"))),
+        )
+        .with(
+            Vertex::submachine("Bay", mini(), mini_kinds())
+                .with_entry()
+                .with_exit()
+                .with_completion([Rule::if_met(with_bit(GUARD_B), go("Lobby", "Completed"))])
+                .on(Rule::on_kind(N_BACK, go("Lobby", "Taken")))
+                .replying(Reply::to(
+                    "Bye",
+                    Target::exit("Chain").with_effect("Continued"),
+                )),
+        )
+}
+
 /// Returns the description of the child type `Mini`.
 pub fn mini() -> Description {
     Description::new(Target::vertex("Bit").with_effect("MiniStart"))
@@ -236,6 +272,8 @@ pub fn description(recovers: bool) -> Description {
     let idle = through(idle, VIA_ALPHA, "Alpha", ALPHA_POINTS);
     let idle = through(idle, VIA_BETA, "Beta", BETA_POINTS);
     let idle = through(idle, VIA_GAMMA, "Gamma", GAMMA_POINTS);
+    let idle = idle.on(Rule::on_kind(GO_DELTA, go("Delta", "Taken")));
+    let idle = through(idle, VIA_DELTA, "Delta", DELTA_POINTS);
     let group = Vertex::composite("Group", Target::vertex("Held").with_effect("GroupInitial"))
         .with_history(HistoryKind::Shallow, None)
         .with_entry()
@@ -309,6 +347,15 @@ pub fn description(recovers: bool) -> Description {
                 .on(Rule::on_kind(PING, Answer::Handled))
                 .replying(Reply::to("Bye", Target::vertex("GammaBye"))),
         )
+        .with(
+            Vertex::submachine("Delta", nest(), nest_kinds())
+                .with_entry()
+                .with_exit()
+                .on(Rule::on_kind(HOME, go("Idle", "Left")))
+                .on(Rule::on_kind(N_NOTE, Answer::Handled))
+                .replying(Reply::to("Out", Target::vertex("DeltaOut")))
+                .replying(Reply::to("Chain", Target::vertex("DeltaChain"))),
+        )
         .with(Vertex::choice(
             "AlphaDone",
             [
@@ -360,6 +407,23 @@ pub fn description(recovers: bool) -> Description {
                 )
                 .if_met(with_bit(GUARD_C)),
                 Branch::to(Target::vertex("Gamma").with_effect("Continued")),
+            ],
+        ))
+        .with(Vertex::choice(
+            "DeltaOut",
+            [
+                Branch::to(Target::vertex("Idle").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_A)),
+                Branch::to(Target::vertex("Delta").via("Deep").with_effect("Continued"))
+                    .if_met(with_bit(GUARD_B)),
+                Branch::to(Target::vertex("Delta").with_effect("Continued")),
+            ],
+        ))
+        .with(Vertex::choice(
+            "DeltaChain",
+            [
+                Branch::to(Target::terminate().with_effect("Continued")).if_met(with_bit(GUARD_D)),
+                Branch::to(Target::history("Group").with_effect("Continued")),
             ],
         ));
 
@@ -709,6 +773,92 @@ mod tests {
             model.configuration().cloned(),
             Some(Configuration::of(&["Group", "Held"]))
         );
+    }
+
+    #[test]
+    fn entering_delta_through_the_deep_entry_point_enters_the_mini_through_its_entry_point() {
+        let mut model = started();
+
+        let step = model.handle(event(VIA_DELTA, 0));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Idle"),
+                Call::exit("Idle"),
+                Call::effect("Taken"),
+                Call::entry("Delta"),
+                Call::effect("Entered"),
+                Call::entry("Bay"),
+                Call::effect("Entered"),
+                Call::entry("Byte"),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(Configuration::of(&["Delta"]).with_inside(
+                Configuration::of(&["Bay"]).with_inside(Configuration::of(&["Byte"]))
+            ))
+        );
+    }
+
+    #[test]
+    fn leaving_through_two_submachine_states_runs_the_choice_of_the_parent_after_all_exits() {
+        let mut model = started();
+
+        model.handle(event(GO_DELTA, 0));
+        model.handle(event(N_STEP, 0));
+
+        let step = model.handle(event(M_LEAVE, 0));
+
+        assert_eq!(step.result, Ok(Response::Transitioned));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Bit"),
+                Call::exit("Bit"),
+                Call::effect("Quit"),
+                Call::exit("Bay"),
+                Call::effect("Continued"),
+                Call::exit("Delta"),
+                Call::choice("DeltaChain"),
+                Call::effect("Continued"),
+                Call::entry("Group"),
+                Call::effect("GroupInitial"),
+                Call::entry("Held"),
+            ]
+        );
+        assert_eq!(
+            model.configuration().cloned(),
+            Some(Configuration::of(&["Group", "Held"]))
+        );
+    }
+
+    #[test]
+    fn an_outer_choice_that_returns_terminate_ends_the_machine_after_the_exits() {
+        let mut model = started();
+
+        model.handle(event(GO_DELTA, 0));
+        model.handle(event(N_STEP, 0));
+
+        let step = model.handle(event(M_LEAVE, GUARD_D));
+
+        assert_eq!(step.result, Ok(Response::Terminated));
+        assert_eq!(
+            step.trace,
+            [
+                Call::event("Bit"),
+                Call::exit("Bit"),
+                Call::effect("Quit"),
+                Call::exit("Bay"),
+                Call::effect("Continued"),
+                Call::exit("Delta"),
+                Call::choice("DeltaChain"),
+                Call::effect("Continued"),
+            ]
+        );
+        assert_eq!(model.termination(), Some(Termination::Terminated));
     }
 
     #[test]

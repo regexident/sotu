@@ -11,11 +11,13 @@ use sotu::prelude::*;
 
 use super::awaitable_gadget::{self as gadget, Gadget};
 use super::awaitable_mini::{self as mini, Mini};
+use super::awaitable_nest::{self as nest, Nest};
 use super::description::description;
 use super::{
-    CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_GAMMA, GadgetEntry,
-    GadgetExit, HOME, KINDS, MiniExit, PING, RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_GAMMA,
-    alpha_entry, beta_entry, gamma_entry,
+    CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_DELTA, GO_GAMMA,
+    GadgetEntry, GadgetExit, HOME, KINDS, MiniExit, N_NOTE, NestEntry, NestExit, PING, RECALL,
+    SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA, VIA_GAMMA, alpha_entry, beta_entry, delta_entry,
+    gamma_entry,
 };
 use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log};
 use crate::model::{Call, Configuration, Description, Name};
@@ -43,6 +45,7 @@ macro_rules! composition {
                 alpha: sotu::Submachine<Gadget>,
                 beta: sotu::Submachine<Gadget>,
                 gamma: sotu::Submachine<Mini>,
+                delta: sotu::Submachine<Nest>,
             }
 
             #[state_machine(
@@ -63,6 +66,10 @@ macro_rules! composition {
                         GO_ALPHA => Transition(State::alpha().with(Effect::Taken)),
                         GO_BETA => Transition(State::beta().with(Effect::Taken)),
                         GO_GAMMA => Transition(State::gamma().with(Effect::Taken)),
+                        GO_DELTA => Transition(State::delta().with(Effect::Taken)),
+                        VIA_DELTA => Transition(
+                            State::delta_via(delta_entry(input.bits)).with(Effect::Taken),
+                        ),
                         VIA_ALPHA => Transition(
                             State::alpha_via(alpha_entry(input.bits)).with(Effect::Taken),
                         ),
@@ -182,6 +189,23 @@ macro_rules! composition {
                     })
                 }
 
+                #[submachine_state(
+                    machine = Nest,
+                    field = delta,
+                    entry = enter_delta,
+                    exit = leave_delta,
+                    exit_point = land_delta,
+                )]
+                async fn delta(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.simple_paused(Call::event("Delta")).await?;
+
+                    Ok(match input.kind {
+                        HOME => Transition(Target::from(State::Idle).with(Effect::Left)),
+                        N_NOTE => Handled,
+                        _ => Unhandled,
+                    })
+                }
+
                 async fn enter_idle(log: &mut Log) -> Result<(), Fault> {
                     log.simple_paused(Call::entry("Idle")).await
                 }
@@ -257,6 +281,21 @@ macro_rules! composition {
                     match point {
                         GadgetExit::Done | GadgetExit::Picked => Choice::BetaDone.into(),
                         GadgetExit::Failed => Choice::BetaFailed.into(),
+                    }
+                }
+
+                async fn enter_delta(log: &mut Log) -> Result<(), Fault> {
+                    log.simple_paused(Call::entry("Delta")).await
+                }
+
+                async fn leave_delta(log: &mut Log) -> Result<(), Fault> {
+                    log.simple_paused(Call::exit("Delta")).await
+                }
+
+                fn land_delta(point: NestExit) -> Target<Self> {
+                    match point {
+                        NestExit::Out => Choice::DeltaOut.into(),
+                        NestExit::Chain => Choice::DeltaChain.into(),
                     }
                 }
 
@@ -338,6 +377,31 @@ macro_rules! composition {
                     })
                 }
 
+                #[choice]
+                async fn delta_out(log: &mut Log) -> Result<Target<Self>, Fault> {
+                    log.simple_paused(Call::choice("DeltaOut")).await?;
+
+                    let bits = log.event.bits;
+
+                    Ok(if bits & GUARD_A != 0 {
+                        Target::from(State::Idle).with(Effect::Continued)
+                    } else if bits & GUARD_B != 0 {
+                        State::delta_via(NestEntry::Deep).with(Effect::Continued)
+                    } else {
+                        State::delta().with(Effect::Continued)
+                    })
+                }
+
+                #[choice]
+                async fn delta_chain(log: &mut Log) -> Result<Target<Self>, Fault> {
+                    log.simple_paused(Call::choice("DeltaChain")).await?;
+
+                    Ok(match log.event.bits & GUARD_D != 0 {
+                        true => Target::terminate().with(Effect::Continued),
+                        false => Target::history(CompositeState::Group).with(Effect::Continued),
+                    })
+                }
+
                 #[effect]
                 async fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
                     log.simple_paused(Call::effect(effect.name())).await
@@ -355,6 +419,7 @@ macro_rules! composition {
                         alpha: sotu::Submachine::new(Gadget),
                         beta: sotu::Submachine::new(Gadget),
                         gamma: sotu::Submachine::new(Mini),
+                        delta: sotu::Submachine::default(),
                     }
                 }
 
@@ -369,6 +434,7 @@ macro_rules! composition {
                         State::Alpha => ("Alpha", None),
                         State::Beta => ("Beta", None),
                         State::Gamma => ("Gamma", None),
+                        State::Delta => ("Delta", None),
                     }
                 }
 
@@ -396,6 +462,11 @@ macro_rules! composition {
                             description,
                             "Gamma",
                             mini::configuration(child_leaf(&self.gamma)),
+                        ),
+                        State::Delta => nested(
+                            description,
+                            "Delta",
+                            nest::configuration(&self.delta, child_leaf(&self.delta)),
                         ),
                         State::Idle | State::Held => {
                             let (leaf, data) = Self::leaf(state);
@@ -425,6 +496,14 @@ macro_rules! composition {
                             self.gamma = sotu::Submachine::resume(Mini, mini::resumed(inside));
 
                             State::Gamma
+                        }
+                        ("Delta", Some(inside)) => {
+                            let mut nest = Nest::default();
+                            let state = nest::resumed(&mut nest, inside);
+
+                            self.delta = sotu::Submachine::resume(nest, state);
+
+                            State::Delta
                         }
                         (name, _) => Self::state(name, leaf.data),
                     }
