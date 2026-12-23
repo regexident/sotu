@@ -1,0 +1,7 @@
+error: The continuation `leave` must be `fn(ExitPoint) -> Target<Self>`. Remove the receiver, the context, the `Result` and `async`. To decide at run time, return a target that is a choice.
+  --> /tests/expand/fail/continuation_returns_an_outcome.rs:57:5
+   |
+57 |     fn leave(_exit_point: Exit) -> Outcome<Self> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error
