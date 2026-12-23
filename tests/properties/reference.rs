@@ -273,7 +273,7 @@ fn effects(description: &Description) -> BTreeSet<Name> {
     names
 }
 
-#[cfg(all(test, feature = "macros"))]
+#[cfg(test)]
 mod tests {
     use test_strategy::proptest;
 

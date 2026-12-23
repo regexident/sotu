@@ -16,25 +16,19 @@
 //! The crate denies warnings, missing documentation and the default lints of
 //! clippy, because a user crate can deny the same lints.
 
+#![cfg(feature = "macros")]
 #![deny(warnings, missing_docs, clippy::all)]
 
 #[path = "../model/mod.rs"]
-#[allow(
-    dead_code,
-    unused_imports,
-    reason = "each test crate uses a part of the model"
-)]
 mod model;
 
 mod awaitable;
-#[cfg(feature = "macros")]
 mod composition;
 mod cut;
 mod drive;
 mod flat;
 mod harness;
 mod hierarchy;
-#[cfg(feature = "macros")]
 mod pseudostates;
 mod reference;
 mod subject;
@@ -51,38 +45,26 @@ use twin::Twin;
 // MARK: Model tests
 
 type FlatHandWritten = Drive<Subject<flat::HandWritten>>;
-#[cfg(feature = "macros")]
 type FlatGenerated = Drive<Subject<flat::Generated>>;
 type HierarchyHandWritten = Drive<Subject<hierarchy::HandWritten<false>>>;
 type HierarchyHandWrittenRecovering = Drive<Subject<hierarchy::HandWritten<true>>>;
-#[cfg(feature = "macros")]
 type HierarchyGenerated = Drive<Subject<hierarchy::Generated>>;
-#[cfg(feature = "macros")]
 type HierarchyGeneratedRecovering = Drive<Subject<hierarchy::GeneratedRecovering>>;
-#[cfg(feature = "macros")]
 type PseudostatesGenerated = Drive<Subject<pseudostates::Generated>>;
-#[cfg(feature = "macros")]
 type CompositionGenerated = Drive<Subject<composition::Generated>>;
-#[cfg(feature = "macros")]
 type CompositionGeneratedRecovering = Drive<Subject<composition::GeneratedRecovering>>;
 
 type AwaitableFlatHandWritten = Drive<AwaitableSubject<flat::AwaitableHandWritten>>;
-#[cfg(feature = "macros")]
 type AwaitableFlatGenerated = Drive<AwaitableSubject<flat::AwaitableGenerated>>;
 type AwaitableHierarchyHandWritten =
     Drive<AwaitableSubject<hierarchy::AwaitableHandWritten<false>>>;
 type AwaitableHierarchyHandWrittenRecovering =
     Drive<AwaitableSubject<hierarchy::AwaitableHandWritten<true>>>;
-#[cfg(feature = "macros")]
 type AwaitableHierarchyGenerated = Drive<AwaitableSubject<hierarchy::AwaitableGenerated>>;
-#[cfg(feature = "macros")]
 type AwaitableHierarchyGeneratedRecovering =
     Drive<AwaitableSubject<hierarchy::AwaitableGeneratedRecovering>>;
-#[cfg(feature = "macros")]
 type AwaitablePseudostatesGenerated = Drive<AwaitableSubject<pseudostates::AwaitableGenerated>>;
-#[cfg(feature = "macros")]
 type AwaitableCompositionGenerated = Drive<AwaitableSubject<composition::AwaitableGenerated>>;
-#[cfg(feature = "macros")]
 type AwaitableCompositionGeneratedRecovering =
     Drive<AwaitableSubject<composition::AwaitableGeneratedRecovering>>;
 
@@ -96,34 +78,27 @@ prop_state_machine! {
     #[test]
     fn hierarchy_hand_written_recovering(sequential 1..40 => HierarchyHandWrittenRecovering);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn hierarchy_generated(sequential 1..40 => HierarchyGenerated);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn hierarchy_generated_recovering(sequential 1..40 => HierarchyGeneratedRecovering);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn flat_generated(sequential 1..40 => FlatGenerated);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn pseudostates_generated(sequential 1..40 => PseudostatesGenerated);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn composition_generated(sequential 1..40 => CompositionGenerated);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn composition_generated_recovering(sequential 1..40 => CompositionGeneratedRecovering);
 
     #[test]
     fn awaitable_flat_hand_written(sequential 1..40 => AwaitableFlatHandWritten);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn awaitable_flat_generated(sequential 1..40 => AwaitableFlatGenerated);
 
@@ -135,25 +110,20 @@ prop_state_machine! {
         sequential 1..40 => AwaitableHierarchyHandWrittenRecovering
     );
 
-    #[cfg(feature = "macros")]
     #[test]
     fn awaitable_hierarchy_generated(sequential 1..40 => AwaitableHierarchyGenerated);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn awaitable_hierarchy_generated_recovering(
         sequential 1..40 => AwaitableHierarchyGeneratedRecovering
     );
 
-    #[cfg(feature = "macros")]
     #[test]
     fn awaitable_pseudostates_generated(sequential 1..40 => AwaitablePseudostatesGenerated);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn awaitable_composition_generated(sequential 1..40 => AwaitableCompositionGenerated);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn awaitable_composition_generated_recovering(
         sequential 1..40 => AwaitableCompositionGeneratedRecovering
@@ -164,7 +134,6 @@ prop_state_machine! {
 
 type FlatHandWrittenTwin =
     Twin<Subject<flat::HandWritten>, AwaitableSubject<flat::AwaitableHandWritten>>;
-#[cfg(feature = "macros")]
 type FlatGeneratedTwin = Twin<Subject<flat::Generated>, AwaitableSubject<flat::AwaitableGenerated>>;
 type HierarchyHandWrittenTwin = Twin<
     Subject<hierarchy::HandWritten<false>>,
@@ -174,21 +143,16 @@ type HierarchyHandWrittenRecoveringTwin = Twin<
     Subject<hierarchy::HandWritten<true>>,
     AwaitableSubject<hierarchy::AwaitableHandWritten<true>>,
 >;
-#[cfg(feature = "macros")]
 type HierarchyGeneratedTwin =
     Twin<Subject<hierarchy::Generated>, AwaitableSubject<hierarchy::AwaitableGenerated>>;
-#[cfg(feature = "macros")]
 type PseudostatesGeneratedTwin =
     Twin<Subject<pseudostates::Generated>, AwaitableSubject<pseudostates::AwaitableGenerated>>;
-#[cfg(feature = "macros")]
 type CompositionGeneratedTwin =
     Twin<Subject<composition::Generated>, AwaitableSubject<composition::AwaitableGenerated>>;
-#[cfg(feature = "macros")]
 type CompositionGeneratedRecoveringTwin = Twin<
     Subject<composition::GeneratedRecovering>,
     AwaitableSubject<composition::AwaitableGeneratedRecovering>,
 >;
-#[cfg(feature = "macros")]
 type HierarchyGeneratedRecoveringTwin = Twin<
     Subject<hierarchy::GeneratedRecovering>,
     AwaitableSubject<hierarchy::AwaitableGeneratedRecovering>,
@@ -198,7 +162,6 @@ prop_state_machine! {
     #[test]
     fn equivalence_flat_hand_written(sequential 1..40 => FlatHandWrittenTwin);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn equivalence_flat_generated(sequential 1..40 => FlatGeneratedTwin);
 
@@ -210,25 +173,20 @@ prop_state_machine! {
         sequential 1..40 => HierarchyHandWrittenRecoveringTwin
     );
 
-    #[cfg(feature = "macros")]
     #[test]
     fn equivalence_hierarchy_generated(sequential 1..40 => HierarchyGeneratedTwin);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn equivalence_pseudostates_generated(sequential 1..40 => PseudostatesGeneratedTwin);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn equivalence_composition_generated(sequential 1..40 => CompositionGeneratedTwin);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn equivalence_composition_generated_recovering(
         sequential 1..40 => CompositionGeneratedRecoveringTwin
     );
 
-    #[cfg(feature = "macros")]
     #[test]
     fn equivalence_hierarchy_generated_recovering(
         sequential 1..40 => HierarchyGeneratedRecoveringTwin
@@ -238,26 +196,19 @@ prop_state_machine! {
 // MARK: Drop tests
 
 type FlatHandWrittenCut = Cut<flat::AwaitableHandWritten>;
-#[cfg(feature = "macros")]
 type FlatGeneratedCut = Cut<flat::AwaitableGenerated>;
 type HierarchyHandWrittenCut = Cut<hierarchy::AwaitableHandWritten<false>>;
 type HierarchyHandWrittenRecoveringCut = Cut<hierarchy::AwaitableHandWritten<true>>;
-#[cfg(feature = "macros")]
 type HierarchyGeneratedCut = Cut<hierarchy::AwaitableGenerated>;
-#[cfg(feature = "macros")]
 type HierarchyGeneratedRecoveringCut = Cut<hierarchy::AwaitableGeneratedRecovering>;
-#[cfg(feature = "macros")]
 type PseudostatesGeneratedCut = Cut<pseudostates::AwaitableGenerated>;
-#[cfg(feature = "macros")]
 type CompositionGeneratedCut = Cut<composition::AwaitableGenerated>;
-#[cfg(feature = "macros")]
 type CompositionGeneratedRecoveringCut = Cut<composition::AwaitableGeneratedRecovering>;
 
 prop_state_machine! {
     #[test]
     fn dropped_step_flat_hand_written(sequential 1..40 => FlatHandWrittenCut);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn dropped_step_flat_generated(sequential 1..40 => FlatGeneratedCut);
 
@@ -269,25 +220,20 @@ prop_state_machine! {
         sequential 1..40 => HierarchyHandWrittenRecoveringCut
     );
 
-    #[cfg(feature = "macros")]
     #[test]
     fn dropped_step_hierarchy_generated(sequential 1..40 => HierarchyGeneratedCut);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn dropped_step_pseudostates_generated(sequential 1..40 => PseudostatesGeneratedCut);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn dropped_step_composition_generated(sequential 1..40 => CompositionGeneratedCut);
 
-    #[cfg(feature = "macros")]
     #[test]
     fn dropped_step_composition_generated_recovering(
         sequential 1..40 => CompositionGeneratedRecoveringCut
     );
 
-    #[cfg(feature = "macros")]
     #[test]
     fn dropped_step_hierarchy_generated_recovering(
         sequential 1..40 => HierarchyGeneratedRecoveringCut

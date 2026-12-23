@@ -6,9 +6,10 @@
 //! library, so a test that compares an engine with the model checks the engine
 //! against a second reading of the rules.
 //!
-//! A test crate includes the model with `mod model;`. The module is a
-//! directory with a `mod.rs` file because a file in "tests/" next to the test
-//! crates would build as a test crate of its own.
+//! The property tests in "tests/properties/" use the model. They include it
+//! with `#[path]`. The module is a directory with a `mod.rs` file because a
+//! file in "tests/" next to the test crates would build as a test crate of its
+//! own.
 
 mod description;
 mod inconsistency;
@@ -20,9 +21,8 @@ mod vertex;
 pub use description::{
     Answer, Branch, Condition, Counting, Data, Destination, Event, Name, Reply, Rule, Target,
 };
-pub use inconsistency::Inconsistency;
 pub use interpreter::Model;
 pub use observation::{
     Active, Call, CallKind, Configuration, Failed, Failure, Rejection, Response, Step, Termination,
 };
-pub use vertex::{Child, Description, History, HistoryKind, Vertex, VertexKind};
+pub use vertex::{Description, HistoryKind, Vertex, VertexKind};
