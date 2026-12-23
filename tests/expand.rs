@@ -27,19 +27,33 @@ const PASS_DIRECTORY: &str = "tests/expand/pass";
 /// every change of the generator more expensive to review.
 const PASS_INPUTS: [&str; 5] = ["flat", "hierarchy", "composition", "awaitable", "event"];
 
+/// The environment variable that turns incremental compilation on or off.
+///
+/// The number of errors in the last line of a failure snapshot changes with
+/// incremental compilation: the compiler counts some duplicate errors only in
+/// an incremental build. Local builds are incremental by default, and the CI
+/// builds are not. Thus the suite turns incremental compilation off for each
+/// build, and the snapshots are the same in each environment.
+const INCREMENTAL_ENV: (&str, &str) = ("CARGO_INCREMENTAL", "0");
+
 /// One test function runs both groups, because each group builds a project
 /// with the dependencies of this crate in the target directory. Two test
 /// functions would build in parallel in the same directory.
 #[test]
 fn expansions_match_their_snapshots() {
+    let (key, value) = INCREMENTAL_ENV;
+
     tryexpand::expand([format!("{PASS_DIRECTORY}/*.rs")])
+        .env(key, value)
         .and_check()
         .expect_pass();
 
     // The compiler checks the failing inputs, and an expansion alone does not
     // show the errors of the compiler, such as an error about a missing impl
     // that follows from an error of a macro.
-    tryexpand::check(["tests/expand/fail/*.rs"]).expect_fail();
+    tryexpand::check(["tests/expand/fail/*.rs"])
+        .env(key, value)
+        .expect_fail();
 }
 
 #[test]
