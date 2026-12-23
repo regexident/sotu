@@ -1,0 +1,14 @@
+error[E0271]: type mismatch resolving `<Door as Machine>::ExitPoint == Other`
+  --> /tests/expand/fail/exit_point_of_another_machine.rs:26:42
+   |
+26 |             Input::Open(_) => Transition(Target::exit(Other::Closed)),
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^ type mismatch resolving `<Door as Machine>::ExitPoint == Other`
+   |
+note: expected this to be `Other`
+  --> /tests/expand/fail/exit_point_of_another_machine.rs:21:77
+   |
+21 | #[state_machine(initial = State::Closed, event = event: Input, exit_point = Exit)]
+   |                                                                             ^^^^
+
+For more information about this error, try `rustc --explain E0271`.
+error: could not compile `<CRATE>` (bin "<BIN>") due to 1 previous error

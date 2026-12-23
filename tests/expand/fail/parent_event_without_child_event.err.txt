@@ -16,9 +16,9 @@ note: required for `door::Input` to implement `SubEvent<Input>`
    |              ^^^^^
    = note: required for `Probe` to implement `EventMap<Input, door::Input>`
 note: required by a bound in `sotu::submachine::blocking::Binding::Events`
-  --> /src/submachine/blocking.rs:49:18
+  --> /src/submachine/blocking.rs:53:18
    |
-49 |     type Events: EventMap<P::Event, <Self::Child as Machine>::Event>;
+53 |     type Events: EventMap<P::Event, <Self::Child as Machine>::Event>;
    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Binding::Events`
    = note: this error originates in the derive macro `Event` (in Nightly builds, run with -Z macro-backtrace for more info)
 

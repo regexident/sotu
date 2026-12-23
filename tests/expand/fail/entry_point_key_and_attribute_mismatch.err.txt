@@ -1,0 +1,19 @@
+error: The key `entry_point` needs a function with the attribute `#[entry_point]`. Add the attribute to a function of the block, or remove the key.
+  --> /tests/expand/fail/entry_point_key_and_attribute_mismatch.rs:20:68
+   |
+20 |     #[state_machine(initial = State::Closed, event = event: Input, entry_point = Entry)]
+   |                                                                    ^^^^^^^^^^^
+
+error: The attribute `entry_point` needs the key `entry_point`. Add `entry_point = Type` to `#[state_machine]`, or remove this attribute.
+  --> /tests/expand/fail/entry_point_key_and_attribute_mismatch.rs:46:9
+   |
+46 |         #[entry_point]
+   |         ^^^^^^^^^^^^^^
+
+error: A machine has one entry point function. Remove this attribute, or the attribute `#[entry_point]` of the other function.
+  --> /tests/expand/fail/entry_point_key_and_attribute_mismatch.rs:77:9
+   |
+77 |         #[entry_point]
+   |         ^^^^^^^^^^^^^^
+
+error: could not compile `<CRATE>` (bin "<BIN>") due to 3 previous errors
