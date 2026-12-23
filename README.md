@@ -1,1 +1,104 @@
 # SOTU – State of the Union
+
+## Submachine states
+
+A submachine state runs a child machine. The child is a machine in its own right, and it never sees its parent. The parent keeps the child in a field of the type `Submachine<C>`. The field holds the data, the configuration and the history of the child. The variant of the submachine state in the `State` type of the parent is a unit variant. To read the state of the child, call `state()` on the field.
+
+A child that has exit points needs a continuation. The continuation is a function without receiver that maps an exit point of the child to a target of the parent. It cannot fail and it reads no state. To decide at run time, map the exit point to a choice. If the continuation maps an exit point to the terminate pseudostate, the child and the submachine state exit, and the machine ends without further exit behaviors.
+
+`Submachine::discard` drops the configuration of the child without exit behaviors and keeps its history. `Submachine::reset` drops the configuration and the history. The documentation of the module `sotu::submachine` has the full rules.
+
+The valve in this example leaves through the exit point `Closed`. The continuation `after_valve` maps this exit point to the state `Idle` of the plant:
+
+```rust
+use sotu::prelude::*;
+use sotu::Submachine;
+
+mod valve {
+    use sotu::prelude::*;
+
+    pub struct Turn;
+
+    #[derive(Event)]
+    pub enum Knob {
+        Turn(Turn),
+    }
+
+    pub enum Exit {
+        Closed,
+    }
+
+    #[derive(Default)]
+    pub struct Valve;
+
+    #[state_machine(initial = State::Shut, exit_point = Exit, derive(Debug, PartialEq))]
+    impl Valve {
+        #[state]
+        fn shut(event: &Knob) -> Outcome<Self> {
+            match event {
+                Knob::Turn(_) => Transition(State::Open.into()),
+            }
+        }
+
+        #[state]
+        fn open(event: &Knob) -> Outcome<Self> {
+            match event {
+                Knob::Turn(_) => Transition(Target::exit(Exit::Closed)),
+            }
+        }
+    }
+}
+
+pub struct Start;
+
+#[derive(Event)]
+pub enum Signal {
+    Start(Start),
+    Turn(valve::Turn),
+}
+
+pub struct Plant {
+    valve: Submachine<valve::Valve>,
+}
+
+#[state_machine(initial = State::Idle, derive(Debug, PartialEq))]
+impl Plant {
+    #[state]
+    fn idle(event: &Signal) -> Outcome<Self> {
+        match event {
+            Signal::Start(_) => Transition(State::running()),
+            Signal::Turn(_) => Unhandled,
+        }
+    }
+
+    #[submachine_state(machine = valve::Valve, field = valve, exit_point = after_valve)]
+    fn running() -> Outcome<Self> {
+        Unhandled
+    }
+
+    fn after_valve(exit_point: valve::Exit) -> Target<Self> {
+        match exit_point {
+            valve::Exit::Closed => State::Idle.into(),
+        }
+    }
+}
+
+fn main() {
+    let valve = Submachine::new(valve::Valve);
+    let mut plant = Plant { valve }.state_machine().init(&mut ());
+
+    let response = plant.handle(Signal::Start(Start), &mut ());
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(plant.state(), Some(&State::Running));
+    assert_eq!(plant.valve.state(), Some(&valve::State::Shut));
+
+    let response = plant.handle(Signal::Turn(valve::Turn), &mut ());
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(plant.valve.state(), Some(&valve::State::Open));
+
+    let response = plant.handle(Signal::Turn(valve::Turn), &mut ());
+    assert!(matches!(response, Ok(Response::Transitioned)));
+    assert_eq!(plant.state(), Some(&State::Idle));
+    assert_eq!(plant.valve.state(), None);
+}
+```

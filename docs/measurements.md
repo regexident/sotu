@@ -10,6 +10,8 @@ The benchmark `history/6_events`, the sizes of the samples `history` and `histor
 
 The numbers in the section "Submachine states" were taken at revision `58f3dba01570076467b64c4b53e092617b43d8cf`. The working tree had no uncommitted change. The date is 2026-12-20. That section also has the output of `scripts/size-report.sh` and of `scripts/expansion-report.sh` at that revision.
 
+The sizes in the section "Binary size of the current revision" were taken at revision `00794e543c82f04730c42759c9e21a62c4b1d9e5`. The working tree had no uncommitted change. The date is 2026-12-22. Use them as the baseline for the binary size, because the size tables of the earlier sections come from older revisions.
+
 The expansion sizes of the flat machines in the section "Expansion size" are from revision `43067c58772309245029805c15a02c2e920b4b53` and were not taken again. The macro changed after that revision, so run `scripts/expansion-report.sh` again before you use them as a baseline.
 
 ## Machine and tools
@@ -197,7 +199,7 @@ submachine                 66        0        0        2        1
 
 The sample `submachine` is a machine with the states `Idle` and `Running`, and `Running` runs a child with two states. It has 66 bytes of code, which is 14 bytes more than `flat`. The wrapper has 2 bytes and the `State` type has 1 byte. The disassembly of the entry function shows one function that calls no other function of the sample, so the compiler inlined the engine and the child. The behaviors of the sample do nothing. A machine with real behaviors in the child and in the parent can need more code.
 
-The other rows differ from the rows of the earlier sections, because they come from a later revision. For example `flat_fallible` has 52 bytes here. The report compares the samples of one run only.
+The other rows differ from the rows of the earlier sections, because they come from a later revision. For example `flat_fallible` has 52 bytes here. The report compares the samples of one run only. The section "Binary size of the current revision" has the sizes of a later revision.
 
 ### Expansion size
 
@@ -226,3 +228,39 @@ The cost of one more submachine state is 74 lines of the expansion between 4 and
 A simple state of the flat samples costs 2 generated lines. A submachine state costs 68 generated lines. All submachine samples have the same child of two states, so the sample `submachines_1` has 461 lines for one submachine state and the child.
 
 The line counts of the flat machines in this run are 115, 122, 136, 164 and 220 lines for 1, 2, 4, 8 and 16 states. They differ from the table in "Expansion size" because the macro changed after that table, and the cost of 7 lines and 2 generated lines for each state did not change.
+
+## Binary size of the current revision
+
+The command is the one of "Binary size". The numbers come from the revision `00794e543c82f04730c42759c9e21a62c4b1d9e5` and from the machine of "Machine and tools". The working tree had no uncommitted change. The date is 2026-12-22. Nothing was optimized. The benchmarks and the expansion sizes of the section "Submachine states" were not taken again at this revision.
+
+Output of `bash scripts/size-report.sh`:
+
+```plain
+Sizes in bytes for thumbv7em-none-eabihf
+(opt-level s, fat LTO, one codegen unit, panic abort)
+
+sample                   text   rodata      ram  wrapper    state
+flat                       52        0        0        2        1
+flat_fallible              52        0        0        2        1
+hierarchy                 778       12        0        2        1
+awaitable_hierarchy      4118       12        0        2        1
+history                  1146       12        0        3        1
+history_none              788        0        0        2        1
+submachine                108        0        0        3        1
+```
+
+The sample `submachine` is the machine of the section "Submachine states": `Idle` and `Running`, and `Running` runs a child with two states. The parent keeps the child in a field of the type `Submachine<Valve>`, and the variant of `Running` in the type `State` of the parent is a unit variant. The wrapper has 3 bytes. This is 1 byte more than the wrapper of `flat`, because the wrapper holds the field of the child, and the field holds the configuration of the child. The `State` type has 1 byte.
+
+The table gives `text` at the revision `58f3dba01570076467b64c4b53e092617b43d8cf` of the section "Submachine states" and at the revision of this section:
+
+| Sample | Earlier revision | This revision | Difference |
+| --- | --- | --- | --- |
+| `flat` | 52 | 52 | 0 |
+| `flat_fallible` | 52 | 52 | 0 |
+| `hierarchy` | 792 | 778 | -14 (-1.8 percent) |
+| `awaitable_hierarchy` | 4048 | 4118 | 70 (1.7 percent) |
+| `history` | 1158 | 1146 | -12 (-1.0 percent) |
+| `history_none` | 802 | 788 | -14 (-1.7 percent) |
+| `submachine` | 66 | 108 | 42 (63.6 percent) |
+
+The sizes of `rodata`, `ram` and `state` did not change in any sample. The `wrapper` of `submachine` changed from 2 to 3 bytes, and the `wrapper` of the other samples did not change. The report does not tell which part of the code causes the other differences.
