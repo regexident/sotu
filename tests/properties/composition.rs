@@ -66,6 +66,9 @@
 //! The handlers and the completion functions choose their answer from the kind
 //! and the guard bits of the event. The cases of the guard bits are in
 //! "description.rs".
+//!
+//! The tests in "reach.rs" show that the random sequences of the property tests
+//! reach each exit case of the fixture.
 
 mod awaitable_gadget;
 mod awaitable_generated;
@@ -76,6 +79,8 @@ mod gadget;
 mod generated;
 mod mini;
 mod nest;
+#[cfg(test)]
+mod reach;
 
 pub(crate) use awaitable_generated::plain::Parent as AwaitableGenerated;
 pub(crate) use awaitable_generated::recovering::Parent as AwaitableGeneratedRecovering;
