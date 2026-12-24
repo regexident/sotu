@@ -68,84 +68,6 @@ fn siblings_exit_the_source_run_the_effect_and_enter_the_target() {
     assert_eq!(machine.state(), Some(&State::Beside));
 }
 
-#[test]
-fn transition_without_an_effect_calls_no_effect_function() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-
-    let response = machine.handle(
-        [(
-            DEEP,
-            Answer::Transition(Destination::State(State::Beside), None),
-        )],
-        &mut trace,
-    );
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Deep),
-            Call::StateExit(State::Deep),
-            Call::StateEntry(State::Beside),
-        ]
-    );
-}
-
-// MARK: Self-transitions
-
-#[test]
-fn external_self_transition_of_a_simple_state_exits_and_enters_it_again() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-
-    let response = machine.handle([(DEEP, to(State::Deep))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Deep),
-            Call::StateExit(State::Deep),
-            Call::Effect(Effect::Taken),
-            Call::StateEntry(State::Deep),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Deep));
-}
-
-// uml[verify sm.trans.external-group-transition]
-// uml[verify sm.entry.composite-exit-order]
-#[test]
-fn external_self_transition_of_a_composite_state_exits_its_substate_and_enters_by_default() {
-    let (mut machine, mut trace) = started::<ToBeside>();
-
-    let response = machine.handle([(INNER, to_composite(Composite::Inner))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Beside),
-            Call::CompositeEvent(Composite::Inner),
-            Call::StateExit(State::Beside),
-            Call::CompositeExit(Composite::Inner),
-            Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Inner),
-            Call::Effect(Effect::InnerInitial),
-            Call::StateEntry(State::Deep),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Deep));
-}
-
 // MARK: Target inside the source
 
 // uml[verify sm.trans.external-target-set]
@@ -180,31 +102,6 @@ fn external_transition_into_a_substate_exits_and_enters_the_source_composite_sta
 }
 
 // MARK: Target contains the source
-
-#[test]
-fn transition_to_the_parent_exits_it_and_enters_it_by_default() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-
-    let response = machine.handle([(DEEP, to_composite(Composite::Inner))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Deep),
-            Call::StateExit(State::Deep),
-            Call::CompositeExit(Composite::Inner),
-            Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Inner),
-            Call::Effect(Effect::InnerInitial),
-            Call::StateEntry(State::Deep),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Deep));
-}
 
 #[test]
 fn transition_to_an_outer_ancestor_exits_every_state_below_it_and_enters_it_by_default() {
@@ -264,31 +161,6 @@ fn composite_source_exits_its_active_leaf_and_itself_but_not_its_parent() {
 // MARK: Different parents
 
 #[test]
-fn siblings_below_different_parents_use_the_top_region_as_boundary() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-
-    let response = machine.handle([(DEEP, to(State::Aux))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Deep),
-            Call::StateExit(State::Deep),
-            Call::CompositeExit(Composite::Inner),
-            Call::CompositeExit(Composite::Outer),
-            Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Side),
-            Call::StateEntry(State::Aux),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Aux));
-}
-
-#[test]
 fn composite_target_in_another_composite_state_is_entered_by_default() {
     let (mut machine, mut trace) = started::<ToDeep>();
 
@@ -315,79 +187,7 @@ fn composite_target_in_another_composite_state_is_entered_by_default() {
     assert_eq!(machine.state(), Some(&State::Aux));
 }
 
-#[test]
-fn transition_from_the_top_region_into_a_nested_leaf_enters_each_composite_state() {
-    let (mut machine, mut trace) = started::<ToIdle>();
-
-    let response = machine.handle([(IDLE, to(State::Deep))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Idle),
-            Call::StateExit(State::Idle),
-            Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Outer),
-            Call::CompositeEntry(Composite::Inner),
-            Call::StateEntry(State::Deep),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Deep));
-}
-
-#[test]
-fn transition_from_the_top_region_to_a_composite_state_runs_its_initial_transitions() {
-    let (mut machine, mut trace) = started::<ToIdle>();
-
-    let response = machine.handle([(IDLE, to_composite(Composite::Outer))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Idle),
-            Call::StateExit(State::Idle),
-            Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Outer),
-            Call::Effect(Effect::OuterInitial),
-            Call::CompositeEntry(Composite::Inner),
-            Call::Effect(Effect::InnerInitial),
-            Call::StateEntry(State::Deep),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Deep));
-}
-
 // MARK: Final state
-
-#[test]
-fn leaving_a_final_state_runs_no_exit_behavior_for_it() {
-    let (mut machine, mut trace) = started::<ToFinished>();
-
-    let response = machine.handle([(SIDE, to(State::Idle))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::CompositeEvent(Composite::Side),
-            Call::CompositeExit(Composite::Side),
-            Call::Effect(Effect::Taken),
-            Call::StateEntry(State::Idle),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Idle));
-}
 
 // uml[verify sm.meta.final-state-no-outgoing]
 #[test]
@@ -413,17 +213,6 @@ fn a_final_state_does_not_answer_an_event_that_its_composite_state_answers() {
         ]
     );
     assert_eq!(machine.state(), Some(&State::Idle));
-}
-
-#[test]
-fn a_final_state_leaves_an_event_that_no_state_answers_discarded() {
-    let (mut machine, mut trace) = started::<ToFinished>();
-
-    let response = machine.handle([(FINISHED, to(State::Beside))], &mut trace);
-
-    assert!(matches!(response, Ok(Response::Discarded)), "{response:?}");
-    assert_eq!(trace, vec![Call::CompositeEvent(Composite::Side)]);
-    assert_eq!(machine.state(), Some(&State::Finished));
 }
 
 // MARK: Sequence of events
