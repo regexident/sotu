@@ -46,6 +46,8 @@ use sotu::{
     CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, StateKind, StateNode, Target,
 };
 
+pub(super) mod data;
+
 /// One call of a behavior of the machine.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(super) enum Call {
