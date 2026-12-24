@@ -9,5 +9,6 @@
 //! Some scenarios test what a release build does after a logic error that a
 //! debug build reports with an assertion. They run only with `--release`.
 
+mod awaitable;
 mod blocking;
 mod machine;
