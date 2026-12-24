@@ -15,6 +15,8 @@ use crate::machine::{
 };
 
 mod data;
+mod history_data;
+mod reset_submachines;
 
 /// Appends `call` to the trace, suspends as often as the test asks, and then
 /// fails if the machine is set to fail on `call`.
