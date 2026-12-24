@@ -47,6 +47,7 @@ use sotu::{
 };
 
 pub(super) mod data;
+pub(super) mod history_data;
 
 /// One call of a behavior of the machine.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
