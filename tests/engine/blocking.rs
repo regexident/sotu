@@ -1,11 +1,13 @@
 //! The scenarios with the blocking driver.
 
-use sotu::Never;
 use sotu::blocking::{InitFailure, StateMachine, Uninitialized};
 
-use crate::machine::{Call, Rig, Scenario, take_records};
+use start::{init, started};
 
 mod rig;
+
+#[path = "start.rs"]
+mod start;
 
 #[path = "scenarios/choice.rs"]
 mod choice;
@@ -69,25 +71,3 @@ mod termination;
 mod transitions;
 #[path = "scenarios/unsupported.rs"]
 mod unsupported;
-
-/// Initializes a machine that cannot fail and returns it with its trace.
-fn init<S: Scenario>() -> (StateMachine<Rig<S, Never>>, Vec<Call>) {
-    // The log of the records belongs to the thread, which can have run an
-    // earlier test.
-    drop(take_records());
-
-    let mut trace = Vec::new();
-    let machine = Uninitialized::new(Rig::new()).init(&mut trace);
-
-    (machine, trace)
-}
-
-/// Initializes a machine that cannot fail and returns it with an empty trace,
-/// so that the trace of a test starts with its first event.
-fn started<S: Scenario>() -> (StateMachine<Rig<S, Never>>, Vec<Call>) {
-    let (machine, mut trace) = init::<S>();
-
-    trace.clear();
-
-    (machine, trace)
-}
