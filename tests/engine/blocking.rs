@@ -5,6 +5,8 @@ use sotu::blocking::{InitFailure, StateMachine, Uninitialized};
 
 use crate::machine::{Call, Rig, Scenario, take_records};
 
+mod rig;
+
 #[path = "scenarios/choice.rs"]
 mod choice;
 #[path = "scenarios/choice_chains.rs"]
