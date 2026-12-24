@@ -13,13 +13,15 @@ use core::task::{Context, Poll, Waker};
 use std::vec;
 use std::vec::Vec;
 
+use sotu::awaitable::{StateMachine, Uninitialized};
+use sotu::{Failed, Failure, Never, Rejection, Response, Target};
+
 use super::pending::{block_on, poll_counting, set_suspensions};
-use super::rig::{
+use super::{deep_to_beside, started_in_deep};
+use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, RigError, Scenario,
     State, ToDeep, ToShallow, take_records,
 };
-use crate::awaitable::{StateMachine, Uninitialized};
-use crate::{Failed, Failure, Never, Rejection, Response, Target};
 
 type Machine = StateMachine<Rig<ToDeep, Never>>;
 
@@ -43,14 +45,6 @@ const SHALLOW_TO_AUX_CALLS: [Call; 6] = [
     Call::StateEntry(State::Aux),
 ];
 
-/// The event that moves `Deep` to `Beside` with an effect.
-fn deep_to_beside() -> [(Node, Answer); 1] {
-    [(
-        Node::State(State::Deep),
-        Answer::Transition(Destination::State(State::Beside), Some(Effect::Taken)),
-    )]
-}
-
 /// The calls of the initial transition of the machine, in order.
 const INITIAL_CALLS: [Call; 4] = [
     Call::Effect(Effect::Start),
@@ -58,16 +52,6 @@ const INITIAL_CALLS: [Call; 4] = [
     Call::CompositeEntry(Composite::Inner),
     Call::StateEntry(State::Deep),
 ];
-
-/// Returns a machine in `Deep` that never suspended, with an empty trace.
-fn started() -> (Machine, Vec<Call>) {
-    let mut trace = Vec::new();
-    let machine = block_on(0, Uninitialized::new(Rig::new()).init(&mut trace));
-
-    trace.clear();
-
-    (machine, trace)
-}
 
 /// Returns a machine in `Shallow` with an empty trace. The machine ran no
 /// behavior.
@@ -191,7 +175,7 @@ fn handle_that_is_polled_to_the_end_leaves_the_machine_unpoisoned() {
 // sotu[verify lifecycle.poison]
 #[test]
 fn poisoned_machine_returns_the_event_and_runs_no_behavior_until_reset() {
-    let (mut machine, mut trace) = started();
+    let (mut machine, mut trace) = started_in_deep();
 
     set_suspensions(1);
     drop_after(machine.handle(deep_to_beside(), &mut trace), 2);
@@ -244,7 +228,7 @@ fn poisoned_machine_returns_the_event_and_runs_no_behavior_until_reset() {
 
 #[test]
 fn handle_that_is_dropped_before_its_first_poll_changes_nothing() {
-    let (mut machine, mut trace) = started();
+    let (mut machine, mut trace) = started_in_deep();
 
     set_suspensions(1);
     drop(machine.handle(deep_to_beside(), &mut trace));
@@ -426,7 +410,7 @@ fn dropping_handle_inside_the_recovery_segment_poisons_the_machine() {
 #[test]
 fn dropping_reset_at_each_suspension_point_poisons_the_machine_until_a_second_reset() {
     for polls in 1..=INITIAL_CALLS.len() {
-        let (mut machine, mut trace) = started();
+        let (mut machine, mut trace) = started_in_deep();
 
         set_suspensions(1);
         drop_after(machine.reset(&mut trace), polls);
@@ -510,7 +494,7 @@ fn dropping_reset_of_a_terminated_machine_poisons_it_until_a_second_reset() {
 #[test]
 fn dropping_reset_of_a_poisoned_machine_leaves_it_poisoned_until_a_second_reset() {
     for polls in 1..=INITIAL_CALLS.len() {
-        let (mut machine, mut trace) = started();
+        let (mut machine, mut trace) = started_in_deep();
 
         set_suspensions(1);
         drop_after(machine.handle(deep_to_beside(), &mut trace), 1);

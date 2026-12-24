@@ -7,11 +7,7 @@
 //! once for each number of suspensions of a behavior call: one module where
 //! behaviors never suspend, and one module where each behavior call suspends
 //! once. A scenario has the same expected trace in both modules.
-//!
-//! The file `dropped` tests the steps whose future is dropped.
 
-#[path = "../../tests/engine/awaitable/dropped.rs"]
-mod dropped;
 #[path = "../../tests/engine/awaitable/pending.rs"]
 mod pending;
 mod rig;

@@ -11,10 +11,11 @@ use core::task::{Context, Poll, Waker};
 use std::vec;
 use std::vec::Vec;
 
-use sotu::awaitable::{StateMachine, Uninitialized};
+use sotu::awaitable::Uninitialized;
 use sotu::{Failure, Never, Response, Target};
 
 use super::pending::{block_on, poll_counting, set_suspensions};
+use super::{deep_to_beside, started_in_deep};
 use crate::machine::{
     Answer, Call, Choice, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario,
     State, ToDeep,
@@ -22,25 +23,6 @@ use crate::machine::{
 
 const DEEP: Node = Node::State(State::Deep);
 const BESIDE: Node = Node::State(State::Beside);
-
-/// The event that moves the active leaf `Deep` to `Beside` with an effect.
-fn deep_to_beside() -> [(Node, Answer); 1] {
-    [(
-        DEEP,
-        Answer::Transition(Destination::State(State::Beside), Some(Effect::Taken)),
-    )]
-}
-
-/// Initializes a machine that never suspends and returns it in `Deep` with an
-/// empty trace.
-fn started() -> (StateMachine<Rig<ToDeep, Never>>, Vec<Call>) {
-    let mut trace = Vec::new();
-    let machine = block_on(0, Uninitialized::new(Rig::new()).init(&mut trace));
-
-    trace.clear();
-
-    (machine, trace)
-}
 
 #[test]
 fn behavior_that_suspends_three_times_is_called_once_during_init() {
@@ -67,7 +49,7 @@ fn behavior_that_suspends_three_times_is_called_once_during_init() {
 
 #[test]
 fn behavior_that_suspends_three_times_is_called_once_during_a_transition() {
-    let (mut machine, mut trace) = started();
+    let (mut machine, mut trace) = started_in_deep();
 
     set_suspensions(3);
 
@@ -144,7 +126,7 @@ fn choice_function_that_suspends_three_times_is_called_once_and_its_target_runs_
 
 #[test]
 fn step_of_behaviors_that_never_suspend_completes_in_the_first_poll() {
-    let (mut machine, mut trace) = started();
+    let (mut machine, mut trace) = started_in_deep();
 
     set_suspensions(0);
 
@@ -162,7 +144,7 @@ fn step_of_behaviors_that_never_suspend_completes_in_the_first_poll() {
 // uml[verify sm.trans.traversal-duration]
 #[test]
 fn traversal_takes_as_many_polls_as_its_behaviors_suspend() {
-    let (mut machine, mut trace) = started();
+    let (mut machine, mut trace) = started_in_deep();
 
     set_suspensions(2);
 
@@ -207,7 +189,7 @@ fn traversal_takes_as_many_polls_as_its_behaviors_suspend() {
 // uml[verify sm.evt.interruption-permitted]
 #[test]
 fn suspended_step_resumes_and_completes_before_the_next_event_runs() {
-    let (mut machine, mut trace) = started();
+    let (mut machine, mut trace) = started_in_deep();
 
     set_suspensions(1);
 
