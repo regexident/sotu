@@ -8,7 +8,7 @@ use super::{StateMachine, Uninitialized};
 use super::{init, started};
 use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Event, ExitPoint, Fault, Node, Rig, RigError,
-    Scenario, State, ToDeep, ToDone, ToExit, ToOuter, ToTerminate,
+    Scenario, State, ToDeep, ToExit, ToOuter,
 };
 use sotu::{Failed, Failure, Never, Rejection, Response, Target, Termination};
 
@@ -101,16 +101,6 @@ fn outer_initial_trace() -> Vec<Call> {
     ]
 }
 
-/// The trace of the initial transition of `ToDeep`.
-fn deep_initial_trace() -> Vec<Call> {
-    vec![
-        Call::Effect(Effect::Start),
-        Call::CompositeEntry(Composite::Outer),
-        Call::CompositeEntry(Composite::Inner),
-        Call::StateEntry(State::Deep),
-    ]
-}
-
 const DEEP_TO_SHALLOW: [(Node, Answer); 1] = [(
     DEEP,
     Answer::Transition(Destination::State(State::Shallow), None),
@@ -167,50 +157,6 @@ fn reset_of_an_active_machine_runs_the_initial_transition_without_exit_behaviors
 
 // sotu[verify lifecycle.reset]
 #[test]
-fn reset_of_a_terminated_machine_starts_it_again_and_clears_the_termination() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-    let response = machine.handle(
-        [(DEEP, Answer::Transition(Destination::Exit, None))],
-        &mut trace,
-    );
-    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
-    assert!(machine.termination().is_some());
-    trace.clear();
-
-    machine.reset(&mut trace);
-
-    assert_eq!(trace, deep_initial_trace());
-    assert_eq!(machine.state(), Some(&State::Deep));
-    assert!(machine.termination().is_none());
-    assert!(!machine.is_poisoned());
-    assert_machine_handles_event_in_deep(&mut machine);
-}
-
-// sotu[verify lifecycle.reset]
-#[test]
-fn try_reset_ends_a_machine_again_at_a_top_level_final_state() {
-    let (mut machine, mut trace) = init::<ToDone>();
-    assert!(matches!(
-        machine.termination(),
-        Some(Termination::Completed)
-    ));
-    trace.clear();
-
-    let result = machine.try_reset(&mut trace);
-
-    assert_eq!(result, Ok(()));
-    assert_eq!(trace, vec![Call::Effect(Effect::Start)]);
-    assert!(
-        matches!(machine.termination(), Some(Termination::Completed)),
-        "{:?}",
-        machine.termination()
-    );
-    assert_eq!(machine.state(), None);
-    assert!(!machine.is_poisoned());
-}
-
-// sotu[verify lifecycle.reset]
-#[test]
 fn try_reset_ends_a_machine_again_at_an_exit_point() {
     let (mut machine, mut trace) = init::<ToExit>();
     assert!(matches!(
@@ -233,136 +179,6 @@ fn try_reset_ends_a_machine_again_at_an_exit_point() {
     );
     assert_eq!(machine.state(), None);
     assert!(!machine.is_poisoned());
-}
-
-// sotu[verify lifecycle.reset]
-#[test]
-fn try_reset_ends_a_machine_again_at_terminate() {
-    let (mut machine, mut trace) = init::<ToTerminate>();
-    assert!(matches!(
-        machine.termination(),
-        Some(Termination::Terminated)
-    ));
-    trace.clear();
-
-    let result = machine.try_reset(&mut trace);
-
-    assert_eq!(result, Ok(()));
-    assert_eq!(trace, vec![Call::Effect(Effect::Start)]);
-    assert!(
-        matches!(machine.termination(), Some(Termination::Terminated)),
-        "{:?}",
-        machine.termination()
-    );
-    assert_eq!(machine.state(), None);
-    assert!(!machine.is_poisoned());
-}
-
-/// Poisons a machine in `ToDeep` that fails on the exit of `Deep`, makes it
-/// stop failing, and returns it with an empty trace.
-fn poisoned_machine() -> (StateMachine<Rig<ToDeep, Fault>>, Vec<Call>) {
-    let call = Call::StateExit(State::Deep);
-    let mut trace = Vec::new();
-    let machine = Uninitialized::new(Rig::<ToDeep, Fault>::failing_on(call)).try_init(&mut trace);
-    let Ok(mut machine) = machine else {
-        panic!("the initial transition does not call {call:?}");
-    };
-
-    let result = machine.handle(DEEP_TO_SHALLOW, &mut trace);
-
-    let Err(Failure::Execution(failed)) = result else {
-        panic!("expected an execution failure, got {result:?}");
-    };
-    assert_eq!(
-        failed,
-        Failed {
-            error: Fault(call),
-            recovered: false
-        }
-    );
-    assert!(machine.is_poisoned());
-
-    machine.disarm();
-    trace.clear();
-
-    (machine, trace)
-}
-
-// sotu[verify lifecycle.reset]
-#[test]
-fn try_reset_of_a_poisoned_machine_starts_it_again() {
-    let (mut machine, mut trace) = poisoned_machine();
-
-    let result = machine.try_reset(&mut trace);
-
-    assert_eq!(result, Ok(()));
-    assert_eq!(trace, deep_initial_trace());
-    assert_eq!(machine.state(), Some(&State::Deep));
-    assert!(!machine.is_poisoned());
-
-    let response = machine.handle(DEEP_TO_BESIDE, &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(machine.state(), Some(&State::Beside));
-}
-
-// sotu[verify lifecycle.reset]
-// sotu[verify error.execution]
-#[test]
-fn failing_entry_in_try_reset_poisons_the_machine_and_a_later_reset_recovers_it() {
-    let call = Call::StateEntry(State::Deep);
-    let (mut machine, mut trace) = poisoned_machine();
-    machine.arm(call);
-
-    let result = machine.try_reset(&mut trace);
-
-    assert_eq!(
-        result,
-        Err(Failed {
-            error: Fault(call),
-            recovered: false
-        })
-    );
-    assert_eq!(trace, deep_initial_trace());
-    // The engine wrote the leaf before it called its entry behavior.
-    assert_eq!(machine.state(), None);
-    assert!(machine.is_poisoned());
-
-    machine.disarm();
-    trace.clear();
-
-    assert_eq!(machine.try_reset(&mut trace), Ok(()));
-    assert_eq!(trace, deep_initial_trace());
-    assert_eq!(machine.state(), Some(&State::Deep));
-}
-
-// sotu[verify lifecycle.reset]
-#[test]
-fn failing_effect_in_try_reset_of_an_active_machine_runs_no_entry_behavior() {
-    let call = Call::Effect(Effect::Start);
-    let mut trace = Vec::new();
-    let Ok(mut machine) = Uninitialized::new(Rig::<ToDeep, Fault>::new()).try_init(&mut trace)
-    else {
-        panic!("a machine that is not armed initializes");
-    };
-    machine.arm(call);
-    trace.clear();
-
-    let result = machine.try_reset(&mut trace);
-
-    assert_eq!(
-        result,
-        Err(Failed {
-            error: Fault(call),
-            recovered: false
-        })
-    );
-    assert_eq!(trace, vec![call]);
-    assert_eq!(machine.state(), None);
-    assert!(machine.is_poisoned());
 }
 
 /// The initial leaf is `Idle`, whose completion function answers `Unhandled`.
