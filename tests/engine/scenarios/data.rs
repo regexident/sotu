@@ -1,129 +1,15 @@
 //! Tests of the data that a simple state holds in its variant.
 //!
-//! The machine in this file has two states. `Idle` holds no data. `Counting`
-//! holds a [`Counter`], whose destructor appends the record [`Record::Dropped`]
-//! to the log that every behavior of the machine writes to. The log therefore
-//! shows the moment at which the data dies, relative to the behaviors.
+//! The machine of these tests is in [`crate::machine::data`].
 
-use core::cell::RefCell;
 use std::rc::Rc;
 use std::vec;
-use std::vec::Vec;
+
+use sotu::blocking::Behavior;
+use sotu::{Failed, Failure, Never, Outcome, Response, Target, Termination};
 
 use super::{StateMachine, Uninitialized};
-use sotu::blocking::Behavior;
-use sotu::{
-    Failed, Failure, Machine, Never, Outcome, Response, StateKind, StateNode, Target, Termination,
-};
-
-type Log = Rc<RefCell<Vec<Record>>>;
-
-/// One call of a behavior or one drop of data, with the value of the counter
-/// that the call saw.
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-enum Record {
-    Entry(u32),
-    Event(u32),
-    Completion(u32),
-    Exit(u32),
-    Effect,
-    Recovery,
-    Dropped(u32),
-}
-
-/// The data of the state `Counting`.
-struct Counter {
-    value: u32,
-    log: Log,
-}
-
-impl Counter {
-    fn new(value: u32, log: &Log) -> Self {
-        Self {
-            value,
-            log: Rc::clone(log),
-        }
-    }
-}
-
-impl Drop for Counter {
-    fn drop(&mut self) {
-        self.log.borrow_mut().push(Record::Dropped(self.value));
-    }
-}
-
-enum Phase {
-    Idle,
-    Counting(Counter),
-}
-
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-enum Input {
-    /// Moves `Idle` to `Counting` with a counter that starts at the value.
-    Start(u32),
-    /// Adds one to the counter and consumes the event.
-    Increment,
-    /// Moves `Counting` to `Idle` with an effect.
-    Stop,
-    /// Moves `Counting` to `Counting` with a counter that starts at the value.
-    Restart(u32),
-    /// Moves `Counting` to an exit point with an effect.
-    Quit,
-}
-
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-struct Moved;
-
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-struct Left;
-
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-struct Refused;
-
-struct Tally {
-    log: Log,
-    refuse_exit: bool,
-
-    /// The value of the counter in the recovery target, or `None` if the
-    /// machine has no recovery function.
-    recovery_value: Option<u32>,
-}
-
-impl Machine for Tally {
-    type State = Phase;
-    type CompositeState = Never;
-    type Choice = Never;
-    type SubmachineEntry = Never;
-    type History = ();
-    type Event = Input;
-    type Context<'ctx, 'data: 'ctx> = ();
-    type Effect = Moved;
-    type Error = Refused;
-    type EntryPoint = Never;
-    type ExitPoint = Left;
-
-    fn initial() -> Target<Self> {
-        Target::state(Phase::Idle)
-    }
-
-    fn entry_point(entry_point: Never) -> Target<Self> {
-        match entry_point {}
-    }
-
-    fn choice_parent(choice: &Never) -> Option<Never> {
-        match *choice {}
-    }
-}
-
-impl StateNode<Tally> for Phase {
-    fn parent(&self) -> Option<Never> {
-        None
-    }
-
-    fn kind(&self) -> StateKind {
-        StateKind::Simple
-    }
-}
+use crate::machine::data::{Counter, Input, Left, Log, Moved, Phase, Record, Refused, Tally};
 
 impl Behavior for Tally {
     fn state_event(
