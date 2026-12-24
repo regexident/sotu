@@ -98,6 +98,8 @@ macro_rules! paced {
             mod reset_submachines;
             #[path = "selection.rs"]
             mod selection;
+            #[path = "start_drop_order.rs"]
+            mod start_drop_order;
             #[path = "submachine_defaults.rs"]
             mod submachine_defaults;
             #[path = "termination.rs"]

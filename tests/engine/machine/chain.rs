@@ -12,7 +12,7 @@ use std::boxed::Box;
 use std::rc::Rc;
 use std::vec::Vec;
 
-use crate::{Machine, Never, StateKind, StateNode, Submachine, Target};
+use sotu::{Machine, Never, StateKind, StateNode, Submachine, Target};
 
 /// The names of the probes in the order in which they dropped.
 pub(crate) type Log = Rc<RefCell<Vec<&'static str>>>;

@@ -92,6 +92,3 @@ mod wrapper;
 
 pub use behavior::Behavior;
 pub use wrapper::{InitFailure, StateMachine, Uninitialized};
-
-#[cfg(test)]
-mod tests;

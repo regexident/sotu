@@ -14,6 +14,7 @@ use crate::machine::{
     Call, Choice, Composite, Effect, Event, Node, Rig, RigError, Scenario, State,
 };
 
+mod chain;
 mod data;
 mod history_data;
 mod reset_submachines;

@@ -1,43 +1,14 @@
 //! Tests of the order in which the wrapper drops the active chain of a machine
 //! when it starts the machine again.
 //!
-//! The machine in this file is the `Level` of the nested chain in
-//! `crate::tests::chain`. A leaf of a level holds a probe that writes its name
-//! to a log when it drops, and the field of a level holds the child of its
-//! submachine state. Each test builds a chain, starts the machine, and compares
-//! the complete log, which has the names of the probes in the order of the drops.
+//! The machine of these tests is the `Level` of [`crate::machine::chain`]. A
+//! leaf of a level holds a probe that writes its name to a log when it drops,
+//! and the field of a level holds the child of its submachine state. Each test
+//! builds a chain, starts the machine, and compares the complete log, which has
+//! the names of the probes in the order of the drops.
 
-use crate::blocking::{Behavior, Uninitialized};
-use crate::tests::chain::{Leaf, Level, Log, Probe, nested};
-use crate::{Never, Outcome, Target};
-
-impl Behavior for Level {
-    fn state_event(
-        &mut self,
-        _state: &mut Leaf,
-        _event: &(),
-        _context: &mut (),
-    ) -> Result<Outcome<Self>, Never> {
-        Ok(Outcome::Unhandled)
-    }
-
-    fn composite_event(
-        &mut self,
-        composite: Never,
-        _event: &(),
-        _context: &mut (),
-    ) -> Result<Outcome<Self>, Never> {
-        match composite {}
-    }
-
-    fn effect(&mut self, effect: Never, _context: &mut ()) -> Result<(), Never> {
-        match effect {}
-    }
-
-    fn choice(&mut self, choice: Never, _context: &mut ()) -> Result<Target<Self>, Never> {
-        match choice {}
-    }
-}
+use super::Uninitialized;
+use crate::machine::chain::{Leaf, Log, Probe, nested};
 
 #[test]
 fn init_drops_the_chain_of_a_field_innermost_first() {

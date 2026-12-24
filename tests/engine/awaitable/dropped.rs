@@ -1,7 +1,7 @@
 //! Tests of a step whose future the caller drops before the step is complete.
 //!
 //! These tests poll the futures of the wrappers by hand and drop them after a
-//! chosen number of polls. Each behavior call of the test machine suspends
+//! chosen number of polls. Each behavior call of a test machine suspends
 //! once, so poll number `n` of a step ends in the suspension of the `n`th call
 //! of the step. A call is in the trace from the moment it starts. The call that
 //! is suspended when the future drops is therefore the last entry of the trace,
@@ -18,6 +18,7 @@ use sotu::{Failed, Failure, Never, Rejection, Response, Target};
 
 use super::pending::{block_on, poll_counting, set_suspensions};
 use super::{deep_to_beside, started_in_deep};
+use crate::machine::chain::{Leaf, Log, Probe, nested};
 use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, RigError, Scenario,
     State, ToDeep, ToShallow, take_records,
@@ -552,4 +553,21 @@ fn step_that_ends_the_machine_leaves_it_terminated_and_not_poisoned() {
         assert!(machine.termination().is_some(), "{destination:?}");
         assert_eq!(machine.state(), None);
     }
+}
+
+// MARK: Dropped step of a chain of submachines
+
+#[test]
+fn a_dropped_step_drops_the_chain_of_a_field_innermost_first_and_the_leaf_last() {
+    let log = Log::default();
+    let level = nested(&log, &["middle", "bottom"]);
+    let mut machine = Uninitialized::new(level).resume(Leaf::Busy(Probe::new("root", &log)));
+
+    // The handler of the leaf is the first call of the step, and it suspends.
+    set_suspensions(1);
+    drop_after(machine.handle((), &mut ()), 1);
+
+    assert_eq!(*log.borrow(), ["bottom", "middle", "root"]);
+    assert!(machine.is_poisoned());
+    assert_eq!(machine.active_below(), 0);
 }

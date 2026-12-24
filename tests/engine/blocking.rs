@@ -63,6 +63,8 @@ mod recovery;
 mod reset_submachines;
 #[path = "scenarios/selection.rs"]
 mod selection;
+#[path = "scenarios/start_drop_order.rs"]
+mod start_drop_order;
 #[path = "scenarios/submachine_defaults.rs"]
 mod submachine_defaults;
 #[path = "scenarios/termination.rs"]
