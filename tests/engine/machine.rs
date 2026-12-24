@@ -1,5 +1,7 @@
-//! A hand-written machine whose behaviors append one entry each to a trace in
-//! the context.
+//! The hand-written machine that most scenarios run.
+//!
+//! The module of each driver implements the behaviors of the machine. Each
+//! behavior appends one entry to a trace in the context.
 //!
 //! The hierarchy is the same for every scenario:
 //!
@@ -40,7 +42,6 @@ use core::cell::RefCell;
 use core::marker::PhantomData;
 use std::vec::Vec;
 
-use sotu::blocking::Behavior;
 use sotu::{
     CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, StateKind, StateNode, Target,
 };
@@ -150,7 +151,7 @@ impl<const N: usize> From<[(Node, Answer); N]> for Event {
 
 impl Event {
     /// Returns the outcome that `node` gives for this event.
-    fn outcome<S: Scenario, E: RigError>(&self, node: Node) -> Outcome<Rig<S, E>> {
+    pub(super) fn outcome<S: Scenario, E: RigError>(&self, node: Node) -> Outcome<Rig<S, E>> {
         self.0
             .iter()
             .find(|(answering, _)| *answering == node)
@@ -160,7 +161,7 @@ impl Event {
 
 impl Answer {
     /// Returns the outcome that this answer stands for.
-    fn outcome<S: Scenario, E: RigError>(self) -> Outcome<Rig<S, E>> {
+    pub(super) fn outcome<S: Scenario, E: RigError>(self) -> Outcome<Rig<S, E>> {
         match self {
             Self::Unhandled => Outcome::Unhandled,
             Self::Handled => Outcome::Handled,
@@ -321,9 +322,9 @@ impl<S: Scenario, E: RigError> HistoryStore<Rig<S, E>> for Slots {
 pub(super) struct Rig<S, E> {
     fail_on: Option<Call>,
     also_fail_on: Option<Call>,
-    recovered_from: Option<Call>,
+    pub(super) recovered_from: Option<Call>,
     /// The last effect that ran. The choice functions read it.
-    performed: Option<Effect>,
+    pub(super) performed: Option<Effect>,
     marker: PhantomData<(S, E)>,
 }
 
@@ -383,11 +384,9 @@ impl<S: Scenario, E: RigError> Rig<S, E> {
         self.also_fail_on = None;
     }
 
-    /// Appends `call` to the trace and fails if the machine is set to fail on
+    /// Returns the result of `call`: an error if the machine is set to fail on
     /// it.
-    fn record(&self, trace: &mut Vec<Call>, call: Call) -> Result<(), E> {
-        trace.push(call);
-
+    pub(super) fn result_of(&self, call: Call) -> Result<(), E> {
         match self.fail_on == Some(call) || self.also_fail_on == Some(call) {
             true => E::raised(call).map_or(Ok(()), Err),
             false => Ok(()),
@@ -470,96 +469,6 @@ impl<S: Scenario, E: RigError> CompositeNode<Rig<S, E>> for Composite {
 
     fn history_default(self) -> Option<Target<Rig<S, E>>> {
         S::history_default::<E>(self)
-    }
-}
-
-impl<S: Scenario, E: RigError> Behavior for Rig<S, E> {
-    fn state_event(
-        &mut self,
-        state: &mut State,
-        event: &Event,
-        context: &mut Vec<Call>,
-    ) -> Result<Outcome<Self>, E> {
-        self.record(context, Call::StateEvent(*state))?;
-
-        Ok(event.outcome(Node::State(*state)))
-    }
-
-    fn composite_event(
-        &mut self,
-        composite: Composite,
-        event: &Event,
-        context: &mut Vec<Call>,
-    ) -> Result<Outcome<Self>, E> {
-        self.record(context, Call::CompositeEvent(composite))?;
-
-        Ok(event.outcome(Node::Composite(composite)))
-    }
-
-    fn state_exit(&mut self, state: &mut State, context: &mut Vec<Call>) -> Result<(), E> {
-        self.record(context, Call::StateExit(*state))
-    }
-
-    fn composite_exit(&mut self, composite: Composite, context: &mut Vec<Call>) -> Result<(), E> {
-        self.record(context, Call::CompositeExit(composite))
-    }
-
-    fn state_entry(&mut self, state: &mut State, context: &mut Vec<Call>) -> Result<(), E> {
-        self.record(context, Call::StateEntry(*state))
-    }
-
-    fn composite_entry(&mut self, composite: Composite, context: &mut Vec<Call>) -> Result<(), E> {
-        self.record(context, Call::CompositeEntry(composite))
-    }
-
-    fn state_completion(
-        &mut self,
-        state: &mut State,
-        context: &mut Vec<Call>,
-    ) -> Result<Outcome<Self>, E> {
-        let Some(answer) = S::completion(Node::State(*state)) else {
-            return Ok(Outcome::Unhandled);
-        };
-
-        self.record(context, Call::StateCompletion(*state))?;
-
-        Ok(answer.outcome())
-    }
-
-    fn composite_completion(
-        &mut self,
-        composite: Composite,
-        context: &mut Vec<Call>,
-    ) -> Result<Outcome<Self>, E> {
-        let Some(answer) = S::completion(Node::Composite(composite)) else {
-            return Ok(Outcome::Unhandled);
-        };
-
-        self.record(context, Call::CompositeCompletion(composite))?;
-
-        Ok(answer.outcome())
-    }
-
-    fn effect(&mut self, effect: Effect, context: &mut Vec<Call>) -> Result<(), E> {
-        self.record(context, Call::Effect(effect))?;
-        self.performed = Some(effect);
-
-        Ok(())
-    }
-
-    fn choice(&mut self, choice: Choice, context: &mut Vec<Call>) -> Result<Target<Self>, E> {
-        self.record(context, Call::Choice(choice))?;
-
-        Ok(S::choice(choice, self.performed))
-    }
-
-    fn recovery(&mut self, error: &E, context: &mut Vec<Call>) -> Option<Target<Self>> {
-        let target = S::recovery::<E>()?;
-
-        context.push(Call::Recovery);
-        self.recovered_from = Some(error.call());
-
-        Some(target)
     }
 }
 
