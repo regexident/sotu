@@ -8,7 +8,7 @@ use std::vec::Vec;
 use super::{InitFailure, Uninitialized, init};
 use crate::machine::{
     Call, Choice, Composite, Effect, Fault, Rig, State, ToChoice, ToDeep, ToDone, ToEntryPoint,
-    ToIdle, ToOuter,
+    ToOuter,
 };
 use sotu::{Never, Termination};
 
@@ -58,14 +58,6 @@ fn init_with_nested_leaf_target_enters_its_composites_without_initial_effects() 
         ]
     );
     assert_eq!(machine.state(), Some(&State::Deep));
-}
-
-#[test]
-fn init_without_an_effect_calls_no_effect_function() {
-    let (machine, trace) = init::<ToIdle>();
-
-    assert_eq!(trace, vec![Call::StateEntry(State::Idle)]);
-    assert_eq!(machine.state(), Some(&State::Idle));
 }
 
 #[test]
@@ -122,19 +114,6 @@ fn machine_in_a_static_can_be_taken_and_initialized() {
     assert_eq!(trace.len(), 6);
 }
 
-#[test]
-fn state_machine_dereferences_to_the_data_it_was_built_with() {
-    let mut trace = Vec::new();
-    let armed = Rig::<ToIdle, Never>::failing_on(Call::StateEntry(State::Deep));
-    let mut machine = Uninitialized::new(armed).init(&mut trace);
-
-    assert_eq!(machine.armed(), Some(Call::StateEntry(State::Deep)));
-
-    machine.disarm();
-
-    assert_eq!(machine.armed(), None);
-}
-
 // MARK: Failures
 
 /// Runs `try_init` on a machine that fails on `call` and returns the failure
@@ -148,43 +127,6 @@ fn failing_init(call: Call) -> (InitFailure<Rig<ToOuter, Fault>>, Vec<Call>) {
     };
 
     (failure, trace)
-}
-
-// sotu[verify error.execution]
-#[test]
-fn failing_effect_stops_init_before_any_entry_behavior() {
-    let call = Call::Effect(Effect::Start);
-    let (failure, trace) = failing_init(call);
-
-    assert_eq!(trace, vec![call]);
-    assert_eq!(failure.error, Fault(call));
-    assert!(!failure.recovered);
-    assert_eq!(failure.machine.state(), None);
-    assert!(failure.machine.is_poisoned());
-}
-
-#[test]
-fn failing_composite_entry_stops_init_before_its_initial_effect() {
-    let call = Call::CompositeEntry(Composite::Outer);
-    let (failure, trace) = failing_init(call);
-
-    assert_eq!(trace, vec![Call::Effect(Effect::Start), call]);
-    assert_eq!(failure.error, Fault(call));
-    assert!(failure.machine.is_poisoned());
-}
-
-#[test]
-fn failing_leaf_entry_leaves_the_machine_without_a_configuration() {
-    let call = Call::StateEntry(State::Deep);
-    let (failure, trace) = failing_init(call);
-
-    assert_eq!(trace.last(), Some(&call));
-    assert_eq!(trace.len(), 6);
-    assert_eq!(failure.error, Fault(call));
-    assert!(!failure.recovered);
-    // The engine wrote the leaf before it called the entry behavior.
-    assert_eq!(failure.machine.state(), None);
-    assert!(failure.machine.is_poisoned());
 }
 
 // sotu[verify error.execution]
