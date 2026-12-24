@@ -4,12 +4,12 @@
 //! A debug build asserts. A release build runs the exit behaviors and the
 //! effect and then ends the machine.
 
-#[cfg(not(debug_assertions))]
-use super::rig::Call;
-use super::rig::{Answer, Destination, Effect, Node, State, ToIdle};
 use super::started;
 #[cfg(not(debug_assertions))]
-use crate::{Response, Termination};
+use crate::machine::Call;
+use crate::machine::{Answer, Destination, Effect, Node, State, ToIdle};
+#[cfg(not(debug_assertions))]
+use sotu::{Response, Termination};
 #[cfg(not(debug_assertions))]
 use std::vec;
 

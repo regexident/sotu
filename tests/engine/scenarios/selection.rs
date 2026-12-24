@@ -2,9 +2,9 @@
 
 use std::vec;
 
-use super::rig::{Answer, Call, Composite, Destination, Node, State, ToDeep, ToIdle};
 use super::started;
-use crate::Response;
+use crate::machine::{Answer, Call, Composite, Destination, Node, State, ToDeep, ToIdle};
+use sotu::Response;
 
 const DEEP: Node = Node::State(State::Deep);
 const INNER: Node = Node::Composite(Composite::Inner);

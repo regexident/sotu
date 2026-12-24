@@ -8,7 +8,7 @@
 use std::vec;
 
 use super::history::{DeepHistory, history_of, leave, moved, started_at};
-use super::rig::{Call, Composite, Effect, Node, State, take_records};
+use crate::machine::{Call, Composite, Effect, Node, State, take_records};
 
 const BESIDE: Node = Node::State(State::Beside);
 const SHALLOW: Node = Node::State(State::Shallow);

@@ -8,9 +8,11 @@
 
 use std::vec::Vec;
 
-use super::rig::{Answer, Call, Composite, Destination, Effect, Node, Scenario, State};
 use super::started;
-use crate::Response;
+use crate::machine::{
+    Answer, Call, Composite, Destination, Effect, Node, Scenario, State, ToBeside, ToDeep,
+};
+use sotu::Response;
 
 const DEEP: Node = Node::State(State::Deep);
 const INNER: Node = Node::Composite(Composite::Inner);
@@ -44,7 +46,6 @@ fn handle_local<S: Scenario>(
 #[cfg(debug_assertions)]
 mod debug {
     use super::*;
-    use crate::blocking::tests::rig::{ToBeside, ToDeep};
 
     #[test]
     #[should_panic(expected = "ill-formed local transition")]
@@ -82,7 +83,6 @@ mod release {
     use std::vec;
 
     use super::*;
-    use crate::blocking::tests::rig::{ToBeside, ToDeep};
 
     // sotu[verify illformed.local]
     #[test]

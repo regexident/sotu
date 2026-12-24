@@ -5,12 +5,12 @@ use std::sync::Mutex;
 use std::vec;
 use std::vec::Vec;
 
-use super::rig::{
+use super::{InitFailure, Uninitialized, init};
+use crate::machine::{
     Call, Choice, Composite, Effect, Fault, Rig, State, ToChoice, ToDeep, ToDone, ToEntryPoint,
     ToIdle, ToOuter,
 };
-use super::{InitFailure, Uninitialized, init};
-use crate::{Never, Termination};
+use sotu::{Never, Termination};
 
 // MARK: Initial compound transition
 

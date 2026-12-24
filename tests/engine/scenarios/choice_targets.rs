@@ -9,12 +9,12 @@
 
 use std::vec;
 
-use super::rig::{
+use super::started;
+use crate::machine::{
     Answer, Call, Choice, Composite, Destination, Effect, ExitPoint, Node, Rig, RigError, Scenario,
     State,
 };
-use super::started;
-use crate::{Response, Target, Termination};
+use sotu::{Response, Target, Termination};
 
 const DEEP: Node = Node::State(State::Deep);
 

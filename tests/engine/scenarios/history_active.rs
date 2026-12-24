@@ -9,7 +9,7 @@
 use std::vec;
 
 use super::history::{DeepHistory, IDLE, go, leave, moved, started_at};
-use super::rig::{Answer, Call, Composite, Destination, Effect, Node, State, take_records};
+use crate::machine::{Answer, Call, Composite, Destination, Effect, Node, State, take_records};
 
 const BESIDE: Node = Node::State(State::Beside);
 const SHALLOW: Node = Node::State(State::Shallow);

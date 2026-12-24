@@ -7,13 +7,13 @@
 
 #[cfg(debug_assertions)]
 use super::init;
-use super::rig::ToDocked;
-#[cfg(not(debug_assertions))]
-use super::rig::{Answer, Call, Destination, Effect, Node, State};
 #[cfg(not(debug_assertions))]
 use super::started;
+use crate::machine::ToDocked;
 #[cfg(not(debug_assertions))]
-use crate::Response;
+use crate::machine::{Answer, Call, Destination, Effect, Node, State};
+#[cfg(not(debug_assertions))]
+use sotu::Response;
 #[cfg(not(debug_assertions))]
 use std::vec;
 

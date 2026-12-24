@@ -12,11 +12,11 @@
 use std::vec;
 
 use super::history::{history_of, moved, started_at};
-use super::rig::{
+use crate::machine::{
     Answer, Call, Choice, Composite, Destination, Effect, Node, Rig, RigError, Scenario, State,
     take_records,
 };
-use crate::{HistoryKind, Target};
+use sotu::{HistoryKind, Target};
 
 const BESIDE: Node = Node::State(State::Beside);
 const SHALLOW: Node = Node::State(State::Shallow);

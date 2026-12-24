@@ -7,12 +7,12 @@
 use std::vec;
 use std::vec::Vec;
 
-use super::rig::{
+use super::{StateMachine, Uninitialized};
+use crate::machine::{
     Answer, Call, Choice, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario,
     State, ToChoice,
 };
-use crate::blocking::{StateMachine, Uninitialized};
-use crate::{Failed, Failure, Rejection, Response, Target};
+use sotu::{Failed, Failure, Rejection, Response, Target};
 
 const DEEP: Node = Node::State(State::Deep);
 

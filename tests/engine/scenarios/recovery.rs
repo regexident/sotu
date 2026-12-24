@@ -11,12 +11,12 @@
 use std::vec;
 use std::vec::Vec;
 
-use super::rig::{
+use super::{StateMachine, Uninitialized};
+use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Event, ExitPoint, Fault, Node, Rig, RigError,
     Scenario, State,
 };
-use crate::blocking::{StateMachine, Uninitialized};
-use crate::{Failed, Failure, Response, Target, Termination};
+use sotu::{Failed, Failure, Response, Target, Termination};
 
 const SHALLOW: Node = Node::State(State::Shallow);
 const BESIDE: Node = Node::State(State::Beside);

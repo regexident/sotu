@@ -4,12 +4,12 @@
 use std::vec;
 use std::vec::Vec;
 
-use super::rig::{
+use super::{StateMachine, Uninitialized};
+use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, Scenario, State, ToDeep,
     ToIdle, ToOuter,
 };
-use crate::blocking::{StateMachine, Uninitialized};
-use crate::{Failed, Failure, Rejection, Response};
+use sotu::{Failed, Failure, Rejection, Response};
 
 const DEEP: Node = Node::State(State::Deep);
 const OUTER: Node = Node::Composite(Composite::Outer);

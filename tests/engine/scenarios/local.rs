@@ -7,11 +7,11 @@
 
 use std::vec;
 
-use super::rig::{
+use super::started;
+use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Node, State, ToBeside, ToDeep, ToShallow,
 };
-use super::started;
-use crate::Response;
+use sotu::Response;
 
 const INNER: Node = Node::Composite(Composite::Inner);
 const OUTER: Node = Node::Composite(Composite::Outer);

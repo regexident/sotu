@@ -2,9 +2,9 @@
 
 use std::vec;
 
-use super::rig::{Answer, Call, Destination, Event, Node, State, ToDeep};
 use super::started;
-use crate::{Failure, Response};
+use crate::machine::{Answer, Call, Destination, Event, Node, State, ToDeep};
+use sotu::{Failure, Response};
 
 #[test]
 fn machine_with_the_error_type_never_has_no_failure_other_than_rejection() {
