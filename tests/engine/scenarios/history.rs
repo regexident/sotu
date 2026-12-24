@@ -11,12 +11,12 @@
 use std::vec;
 use std::vec::Vec;
 
-use super::rig::{
+use super::{StateMachine, init, started};
+use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Event, Node, Rig, RigError, Scenario, State,
     ToHistory, ToIdle,
 };
-use super::{StateMachine, init, started};
-use crate::{HistoryKind, Never, Response, Target};
+use sotu::{HistoryKind, Never, Response, Target};
 
 pub(super) const IDLE: Node = Node::State(State::Idle);
 

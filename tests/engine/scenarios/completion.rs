@@ -7,12 +7,12 @@
 use std::vec;
 use std::vec::Vec;
 
-use super::rig::{
+use super::{StateMachine, Uninitialized};
+use super::{init, started};
+use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario, State,
 };
-use super::{init, started};
-use crate::blocking::{StateMachine, Uninitialized};
-use crate::{Failed, Failure, Response, Target};
+use sotu::{Failed, Failure, Response, Target};
 
 const IDLE: Node = Node::State(State::Idle);
 const BESIDE: Node = Node::State(State::Beside);

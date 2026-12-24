@@ -5,11 +5,11 @@
 
 use std::vec;
 
-use super::rig::{
+use super::{init, started};
+use crate::machine::{
     Answer, Call, Choice, Composite, Destination, Effect, Node, Rig, RigError, Scenario, State,
 };
-use super::{init, started};
-use crate::{Response, Target};
+use sotu::{Response, Target};
 
 const IDLE: Node = Node::State(State::Idle);
 const OUTER: Node = Node::Composite(Composite::Outer);

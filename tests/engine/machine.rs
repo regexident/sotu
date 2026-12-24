@@ -40,8 +40,8 @@ use core::cell::RefCell;
 use core::marker::PhantomData;
 use std::vec::Vec;
 
-use crate::blocking::Behavior;
-use crate::{
+use sotu::blocking::Behavior;
+use sotu::{
     CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, StateKind, StateNode, Target,
 };
 

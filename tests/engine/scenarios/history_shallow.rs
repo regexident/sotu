@@ -6,9 +6,9 @@
 use std::vec;
 
 use super::history::{ShallowHistory, ShallowWithDefault, history_of, leave, moved, started_at};
-use super::rig::{Call, Composite, Effect, Node, Rig, RigError, Scenario, State, take_records};
 use super::started;
-use crate::{HistoryKind, Response, Target};
+use crate::machine::{Call, Composite, Effect, Node, Rig, RigError, Scenario, State, take_records};
+use sotu::{HistoryKind, Response, Target};
 
 const BESIDE: Node = Node::State(State::Beside);
 const SHALLOW: Node = Node::State(State::Shallow);

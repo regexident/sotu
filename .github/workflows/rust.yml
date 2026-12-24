@@ -58,7 +58,7 @@ jobs:
       - run: cargo test --workspace --no-default-features
       # A release build removes the `debug_assert!` checks, so the tests of
       # the release behavior of logic errors run only in this step.
-      - run: cargo test --workspace --release --lib
+      - run: cargo test --workspace --release --lib --test engine
 
   fmt:
     name: Format

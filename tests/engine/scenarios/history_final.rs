@@ -12,7 +12,7 @@ use super::history::{
     DeepHistory, DeepWithDefault, ShallowHistory, ShallowWithDefault, history_of, leave, moved,
     started_at,
 };
-use super::rig::{Call, Composite, Effect, Node, Scenario, State, take_records};
+use crate::machine::{Call, Composite, Effect, Node, Scenario, State, take_records};
 
 const SIDE: Node = Node::Composite(Composite::Side);
 

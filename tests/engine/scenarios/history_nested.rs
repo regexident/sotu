@@ -7,12 +7,12 @@ use std::vec;
 use std::vec::Vec;
 
 use super::history::{DeepHistory, IDLE, go, history_of, leave, moved, started_at};
-use super::rig::{
+use super::{StateMachine, Uninitialized};
+use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario, State,
     take_records,
 };
-use super::{StateMachine, Uninitialized};
-use crate::{Failure, HistoryKind, Never, Response, Target};
+use sotu::{Failure, HistoryKind, Never, Response, Target};
 
 const BESIDE: Node = Node::State(State::Beside);
 const SHALLOW: Node = Node::State(State::Shallow);

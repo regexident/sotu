@@ -6,11 +6,11 @@
 use std::mem;
 use std::vec;
 
-use super::rig::{
+use super::started;
+use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Node, State, ToBeside, ToDeep, ToFinished, ToIdle,
 };
-use super::started;
-use crate::Response;
+use sotu::Response;
 
 const IDLE: Node = Node::State(State::Idle);
 const DEEP: Node = Node::State(State::Deep);

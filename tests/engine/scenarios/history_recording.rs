@@ -9,8 +9,10 @@ use std::vec::Vec;
 
 use super::Uninitialized;
 use super::history::{ShallowHistory, go, leave, moved, started_at};
-use super::rig::{Call, Composite, Destination, Fault, Node, Rig, State, ToBeside, take_records};
-use crate::{Failure, Response, Termination};
+use crate::machine::{
+    Call, Composite, Destination, Fault, Node, Rig, State, ToBeside, take_records,
+};
+use sotu::{Failure, Response, Termination};
 
 const BESIDE: Node = Node::State(State::Beside);
 const SHALLOW: Node = Node::State(State::Shallow);

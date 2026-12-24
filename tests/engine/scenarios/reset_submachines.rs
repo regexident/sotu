@@ -8,8 +8,9 @@
 use std::vec;
 use std::vec::Vec;
 
-use crate::blocking::{Behavior, StateMachine, Uninitialized};
-use crate::{Machine, Never, Outcome, StateKind, StateNode, Target};
+use super::{StateMachine, Uninitialized};
+use sotu::blocking::Behavior;
+use sotu::{Machine, Never, Outcome, StateKind, StateNode, Target};
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 enum Phase {

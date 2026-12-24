@@ -15,8 +15,9 @@ use std::rc::Rc;
 use std::vec;
 use std::vec::Vec;
 
-use crate::blocking::{Behavior, StateMachine, Uninitialized};
-use crate::{
+use super::{StateMachine, Uninitialized};
+use sotu::blocking::Behavior;
+use sotu::{
     CompositeNode, HistoryKind, HistoryStore, Machine, Never, Outcome, Response, StateKind,
     StateNode, Target,
 };
