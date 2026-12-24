@@ -9,6 +9,8 @@ use crate::machine::{
     Call, Choice, Composite, Effect, Event, Node, Rig, RigError, Scenario, State,
 };
 
+mod data;
+
 /// Appends `call` to the trace and fails if the machine is set to fail on it.
 fn record<S: Scenario, E: RigError>(
     machine: &Rig<S, E>,
