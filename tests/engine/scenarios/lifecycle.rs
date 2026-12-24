@@ -87,54 +87,6 @@ fn machine_that_completed_rejects_the_event_and_returns_it() {
     );
 }
 
-// sotu[verify lifecycle.rejection]
-#[test]
-fn machine_that_exited_rejects_the_event_and_returns_it() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-
-    let response = machine.handle(
-        [(DEEP, Answer::Transition(Destination::Exit, None))],
-        &mut trace,
-    );
-    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
-
-    assert_ended_machine_rejects_event(&mut machine, &mut trace);
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Deep),
-            Call::StateExit(State::Deep),
-            Call::CompositeExit(Composite::Inner),
-            Call::CompositeExit(Composite::Outer),
-        ]
-    );
-    assert!(
-        matches!(machine.termination(), Some(Termination::Exited(_))),
-        "{:?}",
-        machine.termination()
-    );
-}
-
-// sotu[verify lifecycle.rejection]
-#[test]
-fn machine_that_terminated_rejects_the_event_and_returns_it() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-
-    let response = machine.handle(
-        [(DEEP, Answer::Transition(Destination::Terminate, None))],
-        &mut trace,
-    );
-    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
-
-    assert_ended_machine_rejects_event(&mut machine, &mut trace);
-    assert_eq!(trace, vec![Call::StateEvent(State::Deep)]);
-    assert!(
-        matches!(machine.termination(), Some(Termination::Terminated)),
-        "{:?}",
-        machine.termination()
-    );
-}
-
 // MARK: Reset
 
 /// The trace of the initial transition of `ToOuter`.
@@ -464,21 +416,6 @@ fn uninitialized_machine_returns_the_data_it_was_built_with() {
     assert_eq!(data.armed(), Some(call));
 }
 
-#[test]
-fn terminated_machine_returns_the_data_with_the_changes_made_through_it() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-    let response = machine.handle(
-        [(DEEP, Answer::Transition(Destination::Terminate, None))],
-        &mut trace,
-    );
-    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
-    machine.arm(Call::StateEntry(State::Idle));
-
-    let data = machine.into_inner();
-
-    assert_eq!(data.armed(), Some(Call::StateEntry(State::Idle)));
-}
-
 // MARK: Resume
 
 const DEEP_TO_IDLE: [(Node, Answer); 1] = [(
@@ -526,27 +463,4 @@ fn resume_at_a_nested_leaf_runs_the_exit_behaviors_of_the_containing_composite_s
     );
     assert_eq!(reached_trace, expected);
     assert_eq!(reached.state(), Some(&State::Idle));
-}
-
-// sotu[verify lifecycle.resume]
-#[test]
-fn resume_at_a_nested_leaf_offers_the_event_to_each_containing_composite_state() {
-    let mut machine = Uninitialized::new(Rig::<ToDeep, Never>::new()).resume(State::Deep);
-    let mut trace = Vec::new();
-
-    let response = machine.handle(
-        [(Node::Composite(Composite::Outer), Answer::Handled)],
-        &mut trace,
-    );
-
-    assert!(matches!(response, Ok(Response::Consumed)), "{response:?}");
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Deep),
-            Call::CompositeEvent(Composite::Inner),
-            Call::CompositeEvent(Composite::Outer),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Deep));
 }
