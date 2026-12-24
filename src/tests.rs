@@ -17,6 +17,7 @@ use crate::prelude::{Machine, Target};
 use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, StateKind, StateNode};
 
+#[path = "../tests/engine/machine/chain.rs"]
 pub(crate) mod chain;
 
 pub(crate) struct Washer;
