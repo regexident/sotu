@@ -1,100 +1,11 @@
-//! Tests of the call of [`Machine::reset_submachines`] by the wrapper.
+//! Tests of the call of `Machine::reset_submachines` by the wrapper.
 //!
-//! The machine in this file has one state and no submachine state. It
-//! overrides `reset_submachines`, as a machine with submachine fields does, and
-//! appends a record to its log in this function and in the entry behavior of its
-//! state. The log shows how often the wrapper calls the function and when.
+//! The machine of these tests is in [`crate::machine::reset_submachines`].
 
 use std::vec;
-use std::vec::Vec;
 
 use super::{StateMachine, Uninitialized};
-use sotu::blocking::Behavior;
-use sotu::{Machine, Never, Outcome, StateKind, StateNode, Target};
-
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-enum Phase {
-    Idle,
-}
-
-#[derive(Default)]
-struct Hangar {
-    log: Vec<&'static str>,
-}
-
-impl Machine for Hangar {
-    type State = Phase;
-    type CompositeState = Never;
-    type Choice = Never;
-    type SubmachineEntry = Never;
-    type History = ();
-    type Event = ();
-    type Context<'ctx, 'data: 'ctx> = ();
-    type Effect = Never;
-    type Error = Never;
-    type EntryPoint = Never;
-    type ExitPoint = Never;
-
-    fn initial() -> Target<Self> {
-        Target::state(Phase::Idle)
-    }
-
-    fn entry_point(entry_point: Never) -> Target<Self> {
-        match entry_point {}
-    }
-
-    fn choice_parent(choice: &Never) -> Option<Never> {
-        match *choice {}
-    }
-
-    fn reset_submachines(&mut self) {
-        self.log.push("reset_submachines");
-    }
-}
-
-impl StateNode<Hangar> for Phase {
-    fn parent(&self) -> Option<Never> {
-        None
-    }
-
-    fn kind(&self) -> StateKind {
-        StateKind::Simple
-    }
-}
-
-impl Behavior for Hangar {
-    fn state_event(
-        &mut self,
-        _state: &mut Phase,
-        _event: &(),
-        _context: &mut (),
-    ) -> Result<Outcome<Self>, Never> {
-        Ok(Outcome::Unhandled)
-    }
-
-    fn composite_event(
-        &mut self,
-        composite: Never,
-        _event: &(),
-        _context: &mut (),
-    ) -> Result<Outcome<Self>, Never> {
-        match composite {}
-    }
-
-    fn state_entry(&mut self, _state: &mut Phase, _context: &mut ()) -> Result<(), Never> {
-        self.log.push("idle.entry");
-
-        Ok(())
-    }
-
-    fn effect(&mut self, effect: Never, _context: &mut ()) -> Result<(), Never> {
-        match effect {}
-    }
-
-    fn choice(&mut self, choice: Never, _context: &mut ()) -> Result<Target<Self>, Never> {
-        match choice {}
-    }
-}
+use crate::machine::reset_submachines::Hangar;
 
 /// Returns a machine that ran its initial transition, with a log that holds
 /// only the records of the calls that the test makes afterwards.
