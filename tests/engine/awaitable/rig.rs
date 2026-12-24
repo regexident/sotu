@@ -14,6 +14,8 @@ use crate::machine::{
     Call, Choice, Composite, Effect, Event, Node, Rig, RigError, Scenario, State,
 };
 
+mod data;
+
 /// Appends `call` to the trace, suspends as often as the test asks, and then
 /// fails if the machine is set to fail on `call`.
 ///
