@@ -11,10 +11,13 @@
 //! The file `suspension` tests the properties that only a suspending engine
 //! has, and the file `dropped` tests the steps whose future is dropped.
 
+#[path = "../../tests/engine/awaitable/dropped.rs"]
 mod dropped;
+#[path = "../../tests/engine/awaitable/pending.rs"]
 mod pending;
 mod rig;
 mod start_drop_order;
+#[path = "../../tests/engine/awaitable/suspension.rs"]
 mod suspension;
 
 /// Defines a module with the scenario tests, run with behaviors that suspend
