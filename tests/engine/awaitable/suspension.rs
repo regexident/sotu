@@ -11,13 +11,14 @@ use core::task::{Context, Poll, Waker};
 use std::vec;
 use std::vec::Vec;
 
+use sotu::awaitable::{StateMachine, Uninitialized};
+use sotu::{Failure, Never, Response, Target};
+
 use super::pending::{block_on, poll_counting, set_suspensions};
-use super::rig::{
+use crate::machine::{
     Answer, Call, Choice, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario,
     State, ToDeep,
 };
-use crate::awaitable::{StateMachine, Uninitialized};
-use crate::{Failure, Never, Response, Target};
 
 const DEEP: Node = Node::State(State::Deep);
 const BESIDE: Node = Node::State(State::Beside);
