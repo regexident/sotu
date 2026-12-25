@@ -11,6 +11,7 @@ use super::bay::{Bay, Command, Error, Input, State};
 use super::pump;
 use super::rig::{init, run, send};
 
+// sotu[verify error.submachine]
 #[test]
 fn a_failing_exit_of_the_child_is_a_failure_of_the_parent_that_exits_it() {
     let mut bay = Bay::default();

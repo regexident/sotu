@@ -156,6 +156,7 @@ fn a_shaft_that_the_tower_entered_by_default_reaches_the_cell_and_leaves_through
     assert_eq!(machine.state(), Some(&State::Done));
 }
 
+// sotu[verify error.selection]
 #[test]
 fn an_error_of_the_cell_converts_into_the_error_of_each_machine_above_it() {
     let (mut machine, _) = init(Tower::default());
