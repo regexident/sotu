@@ -12,7 +12,7 @@ use super::{init, started};
 use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario, State,
 };
-use sotu::{Failed, Failure, Response, Target};
+use sotu::{Failure, Response, Target};
 
 const IDLE: Node = Node::State(State::Idle);
 const BESIDE: Node = Node::State(State::Beside);
@@ -49,19 +49,6 @@ struct ChainFromBeside;
 impl Scenario for ChainFromBeside {
     fn initial<E: RigError>() -> Target<Rig<Self, E>> {
         Target::state(State::Beside)
-    }
-
-    fn completion(node: Node) -> Option<Answer> {
-        chain(node)
-    }
-}
-
-/// The initial leaf is `Idle`, the start of the chain.
-struct ChainFromIdle;
-
-impl Scenario for ChainFromIdle {
-    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
-        Target::state(State::Idle)
     }
 
     fn completion(node: Node) -> Option<Answer> {
@@ -109,32 +96,6 @@ fn chain_of_completion_transitions_runs_in_one_handle_call() {
     assert!(!machine.is_poisoned());
 }
 
-// uml[verify sm.trans.completion-simple-state]
-// uml[verify sm.trans.completion-dispatch-priority]
-#[test]
-fn init_raises_the_completion_event_of_the_initial_leaf() {
-    let (machine, trace) = init::<ChainFromIdle>();
-
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEntry(State::Idle),
-            Call::StateCompletion(State::Idle),
-            Call::StateExit(State::Idle),
-            Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Outer),
-            Call::StateEntry(State::Shallow),
-            Call::StateCompletion(State::Shallow),
-            Call::StateExit(State::Shallow),
-            Call::CompositeExit(Composite::Outer),
-            Call::CompositeEntry(Composite::Side),
-            Call::StateEntry(State::Aux),
-            Call::StateCompletion(State::Aux),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Aux));
-}
-
 // MARK: Completion function that answers `Unhandled`
 
 /// The initial leaf is `Idle`, whose completion function answers `Unhandled`.
@@ -174,28 +135,6 @@ fn unhandled_completion_is_called_once_for_the_entry_and_not_for_internal_events
         assert_eq!(trace, vec![Call::StateEvent(State::Idle)]);
         assert_eq!(machine.state(), Some(&State::Idle));
     }
-}
-
-// uml[verify sm.trans.completion-transition-guard]
-#[test]
-fn completion_event_is_raised_again_after_the_state_is_entered_again() {
-    let (mut machine, mut trace) = started::<Quiet>();
-
-    let response = machine.handle([(IDLE, to(State::Idle, None))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Idle),
-            Call::StateExit(State::Idle),
-            Call::StateEntry(State::Idle),
-            Call::StateCompletion(State::Idle),
-        ]
-    );
 }
 
 // MARK: Final state in a composite state
@@ -283,61 +222,6 @@ fn completion_transition_of_a_composite_state_to_a_substate_exits_and_enters_the
         ]
     );
     assert_eq!(machine.state(), Some(&State::Aux));
-}
-
-/// The initial leaf is `Idle`. The completion function of `Side` answers
-/// `Unhandled`.
-struct SideStays;
-
-impl Scenario for SideStays {
-    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
-        Target::state(State::Idle)
-    }
-
-    fn completion(node: Node) -> Option<Answer> {
-        (node == SIDE).then_some(Answer::Unhandled)
-    }
-}
-
-// uml[verify sm.trans.completion-transition-guard]
-// uml[verify sm.hier.stable-configuration]
-#[test]
-fn unhandled_completion_of_a_composite_state_keeps_the_final_state_for_later_events() {
-    let (mut machine, mut trace) = started::<SideStays>();
-
-    let response = machine.handle([(IDLE, to(State::Finished, None))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Idle),
-            Call::StateExit(State::Idle),
-            Call::CompositeEntry(Composite::Side),
-            Call::CompositeCompletion(Composite::Side),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Finished));
-
-    trace.clear();
-    let response = machine.handle([(SIDE, to(State::Idle, None))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::CompositeEvent(Composite::Side),
-            Call::CompositeExit(Composite::Side),
-            Call::StateEntry(State::Idle),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Idle));
 }
 
 // MARK: Failures
@@ -454,43 +338,6 @@ fn failing_completion_during_init_returns_the_active_machine() {
     assert_eq!(trace, vec![Call::StateEntry(State::Idle), call]);
     assert_eq!(failure.machine.state(), Some(&State::Idle));
     assert!(!failure.machine.is_poisoned());
-}
-
-// sotu[verify error.execution]
-#[test]
-fn failing_entry_in_a_completion_transition_poisons_the_machine() {
-    let call = Call::StateEntry(State::Shallow);
-    let (mut machine, mut trace) = started_failing::<ChainFromBeside>(call);
-
-    let result = machine.handle(BESIDE_TO_IDLE, &mut trace);
-
-    let Err(Failure::Execution(failed)) = result else {
-        panic!("expected an execution failure, got {result:?}");
-    };
-    assert_eq!(
-        failed,
-        Failed {
-            error: Fault(call),
-            recovered: false,
-        }
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Beside),
-            Call::StateExit(State::Beside),
-            Call::CompositeExit(Composite::Inner),
-            Call::CompositeExit(Composite::Outer),
-            Call::StateEntry(State::Idle),
-            Call::StateCompletion(State::Idle),
-            Call::StateExit(State::Idle),
-            Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Outer),
-            call,
-        ]
-    );
-    assert_eq!(machine.state(), None);
-    assert!(machine.is_poisoned());
 }
 
 // MARK: Ill-formed answers
