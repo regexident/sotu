@@ -107,6 +107,7 @@ fn a_parent_recovers_from_a_failure_in_a_transition_of_a_child_without_recovery(
     );
     assert_eq!(machine.seen, Some(Error::Hatch(hatch::Fault::Effect)));
     assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.hatch.state(), None);
 }
 
 #[test]
@@ -125,6 +126,7 @@ fn a_failure_in_a_transition_of_a_child_poisons_the_machine_if_no_machine_recove
     assert_eq!(trace, ["shut.event", "shut.exit", "fail"]);
     assert_eq!(machine.state(), None);
     assert!(machine.is_poisoned());
+    assert_eq!(machine.hatch.state(), None);
 }
 
 // MARK: Failure in a transition of the parent

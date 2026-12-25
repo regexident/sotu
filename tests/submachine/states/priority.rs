@@ -13,6 +13,9 @@ use super::bay::{Bay, Command, Input, State};
 use super::pump::{self, Conflict, Step};
 use super::rig::{init, run, send};
 
+// uml[verify sm.evt.priority-partial-order]
+// uml[verify sm.evt.priority-by-source-state]
+// uml[verify sm.evt.priority-comparison]
 #[test]
 fn the_transition_of_the_leaf_of_the_child_fires_before_each_containing_state() {
     let (mut machine, _) = init(Bay::default());
@@ -29,6 +32,9 @@ fn the_transition_of_the_leaf_of_the_child_fires_before_each_containing_state() 
     assert_eq!(machine.dock_a.state(), Some(&pump::State::Side));
 }
 
+// uml[verify sm.evt.priority-partial-order]
+// uml[verify sm.evt.priority-by-source-state]
+// uml[verify sm.evt.priority-comparison]
 #[test]
 fn the_transition_of_a_composite_state_of_the_child_fires_before_the_submachine_state() {
     let (mut machine, _) = init(Bay::default());
@@ -55,6 +61,9 @@ fn the_transition_of_a_composite_state_of_the_child_fires_before_the_submachine_
     assert_eq!(machine.dock_a.state(), Some(&pump::State::Idle));
 }
 
+// uml[verify sm.evt.priority-partial-order]
+// uml[verify sm.evt.priority-by-source-state]
+// uml[verify sm.evt.priority-comparison]
 #[test]
 fn the_transition_of_the_submachine_state_fires_before_a_composite_state_of_the_parent() {
     let (mut machine, _) = init(Bay::default());

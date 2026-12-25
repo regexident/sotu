@@ -166,6 +166,9 @@ fn a_reset_clears_the_history_of_the_pump_of_a_submachine_state_that_is_not_acti
     let mut machine = left_with_the_pump_in_side();
 
     let reset_trace = reset(&mut machine);
+
+    assert_eq!(machine.dock_a.state(), None);
+
     let enter = run(&mut machine, Input::Command(Command::EnterA));
 
     assert_eq!(reset_trace, ["idle.entry"]);
@@ -204,6 +207,9 @@ fn a_reset_clears_the_history_of_the_pump_of_the_active_submachine_state() {
     assert_eq!(machine.dock_a.state(), Some(&pump::State::Idle));
 
     let reset_trace = reset(&mut machine);
+
+    assert_eq!(machine.dock_a.state(), None);
+
     let enter = run(&mut machine, Input::Command(Command::EnterA));
 
     assert_eq!(reset_trace, ["idle.entry"]);

@@ -49,7 +49,6 @@ fn a_transition_out_of_the_outer_submachine_state_exits_each_level_innermost_fir
     assert!(!machine.is_poisoned());
 }
 
-// sotu[verify error.selection]
 #[test]
 fn a_failing_handler_in_the_innermost_machine_returns_the_event_and_error_of_the_root() {
     let (mut machine, _) = started();

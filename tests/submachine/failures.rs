@@ -173,7 +173,6 @@ fn a_failing_entry_of_the_child_is_a_failure_of_the_parent_that_enters_it() {
     assert_eq!(machine.state(), Some(&State::Idle));
 }
 
-// sotu[verify error.submachine]
 #[test]
 fn a_failing_exit_of_the_child_is_a_failure_of_the_parent_that_exits_it() {
     let mut parent = Parent::default();
