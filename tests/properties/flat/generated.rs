@@ -1,16 +1,27 @@
-//! The `flat` fixture as a machine that `#[state_machine]` generates.
+//! The `flat` fixture as machines that `#[state_machine]` generates, one for
+//! each engine.
+//!
+//! A macro writes the code once for both, so that the machines cannot drift
+//! apart. No function of the blocking machine is `async`. Every function of the
+//! awaitable machine except the function of the final state is an `async fn`.
+//! Each call of these functions writes its entry to the trace, then suspends as
+//! often as the step asks, and then fails if the step selects the call.
 
 use sotu::prelude::*;
 
 use super::description::description;
 use super::{Effect, Exit, GO, HALT, HOLD, LEAVE, PING, STOP};
-use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, Input, Log, Slot};
+use crate::harness::{
+    Fault, GUARD_A, GUARD_B, GUARD_C, Input, Log, Slot, awaitable_log, blocking_log,
+};
 use crate::model::{Call, Description, Name};
 use crate::subject::Fixture;
 
-/// Writes the module `$module` with the machine.
+/// Writes the module `$module` with the machine of one engine.
+/// `$asynchronous` stands before each function that the engine calls, and
+/// `$log_call` writes the calls of these functions to the trace.
 macro_rules! flat {
-    ($module:ident) => {
+    ($module:ident, [$($asynchronous:ident)?], $log_call:ident) => {
         pub mod $module {
             use super::*;
 
@@ -18,17 +29,20 @@ macro_rules! flat {
             pub struct Cycle;
 
             #[state_machine(
-                                        initial = Target::from(State::Idle).with(Effect::Boot),
-                                        event = input: Input,
-                                        context = log: Log,
-                                        effect = Effect,
-                                        error = Fault,
-                                        exit_point = Exit,
-                                    )]
+                initial = Target::from(State::Idle).with(Effect::Boot),
+                event = input: Input,
+                context = log: Log,
+                effect = Effect,
+                error = Fault,
+                exit_point = Exit,
+            )]
             impl Cycle {
                 #[state(entry = enter_idle, exit = leave_idle)]
-                fn idle(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Idle"))?;
+                $($asynchronous)? fn idle(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::event("Idle")))?;
 
                     Ok(match input.kind {
                         GO => Transition(
@@ -47,12 +61,12 @@ macro_rules! flat {
                 }
 
                 #[state(entry = enter_run, exit = leave_run, completion = complete_run)]
-                fn run(
+                $($asynchronous)? fn run(
                     input: &Input,
                     log: &mut Log,
                     slot: &mut Slot,
                 ) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Run").with_data(slot.value))?;
+                    $log_call!(log.simple(Call::event("Run").with_data(slot.value)))?;
 
                     Ok(match input.kind {
                         GO if input.bits & GUARD_A != 0 => {
@@ -74,8 +88,11 @@ macro_rules! flat {
                 }
 
                 #[state(entry = enter_wait, exit = leave_wait, completion = complete_wait)]
-                fn wait(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Wait"))?;
+                $($asynchronous)? fn wait(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::event("Wait")))?;
 
                     Ok(match input.kind {
                         GO => Transition(Target::from(State::Idle).with(Effect::Wake)),
@@ -87,26 +104,32 @@ macro_rules! flat {
                 #[final_state]
                 fn over() {}
 
-                fn enter_idle(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Idle"))
+                $($asynchronous)? fn enter_idle(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::entry("Idle")))
                 }
 
-                fn leave_idle(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Idle"))
+                $($asynchronous)? fn leave_idle(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::exit("Idle")))
                 }
 
-                fn enter_run(log: &mut Log, slot: &mut Slot) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_run(
+                    log: &mut Log,
+                    slot: &mut Slot,
+                ) -> Result<(), Fault> {
                     slot.enter();
 
-                    log.simple(Call::entry("Run").with_data(slot.value))
+                    $log_call!(log.simple(Call::entry("Run").with_data(slot.value)))
                 }
 
-                fn leave_run(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
-                    log.simple(Call::exit("Run").with_data(slot.value))
+                $($asynchronous)? fn leave_run(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::exit("Run").with_data(slot.value)))
                 }
 
-                fn complete_run(log: &mut Log, slot: &mut Slot) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::completion("Run").with_data(slot.value))?;
+                $($asynchronous)? fn complete_run(
+                    log: &mut Log,
+                    slot: &mut Slot,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::completion("Run").with_data(slot.value)))?;
 
                     if log.event.bits & GUARD_B == 0 {
                         return Ok(Unhandled);
@@ -119,16 +142,16 @@ macro_rules! flat {
                     ))
                 }
 
-                fn enter_wait(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Wait"))
+                $($asynchronous)? fn enter_wait(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::entry("Wait")))
                 }
 
-                fn leave_wait(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Wait"))
+                $($asynchronous)? fn leave_wait(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::exit("Wait")))
                 }
 
-                fn complete_wait(log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::completion("Wait"))?;
+                $($asynchronous)? fn complete_wait(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::completion("Wait")))?;
 
                     match log.event.kind == GO && log.event.bits & GUARD_C != 0 {
                         true => Ok(Transition(Target::from(State::Idle).with(Effect::Wake))),
@@ -137,8 +160,8 @@ macro_rules! flat {
                 }
 
                 #[effect]
-                fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::effect(effect.name()))
+                $($asynchronous)? fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::effect(effect.name())))
                 }
             }
 
@@ -184,4 +207,6 @@ macro_rules! flat {
     };
 }
 
-flat!(blocking);
+flat!(blocking, [], blocking_log);
+
+flat!(awaitable, [async], awaitable_log);
