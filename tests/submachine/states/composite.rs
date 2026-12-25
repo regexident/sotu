@@ -6,15 +6,15 @@
 
 use sotu::Response;
 
-use super::bay::{Command, Input, State};
+use super::bay::{Bay, Command, Input, State};
 use super::pump;
-use super::rig::{init_bay, run_bay, send_bay};
+use super::rig::{init, run, send};
 
 #[test]
 fn the_target_of_a_submachine_state_in_a_composite_state_enters_the_composite_state_first() {
-    let (mut machine, _) = init_bay(Default::default());
+    let (mut machine, _) = init(Bay::default());
 
-    let (result, trace) = send_bay(&mut machine, Input::Command(Command::EnterA));
+    let (result, trace) = send(&mut machine, Input::Command(Command::EnterA));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The entry of the composite state comes before the entry of the
@@ -39,10 +39,10 @@ fn the_target_of_a_submachine_state_in_a_composite_state_enters_the_composite_st
 #[test]
 fn leaving_the_composite_state_exits_the_child_then_the_submachine_state_then_the_composite_state()
 {
-    let (mut machine, _) = init_bay(Default::default());
+    let (mut machine, _) = init(Bay::default());
 
-    run_bay(&mut machine, Input::Command(Command::EnterA));
-    let (result, trace) = send_bay(&mut machine, Input::Command(Command::Leave));
+    run(&mut machine, Input::Command(Command::EnterA));
+    let (result, trace) = send(&mut machine, Input::Command(Command::Leave));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The handler of the submachine state declines the command, and the

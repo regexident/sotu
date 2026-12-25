@@ -9,16 +9,16 @@
 
 use sotu::Response;
 
-use super::bay::{Command, Input, State};
+use super::bay::{Bay, Command, Input, State};
 use super::pump::{self, Conflict, Step};
-use super::rig::{init_bay, run_bay, send_bay};
+use super::rig::{init, run, send};
 
 #[test]
 fn the_transition_of_the_leaf_of_the_child_fires_before_each_containing_state() {
-    let (mut machine, _) = init_bay(Default::default());
+    let (mut machine, _) = init(Bay::default());
 
-    run_bay(&mut machine, Input::Command(Command::EnterA));
-    let (result, trace) = send_bay(&mut machine, Input::Conflict(Conflict));
+    run(&mut machine, Input::Command(Command::EnterA));
+    let (result, trace) = send(&mut machine, Input::Conflict(Conflict));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     assert_eq!(
@@ -31,11 +31,11 @@ fn the_transition_of_the_leaf_of_the_child_fires_before_each_containing_state() 
 
 #[test]
 fn the_transition_of_a_composite_state_of_the_child_fires_before_the_submachine_state() {
-    let (mut machine, _) = init_bay(Default::default());
+    let (mut machine, _) = init(Bay::default());
 
-    run_bay(&mut machine, Input::Command(Command::EnterA));
-    run_bay(&mut machine, Input::Step(Step));
-    let (result, trace) = send_bay(&mut machine, Input::Conflict(Conflict));
+    run(&mut machine, Input::Command(Command::EnterA));
+    run(&mut machine, Input::Step(Step));
+    let (result, trace) = send(&mut machine, Input::Conflict(Conflict));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // `Side` has no transition for the event, so that the composite state of
@@ -57,13 +57,13 @@ fn the_transition_of_a_composite_state_of_the_child_fires_before_the_submachine_
 
 #[test]
 fn the_transition_of_the_submachine_state_fires_before_a_composite_state_of_the_parent() {
-    let (mut machine, _) = init_bay(Default::default());
+    let (mut machine, _) = init(Bay::default());
 
-    run_bay(&mut machine, Input::Command(Command::EnterA));
-    run_bay(&mut machine, Input::Step(Step));
+    run(&mut machine, Input::Command(Command::EnterA));
+    run(&mut machine, Input::Step(Step));
     // The pump is now in `Idle`, which is not in a composite state.
-    run_bay(&mut machine, Input::Conflict(Conflict));
-    let (result, trace) = send_bay(&mut machine, Input::Conflict(Conflict));
+    run(&mut machine, Input::Conflict(Conflict));
+    let (result, trace) = send(&mut machine, Input::Conflict(Conflict));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The pump has no transition for the event in `Idle`, so that the handler

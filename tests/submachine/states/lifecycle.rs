@@ -9,19 +9,19 @@ use sotu::Response;
 
 use super::bay::{Bay, Command, Input, State};
 use super::pump::{self, Conflict, Step};
-use super::rig::{StateMachine, init_bay, reset_bay, run_bay, send_bay};
+use super::rig::{StateMachine, init, reset, run, send};
 
 /// Returns a bay that left `DockA` while the pump was in `Side`.
 fn left_with_the_pump_in_side() -> StateMachine<Bay> {
-    let (mut machine, _) = init_bay(Default::default());
+    let (mut machine, _) = init(Bay::default());
 
-    run_bay(&mut machine, Input::Command(Command::EnterA));
-    run_bay(&mut machine, Input::Step(Step));
+    run(&mut machine, Input::Command(Command::EnterA));
+    run(&mut machine, Input::Step(Step));
 
     assert_eq!(machine.state(), Some(&State::DockA));
     assert_eq!(machine.dock_a.state(), Some(&pump::State::Side));
 
-    run_bay(&mut machine, Input::Command(Command::Leave));
+    run(&mut machine, Input::Command(Command::Leave));
 
     assert_eq!(machine.state(), Some(&State::Idle));
 
@@ -32,7 +32,7 @@ fn left_with_the_pump_in_side() -> StateMachine<Bay> {
 fn the_target_of_a_submachine_state_resumes_the_child_where_its_own_history_says() {
     let mut machine = left_with_the_pump_in_side();
 
-    let (result, trace) = send_bay(&mut machine, Input::Command(Command::EnterA));
+    let (result, trace) = send(&mut machine, Input::Command(Command::EnterA));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The target names no configuration of the child. The initial transition
@@ -59,7 +59,7 @@ fn the_target_of_a_submachine_state_resumes_the_child_where_its_own_history_says
 fn a_history_target_of_the_parent_that_restores_a_submachine_state_enters_its_child_by_default() {
     let mut machine = left_with_the_pump_in_side();
 
-    let (result, trace) = send_bay(&mut machine, Input::Command(Command::ToGroupHistory));
+    let (result, trace) = send(&mut machine, Input::Command(Command::ToGroupHistory));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The history of `Group` holds `DockA`. The machine does not restore the
@@ -86,11 +86,11 @@ fn a_history_target_of_the_parent_that_restores_a_submachine_state_enters_its_ch
 // sotu[verify submachine.field+2]
 #[test]
 fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
-    let (mut machine, _) = init_bay(Default::default());
+    let (mut machine, _) = init(Bay::default());
 
-    run_bay(&mut machine, Input::Command(Command::EnterA));
-    run_bay(&mut machine, Input::Step(Step));
-    let to_b = run_bay(&mut machine, Input::Command(Command::EnterB));
+    run(&mut machine, Input::Command(Command::EnterA));
+    run(&mut machine, Input::Step(Step));
+    let to_b = run(&mut machine, Input::Command(Command::EnterB));
 
     // The history of `DockA` holds `Side`. `DockB` has no history, so that its
     // pump starts in `Leaf`.
@@ -113,7 +113,7 @@ fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
     assert_eq!(machine.dock_b.state(), Some(&pump::State::Leaf));
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 1));
 
-    let to_a = run_bay(&mut machine, Input::Command(Command::EnterA));
+    let to_a = run(&mut machine, Input::Command(Command::EnterA));
 
     // `DockA` resumes in `Side` and does not enter `Leaf`. The history of
     // `DockB` now holds `Leaf`.
@@ -136,7 +136,7 @@ fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
     assert_eq!(machine.dock_a.state(), Some(&pump::State::Side));
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 1));
 
-    run_bay(&mut machine, Input::Command(Command::EnterB));
+    run(&mut machine, Input::Command(Command::EnterB));
 
     // `DockB` resumes in `Leaf` and counts its second entry. `DockA` stays at
     // one.
@@ -165,10 +165,10 @@ const ENTER_A_BY_DEFAULT: [&str; 8] = [
 fn a_reset_clears_the_history_of_the_pump_of_a_submachine_state_that_is_not_active() {
     let mut machine = left_with_the_pump_in_side();
 
-    let reset = reset_bay(&mut machine);
-    let enter = run_bay(&mut machine, Input::Command(Command::EnterA));
+    let reset_trace = reset(&mut machine);
+    let enter = run(&mut machine, Input::Command(Command::EnterA));
 
-    assert_eq!(reset, ["idle.entry"]);
+    assert_eq!(reset_trace, ["idle.entry"]);
     // Without the reset, the pump resumes in `Side` and does not enter `Leaf`.
     assert_eq!(enter, ENTER_A_BY_DEFAULT);
     assert_eq!(machine.state(), Some(&State::DockA));
@@ -181,13 +181,13 @@ fn a_reset_clears_the_history_of_the_pump_of_a_submachine_state_that_is_not_acti
 // sotu[verify lifecycle.reset]
 #[test]
 fn a_reset_clears_the_history_of_the_pump_of_the_active_submachine_state() {
-    let (mut machine, _) = init_bay(Default::default());
+    let (mut machine, _) = init(Bay::default());
 
-    run_bay(&mut machine, Input::Command(Command::EnterA));
-    run_bay(&mut machine, Input::Step(Step));
+    run(&mut machine, Input::Command(Command::EnterA));
+    run(&mut machine, Input::Step(Step));
     // The pump leaves `Region` and stays active in `Idle`. `Region` records
     // `Side` for its history.
-    let to_idle = run_bay(&mut machine, Input::Conflict(Conflict));
+    let to_idle = run(&mut machine, Input::Conflict(Conflict));
 
     assert_eq!(
         to_idle,
@@ -203,10 +203,10 @@ fn a_reset_clears_the_history_of_the_pump_of_the_active_submachine_state() {
     assert_eq!(machine.state(), Some(&State::DockA));
     assert_eq!(machine.dock_a.state(), Some(&pump::State::Idle));
 
-    let reset = reset_bay(&mut machine);
-    let enter = run_bay(&mut machine, Input::Command(Command::EnterA));
+    let reset_trace = reset(&mut machine);
+    let enter = run(&mut machine, Input::Command(Command::EnterA));
 
-    assert_eq!(reset, ["idle.entry"]);
+    assert_eq!(reset_trace, ["idle.entry"]);
     assert_eq!(enter, ENTER_A_BY_DEFAULT);
     assert_eq!(machine.state(), Some(&State::DockA));
     assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
