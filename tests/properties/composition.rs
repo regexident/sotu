@@ -70,7 +70,6 @@
 //! The tests in "reach.rs" show that the random sequences of the property tests
 //! reach each exit case of the fixture.
 
-mod awaitable_gadget;
 mod awaitable_generated;
 pub mod description;
 mod gadget;

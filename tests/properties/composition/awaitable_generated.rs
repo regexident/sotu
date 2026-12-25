@@ -9,8 +9,8 @@
 
 use sotu::prelude::*;
 
-use super::awaitable_gadget::{self as gadget, Gadget};
 use super::description::description;
+use super::gadget::awaitable::{self as gadget, Gadget};
 use super::mini::awaitable::{self as mini, Mini};
 use super::nest::awaitable::{self as nest, Nest};
 use super::{

@@ -1,9 +1,17 @@
-//! The child machine `Gadget` of the `composition` fixture, generated for the
-//! blocking engine.
+//! The child machine `Gadget` of the `composition` fixture as machines that
+//! `#[state_machine]` generates, one for each engine.
 //!
 //! A parent that runs a `Gadget` in a submachine state sees the state of the
-//! child in its own state. [`configuration`] and [`resumed`] convert between
-//! this state and the configuration of the model.
+//! child in its own state. The functions `configuration` and `resumed` of each
+//! module convert between this state and the configuration of the model.
+//!
+//! A macro writes the code once for both engines, so that the machines cannot
+//! drift apart. No function of the blocking machine is `async`. Every function
+//! of the awaitable machine except the functions of the final states and the
+//! entry point function is an `async fn`. Each call of these functions writes
+//! its entry to the trace, then suspends as often as the step asks, and then
+//! fails if the step selects the call. The recovery function writes its entry
+//! and suspends, and it cannot fail.
 
 use sotu::prelude::*;
 
@@ -12,14 +20,30 @@ use super::{
     Effect, G_BAIL, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_PICK, G_QUIT, G_REACH, G_STEP, G_STOP,
     GadgetEntry, GadgetExit, GadgetInput,
 };
-use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Log, Slot};
+use crate::harness::{
+    Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Log, Slot, awaitable_log, awaitable_run,
+    blocking_log, blocking_run,
+};
 use crate::model::{Call, Configuration, Name};
 use crate::subject::configuration_of;
 
 /// Writes the module `$engine` with the child of one engine. `$asynchronous`
-/// stands before each function that the engine calls.
+/// stands before each function that the engine calls, and `$log_call` writes
+/// the calls of these functions to the trace.
+///
+/// The tests of the module run each call of the engine with `$run`. The first
+/// test asks each function of the child to suspend `$pauses` times during the
+/// start of the child, and it expects that the start returns `Pending`
+/// `$start_pending` times. No other call of the tests suspends.
 macro_rules! gadget {
-    ($engine:ident, [$($asynchronous:ident)?]) => {
+    (
+        $engine:ident,
+        [$($asynchronous:ident)?],
+        $log_call:ident,
+        $run:ident,
+        $pauses:literal,
+        $start_pending:literal
+    ) => {
         pub mod $engine {
             use super::*;
 
@@ -53,7 +77,7 @@ macro_rules! gadget {
                     input: &GadgetInput,
                     log: &mut Log,
                 ) -> Result<Outcome<Self>, Fault> {
-                    log.composite(Call::event("Region"))?;
+                    $log_call!(log.composite(Call::event("Region")))?;
 
                     Ok(match input.0.kind {
                         G_CLASH => {
@@ -71,7 +95,7 @@ macro_rules! gadget {
                     log: &mut Log,
                     slot: &mut Slot,
                 ) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Leaf").with_data(slot.value))?;
+                    $log_call!(log.simple(Call::event("Leaf").with_data(slot.value)))?;
 
                     Ok(match input.0.kind {
                         G_NOTE => Handled,
@@ -88,7 +112,7 @@ macro_rules! gadget {
                     input: &GadgetInput,
                     log: &mut Log,
                 ) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Side"))?;
+                    $log_call!(log.simple(Call::event("Side")))?;
 
                     Ok(match input.0.kind {
                         G_NOTE if input.0.bits & GUARD_A != 0 => Handled,
@@ -114,7 +138,7 @@ macro_rules! gadget {
                     input: &GadgetInput,
                     log: &mut Log,
                 ) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Rest"))?;
+                    $log_call!(log.simple(Call::event("Rest")))?;
 
                     Ok(match input.0.kind {
                         G_STEP => {
@@ -135,7 +159,7 @@ macro_rules! gadget {
 
                 #[choice(parent = region)]
                 $($asynchronous)? fn pick(log: &mut Log) -> Result<Target<Self>, Fault> {
-                    log.simple(Call::choice("Pick"))?;
+                    $log_call!(log.simple(Call::choice("Pick")))?;
 
                     let bits = log.event.bits;
 
@@ -149,17 +173,17 @@ macro_rules! gadget {
                 }
 
                 $($asynchronous)? fn enter_region(log: &mut Log) -> Result<(), Fault> {
-                    log.composite(Call::entry("Region"))
+                    $log_call!(log.composite(Call::entry("Region")))
                 }
 
                 $($asynchronous)? fn leave_region(log: &mut Log) -> Result<(), Fault> {
-                    log.composite(Call::exit("Region"))
+                    $log_call!(log.composite(Call::exit("Region")))
                 }
 
                 $($asynchronous)? fn complete_region(
                     log: &mut Log,
                 ) -> Result<Outcome<Self>, Fault> {
-                    log.composite(Call::completion("Region"))?;
+                    $log_call!(log.composite(Call::completion("Region")))?;
 
                     match log.event.bits & GUARD_D != 0 {
                         true => Ok(Transition(
@@ -175,31 +199,31 @@ macro_rules! gadget {
                 ) -> Result<(), Fault> {
                     slot.enter();
 
-                    log.simple(Call::entry("Leaf").with_data(slot.value))
+                    $log_call!(log.simple(Call::entry("Leaf").with_data(slot.value)))
                 }
 
                 $($asynchronous)? fn leave_leaf(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
-                    log.simple(Call::exit("Leaf").with_data(slot.value))
+                    $log_call!(log.simple(Call::exit("Leaf").with_data(slot.value)))
                 }
 
                 $($asynchronous)? fn enter_side(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Side"))
+                    $log_call!(log.simple(Call::entry("Side")))
                 }
 
                 $($asynchronous)? fn leave_side(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Side"))
+                    $log_call!(log.simple(Call::exit("Side")))
                 }
 
                 $($asynchronous)? fn enter_rest(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Rest"))
+                    $log_call!(log.simple(Call::entry("Rest")))
                 }
 
                 $($asynchronous)? fn leave_rest(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Rest"))
+                    $log_call!(log.simple(Call::exit("Rest")))
                 }
 
                 $($asynchronous)? fn complete_rest(log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::completion("Rest"))?;
+                    $log_call!(log.simple(Call::completion("Rest")))?;
 
                     match log.event.bits & GUARD_B != 0 {
                         true => Ok(Transition(
@@ -211,11 +235,11 @@ macro_rules! gadget {
 
                 #[effect]
                 $($asynchronous)? fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::effect(effect.name()))
+                    $log_call!(log.simple(Call::effect(effect.name())))
                 }
 
                 $($asynchronous)? fn recover(_error: &Fault, log: &mut Log) -> Target<Self> {
-                    log.note(Call::recovery());
+                    $log_call!(log.note(Call::recovery()));
 
                     Target::from(State::Rest).with(Effect::Recovered)
                 }
@@ -282,7 +306,7 @@ macro_rules! gadget {
 
             #[cfg(test)]
             mod tests {
-                use sotu::blocking::Uninitialized;
+                use sotu::$engine::Uninitialized;
 
                 use super::*;
                 use crate::harness::{Input, discard_drops};
@@ -296,8 +320,11 @@ macro_rules! gadget {
                     discard_drops();
 
                     let mut log = Log::default();
-                    let machine = Uninitialized::new(Gadget)
-                        .try_init(&mut log)
+
+                    log.set_pauses($pauses);
+
+                    let (result, pending) = $run!(Uninitialized::new(Gadget).try_init(&mut log));
+                    let machine = result
                         .unwrap_or_else(|failure| panic!("the start failed: {:?}", failure.error));
 
                     assert_eq!(
@@ -309,6 +336,7 @@ macro_rules! gadget {
                             Call::entry("Leaf").with_data(3),
                         ]
                     );
+                    assert_eq!(pending, $start_pending);
                     assert_eq!(
                         machine.state().map(configuration),
                         Some(configuration_of(&description(), "Leaf", Some(3)))
@@ -321,8 +349,8 @@ macro_rules! gadget {
                     discard_drops();
 
                     let mut log = Log::default();
-                    let mut machine = Uninitialized::new(Gadget)
-                        .try_init(&mut log)
+                    let (result, _) = $run!(Uninitialized::new(Gadget).try_init(&mut log));
+                    let mut machine = result
                         .unwrap_or_else(|failure| panic!("the start failed: {:?}", failure.error));
 
                     log.finish();
@@ -334,7 +362,7 @@ macro_rules! gadget {
                         0,
                     );
 
-                    let response = machine.handle(event(G_STEP, 0), &mut log);
+                    let (response, _) = $run!(machine.handle(event(G_STEP, 0), &mut log));
 
                     assert!(matches!(response, Ok(sotu::Response::Transitioned)));
                     assert_eq!(
@@ -373,4 +401,7 @@ macro_rules! gadget {
     };
 }
 
-gadget!(blocking, []);
+// A blocking call cannot suspend. The start of the child calls four functions.
+gadget!(blocking, [], blocking_log, blocking_run, 0, 0);
+
+gadget!(awaitable, [async], awaitable_log, awaitable_run, 2, 8);
