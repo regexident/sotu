@@ -10,7 +10,6 @@
 use sotu::prelude::*;
 
 use super::description::nest as description;
-use super::mini::blocking::{self as mini, Mini};
 use super::{
     Effect, MiniEntry, MiniExit, N_BACK, N_NOTE, N_QUIT, N_STEP, NestEntry, NestExit, NestInput,
 };
@@ -18,132 +17,151 @@ use crate::harness::{Fault, GUARD_B, Log};
 use crate::model::{Call, Configuration};
 use crate::subject::{child_leaf, configuration_of};
 
-/// The child machine. It owns the `Mini` of its submachine state.
-#[derive(Default, Debug)]
-pub(crate) struct Nest {
-    bay: sotu::Submachine<Mini>,
-}
+/// Writes the module `$engine` with the child of one engine. `$asynchronous`
+/// stands before each function that the engine calls.
+macro_rules! nest {
+    ($engine:ident, [$($asynchronous:ident)?]) => {
+        pub mod $engine {
+            use super::super::mini::$engine::{self as mini, Mini};
+            use super::*;
 
-#[state_machine(
-    initial = Target::from(State::Lobby).with(Effect::NestStart),
-    event = input: NestInput,
-    context = log: Log,
-    effect = Effect,
-    error = Fault,
-    entry_point = NestEntry,
-    exit_point = NestExit,
-    visibility = pub(crate),
-    derive(Clone),
-)]
-impl Nest {
-    #[state(entry = enter_lobby, exit = leave_lobby)]
-    fn lobby(input: &NestInput, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-        log.simple(Call::event("Lobby"))?;
+            /// The child machine. It owns the `Mini` of its submachine state.
+            #[derive(Default, Debug)]
+            pub(crate) struct Nest {
+                bay: sotu::Submachine<Mini>,
+            }
 
-        Ok(match input.0.kind {
-            N_NOTE => Handled,
-            N_STEP => Transition(State::bay().with(Effect::Taken)),
-            N_QUIT => Transition(Target::exit(NestExit::Out).with(Effect::Quit)),
-            _ => Unhandled,
-        })
-    }
+            #[state_machine(
+                initial = Target::from(State::Lobby).with(Effect::NestStart),
+                event = input: NestInput,
+                context = log: Log,
+                effect = Effect,
+                error = Fault,
+                entry_point = NestEntry,
+                exit_point = NestExit,
+                visibility = pub(crate),
+                derive(Clone),
+            )]
+            impl Nest {
+                #[state(entry = enter_lobby, exit = leave_lobby)]
+                $($asynchronous)? fn lobby(
+                    input: &NestInput,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::event("Lobby"))?;
 
-    #[submachine_state(
-        machine = Mini,
-        field = bay,
-        entry = enter_bay,
-        exit = leave_bay,
-        completion = complete_bay,
-        exit_point = land_bay,
-    )]
-    fn bay(input: &NestInput, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-        log.simple(Call::event("Bay"))?;
+                    Ok(match input.0.kind {
+                        N_NOTE => Handled,
+                        N_STEP => Transition(State::bay().with(Effect::Taken)),
+                        N_QUIT => Transition(Target::exit(NestExit::Out).with(Effect::Quit)),
+                        _ => Unhandled,
+                    })
+                }
 
-        Ok(match input.0.kind {
-            N_BACK => Transition(Target::from(State::Lobby).with(Effect::Taken)),
-            _ => Unhandled,
-        })
-    }
+                #[submachine_state(
+                    machine = Mini,
+                    field = bay,
+                    entry = enter_bay,
+                    exit = leave_bay,
+                    completion = complete_bay,
+                    exit_point = land_bay,
+                )]
+                $($asynchronous)? fn bay(
+                    input: &NestInput,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::event("Bay"))?;
 
-    fn enter_lobby(log: &mut Log) -> Result<(), Fault> {
-        log.simple(Call::entry("Lobby"))
-    }
+                    Ok(match input.0.kind {
+                        N_BACK => Transition(Target::from(State::Lobby).with(Effect::Taken)),
+                        _ => Unhandled,
+                    })
+                }
 
-    fn leave_lobby(log: &mut Log) -> Result<(), Fault> {
-        log.simple(Call::exit("Lobby"))
-    }
+                $($asynchronous)? fn enter_lobby(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::entry("Lobby"))
+                }
 
-    fn enter_bay(log: &mut Log) -> Result<(), Fault> {
-        log.simple(Call::entry("Bay"))
-    }
+                $($asynchronous)? fn leave_lobby(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::exit("Lobby"))
+                }
 
-    fn leave_bay(log: &mut Log) -> Result<(), Fault> {
-        log.simple(Call::exit("Bay"))
-    }
+                $($asynchronous)? fn enter_bay(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::entry("Bay"))
+                }
 
-    fn complete_bay(log: &mut Log) -> Result<Outcome<Self>, Fault> {
-        log.simple(Call::completion("Bay"))?;
+                $($asynchronous)? fn leave_bay(log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::exit("Bay"))
+                }
 
-        match log.event.bits & GUARD_B != 0 {
-            true => Ok(Transition(
-                Target::from(State::Lobby).with(Effect::Completed),
-            )),
-            false => Ok(Unhandled),
+                $($asynchronous)? fn complete_bay(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    log.simple(Call::completion("Bay"))?;
+
+                    match log.event.bits & GUARD_B != 0 {
+                        true => Ok(Transition(
+                            Target::from(State::Lobby).with(Effect::Completed),
+                        )),
+                        false => Ok(Unhandled),
+                    }
+                }
+
+                fn land_bay(point: MiniExit) -> Target<Self> {
+                    match point {
+                        MiniExit::Bye => Target::exit(NestExit::Chain).with(Effect::Continued),
+                    }
+                }
+
+                #[effect]
+                $($asynchronous)? fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
+                    log.simple(Call::effect(effect.name()))
+                }
+
+                #[entry_point]
+                fn enter(entry: NestEntry) -> Target<Self> {
+                    match entry {
+                        NestEntry::Initial => Target::from(State::Lobby).with(Effect::NestStart),
+                        NestEntry::Lobby => Target::from(State::Lobby).with(Effect::Entered),
+                        NestEntry::Bay => State::bay().with(Effect::Entered),
+                        NestEntry::Deep => State::bay_via(MiniEntry::Skip).with(Effect::Entered),
+                    }
+                }
+            }
+
+            /// Returns the configuration of the child `machine` in `state`.
+            pub(crate) fn configuration(machine: &Nest, state: &State) -> Configuration {
+                match state {
+                    State::Lobby => configuration_of(&description(), "Lobby", None),
+                    State::Bay => Configuration {
+                        inside: Some(Box::new(mini::configuration(child_leaf(&machine.bay)))),
+                        ..configuration_of(&description(), "Bay", None)
+                    },
+                }
+            }
+
+            /// Returns the state of the child `machine` that has the configuration
+            /// `configuration`, and gives the field of the submachine state of the child
+            /// the state of its own child.
+            ///
+            /// # Panics
+            ///
+            /// Panics if the configuration names no state of the child.
+            pub(crate) fn resumed(machine: &mut Nest, configuration: &Configuration) -> State {
+                let Some(leaf) = configuration.active.last() else {
+                    panic!("the configuration has no state");
+                };
+
+                match (leaf.name, configuration.inside.as_deref()) {
+                    ("Lobby", None) => State::Lobby,
+                    ("Bay", Some(inside)) => {
+                        machine.bay = sotu::Submachine::resume(Mini, mini::resumed(inside));
+
+                        State::Bay
+                    }
+                    (name, _) => panic!("the child has no state `{name}` with this configuration"),
+                }
+            }
         }
-    }
-
-    fn land_bay(point: MiniExit) -> Target<Self> {
-        match point {
-            MiniExit::Bye => Target::exit(NestExit::Chain).with(Effect::Continued),
-        }
-    }
-
-    #[effect]
-    fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
-        log.simple(Call::effect(effect.name()))
-    }
-
-    #[entry_point]
-    fn enter(entry: NestEntry) -> Target<Self> {
-        match entry {
-            NestEntry::Initial => Target::from(State::Lobby).with(Effect::NestStart),
-            NestEntry::Lobby => Target::from(State::Lobby).with(Effect::Entered),
-            NestEntry::Bay => State::bay().with(Effect::Entered),
-            NestEntry::Deep => State::bay_via(MiniEntry::Skip).with(Effect::Entered),
-        }
-    }
-}
-
-/// Returns the configuration of the child `machine` in `state`.
-pub(crate) fn configuration(machine: &Nest, state: &State) -> Configuration {
-    match state {
-        State::Lobby => configuration_of(&description(), "Lobby", None),
-        State::Bay => Configuration {
-            inside: Some(Box::new(mini::configuration(child_leaf(&machine.bay)))),
-            ..configuration_of(&description(), "Bay", None)
-        },
-    }
-}
-
-/// Returns the state of the child `machine` that has the configuration
-/// `configuration`, and gives the field of the submachine state of the child
-/// the state of its own child.
-///
-/// # Panics
-///
-/// Panics if the configuration names no state of the child.
-pub(crate) fn resumed(machine: &mut Nest, configuration: &Configuration) -> State {
-    let Some(leaf) = configuration.active.last() else {
-        panic!("the configuration has no state");
     };
-
-    match (leaf.name, configuration.inside.as_deref()) {
-        ("Lobby", None) => State::Lobby,
-        ("Bay", Some(inside)) => {
-            machine.bay = sotu::Submachine::resume(Mini, mini::resumed(inside));
-
-            State::Bay
-        }
-        (name, _) => panic!("the child has no state `{name}` with this configuration"),
-    }
 }
+
+nest!(blocking, []);
