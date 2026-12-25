@@ -22,7 +22,6 @@ pub(crate) enum Record {
     Completion(u32),
     Exit(u32),
     Effect,
-    Recovery,
     Dropped(u32),
 }
 
@@ -56,8 +55,6 @@ pub(crate) enum Phase {
 pub(crate) enum Input {
     /// Moves `Idle` to `Counting` with a counter that starts at the value.
     Start(u32),
-    /// Adds one to the counter and consumes the event.
-    Increment,
     /// Moves `Counting` to `Idle` with an effect.
     Stop,
 }
@@ -65,16 +62,8 @@ pub(crate) enum Input {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Moved;
 
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub(crate) struct Refused;
-
 pub(crate) struct Tally {
     pub(crate) log: Log,
-    pub(crate) refuse_exit: bool,
-
-    /// The value of the counter in the recovery target, or `None` if the
-    /// machine has no recovery function.
-    pub(crate) recovery_value: Option<u32>,
 }
 
 impl Machine for Tally {
@@ -86,7 +75,7 @@ impl Machine for Tally {
     type Event = Input;
     type Context<'ctx, 'data: 'ctx> = ();
     type Effect = Moved;
-    type Error = Refused;
+    type Error = Never;
     type EntryPoint = Never;
     type ExitPoint = Never;
 

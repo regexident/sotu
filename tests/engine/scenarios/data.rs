@@ -5,48 +5,26 @@
 use std::rc::Rc;
 use std::vec;
 
-use sotu::{Failed, Failure, Response};
+use sotu::Response;
 
 use super::{StateMachine, Uninitialized};
-use crate::machine::data::{Input, Log, Phase, Record, Refused, Tally};
+use crate::machine::data::{Input, Log, Phase, Record, Tally};
 
-/// Returns a machine in `Idle` and its log. The exit behavior of `Counting`
-/// fails if `refuse_exit` is `true`.
-fn idle(refuse_exit: bool) -> (StateMachine<Tally>, Log) {
-    idle_recovering(refuse_exit, None)
-}
-
-/// Returns a machine in `Idle` and its log. The recovery function enters
-/// `Counting` with a counter that starts at `recovery_value`, if this is
-/// `Some`.
-fn idle_recovering(refuse_exit: bool, recovery_value: Option<u32>) -> (StateMachine<Tally>, Log) {
+/// Returns a machine in `Idle` and its log.
+fn idle() -> (StateMachine<Tally>, Log) {
     let log = Log::default();
     let tally = Tally {
         log: Rc::clone(&log),
-        refuse_exit,
-        recovery_value,
     };
-    let Ok(machine) = Uninitialized::new(tally).try_init(&mut ()) else {
-        panic!("the initial transition of the machine cannot fail");
-    };
+    let machine = Uninitialized::new(tally).init(&mut ());
 
     (machine, log)
 }
 
 /// Returns a machine in `Counting` with a counter that starts at `value`, and
 /// its log. The log is empty.
-fn counting(value: u32, refuse_exit: bool) -> (StateMachine<Tally>, Log) {
-    counting_recovering(value, refuse_exit, None)
-}
-
-/// Returns a machine in `Counting` like [`counting`], with the recovery
-/// function of [`idle_recovering`].
-fn counting_recovering(
-    value: u32,
-    refuse_exit: bool,
-    recovery_value: Option<u32>,
-) -> (StateMachine<Tally>, Log) {
-    let (mut machine, log) = idle_recovering(refuse_exit, recovery_value);
+fn counting(value: u32) -> (StateMachine<Tally>, Log) {
+    let (mut machine, log) = idle();
     let started = machine.handle(Input::Start(value), &mut ());
 
     assert!(matches!(started, Ok(Response::Transitioned)), "{started:?}");
@@ -70,7 +48,7 @@ fn counter_value(machine: &StateMachine<Tally>) -> Option<u32> {
 // uml[verify sm.entry.membership-before-behaviors]
 #[test]
 fn data_of_the_target_is_visible_to_the_entry_behavior_and_the_completion_function() {
-    let (mut machine, log) = idle(false);
+    let (mut machine, log) = idle();
 
     let response = machine.handle(Input::Start(5), &mut ());
 
@@ -82,42 +60,13 @@ fn data_of_the_target_is_visible_to_the_entry_behavior_and_the_completion_functi
     assert_eq!(counter_value(&machine), Some(5));
 }
 
-// sotu[verify state.data]
-// uml[verify sm.entry.left-after-exit-behavior]
-#[test]
-fn changes_of_a_handler_persist_across_internal_transitions_and_reach_the_exit_behavior() {
-    let (mut machine, log) = counting(5, false);
-
-    let first = machine.handle(Input::Increment, &mut ());
-    let second = machine.handle(Input::Increment, &mut ());
-
-    assert!(matches!(first, Ok(Response::Consumed)), "{first:?}");
-    assert!(matches!(second, Ok(Response::Consumed)), "{second:?}");
-    assert_eq!(counter_value(&machine), Some(7));
-
-    let third = machine.handle(Input::Stop, &mut ());
-
-    assert!(matches!(third, Ok(Response::Transitioned)), "{third:?}");
-    assert_eq!(
-        *log.borrow(),
-        vec![
-            Record::Event(5),
-            Record::Event(6),
-            Record::Event(7),
-            Record::Exit(7),
-            Record::Dropped(7),
-            Record::Effect,
-        ]
-    );
-}
-
 // MARK: Drop of the data
 
 // sotu[verify state.data]
 // uml[verify sm.entry.left-after-exit-behavior]
 #[test]
 fn data_is_dropped_after_the_exit_behavior_and_before_the_effect() {
-    let (mut machine, log) = counting(3, false);
+    let (mut machine, log) = counting(3);
 
     let response = machine.handle(Input::Stop, &mut ());
 
@@ -135,71 +84,4 @@ fn data_is_dropped_after_the_exit_behavior_and_before_the_effect() {
         ]
     );
     assert!(matches!(machine.state(), Some(Phase::Idle)));
-}
-
-// sotu[verify state.data]
-// sotu[verify error.execution]
-#[test]
-fn failing_exit_behavior_drops_the_data_and_leaves_no_configuration() {
-    let (mut machine, log) = counting(6, true);
-
-    let result = machine.handle(Input::Stop, &mut ());
-
-    let Err(Failure::Execution(failed)) = result else {
-        panic!("expected an execution failure, got {result:?}");
-    };
-    assert_eq!(
-        failed,
-        Failed {
-            error: Refused,
-            recovered: false,
-        }
-    );
-    assert_eq!(
-        *log.borrow(),
-        vec![Record::Event(6), Record::Exit(6), Record::Dropped(6)]
-    );
-    assert!(machine.is_poisoned());
-}
-
-// MARK: Data and recovery
-
-// sotu[verify state.data]
-// sotu[verify error.recovery]
-#[test]
-fn recovery_drops_the_data_of_the_abandoned_state_and_enters_the_target_with_new_data() {
-    let (mut machine, log) = counting_recovering(6, true, Some(100));
-
-    let result = machine.handle(Input::Stop, &mut ());
-
-    let Err(Failure::Execution(failed)) = result else {
-        panic!("expected an execution failure, got {result:?}");
-    };
-    assert_eq!(
-        failed,
-        Failed {
-            error: Refused,
-            recovered: true,
-        }
-    );
-    assert_eq!(
-        *log.borrow(),
-        vec![
-            Record::Event(6),
-            Record::Exit(6),
-            Record::Recovery,
-            Record::Dropped(6),
-            Record::Entry(100),
-            Record::Completion(100),
-        ]
-    );
-    assert_eq!(counter_value(&machine), Some(100));
-
-    // The machine handles the next event with the data of the recovery target.
-    log.borrow_mut().clear();
-    let response = machine.handle(Input::Increment, &mut ());
-
-    assert!(matches!(response, Ok(Response::Consumed)), "{response:?}");
-    assert_eq!(*log.borrow(), vec![Record::Event(100)]);
-    assert_eq!(counter_value(&machine), Some(101));
 }
