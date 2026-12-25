@@ -1,22 +1,28 @@
 //! The parent of the `composition` fixture as machines that `#[state_machine]`
-//! generates for the blocking engine.
+//! generates: a plain and a recovering machine for each engine.
 //!
-//! The two parents differ in the key `recovery` and its function only. A macro
-//! writes the code once for both, so that the machines cannot drift apart.
+//! The plain and the recovering machine differ in the key `recovery` and its
+//! function only. A macro writes the code once for all four machines, so that
+//! they cannot drift apart. The blocking machines run the blocking children, and
+//! the awaitable machines run the awaitable children. No function of the
+//! blocking machines is `async`. Every function of the awaitable machines except
+//! the functions of the continuations is an `async fn`. Each call of these
+//! functions writes its entry to the trace, then suspends as often as the step
+//! asks, and then fails if the step selects the call. The recovery function
+//! writes its entry and suspends, and it cannot fail.
 
 use sotu::prelude::*;
 
 use super::description::description;
-use super::gadget::blocking::{self as gadget, Gadget};
-use super::mini::blocking::{self as mini, Mini};
-use super::nest::blocking::{self as nest, Nest};
 use super::{
     CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_DELTA, GO_GAMMA,
     GadgetEntry, GadgetExit, HOME, KINDS, MiniExit, N_NOTE, NestEntry, NestExit, PING, RECALL,
     SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA, VIA_GAMMA, alpha_entry, beta_entry, delta_entry,
     gamma_entry,
 };
-use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, blocking_log};
+use crate::harness::{
+    Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, awaitable_log, blocking_log,
+};
 use crate::model::{Call, Configuration, Description, Name};
 use crate::subject::{Fixture, child_leaf, configuration_of};
 
@@ -29,13 +35,44 @@ fn nested(description: &Description, name: Name, inside: Configuration) -> Confi
     }
 }
 
-/// Writes the module `$module` with a parent. `$log_call` writes the calls of
-/// its functions to the trace. The parent has the keys `$key` in its attribute
-/// and the functions `$recovery` in its block, and its description has a
-/// recovery function if `$recovers` is `true`.
+/// Writes the module `$engine` with the plain and the recovering parent of one
+/// engine. `$asynchronous` stands before each function that the engine calls,
+/// and `$log_call` writes the calls of these functions to the trace.
+///
+/// The second rule writes the module `$module` with one of the two parents. The
+/// parent has the keys `$key` in its attribute and the functions `$recovery` in
+/// its block, and its description has a recovery function if `$recovers` is
+/// `true`.
 macro_rules! composition {
+    ($engine:ident, [$($asynchronous:ident)?], $log_call:ident) => {
+        pub mod $engine {
+            use super::super::gadget::$engine::{self as gadget, Gadget};
+            use super::super::mini::$engine::{self as mini, Mini};
+            use super::super::nest::$engine::{self as nest, Nest};
+            use super::*;
+
+            composition!(plain, [$($asynchronous)?], $log_call, false, [], []);
+
+            composition!(
+                recovering,
+                [$($asynchronous)?],
+                $log_call,
+                true,
+                [recovery = recover,],
+                [
+                    $($asynchronous)? fn recover(_error: &Fault, log: &mut Log) -> Target<Self> {
+                        $log_call!(log.note(Call::recovery()));
+
+                        Target::from(State::Idle).with(Effect::Recovered)
+                    }
+                ]
+            );
+        }
+    };
+
     (
         $module:ident,
+        [$($asynchronous:ident)?],
         $log_call:ident,
         $recovers:literal,
         [$($key:tt)*],
@@ -63,7 +100,10 @@ macro_rules! composition {
             )]
             impl Parent {
                 #[state(entry = enter_idle, exit = leave_idle)]
-                fn idle(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn idle(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Idle")))?;
 
                     Ok(match input.kind {
@@ -100,7 +140,10 @@ macro_rules! composition {
                     exit = leave_group,
                     history = shallow,
                 )]
-                fn group(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn group(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.composite(Call::event("Group")))?;
 
                     Ok(match input.kind {
@@ -117,7 +160,10 @@ macro_rules! composition {
                 }
 
                 #[state(parent = group, entry = enter_held, exit = leave_held)]
-                fn held(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn held(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Held")))?;
 
                     Ok(match input.kind {
@@ -138,7 +184,10 @@ macro_rules! composition {
                     exit = leave_alpha,
                     exit_point = land_alpha,
                 )]
-                fn alpha(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn alpha(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Alpha")))?;
 
                     Ok(match input.kind {
@@ -157,7 +206,10 @@ macro_rules! composition {
                     completion = complete_beta,
                     exit_point = land_beta,
                 )]
-                fn beta(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn beta(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Beta")))?;
 
                     Ok(match input.kind {
@@ -181,7 +233,10 @@ macro_rules! composition {
                     completion = complete_gamma,
                     exit_point = land_gamma,
                 )]
-                fn gamma(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn gamma(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Gamma")))?;
 
                     Ok(match input.kind {
@@ -200,7 +255,10 @@ macro_rules! composition {
                     exit = leave_delta,
                     exit_point = land_delta,
                 )]
-                fn delta(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn delta(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Delta")))?;
 
                     Ok(match input.kind {
@@ -210,47 +268,47 @@ macro_rules! composition {
                     })
                 }
 
-                fn enter_idle(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_idle(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Idle")))
                 }
 
-                fn leave_idle(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_idle(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Idle")))
                 }
 
-                fn enter_group(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_group(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::entry("Group")))
                 }
 
-                fn leave_group(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_group(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::exit("Group")))
                 }
 
-                fn enter_held(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_held(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Held")))
                 }
 
-                fn leave_held(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_held(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Held")))
                 }
 
-                fn enter_alpha(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_alpha(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Alpha")))
                 }
 
-                fn leave_alpha(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_alpha(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Alpha")))
                 }
 
-                fn enter_beta(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_beta(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Beta")))
                 }
 
-                fn leave_beta(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_beta(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Beta")))
                 }
 
-                fn complete_beta(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn complete_beta(log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::completion("Beta")))?;
 
                     match log.event.bits & GUARD_B != 0 {
@@ -259,15 +317,15 @@ macro_rules! composition {
                     }
                 }
 
-                fn enter_gamma(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_gamma(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Gamma")))
                 }
 
-                fn leave_gamma(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_gamma(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Gamma")))
                 }
 
-                fn complete_gamma(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn complete_gamma(log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::completion("Gamma")))?;
 
                     Ok(Transition(Target::from(State::Idle).with(Effect::Completed)))
@@ -288,11 +346,11 @@ macro_rules! composition {
                     }
                 }
 
-                fn enter_delta(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_delta(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Delta")))
                 }
 
-                fn leave_delta(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_delta(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Delta")))
                 }
 
@@ -310,7 +368,7 @@ macro_rules! composition {
                 }
 
                 #[choice]
-                fn alpha_done(log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn alpha_done(log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("AlphaDone")))?;
 
                     let bits = log.event.bits;
@@ -327,7 +385,7 @@ macro_rules! composition {
                 }
 
                 #[choice]
-                fn alpha_picked(log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn alpha_picked(log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("AlphaPicked")))?;
 
                     let bits = log.event.bits;
@@ -342,7 +400,7 @@ macro_rules! composition {
                 }
 
                 #[choice]
-                fn beta_done(log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn beta_done(log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("BetaDone")))?;
 
                     let bits = log.event.bits;
@@ -357,7 +415,7 @@ macro_rules! composition {
                 }
 
                 #[choice]
-                fn beta_failed(log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn beta_failed(log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("BetaFailed")))?;
 
                     Ok(match log.event.bits & GUARD_D != 0 {
@@ -367,7 +425,7 @@ macro_rules! composition {
                 }
 
                 #[choice]
-                fn gamma_bye(log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn gamma_bye(log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("GammaBye")))?;
 
                     let bits = log.event.bits;
@@ -382,7 +440,7 @@ macro_rules! composition {
                 }
 
                 #[choice]
-                fn delta_out(log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn delta_out(log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("DeltaOut")))?;
 
                     let bits = log.event.bits;
@@ -397,7 +455,7 @@ macro_rules! composition {
                 }
 
                 #[choice]
-                fn delta_chain(log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn delta_chain(log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("DeltaChain")))?;
 
                     Ok(match log.event.bits & GUARD_D != 0 {
@@ -407,7 +465,7 @@ macro_rules! composition {
                 }
 
                 #[effect]
-                fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::effect(effect.name())))
                 }
 
@@ -521,18 +579,6 @@ macro_rules! composition {
     };
 }
 
-composition!(plain, blocking_log, false, [], []);
+composition!(blocking, [], blocking_log);
 
-composition!(
-    recovering,
-    blocking_log,
-    true,
-    [recovery = recover,],
-    [
-        fn recover(_error: &Fault, log: &mut Log) -> Target<Self> {
-            log.note(Call::recovery());
-
-            Target::from(State::Idle).with(Effect::Recovered)
-        }
-    ]
-);
+composition!(awaitable, [async], awaitable_log);
