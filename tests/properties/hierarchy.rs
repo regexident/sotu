@@ -26,22 +26,18 @@
 
 #[cfg(feature = "macros")]
 mod awaitable_generated;
-mod awaitable_hand_written;
 mod description;
 #[cfg(feature = "macros")]
 mod generated;
-mod hand_written;
 
 #[cfg(feature = "macros")]
 pub use awaitable_generated::plain::Hierarchy as AwaitableGenerated;
 #[cfg(feature = "macros")]
 pub use awaitable_generated::recovering::Hierarchy as AwaitableGeneratedRecovering;
-pub use awaitable_hand_written::Hierarchy as AwaitableHandWritten;
 #[cfg(feature = "macros")]
 pub use generated::plain::Hierarchy as Generated;
 #[cfg(feature = "macros")]
 pub use generated::recovering::Hierarchy as GeneratedRecovering;
-pub use hand_written::Hierarchy as HandWritten;
 
 use crate::model::Name;
 
