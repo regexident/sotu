@@ -7,7 +7,7 @@
 use sotu::{Failure, Response};
 
 use super::lid;
-use super::rig::{init_washer, run_washer, send_washer};
+use super::rig::{init, run, send};
 use super::washer::{Error, Input, State, Washer};
 use crate::signal::{Break, Close, Jam, Latch, Order, Seal, Sort};
 
@@ -16,13 +16,13 @@ use crate::signal::{Break, Close, Jam, Latch, Order, Seal, Sort};
 // sotu[verify submachine.continuation]
 #[test]
 fn the_lid_closes_and_the_washer_ends_in_washing() {
-    let (mut machine, _) = init_washer(Washer::default());
+    let (mut machine, _) = init(Washer::default());
 
-    let trace = run_washer(&mut machine, Input::Order(Order::Fill));
+    let trace = run(&mut machine, Input::Order(Order::Fill));
 
     assert_eq!(trace, ["idle.event", "fill", "filling.entry"]);
 
-    let (result, trace) = send_washer(&mut machine, Input::Close(Close));
+    let (result, trace) = send(&mut machine, Input::Close(Close));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The handler of the lid selects the transition. The lid exits, then the
@@ -46,10 +46,10 @@ fn the_lid_closes_and_the_washer_ends_in_washing() {
 // uml[verify sm.sub.submachine-exit]
 #[test]
 fn a_lid_that_reaches_its_final_state_completes_the_washer_without_an_exit_point() {
-    let (mut machine, _) = init_washer(Washer::default());
+    let (mut machine, _) = init(Washer::default());
 
-    run_washer(&mut machine, Input::Order(Order::Fill));
-    let (result, trace) = send_washer(&mut machine, Input::Seal(Seal));
+    run(&mut machine, Input::Order(Order::Fill));
+    let (result, trace) = send(&mut machine, Input::Seal(Seal));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // No continuation maps an exit point, because the lid leaves through its
@@ -74,10 +74,10 @@ fn a_lid_that_reaches_its_final_state_completes_the_washer_without_an_exit_point
 // sotu[verify submachine.continuation]
 #[test]
 fn the_continuation_maps_each_exit_point_of_the_lid_to_its_own_target() {
-    let (mut machine, _) = init_washer(Washer::default());
+    let (mut machine, _) = init(Washer::default());
 
-    run_washer(&mut machine, Input::Order(Order::Fill));
-    let (result, trace) = send_washer(&mut machine, Input::Jam(Jam));
+    run(&mut machine, Input::Order(Order::Fill));
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
 
     // The exit point `Jammed` maps to `Idle`, and the exit point `Closed` maps
     // to `Washing` in the test above. The handler of `Filling` does not see the
@@ -100,10 +100,10 @@ fn the_continuation_maps_each_exit_point_of_the_lid_to_its_own_target() {
 // sotu[verify submachine.continuation]
 #[test]
 fn a_continuation_that_targets_a_choice_runs_the_choice_after_the_lid_exited() {
-    let (mut machine, _) = init_washer(Washer::default());
+    let (mut machine, _) = init(Washer::default());
 
-    run_washer(&mut machine, Input::Order(Order::Drain));
-    let (result, trace) = send_washer(&mut machine, Input::Close(Close));
+    run(&mut machine, Input::Order(Order::Drain));
+    let (result, trace) = send(&mut machine, Input::Close(Close));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The choice reads the data of the washer after the lid and `Draining`
@@ -129,10 +129,10 @@ fn a_choice_that_fails_after_the_lid_exited_fails_the_transition_of_the_washer()
         refuse: true,
         ..Washer::default()
     };
-    let (mut machine, _) = init_washer(washer);
+    let (mut machine, _) = init(washer);
 
-    run_washer(&mut machine, Input::Order(Order::Drain));
-    let (result, trace) = send_washer(&mut machine, Input::Close(Close));
+    run(&mut machine, Input::Order(Order::Drain));
+    let (result, trace) = send(&mut machine, Input::Close(Close));
 
     let Err(Failure::Execution(failed)) = result else {
         panic!("{result:?}");
@@ -153,10 +153,10 @@ fn a_choice_that_fails_after_the_lid_exited_fails_the_transition_of_the_washer()
 // sotu[verify submachine.continuation]
 #[test]
 fn a_lid_whose_completion_function_answers_an_exit_point_leaves_through_it() {
-    let (mut machine, _) = init_washer(Washer::default());
+    let (mut machine, _) = init(Washer::default());
 
-    run_washer(&mut machine, Input::Order(Order::Fill));
-    let (result, trace) = send_washer(&mut machine, Input::Latch(Latch));
+    run(&mut machine, Input::Order(Order::Fill));
+    let (result, trace) = send(&mut machine, Input::Latch(Latch));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The handler of the lid moves it to `Latched`. The completion function of
@@ -183,10 +183,10 @@ fn a_lid_whose_completion_function_answers_an_exit_point_leaves_through_it() {
 // sotu[verify submachine.continuation]
 #[test]
 fn a_lid_whose_completion_function_answers_a_choice_with_an_exit_point_leaves_through_it() {
-    let (mut machine, _) = init_washer(Washer::default());
+    let (mut machine, _) = init(Washer::default());
 
-    run_washer(&mut machine, Input::Order(Order::Fill));
-    let (result, trace) = send_washer(&mut machine, Input::Sort(Sort));
+    run(&mut machine, Input::Order(Order::Fill));
+    let (result, trace) = send(&mut machine, Input::Sort(Sort));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The completion transition of `Sorting` leaves the state and runs the
@@ -212,10 +212,10 @@ fn a_lid_whose_completion_function_answers_a_choice_with_an_exit_point_leaves_th
 
 #[test]
 fn an_error_of_the_lid_converts_into_the_error_of_the_washer() {
-    let (mut machine, _) = init_washer(Washer::default());
+    let (mut machine, _) = init(Washer::default());
 
-    run_washer(&mut machine, Input::Order(Order::Fill));
-    let (result, trace) = send_washer(&mut machine, Input::Break(Break));
+    run(&mut machine, Input::Order(Order::Fill));
+    let (result, trace) = send(&mut machine, Input::Break(Break));
 
     let Err(Failure::Selection { error, .. }) = result else {
         panic!("{result:?}");
