@@ -73,6 +73,9 @@ macro_rules! machines {
                 Stop,
                 /// Is handled by the handler of a submachine state.
                 Rinse,
+                /// Is answered by a submachine state with a local transition,
+                /// which is ill-formed.
+                Restart,
             }
         }
 
@@ -414,6 +417,9 @@ macro_rules! machines {
                     match event {
                         Input::Command(Command::Rinse) => Handled,
                         Input::Command(Command::Stop) => Transition(State::Idle.into()).with("stop"),
+                        Input::Command(Command::Restart) => {
+                            LocalTransition(State::Idle.into()).with("restart")
+                        }
                         _ => Unhandled,
                     }
                 }

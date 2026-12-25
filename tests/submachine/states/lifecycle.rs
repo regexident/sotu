@@ -145,6 +145,38 @@ fn two_submachine_states_of_one_child_type_keep_their_own_data_and_history() {
     assert_eq!((machine.dock_a.entered, machine.dock_b.entered), (1, 2));
 }
 
+// MARK: The field of a submachine state
+
+// sotu[verify submachine.encapsulation]
+#[test]
+fn the_field_of_a_submachine_state_reports_the_leaf_of_its_child_only_while_the_state_is_active() {
+    let (mut machine, _) = init(Bay::default());
+
+    // Before the first entry, the field has no configuration.
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
+
+    run(&mut machine, Input::Command(Command::EnterA));
+
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
+
+    // A transition inside the child changes the leaf in the field and leaves
+    // the leaf of the parent as it is.
+    run(&mut machine, Input::Step(Step));
+
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&pump::State::Side));
+
+    // A transition of the parent out of the submachine state removes the
+    // configuration of the child and keeps the field of the other state.
+    run(&mut machine, Input::Command(Command::Leave));
+
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
+    assert_eq!(machine.dock_b.state(), None);
+}
+
 // MARK: Reset
 
 /// The trace of the entry of `DockA` with the target of its function from
