@@ -68,7 +68,7 @@ mod description;
 mod generated;
 
 pub use awaitable_generated::Pseudostates as AwaitableGenerated;
-pub use generated::Pseudostates as Generated;
+pub use generated::blocking::Pseudostates as Generated;
 
 use crate::model::Name;
 
