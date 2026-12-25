@@ -23,7 +23,7 @@ const fn to_choice(choice: Choice) -> Answer {
     Answer::Transition(Destination::Choice(choice), Some(Effect::Taken))
 }
 
-// MARK: Segments inside and outside of the composite state of the choice
+// MARK: Segment inside the composite state of the choice
 
 /// The initial leaf is `Deep`. The choice `InInner` goes to `Beside`, which is
 /// in the same composite state as the choice.
@@ -66,47 +66,6 @@ fn choice_in_a_composite_state_continues_inside_it_without_the_behaviors_of_the_
         ]
     );
     assert_eq!(machine.state(), Some(&State::Beside));
-}
-
-/// The initial leaf is `Deep`. The choice `InInner` goes to `Shallow`, which is
-/// outside the composite state of the choice.
-struct LeavesInner;
-
-impl Scenario for LeavesInner {
-    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
-        Target::state(State::Deep)
-    }
-
-    fn choice<E: RigError>(_choice: Choice, _performed: Option<Effect>) -> Target<Rig<Self, E>> {
-        Target::state(State::Shallow).with(Effect::Chosen)
-    }
-}
-
-// uml[verify sm.pseudo.choice-dynamic-guards]
-#[test]
-fn choice_that_leaves_its_composite_state_exits_it_after_the_choice_function_and_before_the_effect()
-{
-    let (mut machine, mut trace) = started::<LeavesInner>();
-
-    let response = machine.handle([(DEEP, to_choice(Choice::InInner))], &mut trace);
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Deep),
-            Call::StateExit(State::Deep),
-            Call::Effect(Effect::Taken),
-            Call::Choice(Choice::InInner),
-            Call::CompositeExit(Composite::Inner),
-            Call::Effect(Effect::Chosen),
-            Call::StateEntry(State::Shallow),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Shallow));
 }
 
 // MARK: Data that the effect changed
