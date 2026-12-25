@@ -4,7 +4,7 @@ use sotu::awaitable::Behavior;
 use sotu::{Never, Outcome, Target};
 
 use crate::awaitable::pending::suspend;
-use crate::machine::data::{Counter, Input, Moved, Phase, Record, Refused, Tally};
+use crate::machine::data::{Counter, Input, Moved, Phase, Record, Tally};
 
 impl Behavior for Tally {
     async fn state_event<'ctx, 'data: 'ctx>(
@@ -12,7 +12,7 @@ impl Behavior for Tally {
         state: &mut Phase,
         event: &Input,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Refused> {
+    ) -> Result<Outcome<Self>, Never> {
         suspend().await;
 
         let outcome = match (state, *event) {
@@ -23,11 +23,6 @@ impl Behavior for Tally {
                 self.log.borrow_mut().push(Record::Event(counter.value));
 
                 match event {
-                    Input::Increment => {
-                        counter.value += 1;
-
-                        Outcome::Handled
-                    }
                     Input::Stop => Outcome::Transition(Target::state(Phase::Idle).with(Moved)),
                     Input::Start(_) => Outcome::Unhandled,
                 }
@@ -43,7 +38,7 @@ impl Behavior for Tally {
         composite: Never,
         _event: &Input,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Refused> {
+    ) -> Result<Outcome<Self>, Never> {
         match composite {}
     }
 
@@ -51,7 +46,7 @@ impl Behavior for Tally {
         &mut self,
         state: &mut Phase,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Refused> {
+    ) -> Result<(), Never> {
         suspend().await;
 
         if let Phase::Counting(counter) = state {
@@ -65,26 +60,21 @@ impl Behavior for Tally {
         &mut self,
         state: &mut Phase,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Refused> {
+    ) -> Result<(), Never> {
         suspend().await;
 
-        let Phase::Counting(counter) = state else {
-            return Ok(());
-        };
-
-        self.log.borrow_mut().push(Record::Exit(counter.value));
-
-        match self.refuse_exit {
-            true => Err(Refused),
-            false => Ok(()),
+        if let Phase::Counting(counter) = state {
+            self.log.borrow_mut().push(Record::Exit(counter.value));
         }
+
+        Ok(())
     }
 
     async fn state_completion<'ctx, 'data: 'ctx>(
         &mut self,
         state: &mut Phase,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Outcome<Self>, Refused> {
+    ) -> Result<Outcome<Self>, Never> {
         suspend().await;
 
         if let Phase::Counting(counter) = state {
@@ -100,7 +90,7 @@ impl Behavior for Tally {
         &mut self,
         _effect: Moved,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Refused> {
+    ) -> Result<(), Never> {
         suspend().await;
         self.log.borrow_mut().push(Record::Effect);
 
@@ -111,22 +101,7 @@ impl Behavior for Tally {
         &mut self,
         choice: Never,
         _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<Target<Self>, Refused> {
+    ) -> Result<Target<Self>, Never> {
         match choice {}
-    }
-
-    async fn recovery<'ctx, 'data: 'ctx>(
-        &mut self,
-        _error: &Refused,
-        _context: &mut Self::Context<'ctx, 'data>,
-    ) -> Option<Target<Self>> {
-        let value = self.recovery_value?;
-
-        self.log.borrow_mut().push(Record::Recovery);
-        suspend().await;
-
-        Some(Target::state(Phase::Counting(Counter::new(
-            value, &self.log,
-        ))))
     }
 }
