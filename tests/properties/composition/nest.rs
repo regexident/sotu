@@ -1,11 +1,17 @@
-//! The child machine `Nest` of the `composition` fixture, generated for the
-//! blocking engine.
+//! The child machine `Nest` of the `composition` fixture as machines that
+//! `#[state_machine]` generates, one for each engine.
 //!
 //! A `Nest` runs a `Mini` in its submachine state `Bay`, so a parent that runs
 //! a `Nest` has a submachine state in a submachine state. `Lobby` and the
-//! continuation of `Bay` leave the `Nest` through its exit points.
-//! [`configuration`] and [`resumed`] convert between the state of the child and
-//! the configuration of the model.
+//! continuation of `Bay` leave the `Nest` through its exit points. The functions
+//! `configuration` and `resumed` of each module convert between the state of the
+//! child and the configuration of the model.
+//!
+//! A macro writes the code once for both engines, so that the machines cannot
+//! drift apart. The blocking machine runs the blocking `Mini`, and the awaitable
+//! machine runs the awaitable `Mini`. No function of the blocking machine is
+//! `async`. Every function of the awaitable machine except the functions of the
+//! continuation and of the entry point is an `async fn`.
 
 use sotu::prelude::*;
 
@@ -13,14 +19,15 @@ use super::description::nest as description;
 use super::{
     Effect, MiniEntry, MiniExit, N_BACK, N_NOTE, N_QUIT, N_STEP, NestEntry, NestExit, NestInput,
 };
-use crate::harness::{Fault, GUARD_B, Log};
+use crate::harness::{Fault, GUARD_B, Log, awaitable_log, blocking_log};
 use crate::model::{Call, Configuration};
 use crate::subject::{child_leaf, configuration_of};
 
 /// Writes the module `$engine` with the child of one engine. `$asynchronous`
-/// stands before each function that the engine calls.
+/// stands before each function that the engine calls, and `$log_call` writes the
+/// calls of these functions to the trace.
 macro_rules! nest {
-    ($engine:ident, [$($asynchronous:ident)?]) => {
+    ($engine:ident, [$($asynchronous:ident)?], $log_call:ident) => {
         pub mod $engine {
             use super::super::mini::$engine::{self as mini, Mini};
             use super::*;
@@ -48,7 +55,7 @@ macro_rules! nest {
                     input: &NestInput,
                     log: &mut Log,
                 ) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Lobby"))?;
+                    $log_call!(log.simple(Call::event("Lobby")))?;
 
                     Ok(match input.0.kind {
                         N_NOTE => Handled,
@@ -70,7 +77,7 @@ macro_rules! nest {
                     input: &NestInput,
                     log: &mut Log,
                 ) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Bay"))?;
+                    $log_call!(log.simple(Call::event("Bay")))?;
 
                     Ok(match input.0.kind {
                         N_BACK => Transition(Target::from(State::Lobby).with(Effect::Taken)),
@@ -79,23 +86,23 @@ macro_rules! nest {
                 }
 
                 $($asynchronous)? fn enter_lobby(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Lobby"))
+                    $log_call!(log.simple(Call::entry("Lobby")))
                 }
 
                 $($asynchronous)? fn leave_lobby(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Lobby"))
+                    $log_call!(log.simple(Call::exit("Lobby")))
                 }
 
                 $($asynchronous)? fn enter_bay(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Bay"))
+                    $log_call!(log.simple(Call::entry("Bay")))
                 }
 
                 $($asynchronous)? fn leave_bay(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Bay"))
+                    $log_call!(log.simple(Call::exit("Bay")))
                 }
 
                 $($asynchronous)? fn complete_bay(log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::completion("Bay"))?;
+                    $log_call!(log.simple(Call::completion("Bay")))?;
 
                     match log.event.bits & GUARD_B != 0 {
                         true => Ok(Transition(
@@ -113,7 +120,7 @@ macro_rules! nest {
 
                 #[effect]
                 $($asynchronous)? fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::effect(effect.name()))
+                    $log_call!(log.simple(Call::effect(effect.name())))
                 }
 
                 #[entry_point]
@@ -164,4 +171,6 @@ macro_rules! nest {
     };
 }
 
-nest!(blocking, []);
+nest!(blocking, [], blocking_log);
+
+nest!(awaitable, [async], awaitable_log);
