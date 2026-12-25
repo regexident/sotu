@@ -8,7 +8,7 @@ use sotu::prelude::*;
 
 use super::description::description;
 use super::gadget::{self, Gadget};
-use super::mini::{self, Mini};
+use super::mini::blocking::{self as mini, Mini};
 use super::nest::{self, Nest};
 use super::{
     CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_DELTA, GO_GAMMA,

@@ -10,7 +10,7 @@
 use sotu::prelude::*;
 
 use super::description::nest as description;
-use super::mini::{self, Mini};
+use super::mini::blocking::{self as mini, Mini};
 use super::{
     Effect, MiniEntry, MiniExit, N_BACK, N_NOTE, N_QUIT, N_STEP, NestEntry, NestExit, NestInput,
 };
