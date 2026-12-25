@@ -1,4 +1,5 @@
-//! The machines of the suite, written with the attributes of the crate.
+//! The washer, the dryer and their children, written with the attributes of
+//! the crate.
 //!
 //! A washer runs a door in its submachine state `Loading` and a hatch in its
 //! submachine state `Draining`. A dryer runs a hatch in its submachine state
