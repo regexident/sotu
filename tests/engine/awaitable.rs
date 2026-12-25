@@ -46,8 +46,6 @@ macro_rules! paced {
 
             #[path = "choice.rs"]
             mod choice;
-            #[path = "choice_chains.rs"]
-            mod choice_chains;
             #[path = "choice_failures.rs"]
             mod choice_failures;
             #[path = "choice_sources.rs"]
