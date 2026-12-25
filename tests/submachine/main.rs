@@ -58,6 +58,7 @@ macro_rules! combination {
             mod entry;
             mod failures;
             mod ill_formed;
+            mod levels;
             mod lifecycle;
             mod priority;
         }

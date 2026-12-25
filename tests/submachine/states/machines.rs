@@ -1,12 +1,18 @@
 //! The washer, the dryer and their children, written with the attributes of
 //! the crate.
 //!
-//! A washer runs a door in its submachine state `Loading` and a hatch in its
-//! submachine state `Draining`. A dryer runs a hatch in its submachine state
+//! A laundry runs a washer in its submachine state `Washing`. A washer runs a
+//! door in its submachine state `Loading` and a hatch in its submachine state
+//! `Draining`. A dryer runs a hatch in its submachine state
 //! `Venting` and has no recovery function. The door has an exit point, and the
 //! continuation of `Loading` maps it to `Idle`.
 //!
 //! ```plain
+//! Laundry
+//!   Cellar (composite, handles no event)
+//!     Washing (initial): submachine state of Washer
+//!   Resting
+//!
 //! Washer (recovery)                      Dryer (no recovery)
 //!   Idle                                   Idle
 //!   Loading: submachine state of Door      Venting: submachine state of Hatch
@@ -181,6 +187,7 @@ macro_rules! machines {
 
                     match event {
                         Input::Close(_) => Transition(State::Closed.into()).with("close"),
+                        Input::Open(_) => Handled,
                         _ => Unhandled,
                     }
                 }
@@ -530,6 +537,111 @@ macro_rules! machines {
                 #[submachine_state(machine = Hatch, field = hatch)]
                 fn venting() -> Outcome<Self> {
                     Unhandled
+                }
+
+                #[effect]
+                fn apply(trace: &mut Trace, effect: &'static str) {
+                    trace.push(effect);
+                }
+            }
+        }
+
+        /// A parent that runs a washer in a submachine state, so that its events
+        /// cross two boundaries.
+        pub(crate) mod laundry {
+            use sotu::prelude::*;
+
+            use super::signal::{Close, Command, Halt, Jam, Open, Seal, Slam, Trace};
+            use super::washer::{self, Washer};
+
+            /// The events of the laundry: the events of the washer.
+            #[derive(Eq, PartialEq, Debug, Event)]
+            pub(crate) enum Input {
+                Command(Command),
+                Open(Open),
+                Close(Close),
+                Seal(Seal),
+                Slam(Slam),
+                Jam(Jam),
+                Halt(Halt),
+            }
+
+            /// The error of the laundry. It holds the error of the washer.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Error {
+                Washer(washer::Error),
+            }
+
+            impl From<washer::Error> for Error {
+                fn from(error: washer::Error) -> Self {
+                    Self::Washer(error)
+                }
+            }
+
+            /// A laundry that owns a washer.
+            #[derive(Default, Debug)]
+            pub(crate) struct Laundry {
+                pub(crate) washer: sotu::Submachine<Washer>,
+            }
+
+            #[state_machine(
+                initial = State::washing(),
+                event = event: Input,
+                context = trace: Trace,
+                effect = &'static str,
+                error = Error,
+                visibility = pub(crate),
+                derive(Clone, Eq, PartialEq, Debug),
+            )]
+            impl Laundry {
+                #[composite_state(initial = State::washing(), entry = cellar_entry, exit = cellar_exit)]
+                $($parent)? fn cellar(trace: &mut Trace) -> Outcome<Self> {
+                    trace.push("cellar.event");
+
+                    Unhandled
+                }
+
+                #[submachine_state(
+                    machine = Washer,
+                    field = washer,
+                    parent = cellar,
+                    entry = washing_entry,
+                    exit = washing_exit,
+                )]
+                $($parent)? fn washing(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("washing.event");
+
+                    match event {
+                        Input::Command(Command::Drain) => {
+                            Transition(State::Resting.into()).with("rest")
+                        }
+                        _ => Unhandled,
+                    }
+                }
+
+                #[state(entry = resting_entry)]
+                fn resting() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                fn cellar_entry(trace: &mut Trace) {
+                    trace.push("cellar.entry");
+                }
+
+                fn cellar_exit(trace: &mut Trace) {
+                    trace.push("cellar.exit");
+                }
+
+                fn washing_entry(trace: &mut Trace) {
+                    trace.push("washing.entry");
+                }
+
+                fn washing_exit(trace: &mut Trace) {
+                    trace.push("washing.exit");
+                }
+
+                fn resting_entry(trace: &mut Trace) {
+                    trace.push("resting.entry");
                 }
 
                 #[effect]
