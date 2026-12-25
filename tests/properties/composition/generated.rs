@@ -7,7 +7,7 @@
 use sotu::prelude::*;
 
 use super::description::description;
-use super::gadget::{self, Gadget};
+use super::gadget::blocking::{self as gadget, Gadget};
 use super::mini::blocking::{self as mini, Mini};
 use super::nest::blocking::{self as nest, Nest};
 use super::{
