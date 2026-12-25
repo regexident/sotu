@@ -67,10 +67,12 @@
 //! and the guard bits of the event. The cases of the guard bits are in
 //! "description.rs".
 //!
+//! Each machine of the fixture has one source definition. A macro writes it for
+//! the blocking engine and for the awaitable engine.
+//!
 //! The tests in "reach.rs" show that the random sequences of the property tests
 //! reach each exit case of the fixture.
 
-mod awaitable_generated;
 pub mod description;
 mod gadget;
 mod generated;
@@ -79,10 +81,10 @@ mod nest;
 #[cfg(test)]
 mod reach;
 
-pub(crate) use awaitable_generated::plain::Parent as AwaitableGenerated;
-pub(crate) use awaitable_generated::recovering::Parent as AwaitableGeneratedRecovering;
-pub(crate) use generated::plain::Parent as Generated;
-pub(crate) use generated::recovering::Parent as GeneratedRecovering;
+pub(crate) use generated::awaitable::plain::Parent as AwaitableGenerated;
+pub(crate) use generated::awaitable::recovering::Parent as AwaitableGeneratedRecovering;
+pub(crate) use generated::blocking::plain::Parent as Generated;
+pub(crate) use generated::blocking::recovering::Parent as GeneratedRecovering;
 
 use std::ops::Range;
 
