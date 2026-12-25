@@ -12,15 +12,10 @@
 //! exit point. `Idle` can end it through terminate and through the final state
 //! `Over`. The guard bits of an event choose between the rules of a state.
 
-#[cfg(feature = "macros")]
-mod awaitable_generated;
 mod description;
-#[cfg(feature = "macros")]
 mod generated;
 
-#[cfg(feature = "macros")]
-pub use awaitable_generated::Cycle as AwaitableGenerated;
-#[cfg(feature = "macros")]
+pub use generated::awaitable::Cycle as AwaitableGenerated;
 pub use generated::blocking::Cycle as Generated;
 
 use crate::model::Name;

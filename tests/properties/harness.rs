@@ -386,6 +386,35 @@ impl Log {
     }
 }
 
+// MARK: Calls of the fixture functions
+
+/// Calls the method of [`Log`] that the source names, in a function of a
+/// blocking fixture.
+///
+/// `awaitable_log!` takes the same source, so that one macro of a fixture can
+/// write the machines of both engines.
+macro_rules! blocking_log {
+    ($log:ident.$method:ident($call:expr)) => {
+        $log.$method($call)
+    };
+}
+
+/// Like `blocking_log!` for a function of an awaitable fixture: calls the method
+/// of [`Log`] that also suspends, and awaits it.
+macro_rules! awaitable_log {
+    ($log:ident.simple($call:expr)) => {
+        $log.simple_paused($call).await
+    };
+    ($log:ident.composite($call:expr)) => {
+        $log.composite_paused($call).await
+    };
+    ($log:ident.note($call:expr)) => {
+        $log.note_paused($call).await
+    };
+}
+
+pub(crate) use {awaitable_log, blocking_log};
+
 #[cfg(test)]
 mod tests {
     use test_strategy::proptest;
