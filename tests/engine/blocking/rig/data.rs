@@ -3,7 +3,7 @@
 use sotu::blocking::Behavior;
 use sotu::{Never, Outcome, Target};
 
-use crate::machine::data::{Counter, Input, Left, Moved, Phase, Record, Refused, Tally};
+use crate::machine::data::{Counter, Input, Moved, Phase, Record, Refused, Tally};
 
 impl Behavior for Tally {
     fn state_event(
@@ -26,10 +26,6 @@ impl Behavior for Tally {
                         Outcome::Handled
                     }
                     Input::Stop => Outcome::Transition(Target::state(Phase::Idle).with(Moved)),
-                    Input::Restart(value) => Outcome::Transition(
-                        Target::state(Phase::Counting(Counter::new(value, &self.log))).with(Moved),
-                    ),
-                    Input::Quit => Outcome::Transition(Target::exit(Left).with(Moved)),
                     Input::Start(_) => Outcome::Unhandled,
                 }
             }
