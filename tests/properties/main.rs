@@ -44,22 +44,14 @@ use twin::Twin;
 
 // MARK: Model tests
 
-type FlatHandWritten = Drive<Subject<flat::HandWritten>>;
 type FlatGenerated = Drive<Subject<flat::Generated>>;
-type HierarchyHandWritten = Drive<Subject<hierarchy::HandWritten<false>>>;
-type HierarchyHandWrittenRecovering = Drive<Subject<hierarchy::HandWritten<true>>>;
 type HierarchyGenerated = Drive<Subject<hierarchy::Generated>>;
 type HierarchyGeneratedRecovering = Drive<Subject<hierarchy::GeneratedRecovering>>;
 type PseudostatesGenerated = Drive<Subject<pseudostates::Generated>>;
 type CompositionGenerated = Drive<Subject<composition::Generated>>;
 type CompositionGeneratedRecovering = Drive<Subject<composition::GeneratedRecovering>>;
 
-type AwaitableFlatHandWritten = Drive<AwaitableSubject<flat::AwaitableHandWritten>>;
 type AwaitableFlatGenerated = Drive<AwaitableSubject<flat::AwaitableGenerated>>;
-type AwaitableHierarchyHandWritten =
-    Drive<AwaitableSubject<hierarchy::AwaitableHandWritten<false>>>;
-type AwaitableHierarchyHandWrittenRecovering =
-    Drive<AwaitableSubject<hierarchy::AwaitableHandWritten<true>>>;
 type AwaitableHierarchyGenerated = Drive<AwaitableSubject<hierarchy::AwaitableGenerated>>;
 type AwaitableHierarchyGeneratedRecovering =
     Drive<AwaitableSubject<hierarchy::AwaitableGeneratedRecovering>>;
@@ -69,15 +61,6 @@ type AwaitableCompositionGeneratedRecovering =
     Drive<AwaitableSubject<composition::AwaitableGeneratedRecovering>>;
 
 prop_state_machine! {
-    #[test]
-    fn flat_hand_written(sequential 1..40 => FlatHandWritten);
-
-    #[test]
-    fn hierarchy_hand_written(sequential 1..40 => HierarchyHandWritten);
-
-    #[test]
-    fn hierarchy_hand_written_recovering(sequential 1..40 => HierarchyHandWrittenRecovering);
-
     #[test]
     fn hierarchy_generated(sequential 1..40 => HierarchyGenerated);
 
@@ -97,18 +80,7 @@ prop_state_machine! {
     fn composition_generated_recovering(sequential 1..40 => CompositionGeneratedRecovering);
 
     #[test]
-    fn awaitable_flat_hand_written(sequential 1..40 => AwaitableFlatHandWritten);
-
-    #[test]
     fn awaitable_flat_generated(sequential 1..40 => AwaitableFlatGenerated);
-
-    #[test]
-    fn awaitable_hierarchy_hand_written(sequential 1..40 => AwaitableHierarchyHandWritten);
-
-    #[test]
-    fn awaitable_hierarchy_hand_written_recovering(
-        sequential 1..40 => AwaitableHierarchyHandWrittenRecovering
-    );
 
     #[test]
     fn awaitable_hierarchy_generated(sequential 1..40 => AwaitableHierarchyGenerated);
@@ -132,17 +104,7 @@ prop_state_machine! {
 
 // MARK: Equivalence tests
 
-type FlatHandWrittenTwin =
-    Twin<Subject<flat::HandWritten>, AwaitableSubject<flat::AwaitableHandWritten>>;
 type FlatGeneratedTwin = Twin<Subject<flat::Generated>, AwaitableSubject<flat::AwaitableGenerated>>;
-type HierarchyHandWrittenTwin = Twin<
-    Subject<hierarchy::HandWritten<false>>,
-    AwaitableSubject<hierarchy::AwaitableHandWritten<false>>,
->;
-type HierarchyHandWrittenRecoveringTwin = Twin<
-    Subject<hierarchy::HandWritten<true>>,
-    AwaitableSubject<hierarchy::AwaitableHandWritten<true>>,
->;
 type HierarchyGeneratedTwin =
     Twin<Subject<hierarchy::Generated>, AwaitableSubject<hierarchy::AwaitableGenerated>>;
 type PseudostatesGeneratedTwin =
@@ -160,18 +122,7 @@ type HierarchyGeneratedRecoveringTwin = Twin<
 
 prop_state_machine! {
     #[test]
-    fn equivalence_flat_hand_written(sequential 1..40 => FlatHandWrittenTwin);
-
-    #[test]
     fn equivalence_flat_generated(sequential 1..40 => FlatGeneratedTwin);
-
-    #[test]
-    fn equivalence_hierarchy_hand_written(sequential 1..40 => HierarchyHandWrittenTwin);
-
-    #[test]
-    fn equivalence_hierarchy_hand_written_recovering(
-        sequential 1..40 => HierarchyHandWrittenRecoveringTwin
-    );
 
     #[test]
     fn equivalence_hierarchy_generated(sequential 1..40 => HierarchyGeneratedTwin);
@@ -195,10 +146,7 @@ prop_state_machine! {
 
 // MARK: Drop tests
 
-type FlatHandWrittenCut = Cut<flat::AwaitableHandWritten>;
 type FlatGeneratedCut = Cut<flat::AwaitableGenerated>;
-type HierarchyHandWrittenCut = Cut<hierarchy::AwaitableHandWritten<false>>;
-type HierarchyHandWrittenRecoveringCut = Cut<hierarchy::AwaitableHandWritten<true>>;
 type HierarchyGeneratedCut = Cut<hierarchy::AwaitableGenerated>;
 type HierarchyGeneratedRecoveringCut = Cut<hierarchy::AwaitableGeneratedRecovering>;
 type PseudostatesGeneratedCut = Cut<pseudostates::AwaitableGenerated>;
@@ -207,18 +155,7 @@ type CompositionGeneratedRecoveringCut = Cut<composition::AwaitableGeneratedReco
 
 prop_state_machine! {
     #[test]
-    fn dropped_step_flat_hand_written(sequential 1..40 => FlatHandWrittenCut);
-
-    #[test]
     fn dropped_step_flat_generated(sequential 1..40 => FlatGeneratedCut);
-
-    #[test]
-    fn dropped_step_hierarchy_hand_written(sequential 1..40 => HierarchyHandWrittenCut);
-
-    #[test]
-    fn dropped_step_hierarchy_hand_written_recovering(
-        sequential 1..40 => HierarchyHandWrittenRecoveringCut
-    );
 
     #[test]
     fn dropped_step_hierarchy_generated(sequential 1..40 => HierarchyGeneratedCut);
