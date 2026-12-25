@@ -1,5 +1,5 @@
-//! The machines of the suite that need a child with a composite state and
-//! history, and a parent with a composite state around a submachine state.
+//! The machines that need a child with a composite state and history, and a
+//! parent with a composite state around a submachine state.
 //!
 //! A bay runs a pump in its submachine state `DockA`, which is in the composite
 //! state `Group`, and a pump in its submachine state `DockB`. Both the bay and
@@ -15,10 +15,10 @@
 //!                                        Idle
 //! ```
 //!
-//! The machines have the structure of the hand-written machines of the suite
-//! `submachine`, and each behavior writes the same name to the context. The
-//! macro `docks!` writes the machines of one combination of modes, in the same
-//! way as the macro `machines!`.
+//! The machines have the structure of the hand-written machines of this test
+//! crate, and each behavior writes the same name to the context. The macro
+//! `docks!` writes the machines of one combination of modes, in the same way as
+//! the macro `machines!`.
 
 macro_rules! docks {
     ($($parent:ident)?; $($child:ident)?) => {
