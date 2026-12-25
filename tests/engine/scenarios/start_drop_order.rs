@@ -5,7 +5,8 @@
 //! leaf of a level holds a probe that writes its name to a log when it drops,
 //! and the field of a level holds the child of its submachine state. Each test
 //! builds a chain, starts the machine, and compares the complete log, which has
-//! the names of the probes in the order of the drops.
+//! the names of the probes in the order of the drops. The tests call `init` and
+//! `reset`, which run `try_init` and `try_reset`.
 
 use super::Uninitialized;
 use crate::machine::chain::{Leaf, Log, Probe, nested};
@@ -23,20 +24,6 @@ fn init_drops_the_chain_of_a_field_innermost_first() {
 }
 
 #[test]
-fn try_init_drops_the_chain_of_a_field_innermost_first() {
-    let log = Log::default();
-    let level = nested(&log, &["middle", "bottom"]);
-
-    let machine = Uninitialized::new(level)
-        .try_init(&mut ())
-        .unwrap_or_else(|failure| match failure.error {});
-
-    assert_eq!(*log.borrow(), ["bottom", "middle"]);
-    assert_eq!(machine.state(), Some(&Leaf::Idle));
-    assert_eq!(machine.active_below(), 0);
-}
-
-#[test]
 fn reset_drops_the_active_chain_innermost_first() {
     let log = Log::default();
     let level = nested(&log, &["middle", "bottom"]);
@@ -45,20 +32,6 @@ fn reset_drops_the_active_chain_innermost_first() {
     machine.reset(&mut ());
 
     assert_eq!(*log.borrow(), ["bottom", "middle", "root"]);
-    assert_eq!(machine.state(), Some(&Leaf::Idle));
-    assert_eq!(machine.active_below(), 0);
-}
-
-#[test]
-fn try_reset_drops_the_active_chain_innermost_first() {
-    let log = Log::default();
-    let level = nested(&log, &["child"]);
-    let mut machine = Uninitialized::new(level).resume(Leaf::Nested(Probe::new("root", &log)));
-
-    let result = machine.try_reset(&mut ());
-
-    assert!(result.is_ok());
-    assert_eq!(*log.borrow(), ["child", "root"]);
     assert_eq!(machine.state(), Some(&Leaf::Idle));
     assert_eq!(machine.active_below(), 0);
 }
