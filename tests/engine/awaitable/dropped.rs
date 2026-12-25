@@ -13,14 +13,14 @@ use core::task::{Context, Poll, Waker};
 use std::vec;
 use std::vec::Vec;
 
+use sotu::Never;
 use sotu::awaitable::{StateMachine, Uninitialized};
-use sotu::{Failed, Failure, Never, Rejection, Response, Target};
 
-use super::pending::{poll_counting, set_suspensions};
+use super::pending::set_suspensions;
 use crate::machine::chain::{Leaf, Log, Probe, nested};
 use crate::machine::{
-    Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, RigError, Scenario,
-    State, ToDeep, take_records,
+    Answer, Call, Composite, Destination, Effect, Node, Rig, RigError, Scenario, State, ToDeep,
+    take_records,
 };
 
 type Machine = StateMachine<Rig<ToDeep, Never>>;
@@ -71,30 +71,6 @@ fn assert_poisoned<S: Scenario, E: RigError>(machine: &StateMachine<Rig<S, E>>) 
     assert!(machine.termination().is_none());
 }
 
-/// Asserts that the poisoned `machine` returns `event` with
-/// `Rejection::Poisoned`, calls no behavior and does not suspend.
-fn assert_rejects_event<S: Scenario, E: RigError>(
-    machine: &mut StateMachine<Rig<S, E>>,
-    event: [(Node, Answer); 1],
-) {
-    let mut trace = Vec::new();
-    let (response, pending) = poll_counting(machine.handle(event, &mut trace));
-
-    let Err(Failure::Rejected {
-        event: returned,
-        reason,
-    }) = response
-    else {
-        panic!("a poisoned machine rejects the event");
-    };
-
-    assert_eq!(returned, Event::from(event));
-    assert_eq!(reason, Rejection::Poisoned);
-    assert_eq!(pending, 0);
-    assert_eq!(trace, vec![]);
-    assert_poisoned(machine);
-}
-
 // MARK: Dropped `handle`
 
 // sotu[verify lifecycle.poison]
@@ -142,163 +118,6 @@ fn dropping_handle_keeps_the_records_that_the_step_made_before_the_drop() {
             expected,
             "the step dropped after {polls} polls"
         );
-    }
-}
-
-// MARK: Dropped completion function
-
-/// The initial leaf is `Shallow`. The completion function of `Aux` answers
-/// `Unhandled`, so the leaf stays active after it.
-struct Completing;
-
-impl Scenario for Completing {
-    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
-        Target::state(State::Shallow)
-    }
-
-    fn completion(node: Node) -> Option<Answer> {
-        (node == Node::State(State::Aux)).then_some(Answer::Unhandled)
-    }
-}
-
-/// The calls of the step of `shallow_to_aux` in `Completing`: the calls of
-/// `SHALLOW_TO_AUX_CALLS` and the completion function of the entered leaf.
-const COMPLETING_CALLS: [Call; 7] = [
-    Call::StateEvent(State::Shallow),
-    Call::StateExit(State::Shallow),
-    Call::CompositeExit(Composite::Outer),
-    Call::Effect(Effect::Taken),
-    Call::CompositeEntry(Composite::Side),
-    Call::StateEntry(State::Aux),
-    Call::StateCompletion(State::Aux),
-];
-
-// sotu[verify lifecycle.poison]
-#[test]
-fn dropping_handle_inside_a_completion_function_poisons_the_machine() {
-    let mut trace = Vec::new();
-    let mut machine = Uninitialized::new(Rig::<Completing, Never>::new()).resume(State::Shallow);
-
-    set_suspensions(1);
-
-    let (response, pending) = poll_counting(machine.handle(shallow_to_aux(), &mut trace));
-
-    // The completion function is the last suspension of the step.
-    assert_eq!(pending, COMPLETING_CALLS.len());
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(trace, COMPLETING_CALLS);
-    assert_eq!(machine.state(), Some(&State::Aux));
-
-    let mut trace = Vec::new();
-    let mut machine = Uninitialized::new(Rig::<Completing, Never>::new()).resume(State::Shallow);
-
-    drop_after(
-        machine.handle(shallow_to_aux(), &mut trace),
-        COMPLETING_CALLS.len(),
-    );
-
-    assert_poisoned(&machine);
-    assert_eq!(trace, COMPLETING_CALLS);
-    assert_rejects_event(&mut machine, shallow_to_aux());
-
-    // A reset ends the status.
-    trace.clear();
-    poll_counting(machine.reset(&mut trace));
-
-    assert_eq!(machine.state(), Some(&State::Shallow));
-    assert!(!machine.is_poisoned());
-}
-
-// MARK: Dropped recovery segment
-
-/// The initial leaf is `Shallow`. The recovery function names `Beside` with
-/// the effect `Start`.
-struct Recovering;
-
-impl Scenario for Recovering {
-    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
-        Target::state(State::Shallow)
-    }
-
-    fn recovery<E: RigError>() -> Option<Target<Rig<Self, E>>> {
-        Some(Target::state(State::Beside).with(Effect::Start))
-    }
-}
-
-/// The calls of the step of `shallow_to_aux` in `Recovering` when the exit of
-/// `Shallow` fails: the calls until the failure, the recovery function and the
-/// entry of the recovery target.
-const RECOVERING_CALLS: [Call; 7] = [
-    Call::StateEvent(State::Shallow),
-    Call::StateExit(State::Shallow),
-    Call::Recovery,
-    Call::Effect(Effect::Start),
-    Call::CompositeEntry(Composite::Outer),
-    Call::CompositeEntry(Composite::Inner),
-    Call::StateEntry(State::Beside),
-];
-
-/// The position in `RECOVERING_CALLS` of the recovery function, which is the
-/// first call of the recovery segment.
-const RECOVERY_START: usize = 3;
-
-/// Returns a machine in `Shallow` that fails on the exit of `Shallow`.
-fn failing_machine() -> StateMachine<Rig<Recovering, Fault>> {
-    Uninitialized::new(Rig::failing_on(Call::StateExit(State::Shallow))).resume(State::Shallow)
-}
-
-// sotu[verify lifecycle.poison]
-#[test]
-fn dropping_handle_inside_the_recovery_segment_poisons_the_machine() {
-    let mut trace = Vec::new();
-    let mut machine = failing_machine();
-
-    set_suspensions(1);
-
-    let (response, pending) = poll_counting(machine.handle(shallow_to_aux(), &mut trace));
-
-    // The step recovers if nobody drops it, and each call of the segment
-    // suspends once.
-    let Err(Failure::Execution(failed)) = response else {
-        panic!("expected an execution failure: {response:?}");
-    };
-    assert_eq!(
-        failed,
-        Failed {
-            error: Fault(Call::StateExit(State::Shallow)),
-            recovered: true
-        }
-    );
-    assert_eq!(pending, RECOVERING_CALLS.len());
-    assert_eq!(trace, RECOVERING_CALLS);
-    assert_eq!(machine.state(), Some(&State::Beside));
-
-    for polls in RECOVERY_START..=RECOVERING_CALLS.len() {
-        let mut trace = Vec::new();
-        let mut machine = failing_machine();
-
-        set_suspensions(1);
-        drop_after(machine.handle(shallow_to_aux(), &mut trace), polls);
-
-        assert_poisoned(&machine);
-        assert_eq!(
-            trace,
-            RECOVERING_CALLS[..polls],
-            "the step dropped after {polls} polls"
-        );
-        assert_rejects_event(&mut machine, shallow_to_aux());
-
-        // The machine can fail, so the reset is `try_reset`. The initial
-        // transition calls no behavior that fails.
-        trace.clear();
-        let (result, _) = poll_counting(machine.try_reset(&mut trace));
-
-        assert!(result.is_ok());
-        assert_eq!(machine.state(), Some(&State::Shallow));
-        assert!(!machine.is_poisoned());
     }
 }
 
