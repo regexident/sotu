@@ -21,7 +21,7 @@ mod generated;
 #[cfg(feature = "macros")]
 pub use awaitable_generated::Cycle as AwaitableGenerated;
 #[cfg(feature = "macros")]
-pub use generated::Cycle as Generated;
+pub use generated::blocking::Cycle as Generated;
 
 use crate::model::Name;
 
