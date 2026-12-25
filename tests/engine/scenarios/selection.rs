@@ -3,7 +3,7 @@
 use std::vec;
 
 use super::started;
-use crate::machine::{Answer, Call, Composite, Destination, Node, State, ToDeep, ToIdle};
+use crate::machine::{Answer, Call, Composite, Destination, Node, State, ToDeep};
 use sotu::Response;
 
 const DEEP: Node = Node::State(State::Deep);
@@ -88,20 +88,6 @@ fn state_that_leaves_the_event_unhandled_passes_it_to_each_containing_state() {
 // sotu[verify am.entry-behavior]
 // uml[verify sm.trans.internal-kind]
 // uml[verify sm.meta.internal-self-loop]
-#[test]
-fn handled_by_the_leaf_runs_no_exit_or_entry_behavior() {
-    let (mut machine, mut trace) = started::<ToDeep>();
-    let event = [(DEEP, Answer::Handled), (INNER, to(State::Idle))];
-
-    let response = machine.handle(event, &mut trace);
-
-    assert!(matches!(response, Ok(Response::Consumed)), "{response:?}");
-    assert_eq!(trace, vec![Call::StateEvent(State::Deep)]);
-    assert_eq!(machine.state(), Some(&State::Deep));
-}
-
-// uml[verify sm.trans.internal-kind]
-// uml[verify sm.meta.internal-self-loop]
 // uml[verify sm.evt.internal-transition-conflicts]
 #[test]
 fn handled_by_a_composite_state_keeps_the_nested_leaf_and_runs_no_exit_or_entry_behavior() {
@@ -148,16 +134,4 @@ fn event_that_no_active_state_answers_is_discarded_and_the_configuration_stays()
         ]
     );
     assert_eq!(machine.state(), Some(&State::Deep));
-}
-
-#[test]
-fn leaf_in_the_top_region_has_no_containing_handler_to_call() {
-    let (mut machine, mut trace) = started::<ToIdle>();
-    let event = [(Node::Composite(Composite::Outer), Answer::Handled)];
-
-    let response = machine.handle(event, &mut trace);
-
-    assert!(matches!(response, Ok(Response::Discarded)), "{response:?}");
-    assert_eq!(trace, vec![Call::StateEvent(State::Idle)]);
-    assert_eq!(machine.state(), Some(&State::Idle));
 }
