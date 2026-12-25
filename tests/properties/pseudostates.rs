@@ -63,11 +63,10 @@
 //! `Begin`, which clears the counter. Because of this, a machine that a dropped
 //! step poisoned starts again with the same counter as a new machine.
 
-mod awaitable_generated;
 mod description;
 mod generated;
 
-pub use awaitable_generated::Pseudostates as AwaitableGenerated;
+pub use generated::awaitable::Pseudostates as AwaitableGenerated;
 pub use generated::blocking::Pseudostates as Generated;
 
 use crate::model::Name;

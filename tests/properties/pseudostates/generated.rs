@@ -1,4 +1,11 @@
-//! The `pseudostates` fixture as a machine that `#[state_machine]` generates.
+//! The `pseudostates` fixture as machines that `#[state_machine]` generates,
+//! one for each engine.
+//!
+//! A macro writes the code once for both, so that the machines cannot drift
+//! apart. No function of the blocking machine is `async`. Every function of the
+//! awaitable machine except the functions of the final states is an `async fn`.
+//! Each call of these functions writes its entry to the trace, then suspends as
+//! often as the step asks, and then fails if the step selects the call.
 
 use sotu::prelude::*;
 
@@ -7,14 +14,17 @@ use super::{
     AGAIN, BACK, BEGIN, DIG, END, ENTER, Effect, Exit, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SHED,
     SPLIT, SWAP, WARM,
 };
-use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, Slot, blocking_log};
+use crate::harness::{
+    Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, Slot, awaitable_log, blocking_log,
+};
 use crate::model::{Call, Description, Name};
 use crate::subject::Fixture;
 
-/// Writes the module `$module` with the machine. `$log_call` writes the calls
-/// of its functions to the trace.
+/// Writes the module `$module` with the machine of one engine.
+/// `$asynchronous` stands before each function that the engine calls, and
+/// `$log_call` writes the calls of these functions to the trace.
 macro_rules! pseudostates {
-    ($module:ident, $log_call:ident) => {
+    ($module:ident, [$($asynchronous:ident)?], $log_call:ident) => {
         pub mod $module {
             use super::*;
 
@@ -34,7 +44,10 @@ macro_rules! pseudostates {
             )]
             impl Pseudostates {
                 #[state(entry = enter_idle, exit = leave_idle)]
-                fn idle(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn idle(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Idle")))?;
 
                     Ok(match input.kind {
@@ -78,7 +91,10 @@ macro_rules! pseudostates {
                     completion = complete_plant,
                     history = shallow,
                 )]
-                fn plant(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn plant(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.composite(Call::event("Plant")))?;
 
                     Ok(match input.kind {
@@ -108,7 +124,10 @@ macro_rules! pseudostates {
                         .with(Effect::Taken)
                     ),
                 )]
-                fn warm(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn warm(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.composite(Call::event("Warm")))?;
 
                     Ok(match input.kind {
@@ -119,7 +138,7 @@ macro_rules! pseudostates {
                 }
 
                 #[state(parent = warm, entry = enter_heating, exit = leave_heating)]
-                fn heating(
+                $($asynchronous)? fn heating(
                     input: &Input,
                     log: &mut Log,
                     slot: &mut Slot,
@@ -139,7 +158,10 @@ macro_rules! pseudostates {
                 }
 
                 #[state(parent = warm, entry = enter_cooling, exit = leave_cooling)]
-                fn cooling(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn cooling(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Cooling")))?;
 
                     Ok(match input.kind {
@@ -159,8 +181,16 @@ macro_rules! pseudostates {
                     })
                 }
 
-                #[state(parent = plant, entry = enter_rest, exit = leave_rest, completion = complete_rest)]
-                fn rest(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                #[state(
+                    parent = plant,
+                    entry = enter_rest,
+                    exit = leave_rest,
+                    completion = complete_rest,
+                )]
+                $($asynchronous)? fn rest(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Rest")))?;
 
                     Ok(match input.kind {
@@ -180,7 +210,10 @@ macro_rules! pseudostates {
                     entry = enter_pit,
                     exit = leave_pit,
                 )]
-                fn pit(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn pit(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.composite(Call::event("Pit")))?;
 
                     Ok(match input.kind {
@@ -190,7 +223,10 @@ macro_rules! pseudostates {
                 }
 
                 #[state(parent = pit, entry = enter_hole, exit = leave_hole)]
-                fn hole(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn hole(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Hole")))?;
 
                     Ok(match input.kind {
@@ -205,7 +241,10 @@ macro_rules! pseudostates {
                     exit = leave_shed,
                     history = deep,
                 )]
-                fn shed(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn shed(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.composite(Call::event("Shed")))?;
 
                     Ok(match input.kind {
@@ -224,7 +263,10 @@ macro_rules! pseudostates {
                     exit = leave_bin,
                     history = shallow(State::Sack),
                 )]
-                fn bin(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn bin(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.composite(Call::event("Bin")))?;
 
                     Ok(match input.kind {
@@ -236,7 +278,7 @@ macro_rules! pseudostates {
                 }
 
                 #[state(parent = bin, entry = enter_parcel, exit = leave_parcel)]
-                fn parcel(
+                $($asynchronous)? fn parcel(
                     input: &Input,
                     log: &mut Log,
                     slot: &mut Slot,
@@ -259,7 +301,10 @@ macro_rules! pseudostates {
                 }
 
                 #[state(parent = bin, entry = enter_sack, exit = leave_sack)]
-                fn sack(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn sack(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::event("Sack")))?;
 
                     Ok(match input.kind {
@@ -284,7 +329,7 @@ macro_rules! pseudostates {
                 fn over() {}
 
                 #[choice]
-                fn route(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn route(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("Route")))?;
 
                     let bits = log.event.bits;
@@ -304,7 +349,7 @@ macro_rules! pseudostates {
                 }
 
                 #[choice(parent = plant)]
-                fn seed(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn seed(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("Seed")))?;
 
                     let bits = log.event.bits;
@@ -319,7 +364,7 @@ macro_rules! pseudostates {
                 }
 
                 #[choice(parent = pit)]
-                fn fork(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn fork(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("Fork")))?;
 
                     let bits = log.event.bits;
@@ -334,7 +379,7 @@ macro_rules! pseudostates {
                 }
 
                 #[choice(parent = warm)]
-                fn mix(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn mix(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("Mix")))?;
 
                     let bits = log.event.bits;
@@ -354,7 +399,7 @@ macro_rules! pseudostates {
                 }
 
                 #[choice(parent = plant)]
-                fn split(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
+                $($asynchronous)? fn split(&self, log: &mut Log) -> Result<Target<Self>, Fault> {
                     $log_call!(log.simple(Call::choice("Split")))?;
 
                     let bits = log.event.bits;
@@ -370,23 +415,23 @@ macro_rules! pseudostates {
                     })
                 }
 
-                fn enter_idle(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_idle(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Idle")))
                 }
 
-                fn leave_idle(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_idle(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Idle")))
                 }
 
-                fn enter_plant(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_plant(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::entry("Plant")))
                 }
 
-                fn leave_plant(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_plant(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::exit("Plant")))
                 }
 
-                fn complete_plant(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn complete_plant(log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.composite(Call::completion("Plant")))?;
 
                     match log.event.bits & GUARD_B != 0 {
@@ -397,91 +442,100 @@ macro_rules! pseudostates {
                     }
                 }
 
-                fn enter_warm(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_warm(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::entry("Warm")))
                 }
 
-                fn leave_warm(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_warm(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::exit("Warm")))
                 }
 
-                fn enter_heating(log: &mut Log, slot: &mut Slot) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_heating(
+                    log: &mut Log,
+                    slot: &mut Slot,
+                ) -> Result<(), Fault> {
                     slot.enter();
 
                     $log_call!(log.simple(Call::entry("Heating").with_data(slot.value)))
                 }
 
-                fn leave_heating(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_heating(
+                    log: &mut Log,
+                    slot: &Slot,
+                ) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Heating").with_data(slot.value)))
                 }
 
-                fn enter_cooling(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_cooling(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Cooling")))
                 }
 
-                fn leave_cooling(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_cooling(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Cooling")))
                 }
 
-                fn enter_rest(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_rest(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Rest")))
                 }
 
-                fn leave_rest(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_rest(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Rest")))
                 }
 
-                fn enter_pit(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_pit(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::entry("Pit")))
                 }
 
-                fn leave_pit(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_pit(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::exit("Pit")))
                 }
 
-                fn enter_hole(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_hole(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Hole")))
                 }
 
-                fn leave_hole(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_hole(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Hole")))
                 }
 
-                fn enter_shed(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_shed(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::entry("Shed")))
                 }
 
-                fn leave_shed(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_shed(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::exit("Shed")))
                 }
 
-                fn enter_bin(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_bin(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::entry("Bin")))
                 }
 
-                fn leave_bin(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_bin(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.composite(Call::exit("Bin")))
                 }
 
-                fn enter_parcel(log: &mut Log, slot: &mut Slot) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_parcel(
+                    log: &mut Log,
+                    slot: &mut Slot,
+                ) -> Result<(), Fault> {
                     slot.enter();
 
                     $log_call!(log.simple(Call::entry("Parcel").with_data(slot.value)))
                 }
 
-                fn leave_parcel(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_parcel(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Parcel").with_data(slot.value)))
                 }
 
-                fn enter_sack(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_sack(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Sack")))
                 }
 
-                fn leave_sack(log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn leave_sack(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::exit("Sack")))
                 }
 
-                fn complete_rest(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                $($asynchronous)? fn complete_rest(log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::completion("Rest")))?;
 
                     match log.event.bits & GUARD_D != 0 {
@@ -491,7 +545,11 @@ macro_rules! pseudostates {
                 }
 
                 #[effect]
-                fn apply(&mut self, effect: Effect, log: &mut Log) -> Result<(), Fault> {
+                $($asynchronous)? fn apply(
+                    &mut self,
+                    effect: Effect,
+                    log: &mut Log,
+                ) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::effect(effect.name())))?;
 
                     match effect {
@@ -564,4 +622,6 @@ macro_rules! pseudostates {
     };
 }
 
-pseudostates!(blocking, blocking_log);
+pseudostates!(blocking, [], blocking_log);
+
+pseudostates!(awaitable, [async], awaitable_log);
