@@ -5,16 +5,16 @@
 
 use sotu::Response;
 
-use super::bay::{Command, Input, State};
+use super::bay::{Bay, Command, Input, State};
 use super::pump::{self, Wait};
-use super::rig::{init_bay, run_bay, send_bay};
+use super::rig::{init, run, send};
 
 #[test]
 fn an_event_that_the_child_defers_returns_to_the_caller_as_the_event_of_the_parent() {
-    let (mut machine, _) = init_bay(Default::default());
+    let (mut machine, _) = init(Bay::default());
 
-    run_bay(&mut machine, Input::Command(Command::EnterA));
-    let (result, trace) = send_bay(&mut machine, Input::Wait(Wait(7)));
+    run(&mut machine, Input::Command(Command::EnterA));
+    let (result, trace) = send(&mut machine, Input::Wait(Wait(7)));
 
     let Ok(Response::Deferred(event)) = result else {
         panic!("{result:?}");

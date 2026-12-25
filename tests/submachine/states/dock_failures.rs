@@ -9,16 +9,16 @@ use sotu::Failure;
 
 use super::bay::{Bay, Command, Error, Input, State};
 use super::pump;
-use super::rig::{init_bay, run_bay, send_bay};
+use super::rig::{init, run, send};
 
 #[test]
 fn a_failing_exit_of_the_child_is_a_failure_of_the_parent_that_exits_it() {
     let mut bay = Bay::default();
     bay.dock_a.fail_exit = true;
-    let (mut machine, _) = init_bay(bay);
+    let (mut machine, _) = init(bay);
 
-    run_bay(&mut machine, Input::Command(Command::EnterA));
-    let (result, trace) = send_bay(&mut machine, Input::Command(Command::Leave));
+    run(&mut machine, Input::Command(Command::EnterA));
+    let (result, trace) = send(&mut machine, Input::Command(Command::Leave));
 
     let Err(Failure::Execution(failed)) = result else {
         panic!("{result:?}");

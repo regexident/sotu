@@ -11,7 +11,7 @@ use sotu::{Failed, Failure, Response, Termination};
 use super::door;
 use super::dryer::{self, Dryer};
 use super::hatch;
-use super::rig::{StateMachine, init, init_dryer, run, send, send_dryer};
+use super::rig::{StateMachine, init, run, send};
 use super::signal::{Close, Command, Halt, Jam, Slam};
 use super::washer::{Error, Input, State, Washer};
 
@@ -111,12 +111,12 @@ fn a_parent_recovers_from_a_failure_in_a_transition_of_a_child_without_recovery(
 
 #[test]
 fn a_failure_in_a_transition_of_a_child_poisons_the_machine_if_no_machine_recovers() {
-    let mut machine = init_dryer(Dryer::default());
+    let (mut machine, _) = init(Dryer::default());
 
-    let (result, _) = send_dryer(&mut machine, dryer::Input::Command(Command::Drain));
+    let (result, _) = send(&mut machine, dryer::Input::Command(Command::Drain));
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
 
-    let (result, trace) = send_dryer(&mut machine, dryer::Input::Jam(Jam));
+    let (result, trace) = send(&mut machine, dryer::Input::Jam(Jam));
 
     let failed = execution_failure(result);
 
