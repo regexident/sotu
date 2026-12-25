@@ -57,6 +57,7 @@ macro_rules! combination {
             mod dock_failures;
             mod entry;
             mod failures;
+            mod ill_formed;
             mod lifecycle;
             mod priority;
         }
