@@ -413,7 +413,29 @@ macro_rules! awaitable_log {
     };
 }
 
-pub(crate) use {awaitable_log, blocking_log};
+// MARK: Calls of the engines
+
+/// Runs a call of a blocking engine in a test of a fixture that a macro writes
+/// for both engines. Returns the output of `$call` and `0`, because a blocking
+/// call cannot return [`Poll::Pending`].
+///
+/// `awaitable_run!` takes the same source.
+macro_rules! blocking_run {
+    ($call:expr) => {
+        ($call, 0)
+    };
+}
+
+/// Like `blocking_run!` for a call of an awaitable engine: polls the future of
+/// `$call` until it completes, and returns its output together with the number
+/// of polls that returned [`Poll::Pending`].
+macro_rules! awaitable_run {
+    ($call:expr) => {
+        $crate::harness::poll_to_end($call)
+    };
+}
+
+pub(crate) use {awaitable_log, awaitable_run, blocking_log, blocking_run};
 
 #[cfg(test)]
 mod tests {

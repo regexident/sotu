@@ -7,8 +7,8 @@
 
 use sotu::prelude::*;
 
-use super::awaitable_mini::{self, Mini};
 use super::description::nest as description;
+use super::mini::awaitable::{self as mini, Mini};
 use super::{
     Effect, MiniEntry, MiniExit, N_BACK, N_NOTE, N_QUIT, N_STEP, NestEntry, NestExit, NestInput,
 };
@@ -117,9 +117,7 @@ pub(crate) fn configuration(machine: &Nest, state: &State) -> Configuration {
     match state {
         State::Lobby => configuration_of(&description(), "Lobby", None),
         State::Bay => Configuration {
-            inside: Some(Box::new(awaitable_mini::configuration(child_leaf(
-                &machine.bay,
-            )))),
+            inside: Some(Box::new(mini::configuration(child_leaf(&machine.bay)))),
             ..configuration_of(&description(), "Bay", None)
         },
     }
@@ -140,7 +138,7 @@ pub(crate) fn resumed(machine: &mut Nest, configuration: &Configuration) -> Stat
     match (leaf.name, configuration.inside.as_deref()) {
         ("Lobby", None) => State::Lobby,
         ("Bay", Some(inside)) => {
-            machine.bay = sotu::Submachine::resume(Mini, awaitable_mini::resumed(inside));
+            machine.bay = sotu::Submachine::resume(Mini, mini::resumed(inside));
 
             State::Bay
         }
