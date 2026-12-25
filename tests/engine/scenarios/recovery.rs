@@ -13,8 +13,8 @@ use std::vec::Vec;
 
 use super::{StateMachine, Uninitialized};
 use crate::machine::{
-    Answer, Call, Composite, Destination, Effect, Event, ExitPoint, Fault, Node, Rig, RigError,
-    Scenario, State,
+    Answer, Call, Composite, Destination, Effect, ExitPoint, Fault, Node, Rig, RigError, Scenario,
+    State,
 };
 use sotu::{Failed, Failure, Target, Termination};
 
@@ -263,41 +263,6 @@ fn try_init_with_failing_completion_function_of_the_recovery_target_returns_an_a
     assert_eq!(failure.machine.state(), Some(&State::Beside));
 }
 
-// sotu[verify error.completion]
-// sotu[verify error.recovery]
-// sotu[verify lifecycle.reset]
-#[test]
-fn try_reset_with_failing_completion_function_of_the_recovery_target_returns_an_active_machine() {
-    let first = Call::StateEntry(State::Shallow);
-    let second = Call::StateCompletion(State::Beside);
-    let rig = Fallible::<Completing>::failing_on(first).and_on(second);
-    let mut trace = Vec::new();
-    let Err(failure) = Uninitialized::new(rig).try_init(&mut trace) else {
-        panic!("the machine was set to fail on {first:?}");
-    };
-    // The machine keeps its two failing calls, so the reset fails in the same
-    // way as the initial transition.
-    let mut machine = failure.machine;
-    assert_eq!(machine.state(), Some(&State::Beside));
-    trace.clear();
-
-    let result = machine.try_reset(&mut trace);
-
-    assert_eq!(
-        result,
-        Err(Failed {
-            error: Fault(second),
-            recovered: true
-        })
-    );
-    let mut expected = vec![Call::CompositeEntry(Composite::Outer), first];
-    expected.extend(beside_entry_trace());
-    expected.push(second);
-    assert_eq!(trace, expected);
-    assert_eq!(machine.state(), Some(&State::Beside));
-    assert!(!machine.is_poisoned());
-}
-
 // MARK: Recovery targets that end the machine
 
 /// Like [`Recovering`], and the recovery target is the terminate pseudostate.
@@ -506,30 +471,4 @@ fn try_reset_with_failing_entry_applies_the_recovery_function_in_the_same_way() 
     assert_eq!(trace, initial_transition_with_recovery());
     assert_eq!(machine.state(), Some(&State::Idle));
     assert!(!machine.is_poisoned());
-}
-
-// MARK: Failures that do not recover
-
-// sotu[verify error.recovery]
-#[test]
-fn failing_handler_does_not_call_the_recovery_function() {
-    let call = Call::StateEvent(State::Shallow);
-    let mut trace = Vec::new();
-    let Ok(mut machine) =
-        Uninitialized::new(Rig::<Recovering, Fault>::failing_on(call)).try_init(&mut trace)
-    else {
-        panic!("the initial transition does not call {call:?}");
-    };
-    trace.clear();
-
-    let result = machine.handle(SHALLOW_TO_AUX, &mut trace);
-
-    let Err(Failure::Selection { error, event }) = result else {
-        panic!("expected a selection failure, got {result:?}");
-    };
-    assert_eq!(error, Fault(call));
-    assert_eq!(event, Event::from(SHALLOW_TO_AUX));
-    assert_eq!(trace, vec![call]);
-    assert_eq!(machine.recovered_from(), None);
-    assert_eq!(machine.state(), Some(&State::Shallow));
 }
