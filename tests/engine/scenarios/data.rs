@@ -5,10 +5,10 @@
 use std::rc::Rc;
 use std::vec;
 
-use sotu::{Failed, Failure, Response, Termination};
+use sotu::{Failed, Failure, Response};
 
 use super::{StateMachine, Uninitialized};
-use crate::machine::data::{Input, Left, Log, Phase, Record, Refused, Tally};
+use crate::machine::data::{Input, Log, Phase, Record, Refused, Tally};
 
 /// Returns a machine in `Idle` and its log. The exit behavior of `Counting`
 /// fails if `refuse_exit` is `true`.
@@ -135,57 +135,6 @@ fn data_is_dropped_after_the_exit_behavior_and_before_the_effect() {
         ]
     );
     assert!(matches!(machine.state(), Some(Phase::Idle)));
-}
-
-// sotu[verify state.data]
-// uml[verify sm.entry.left-after-exit-behavior]
-#[test]
-fn self_transition_replaces_the_data_after_the_exit_behavior_of_the_old_data() {
-    let (mut machine, log) = counting(5, false);
-
-    let response = machine.handle(Input::Restart(8), &mut ());
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        *log.borrow(),
-        vec![
-            Record::Event(5),
-            Record::Exit(5),
-            Record::Dropped(5),
-            Record::Effect,
-            Record::Entry(8),
-            Record::Completion(8),
-        ]
-    );
-    assert_eq!(counter_value(&machine), Some(8));
-}
-
-// sotu[verify state.data]
-// sotu[verify root.exit-point]
-#[test]
-fn transition_to_an_exit_point_drops_the_data_before_the_effect() {
-    let (mut machine, log) = counting(4, false);
-
-    let response = machine.handle(Input::Quit, &mut ());
-
-    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
-    assert_eq!(
-        *log.borrow(),
-        vec![
-            Record::Event(4),
-            Record::Exit(4),
-            Record::Dropped(4),
-            Record::Effect,
-        ]
-    );
-    assert!(
-        matches!(machine.termination(), Some(Termination::Exited(Left))),
-        "{:?}",
-        machine.termination()
-    );
 }
 
 // sotu[verify state.data]

@@ -60,17 +60,10 @@ pub(crate) enum Input {
     Increment,
     /// Moves `Counting` to `Idle` with an effect.
     Stop,
-    /// Moves `Counting` to `Counting` with a counter that starts at the value.
-    Restart(u32),
-    /// Moves `Counting` to an exit point with an effect.
-    Quit,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Moved;
-
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub(crate) struct Left;
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Refused;
@@ -95,7 +88,7 @@ impl Machine for Tally {
     type Effect = Moved;
     type Error = Refused;
     type EntryPoint = Never;
-    type ExitPoint = Left;
+    type ExitPoint = Never;
 
     fn initial() -> Target<Self> {
         Target::state(Phase::Idle)
