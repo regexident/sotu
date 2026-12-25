@@ -9,7 +9,7 @@ use sotu::prelude::*;
 use super::description::description;
 use super::gadget::{self, Gadget};
 use super::mini::blocking::{self as mini, Mini};
-use super::nest::{self, Nest};
+use super::nest::blocking::{self as nest, Nest};
 use super::{
     CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_DELTA, GO_GAMMA,
     GadgetEntry, GadgetExit, HOME, KINDS, MiniExit, N_NOTE, NestEntry, NestExit, PING, RECALL,
