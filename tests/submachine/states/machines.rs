@@ -74,8 +74,8 @@ macro_rules! machines {
             }
         }
 
-        /// A child with a recovery function, an entry behavior and a
-        /// completion function that can fail, and a final state.
+        /// A child with a recovery function, an entry behavior that can fail,
+        /// a completion function and a final state.
         pub(crate) mod door {
             use sotu::prelude::*;
 
@@ -101,12 +101,25 @@ macro_rules! machines {
                 Completion,
             }
 
-            /// A door that fails in the entry behavior or in the completion
-            /// function of `Closed` when a flag says so.
+            /// The target that the recovery function of a door returns.
+            #[derive(Copy, Clone, Default, Eq, PartialEq, Debug)]
+            pub(crate) enum Recovery {
+                #[default]
+                Closed,
+                Sealed,
+                Terminate,
+            }
+
+            /// A door. Its fields select what its functions do. The completion
+            /// function of `Closed` fails, seals the door or ends the machine,
+            /// and it leaves the door as it is if no flag is set.
             #[derive(Default, Debug)]
             pub(crate) struct Door {
                 pub(crate) fail_entry: bool,
                 pub(crate) fail_completion: bool,
+                pub(crate) seals: bool,
+                pub(crate) halts: bool,
+                pub(crate) recovery: Recovery,
             }
 
             #[state_machine(
@@ -161,13 +174,20 @@ macro_rules! machines {
                 }
 
                 fn closed_completion(&self, trace: &mut Trace) -> Result<Outcome<Self>, Fault> {
-                    if !self.fail_completion {
+                    if !(self.fail_completion || self.seals || self.halts) {
                         return Ok(Unhandled);
                     }
 
                     trace.push("closed.completion");
 
-                    Err(Fault::Completion)
+                    if self.fail_completion {
+                        return Err(Fault::Completion);
+                    }
+
+                    Ok(match self.halts {
+                        true => Transition(Target::terminate()).with("halt"),
+                        false => Transition(State::Sealed.into()).with("seal"),
+                    })
                 }
 
                 fn opened_entry(trace: &mut Trace) {
@@ -188,10 +208,14 @@ macro_rules! machines {
                     }
                 }
 
-                fn recover(trace: &mut Trace, _fault: &Fault) -> Target<Self> {
+                fn recover(&self, trace: &mut Trace, _fault: &Fault) -> Target<Self> {
                     trace.push("door.recovery");
 
-                    State::Closed.into()
+                    match self.recovery {
+                        Recovery::Closed => State::Closed.into(),
+                        Recovery::Sealed => State::Sealed.into(),
+                        Recovery::Terminate => Target::terminate(),
+                    }
                 }
             }
         }

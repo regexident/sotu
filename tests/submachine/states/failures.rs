@@ -12,7 +12,7 @@ use super::door;
 use super::dryer::{self, Dryer};
 use super::hatch;
 use super::rig::{StateMachine, init, run, send};
-use super::signal::{Close, Command, Halt, Jam, Slam};
+use super::signal::{Close, Command, Halt, Jam, Open, Slam};
 use super::washer::{Error, Input, State, Washer};
 
 /// Returns a machine whose `Loading` is active, with the door in `Closed`.
@@ -129,6 +129,64 @@ fn a_failure_in_a_transition_of_a_child_poisons_the_machine_if_no_machine_recove
     assert_eq!(machine.hatch.state(), None);
 }
 
+// sotu[verify error.submachine]
+#[test]
+fn a_child_that_recovers_into_a_final_state_completes_the_submachine_state() {
+    let mut washer = Washer::default();
+    washer.door.recovery = door::Recovery::Sealed;
+    let mut machine = loading(washer);
+
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let failed = execution_failure(result);
+
+    assert_eq!(failed.error, Error::Door(door::Fault::Effect));
+    assert!(failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "closed.event",
+            "closed.exit",
+            "fail",
+            "door.recovery",
+            "loading.completion",
+            "loading.exit",
+            "loading.completed",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.door.state(), None);
+    assert_eq!(machine.seen, None);
+}
+
+#[test]
+fn a_child_that_recovers_into_terminate_ends_the_root_machine_and_reports_the_failure() {
+    let mut washer = Washer::default();
+    washer.door.recovery = door::Recovery::Terminate;
+    let mut machine = loading(washer);
+
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let failed = execution_failure(result);
+
+    assert_eq!(failed.error, Error::Door(door::Fault::Effect));
+    assert!(!failed.recovered);
+    // The recovery function of the door runs, and the washer does not recover.
+    assert_eq!(
+        trace,
+        ["closed.event", "closed.exit", "fail", "door.recovery"]
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Terminated)
+    ));
+    assert_eq!(machine.door.state(), None);
+    assert_eq!(machine.seen, None);
+}
+
 // MARK: Failure in a transition of the parent
 
 // sotu[verify error.submachine]
@@ -195,6 +253,48 @@ fn a_failing_completion_function_of_the_child_keeps_the_entered_leaf() {
     assert!(machine.termination().is_none());
 
     // The completion event is consumed: the next event does not raise it again.
+    let next = run(&mut machine, Input::Close(Close));
+
+    assert_eq!(next, ["closed.event", "loading.event"]);
+}
+
+// sotu[verify error.completion]
+#[test]
+fn a_failing_completion_function_after_a_transition_of_the_child_keeps_the_entered_leaf() {
+    let mut washer = Washer::default();
+    washer.door.fail_completion = true;
+    let (mut machine, _) = init(washer);
+
+    // The completion function also fails while the parent enters the door.
+    let (entered, _) = send(&mut machine, Input::Command(Command::Fill));
+    assert!(
+        matches!(entered, Err(Failure::Completion { .. })),
+        "{entered:?}"
+    );
+    run(&mut machine, Input::Open(Open));
+
+    let (result, trace) = send(&mut machine, Input::Close(Close));
+
+    let Err(Failure::Completion { error }) = result else {
+        panic!("{result:?}");
+    };
+
+    assert_eq!(error, Error::Door(door::Fault::Completion));
+    assert_eq!(
+        trace,
+        [
+            "opened.event",
+            "opened.exit",
+            "close",
+            "closed.entry",
+            "closed.completion",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
+    assert!(!machine.is_poisoned());
+    assert!(machine.termination().is_none());
+
     let next = run(&mut machine, Input::Close(Close));
 
     assert_eq!(next, ["closed.event", "loading.event"]);
