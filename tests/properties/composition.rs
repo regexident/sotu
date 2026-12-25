@@ -72,7 +72,6 @@
 
 mod awaitable_gadget;
 mod awaitable_generated;
-mod awaitable_mini;
 mod awaitable_nest;
 pub mod description;
 mod gadget;
