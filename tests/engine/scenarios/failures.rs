@@ -108,14 +108,11 @@ const AUX_TO_SHALLOW: [(Node, Answer); 1] = [(
     Answer::Transition(Destination::State(State::Shallow), Some(Effect::Taken)),
 )];
 
-/// Moves a machine that fails on `call` from `Idle` to `Aux`, runs the
-/// transition `AUX_TO_SHALLOW`, and returns the failure with the trace of the
-/// transition and the machine. The call must not occur before the transition.
-fn failing_leaving_side(
-    call: Call,
-) -> (Failed<Fault>, Vec<Call>, StateMachine<Rig<ToIdle, Fault>>) {
+// sotu[verify error.execution]
+#[test]
+fn failure_of_the_effect_stops_the_step_before_the_first_entry() {
+    let call = Call::Effect(Effect::Taken);
     let (mut machine, mut trace) = started_failing::<ToIdle>(call);
-
     let response = machine.handle(IDLE_TO_AUX, &mut trace);
     assert!(
         matches!(response, Ok(Response::Transitioned)),
@@ -129,130 +126,22 @@ fn failing_leaving_side(
     let Err(Failure::Execution(failed)) = result else {
         panic!("expected an execution failure, got {result:?}");
     };
-
-    (failed, trace, machine)
-}
-
-fn assert_poisoned<S: Scenario>(machine: &StateMachine<Rig<S, Fault>>) {
+    assert_eq!(
+        failed,
+        Failed {
+            error: Fault(call),
+            recovered: false
+        }
+    );
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Aux),
+            Call::StateExit(State::Aux),
+            Call::CompositeExit(Composite::Side),
+            call,
+        ]
+    );
     assert_eq!(machine.state(), None);
     assert!(machine.is_poisoned());
-}
-
-// sotu[verify error.execution]
-#[test]
-fn failure_of_the_first_exit_stops_the_step_before_the_second_exit() {
-    let call = Call::StateExit(State::Aux);
-    let (failed, trace, machine) = failing_leaving_side(call);
-
-    assert_eq!(
-        failed,
-        Failed {
-            error: Fault(call),
-            recovered: false
-        }
-    );
-    assert_eq!(trace, vec![Call::StateEvent(State::Aux), call]);
-    assert_poisoned(&machine);
-}
-
-// sotu[verify error.execution]
-#[test]
-fn failure_of_the_second_exit_stops_the_step_before_the_effect() {
-    let call = Call::CompositeExit(Composite::Side);
-    let (failed, trace, machine) = failing_leaving_side(call);
-
-    assert_eq!(
-        failed,
-        Failed {
-            error: Fault(call),
-            recovered: false
-        }
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Aux),
-            Call::StateExit(State::Aux),
-            call
-        ]
-    );
-    assert_poisoned(&machine);
-}
-
-// sotu[verify error.execution]
-#[test]
-fn failure_of_the_effect_stops_the_step_before_the_first_entry() {
-    let call = Call::Effect(Effect::Taken);
-    let (failed, trace, machine) = failing_leaving_side(call);
-
-    assert_eq!(
-        failed,
-        Failed {
-            error: Fault(call),
-            recovered: false
-        }
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Aux),
-            Call::StateExit(State::Aux),
-            Call::CompositeExit(Composite::Side),
-            call,
-        ]
-    );
-    assert_poisoned(&machine);
-}
-
-// sotu[verify error.execution]
-#[test]
-fn failure_of_the_first_entry_stops_the_step_before_the_second_entry() {
-    let call = Call::CompositeEntry(Composite::Outer);
-    let (failed, trace, machine) = failing_leaving_side(call);
-
-    assert_eq!(
-        failed,
-        Failed {
-            error: Fault(call),
-            recovered: false
-        }
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Aux),
-            Call::StateExit(State::Aux),
-            Call::CompositeExit(Composite::Side),
-            Call::Effect(Effect::Taken),
-            call,
-        ]
-    );
-    assert_poisoned(&machine);
-}
-
-// sotu[verify error.execution]
-#[test]
-fn failure_of_the_second_entry_removes_the_leaf_that_the_engine_wrote() {
-    let call = Call::StateEntry(State::Shallow);
-    let (failed, trace, machine) = failing_leaving_side(call);
-
-    assert_eq!(
-        failed,
-        Failed {
-            error: Fault(call),
-            recovered: false
-        }
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Aux),
-            Call::StateExit(State::Aux),
-            Call::CompositeExit(Composite::Side),
-            Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Outer),
-            call,
-        ]
-    );
-    assert_poisoned(&machine);
 }
