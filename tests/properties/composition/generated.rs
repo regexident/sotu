@@ -16,7 +16,7 @@ use super::{
     SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA, VIA_GAMMA, alpha_entry, beta_entry, delta_entry,
     gamma_entry,
 };
-use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log};
+use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, blocking_log};
 use crate::model::{Call, Configuration, Description, Name};
 use crate::subject::{Fixture, child_leaf, configuration_of};
 
@@ -29,11 +29,18 @@ fn nested(description: &Description, name: Name, inside: Configuration) -> Confi
     }
 }
 
-/// Writes the module `$module` with a parent. The parent has the keys `$key` in
-/// its attribute and the functions `$recovery` in its block, and its
-/// description has a recovery function if `$recovers` is `true`.
+/// Writes the module `$module` with a parent. `$log_call` writes the calls of
+/// its functions to the trace. The parent has the keys `$key` in its attribute
+/// and the functions `$recovery` in its block, and its description has a
+/// recovery function if `$recovers` is `true`.
 macro_rules! composition {
-    ($module:ident, $recovers:literal, [$($key:tt)*], [$($recovery:item)*]) => {
+    (
+        $module:ident,
+        $log_call:ident,
+        $recovers:literal,
+        [$($key:tt)*],
+        [$($recovery:item)*]
+    ) => {
         pub mod $module {
             use super::*;
 
@@ -57,7 +64,7 @@ macro_rules! composition {
             impl Parent {
                 #[state(entry = enter_idle, exit = leave_idle)]
                 fn idle(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Idle"))?;
+                    $log_call!(log.simple(Call::event("Idle")))?;
 
                     Ok(match input.kind {
                         GO_ALPHA => Transition(State::alpha().with(Effect::Taken)),
@@ -94,7 +101,7 @@ macro_rules! composition {
                     history = shallow,
                 )]
                 fn group(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.composite(Call::event("Group"))?;
+                    $log_call!(log.composite(Call::event("Group")))?;
 
                     Ok(match input.kind {
                         HOME => Transition(Target::from(State::Idle).with(Effect::Left)),
@@ -111,7 +118,7 @@ macro_rules! composition {
 
                 #[state(parent = group, entry = enter_held, exit = leave_held)]
                 fn held(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Held"))?;
+                    $log_call!(log.simple(Call::event("Held")))?;
 
                     Ok(match input.kind {
                         GO_ALPHA => Transition(State::alpha().with(Effect::Taken)),
@@ -132,7 +139,7 @@ macro_rules! composition {
                     exit_point = land_alpha,
                 )]
                 fn alpha(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Alpha"))?;
+                    $log_call!(log.simple(Call::event("Alpha")))?;
 
                     Ok(match input.kind {
                         G_NOTE => Handled,
@@ -151,7 +158,7 @@ macro_rules! composition {
                     exit_point = land_beta,
                 )]
                 fn beta(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Beta"))?;
+                    $log_call!(log.simple(Call::event("Beta")))?;
 
                     Ok(match input.kind {
                         G_NOTE if input.bits & GUARD_A != 0 => Handled,
@@ -175,7 +182,7 @@ macro_rules! composition {
                     exit_point = land_gamma,
                 )]
                 fn gamma(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Gamma"))?;
+                    $log_call!(log.simple(Call::event("Gamma")))?;
 
                     Ok(match input.kind {
                         RECALL => Transition(
@@ -194,7 +201,7 @@ macro_rules! composition {
                     exit_point = land_delta,
                 )]
                 fn delta(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Delta"))?;
+                    $log_call!(log.simple(Call::event("Delta")))?;
 
                     Ok(match input.kind {
                         HOME => Transition(Target::from(State::Idle).with(Effect::Left)),
@@ -204,47 +211,47 @@ macro_rules! composition {
                 }
 
                 fn enter_idle(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Idle"))
+                    $log_call!(log.simple(Call::entry("Idle")))
                 }
 
                 fn leave_idle(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Idle"))
+                    $log_call!(log.simple(Call::exit("Idle")))
                 }
 
                 fn enter_group(log: &mut Log) -> Result<(), Fault> {
-                    log.composite(Call::entry("Group"))
+                    $log_call!(log.composite(Call::entry("Group")))
                 }
 
                 fn leave_group(log: &mut Log) -> Result<(), Fault> {
-                    log.composite(Call::exit("Group"))
+                    $log_call!(log.composite(Call::exit("Group")))
                 }
 
                 fn enter_held(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Held"))
+                    $log_call!(log.simple(Call::entry("Held")))
                 }
 
                 fn leave_held(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Held"))
+                    $log_call!(log.simple(Call::exit("Held")))
                 }
 
                 fn enter_alpha(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Alpha"))
+                    $log_call!(log.simple(Call::entry("Alpha")))
                 }
 
                 fn leave_alpha(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Alpha"))
+                    $log_call!(log.simple(Call::exit("Alpha")))
                 }
 
                 fn enter_beta(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Beta"))
+                    $log_call!(log.simple(Call::entry("Beta")))
                 }
 
                 fn leave_beta(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Beta"))
+                    $log_call!(log.simple(Call::exit("Beta")))
                 }
 
                 fn complete_beta(log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::completion("Beta"))?;
+                    $log_call!(log.simple(Call::completion("Beta")))?;
 
                     match log.event.bits & GUARD_B != 0 {
                         true => Ok(Transition(Target::from(State::Idle).with(Effect::Completed))),
@@ -253,15 +260,15 @@ macro_rules! composition {
                 }
 
                 fn enter_gamma(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Gamma"))
+                    $log_call!(log.simple(Call::entry("Gamma")))
                 }
 
                 fn leave_gamma(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Gamma"))
+                    $log_call!(log.simple(Call::exit("Gamma")))
                 }
 
                 fn complete_gamma(log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::completion("Gamma"))?;
+                    $log_call!(log.simple(Call::completion("Gamma")))?;
 
                     Ok(Transition(Target::from(State::Idle).with(Effect::Completed)))
                 }
@@ -282,11 +289,11 @@ macro_rules! composition {
                 }
 
                 fn enter_delta(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Delta"))
+                    $log_call!(log.simple(Call::entry("Delta")))
                 }
 
                 fn leave_delta(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Delta"))
+                    $log_call!(log.simple(Call::exit("Delta")))
                 }
 
                 fn land_delta(point: NestExit) -> Target<Self> {
@@ -304,7 +311,7 @@ macro_rules! composition {
 
                 #[choice]
                 fn alpha_done(log: &mut Log) -> Result<Target<Self>, Fault> {
-                    log.simple(Call::choice("AlphaDone"))?;
+                    $log_call!(log.simple(Call::choice("AlphaDone")))?;
 
                     let bits = log.event.bits;
 
@@ -321,7 +328,7 @@ macro_rules! composition {
 
                 #[choice]
                 fn alpha_picked(log: &mut Log) -> Result<Target<Self>, Fault> {
-                    log.simple(Call::choice("AlphaPicked"))?;
+                    $log_call!(log.simple(Call::choice("AlphaPicked")))?;
 
                     let bits = log.event.bits;
 
@@ -336,7 +343,7 @@ macro_rules! composition {
 
                 #[choice]
                 fn beta_done(log: &mut Log) -> Result<Target<Self>, Fault> {
-                    log.simple(Call::choice("BetaDone"))?;
+                    $log_call!(log.simple(Call::choice("BetaDone")))?;
 
                     let bits = log.event.bits;
 
@@ -351,7 +358,7 @@ macro_rules! composition {
 
                 #[choice]
                 fn beta_failed(log: &mut Log) -> Result<Target<Self>, Fault> {
-                    log.simple(Call::choice("BetaFailed"))?;
+                    $log_call!(log.simple(Call::choice("BetaFailed")))?;
 
                     Ok(match log.event.bits & GUARD_D != 0 {
                         true => Target::terminate().with(Effect::Continued),
@@ -361,7 +368,7 @@ macro_rules! composition {
 
                 #[choice]
                 fn gamma_bye(log: &mut Log) -> Result<Target<Self>, Fault> {
-                    log.simple(Call::choice("GammaBye"))?;
+                    $log_call!(log.simple(Call::choice("GammaBye")))?;
 
                     let bits = log.event.bits;
 
@@ -376,7 +383,7 @@ macro_rules! composition {
 
                 #[choice]
                 fn delta_out(log: &mut Log) -> Result<Target<Self>, Fault> {
-                    log.simple(Call::choice("DeltaOut"))?;
+                    $log_call!(log.simple(Call::choice("DeltaOut")))?;
 
                     let bits = log.event.bits;
 
@@ -391,7 +398,7 @@ macro_rules! composition {
 
                 #[choice]
                 fn delta_chain(log: &mut Log) -> Result<Target<Self>, Fault> {
-                    log.simple(Call::choice("DeltaChain"))?;
+                    $log_call!(log.simple(Call::choice("DeltaChain")))?;
 
                     Ok(match log.event.bits & GUARD_D != 0 {
                         true => Target::terminate().with(Effect::Continued),
@@ -401,7 +408,7 @@ macro_rules! composition {
 
                 #[effect]
                 fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::effect(effect.name()))
+                    $log_call!(log.simple(Call::effect(effect.name())))
                 }
 
                 $($recovery)*
@@ -514,10 +521,11 @@ macro_rules! composition {
     };
 }
 
-composition!(plain, false, [], []);
+composition!(plain, blocking_log, false, [], []);
 
 composition!(
     recovering,
+    blocking_log,
     true,
     [recovery = recover,],
     [
