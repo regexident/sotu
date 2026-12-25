@@ -1,13 +1,13 @@
-//! Tests of the failure of a function during a step and of a machine that has
-//! no configuration.
+//! Tests of the failure of a function during a step or during the initial
+//! transition, and of a machine that has no configuration.
 
 use std::vec;
 use std::vec::Vec;
 
 use super::{StateMachine, Uninitialized};
 use crate::machine::{
-    Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, Scenario, State, ToDeep,
-    ToIdle, ToOuter,
+    Answer, Call, Choice, Composite, Destination, Effect, Event, Fault, Node, Rig, Scenario, State,
+    ToChoice, ToDeep, ToIdle, ToOuter,
 };
 use sotu::{Failed, Failure, Rejection, Response};
 
@@ -26,6 +26,26 @@ fn started_failing<S: Scenario>(call: Call) -> (StateMachine<Rig<S, Fault>>, Vec
     trace.clear();
 
     (machine, trace)
+}
+
+// MARK: Failure during the initial transition
+
+// sotu[verify error.execution]
+#[test]
+fn failing_choice_function_of_the_initial_transition_poisons_the_machine() {
+    let mut trace = Vec::new();
+    let call = Call::Choice(Choice::Pick);
+
+    let result = Uninitialized::new(Rig::<ToChoice, Fault>::failing_on(call)).try_init(&mut trace);
+
+    let Err(failure) = result else {
+        panic!("the machine was set to fail on {call:?}");
+    };
+    assert_eq!(trace, vec![Call::Effect(Effect::Start), call]);
+    assert_eq!(failure.error, Fault(call));
+    assert!(!failure.recovered);
+    assert_eq!(failure.machine.state(), None);
+    assert!(failure.machine.is_poisoned());
 }
 
 // MARK: Failure during selection

@@ -11,8 +11,6 @@ mod start;
 
 #[path = "scenarios/choice.rs"]
 mod choice;
-#[path = "scenarios/choice_failures.rs"]
-mod choice_failures;
 #[path = "scenarios/choice_sources.rs"]
 mod choice_sources;
 #[path = "scenarios/choice_targets.rs"]
