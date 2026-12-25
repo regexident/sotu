@@ -3,7 +3,8 @@
 //!
 //! A washer runs a door in its submachine state `Loading` and a hatch in its
 //! submachine state `Draining`. A dryer runs a hatch in its submachine state
-//! `Venting` and has no recovery function.
+//! `Venting` and has no recovery function. The door has an exit point, and the
+//! continuation of `Loading` maps it to `Idle`.
 //!
 //! ```plain
 //! Washer (recovery)                      Dryer (no recovery)
@@ -15,6 +16,7 @@
 //!   Closed (initial)                       Shut (initial)
 //!   Opened                                 Ajar
 //!   Sealed (final)
+//!   exit point Out
 //! ```
 //!
 //! Every behavior writes its name to the context, so each test compares the
@@ -75,7 +77,7 @@ macro_rules! machines {
         }
 
         /// A child with a recovery function, an entry behavior that can fail,
-        /// a completion function and a final state.
+        /// completion functions, a final state and an exit point.
         pub(crate) mod door {
             use sotu::prelude::*;
 
@@ -108,17 +110,30 @@ macro_rules! machines {
                 Closed,
                 Sealed,
                 Terminate,
+                /// The exit point.
+                Leave,
+            }
+
+            /// The exit point of a door.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Exit {
+                Out,
             }
 
             /// A door. Its fields select what its functions do. The completion
             /// function of `Closed` fails, seals the door or ends the machine,
-            /// and it leaves the door as it is if no flag is set.
+            /// and it leaves the door as it is if no flag is set. If `leaves`
+            /// is set, `Jam` and the completion function of `Opened` go to the
+            /// exit point. The effect of that transition fails if `jams` is
+            /// also set.
             #[derive(Default, Debug)]
             pub(crate) struct Door {
                 pub(crate) fail_entry: bool,
                 pub(crate) fail_completion: bool,
                 pub(crate) seals: bool,
                 pub(crate) halts: bool,
+                pub(crate) leaves: bool,
+                pub(crate) jams: bool,
                 pub(crate) recovery: Recovery,
             }
 
@@ -129,17 +144,27 @@ macro_rules! machines {
                 effect = &'static str,
                 error = Fault,
                 recovery = recover,
+                exit_point = Exit,
                 visibility = pub(crate),
                 derive(Copy, Clone, Eq, PartialEq, Debug),
             )]
             impl Door {
                 #[state(entry = closed_entry, exit = closed_exit, completion = closed_completion)]
-                $($child)? fn closed(trace: &mut Trace, event: &Input) -> Result<Outcome<Self>, Fault> {
+                $($child)? fn closed(
+                    &self,
+                    trace: &mut Trace,
+                    event: &Input,
+                ) -> Result<Outcome<Self>, Fault> {
                     trace.push("closed.event");
 
                     match event {
                         Input::Open(_) => Ok(Transition(State::Opened.into()).with("open")),
                         Input::Seal(_) => Ok(Transition(State::Sealed.into()).with("seal")),
+                        Input::Jam(_) if self.leaves => {
+                            let effect = if self.jams { "fail" } else { "leave" };
+
+                            Ok(Transition(Target::exit(Exit::Out)).with(effect))
+                        }
                         Input::Jam(_) => Ok(Transition(State::Opened.into()).with("fail")),
                         Input::Halt(_) => Ok(Transition(Target::terminate()).with("halt")),
                         Input::Slam(_) => Err(Fault::Handler),
@@ -147,7 +172,7 @@ macro_rules! machines {
                     }
                 }
 
-                #[state(entry = opened_entry, exit = opened_exit)]
+                #[state(entry = opened_entry, exit = opened_exit, completion = opened_completion)]
                 fn opened(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("opened.event");
 
@@ -198,6 +223,18 @@ macro_rules! machines {
                     trace.push("opened.exit");
                 }
 
+                fn opened_completion(&self, trace: &mut Trace) -> Outcome<Self> {
+                    if !self.leaves {
+                        return Unhandled;
+                    }
+
+                    trace.push("opened.completion");
+
+                    let effect = if self.jams { "fail" } else { "leave" };
+
+                    Transition(Target::exit(Exit::Out).with(effect))
+                }
+
                 #[effect]
                 fn apply(trace: &mut Trace, effect: &'static str) -> Result<(), Fault> {
                     trace.push(effect);
@@ -215,6 +252,7 @@ macro_rules! machines {
                         Recovery::Closed => State::Closed.into(),
                         Recovery::Sealed => State::Sealed.into(),
                         Recovery::Terminate => Target::terminate(),
+                        Recovery::Leave => Target::exit(Exit::Out).with("door.out"),
                     }
                 }
             }
@@ -368,6 +406,7 @@ macro_rules! machines {
                     entry = loading_entry,
                     exit = loading_exit,
                     completion = loading_completion,
+                    exit_point = depart,
                 )]
                 fn loading(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("loading.event");
@@ -387,6 +426,10 @@ macro_rules! machines {
                         Input::Command(Command::Stop) => Transition(State::Idle.into()).with("stop"),
                         _ => Unhandled,
                     }
+                }
+
+                fn depart(_point: door::Exit) -> Target<Self> {
+                    Target::from(State::Idle).with("depart")
                 }
 
                 fn idle_entry(trace: &mut Trace) {
