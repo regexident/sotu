@@ -187,6 +187,122 @@ fn a_child_that_recovers_into_terminate_ends_the_root_machine_and_reports_the_fa
     assert_eq!(machine.seen, None);
 }
 
+// sotu[verify error.submachine]
+#[test]
+fn a_child_that_recovers_from_a_failed_transition_to_its_exit_point_stays_in_the_submachine_state()
+{
+    // A handler selects the transition to the exit point in the first case, and
+    // a completion function selects it in the second.
+    let handled = [
+        "closed.event",
+        "closed.exit",
+        "fail",
+        "door.recovery",
+        "closed.entry",
+    ];
+    let completed = [
+        "closed.event",
+        "closed.exit",
+        "open",
+        "opened.entry",
+        "opened.completion",
+        "opened.exit",
+        "fail",
+        "door.recovery",
+        "closed.entry",
+    ];
+
+    // The same transitions without the failure leave through the exit point.
+    let left = [
+        "closed.event",
+        "closed.exit",
+        "leave",
+        "loading.exit",
+        "depart",
+        "idle.entry",
+    ];
+    let left_after_completion = [
+        "closed.event",
+        "closed.exit",
+        "open",
+        "opened.entry",
+        "opened.completion",
+        "opened.exit",
+        "leave",
+        "loading.exit",
+        "depart",
+        "idle.entry",
+    ];
+
+    for (event, again, expected, success) in [
+        (Input::Jam(Jam), Input::Jam(Jam), &handled[..], &left[..]),
+        (
+            Input::Open(Open),
+            Input::Open(Open),
+            &completed[..],
+            &left_after_completion[..],
+        ),
+    ] {
+        let mut washer = Washer::default();
+        washer.door.leaves = true;
+        washer.door.jams = true;
+        let mut machine = loading(washer);
+
+        let (result, trace) = send(&mut machine, event);
+
+        let failed = execution_failure(result);
+
+        assert_eq!(failed.error, Error::Door(door::Fault::Effect));
+        assert!(failed.recovered);
+        // The continuation of `Loading` does not run, and `Loading` does not
+        // exit.
+        assert_eq!(trace, expected);
+        assert_eq!(machine.state(), Some(&State::Loading));
+        assert_eq!(machine.door.state(), Some(&door::State::Closed));
+        assert_eq!(machine.seen, None);
+
+        // The door works again after its recovery.
+        machine.door.jams = false;
+        let (result, trace) = send(&mut machine, again);
+
+        assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+        assert_eq!(trace, success);
+        assert_eq!(machine.state(), Some(&State::Idle));
+        assert_eq!(machine.door.state(), None);
+    }
+}
+
+#[test]
+fn a_recovery_target_of_the_child_that_is_an_exit_point_is_a_failure_of_the_parent() {
+    let mut washer = Washer::default();
+    washer.door.recovery = door::Recovery::Leave;
+    let mut machine = loading(washer);
+
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let failed = execution_failure(result);
+
+    assert_eq!(failed.error, Error::Door(door::Fault::Effect));
+    assert!(failed.recovered);
+    // The continuation of `Loading` does not map the exit point of a recovery.
+    // The washer takes the failure as a failure of its own transition.
+    assert_eq!(
+        trace,
+        [
+            "closed.event",
+            "closed.exit",
+            "fail",
+            "door.recovery",
+            "door.out",
+            "washer.recovery",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.door.state(), None);
+    assert_eq!(machine.seen, Some(Error::Door(door::Fault::Effect)));
+}
+
 // MARK: Failure in a transition of the parent
 
 // sotu[verify error.submachine]
