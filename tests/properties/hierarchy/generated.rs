@@ -1,21 +1,68 @@
-//! The `hierarchy` fixture as machines that `#[state_machine]` generates.
+//! The `hierarchy` fixture as machines that `#[state_machine]` generates: a
+//! plain and a recovering machine for each engine.
 //!
-//! The two machines differ in the key `recovery` and its function only. A macro
-//! writes the code once for both, so that the machines cannot drift apart.
+//! The plain and the recovering machine differ in the key `recovery` and its
+//! function only. A macro writes the code once for all four machines, so that
+//! they cannot drift apart. No function of the blocking machines is `async`.
+//! Every function of the awaitable machines except the functions of the final
+//! states is an `async fn`. Each call of these functions writes its entry to the
+//! trace, then suspends as often as the step asks, and then fails if the step
+//! selects the call. The recovery function writes its entry and suspends, and it
+//! cannot fail.
 
 use sotu::prelude::*;
 
 use super::description::description;
 use super::{AGAIN, CLOSE, END, ENTER, Effect, Exit, HOLD, LEAVE, LOCAL, PING, SEAL, SWAP, UP};
-use crate::harness::{Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, Slot};
+use crate::harness::{
+    Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, Slot, awaitable_log, blocking_log,
+};
 use crate::model::{Call, Description, Name};
 use crate::subject::Fixture;
 
-/// Writes the module `$module` with a machine. The machine has the keys
-/// `$key` in its attribute and the functions `$recovery` in its block, and its
-/// description has a recovery function if `$recovers` is `true`.
+/// Writes the module `$engine` with the plain and the recovering machine of one
+/// engine. `$asynchronous` stands before each function that the engine calls,
+/// and `$log_call` writes the calls of these functions to the trace.
+///
+/// The second rule writes the module `$module` with one of the two machines.
+/// The machine has the keys `$key` in its attribute and the functions
+/// `$recovery` in its block, and its description has a recovery function if
+/// `$recovers` is `true`.
 macro_rules! hierarchy {
-    ($module:ident, $recovers:literal, [$($key:tt)*], [$($recovery:item)*]) => {
+    ($engine:ident, [$($asynchronous:ident)?], $log_call:ident) => {
+        pub mod $engine {
+            use super::*;
+
+            hierarchy!(plain, [$($asynchronous)?], $log_call, false, [], []);
+
+            hierarchy!(
+                recovering,
+                [$($asynchronous)?],
+                $log_call,
+                true,
+                [recovery = recover,],
+                [
+                    $($asynchronous)? fn recover(_error: &Fault, log: &mut Log) -> Target<Self> {
+                        $log_call!(log.note(Call::recovery()));
+
+                        Target::from(State::Step {
+                            slot: Slot::new("Step", 9),
+                        })
+                        .with(Effect::Recovered)
+                    }
+                ]
+            );
+        }
+    };
+
+    (
+        $module:ident,
+        [$($asynchronous:ident)?],
+        $log_call:ident,
+        $recovers:literal,
+        [$($key:tt)*],
+        [$($recovery:item)*]
+    ) => {
         pub mod $module {
             use super::*;
 
@@ -33,8 +80,11 @@ macro_rules! hierarchy {
             )]
             impl Hierarchy {
                 #[state(entry = enter_idle, exit = leave_idle)]
-                fn idle(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Idle"))?;
+                $($asynchronous)? fn idle(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::event("Idle")))?;
 
                     Ok(match input.kind {
                         ENTER => Transition(
@@ -56,8 +106,11 @@ macro_rules! hierarchy {
                     exit = leave_run,
                     completion = complete_run,
                 )]
-                fn run(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.composite(Call::event("Run"))?;
+                $($asynchronous)? fn run(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.composite(Call::event("Run")))?;
 
                     Ok(match input.kind {
                         LEAVE => Transition(Target::from(State::Idle).with(Effect::Left)),
@@ -80,8 +133,11 @@ macro_rules! hierarchy {
                     exit = leave_work,
                     completion = complete_work,
                 )]
-                fn work(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.composite(Call::event("Work"))?;
+                $($asynchronous)? fn work(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.composite(Call::event("Work")))?;
 
                     Ok(match input.kind {
                         LOCAL => LocalTransition(Target::from(State::Pause).with(Effect::Taken)),
@@ -94,12 +150,12 @@ macro_rules! hierarchy {
                 }
 
                 #[state(parent = work, entry = enter_step, exit = leave_step)]
-                fn step(
+                $($asynchronous)? fn step(
                     input: &Input,
                     log: &mut Log,
                     slot: &mut Slot,
                 ) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Step").with_data(slot.value))?;
+                    $log_call!(log.simple(Call::event("Step").with_data(slot.value)))?;
 
                     Ok(match input.kind {
                         SWAP => Transition(Target::from(State::Pause).with(Effect::Taken)),
@@ -115,8 +171,11 @@ macro_rules! hierarchy {
                 }
 
                 #[state(parent = work, entry = enter_pause, exit = leave_pause)]
-                fn pause(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Pause"))?;
+                $($asynchronous)? fn pause(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::event("Pause")))?;
 
                     Ok(match input.kind {
                         SWAP if input.bits & GUARD_B != 0 => Transition(
@@ -136,9 +195,17 @@ macro_rules! hierarchy {
                 #[final_state(parent = work)]
                 fn sealed() {}
 
-                #[state(parent = run, entry = enter_rest, exit = leave_rest, completion = complete_rest)]
-                fn rest(input: &Input, log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::event("Rest"))?;
+                #[state(
+                    parent = run,
+                    entry = enter_rest,
+                    exit = leave_rest,
+                    completion = complete_rest,
+                )]
+                $($asynchronous)? fn rest(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::event("Rest")))?;
 
                     Ok(match input.kind {
                         SWAP => Transition(Target::from(CompositeState::Work).with(Effect::Taken)),
@@ -152,24 +219,24 @@ macro_rules! hierarchy {
                 #[final_state]
                 fn done() {}
 
-                fn enter_idle(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Idle"))
+                $($asynchronous)? fn enter_idle(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::entry("Idle")))
                 }
 
-                fn leave_idle(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Idle"))
+                $($asynchronous)? fn leave_idle(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::exit("Idle")))
                 }
 
-                fn enter_run(log: &mut Log) -> Result<(), Fault> {
-                    log.composite(Call::entry("Run"))
+                $($asynchronous)? fn enter_run(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.composite(Call::entry("Run")))
                 }
 
-                fn leave_run(log: &mut Log) -> Result<(), Fault> {
-                    log.composite(Call::exit("Run"))
+                $($asynchronous)? fn leave_run(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.composite(Call::exit("Run")))
                 }
 
-                fn complete_run(log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.composite(Call::completion("Run"))?;
+                $($asynchronous)? fn complete_run(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.composite(Call::completion("Run")))?;
 
                     match log.event.bits & GUARD_D != 0 {
                         true => Ok(Transition(Target::from(State::Idle).with(Effect::Completed))),
@@ -177,16 +244,16 @@ macro_rules! hierarchy {
                     }
                 }
 
-                fn enter_work(log: &mut Log) -> Result<(), Fault> {
-                    log.composite(Call::entry("Work"))
+                $($asynchronous)? fn enter_work(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.composite(Call::entry("Work")))
                 }
 
-                fn leave_work(log: &mut Log) -> Result<(), Fault> {
-                    log.composite(Call::exit("Work"))
+                $($asynchronous)? fn leave_work(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.composite(Call::exit("Work")))
                 }
 
-                fn complete_work(log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.composite(Call::completion("Work"))?;
+                $($asynchronous)? fn complete_work(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.composite(Call::completion("Work")))?;
 
                     match log.event.bits & GUARD_C != 0 {
                         true => Ok(Transition(Target::from(State::Rest).with(Effect::Completed))),
@@ -194,34 +261,37 @@ macro_rules! hierarchy {
                     }
                 }
 
-                fn enter_step(log: &mut Log, slot: &mut Slot) -> Result<(), Fault> {
+                $($asynchronous)? fn enter_step(
+                    log: &mut Log,
+                    slot: &mut Slot,
+                ) -> Result<(), Fault> {
                     slot.enter();
 
-                    log.simple(Call::entry("Step").with_data(slot.value))
+                    $log_call!(log.simple(Call::entry("Step").with_data(slot.value)))
                 }
 
-                fn leave_step(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
-                    log.simple(Call::exit("Step").with_data(slot.value))
+                $($asynchronous)? fn leave_step(log: &mut Log, slot: &Slot) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::exit("Step").with_data(slot.value)))
                 }
 
-                fn enter_pause(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Pause"))
+                $($asynchronous)? fn enter_pause(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::entry("Pause")))
                 }
 
-                fn leave_pause(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Pause"))
+                $($asynchronous)? fn leave_pause(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::exit("Pause")))
                 }
 
-                fn enter_rest(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::entry("Rest"))
+                $($asynchronous)? fn enter_rest(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::entry("Rest")))
                 }
 
-                fn leave_rest(log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::exit("Rest"))
+                $($asynchronous)? fn leave_rest(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::exit("Rest")))
                 }
 
-                fn complete_rest(log: &mut Log) -> Result<Outcome<Self>, Fault> {
-                    log.simple(Call::completion("Rest"))?;
+                $($asynchronous)? fn complete_rest(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::completion("Rest")))?;
 
                     match log.event.bits & (GUARD_A | GUARD_C) == GUARD_A | GUARD_C {
                         true => Ok(Transition(
@@ -232,8 +302,8 @@ macro_rules! hierarchy {
                 }
 
                 #[effect]
-                fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
-                    log.simple(Call::effect(effect.name()))
+                $($asynchronous)? fn apply(effect: Effect, log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::effect(effect.name())))
                 }
 
                 $($recovery)*
@@ -285,20 +355,6 @@ macro_rules! hierarchy {
     };
 }
 
-hierarchy!(plain, false, [], []);
+hierarchy!(blocking, [], blocking_log);
 
-hierarchy!(
-    recovering,
-    true,
-    [recovery = recover,],
-    [
-        fn recover(_error: &Fault, log: &mut Log) -> Target<Self> {
-            log.note(Call::recovery());
-
-            Target::from(State::Step {
-                slot: Slot::new("Step", 9),
-            })
-            .with(Effect::Recovered)
-        }
-    ]
-);
+hierarchy!(awaitable, [async], awaitable_log);
