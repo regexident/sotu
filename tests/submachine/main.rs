@@ -18,11 +18,22 @@
 //! Every behavior of the machines writes its name to the context, so each test
 //! compares the complete trace of a step.
 
-// The module declares the macros that write the generated machines. It must come
-// before the macro `combination!`, whose expansion calls them.
+// These modules declare the macros that write the generated machines. They must
+// come before the macro `combination!`, whose expansion calls the macros. The
+// module `connection_points` also declares events that its machines use, so it
+// denies the same lints as the modules of the combinations.
 #[cfg(feature = "macros")]
 #[macro_use]
 mod states;
+#[cfg(feature = "macros")]
+#[deny(warnings, missing_docs, clippy::all)]
+#[macro_use]
+mod connection_points;
+
+// The machines and the scenario files of the connection points import the events
+// from the root of the crate.
+#[cfg(feature = "macros")]
+use connection_points::signal;
 
 /// Includes the machines and the scenario files of one combination in the
 /// module that surrounds the macro. `$rig` is the file that runs the wrappers
@@ -46,6 +57,22 @@ macro_rules! combination {
             mod failures;
             mod lifecycle;
             mod priority;
+        }
+
+        /// The tests of the entry points and the exit points.
+        mod connection_points {
+            #[path = $rig]
+            mod rig;
+
+            hall!($($parent)?; $($child)?);
+            washer!($($parent)?; $($child)?);
+            pier!($($parent)?; $($child)?);
+            tower!($($parent)?; $($child)?);
+
+            mod entry;
+            mod exit;
+            mod history;
+            mod nested;
         }
     };
 }
