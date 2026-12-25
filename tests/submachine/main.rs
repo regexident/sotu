@@ -42,10 +42,12 @@ use connection_points::signal;
 #[cfg(feature = "macros")]
 macro_rules! combination {
     ($rig:literal, $($parent:ident)?; $($child:ident)?) => {
+        #[path = $rig]
+        mod rig;
+
         /// The tests of the submachine states.
         mod states {
-            #[path = $rig]
-            mod rig;
+            use super::rig;
 
             machines!($($parent)?; $($child)?);
             docks!($($parent)?; $($child)?);
@@ -61,8 +63,7 @@ macro_rules! combination {
 
         /// The tests of the entry points and the exit points.
         mod connection_points {
-            #[path = $rig]
-            mod rig;
+            use super::rig;
 
             hall!($($parent)?; $($child)?);
             washer!($($parent)?; $($child)?);

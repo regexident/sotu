@@ -8,18 +8,18 @@ use sotu::Response;
 
 use super::gate;
 use super::pier::{Input, Pier, State};
-use super::rig::{StateMachine, init_pier, run_pier, send_pier};
+use super::rig::{StateMachine, init, run, send};
 use crate::signal::{Berthing, Branch, Go};
 
 /// Returns a pier that the order `berthing` moved into its submachine state,
 /// and that the event `event` moved out of it, with the trace of the step that
 /// left.
 fn left_through(berthing: Berthing, event: Input) -> (StateMachine<Pier>, Vec<&'static str>) {
-    let (mut machine, _) = init_pier(Pier::default());
+    let (mut machine, _) = init(Pier::default());
 
-    run_pier(&mut machine, Input::Berthing(berthing));
+    run(&mut machine, Input::Berthing(berthing));
 
-    let (result, trace) = send_pier(&mut machine, event);
+    let (result, trace) = send(&mut machine, event);
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     assert_eq!(machine.state(), Some(&State::Landing));
@@ -48,7 +48,7 @@ fn a_shallow_history_restores_the_submachine_state_that_a_direct_exit_left() {
     );
     assert_eq!(machine.dock.state(), None);
 
-    let trace = run_pier(&mut machine, Input::Berthing(Berthing::Quay));
+    let trace = run(&mut machine, Input::Berthing(Berthing::Quay));
 
     // The history target enters `Dock`, and the gate enters by default. `Berth`
     // is the initial state of `Quay` and does not run.
@@ -88,7 +88,7 @@ fn a_shallow_history_restores_the_submachine_state_that_an_exit_after_a_choice_l
     );
     assert_eq!(machine.dock.state(), None);
 
-    let trace = run_pier(&mut machine, Input::Berthing(Berthing::Quay));
+    let trace = run(&mut machine, Input::Berthing(Berthing::Quay));
 
     assert_eq!(
         trace,
@@ -124,7 +124,7 @@ fn a_deep_history_restores_the_submachine_state_that_a_direct_exit_left() {
     );
     assert_eq!(machine.slip.state(), None);
 
-    let trace = run_pier(&mut machine, Input::Berthing(Berthing::Mole));
+    let trace = run(&mut machine, Input::Berthing(Berthing::Mole));
 
     // The deep history enters `Jetty` and `Slip`, and it skips the initial
     // transitions of `Mole` and `Jetty`.
@@ -164,7 +164,7 @@ fn a_deep_history_restores_the_submachine_state_that_an_exit_after_a_choice_left
     );
     assert_eq!(machine.slip.state(), None);
 
-    let trace = run_pier(&mut machine, Input::Berthing(Berthing::Mole));
+    let trace = run(&mut machine, Input::Berthing(Berthing::Mole));
 
     assert_eq!(
         trace,

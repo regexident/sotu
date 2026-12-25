@@ -7,7 +7,7 @@
 use sotu::{Failure, Response};
 
 use super::cell;
-use super::rig::{init_tower, run_tower, send_tower};
+use super::rig::{init, run, send};
 use super::shaft;
 use super::tower::{Error, Input, State, Tower};
 use crate::signal::{Hit, Lock, Press, Task};
@@ -27,9 +27,9 @@ fn assert_holding(
 
 #[test]
 fn an_entry_point_of_the_shaft_enters_the_cell_through_its_own_entry_point() {
-    let (mut machine, _) = init_tower(Tower::default());
+    let (mut machine, _) = init(Tower::default());
 
-    let (result, trace) = send_tower(&mut machine, Input::Task(Task::EnterLow));
+    let (result, trace) = send(&mut machine, Input::Task(Task::EnterLow));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The shaft starts at the target of its entry point function instead of its
@@ -59,10 +59,10 @@ fn an_entry_point_of_the_shaft_enters_the_cell_through_its_own_entry_point() {
 // sotu[verify submachine.continuation]
 #[test]
 fn an_exit_point_of_the_cell_runs_the_exits_and_the_effects_from_the_inside_to_the_outside() {
-    let (mut machine, _) = init_tower(Tower::default());
+    let (mut machine, _) = init(Tower::default());
 
-    run_tower(&mut machine, Input::Task(Task::EnterLow));
-    let (result, trace) = send_tower(&mut machine, Input::Press(Press));
+    run(&mut machine, Input::Task(Task::EnterLow));
+    let (result, trace) = send(&mut machine, Input::Press(Press));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The exits and the effects run from the inside to the outside: the cell
@@ -89,10 +89,10 @@ fn an_exit_point_of_the_cell_runs_the_exits_and_the_effects_from_the_inside_to_t
 #[test]
 fn a_completion_exit_point_of_the_cell_runs_the_exits_and_the_effects_from_the_inside_to_the_outside()
  {
-    let (mut machine, _) = init_tower(Tower::default());
+    let (mut machine, _) = init(Tower::default());
 
-    run_tower(&mut machine, Input::Task(Task::EnterLow));
-    let (result, trace) = send_tower(&mut machine, Input::Lock(Lock));
+    run(&mut machine, Input::Task(Task::EnterLow));
+    let (result, trace) = send(&mut machine, Input::Lock(Lock));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     // The cell moves to `Locked`, and its completion function answers the exit
@@ -122,10 +122,10 @@ fn a_completion_exit_point_of_the_cell_runs_the_exits_and_the_effects_from_the_i
 
 #[test]
 fn a_shaft_that_the_tower_entered_by_default_reaches_the_cell_and_leaves_through_it() {
-    let (mut machine, _) = init_tower(Tower::default());
+    let (mut machine, _) = init(Tower::default());
 
-    let entered = run_tower(&mut machine, Input::Task(Task::Enter));
-    let descend = run_tower(&mut machine, Input::Press(Press));
+    let entered = run(&mut machine, Input::Task(Task::Enter));
+    let descend = run(&mut machine, Input::Press(Press));
 
     // The shaft starts at its initial state. It enters the cell through the
     // default entry of the cell, so that the cell starts at its initial state.
@@ -138,7 +138,7 @@ fn a_shaft_that_the_tower_entered_by_default_reaches_the_cell_and_leaves_through
         cell::State::Start,
     );
 
-    let (result, trace) = send_tower(&mut machine, Input::Press(Press));
+    let (result, trace) = send(&mut machine, Input::Press(Press));
 
     assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
     assert_eq!(
@@ -158,10 +158,10 @@ fn a_shaft_that_the_tower_entered_by_default_reaches_the_cell_and_leaves_through
 
 #[test]
 fn an_error_of_the_cell_converts_into_the_error_of_each_machine_above_it() {
-    let (mut machine, _) = init_tower(Tower::default());
+    let (mut machine, _) = init(Tower::default());
 
-    run_tower(&mut machine, Input::Task(Task::EnterLow));
-    let (result, trace) = send_tower(&mut machine, Input::Hit(Hit));
+    run(&mut machine, Input::Task(Task::EnterLow));
+    let (result, trace) = send(&mut machine, Input::Hit(Hit));
 
     let Err(Failure::Selection { error, event }) = result else {
         panic!("{result:?}");
