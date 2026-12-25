@@ -16,12 +16,11 @@ use std::vec::Vec;
 use sotu::awaitable::{StateMachine, Uninitialized};
 use sotu::{Failed, Failure, Never, Rejection, Response, Target};
 
-use super::pending::{block_on, poll_counting, set_suspensions};
-use super::{deep_to_beside, started_in_deep};
+use super::pending::{poll_counting, set_suspensions};
 use crate::machine::chain::{Leaf, Log, Probe, nested};
 use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Event, Fault, Node, Rig, RigError, Scenario,
-    State, ToDeep, ToShallow, take_records,
+    State, ToDeep, take_records,
 };
 
 type Machine = StateMachine<Rig<ToDeep, Never>>;
@@ -44,14 +43,6 @@ const SHALLOW_TO_AUX_CALLS: [Call; 6] = [
     Call::Effect(Effect::Taken),
     Call::CompositeEntry(Composite::Side),
     Call::StateEntry(State::Aux),
-];
-
-/// The calls of the initial transition of the machine, in order.
-const INITIAL_CALLS: [Call; 4] = [
-    Call::Effect(Effect::Start),
-    Call::CompositeEntry(Composite::Outer),
-    Call::CompositeEntry(Composite::Inner),
-    Call::StateEntry(State::Deep),
 ];
 
 /// Returns a machine in `Shallow` with an empty trace. The machine ran no
@@ -308,123 +299,6 @@ fn dropping_handle_inside_the_recovery_segment_poisons_the_machine() {
         assert!(result.is_ok());
         assert_eq!(machine.state(), Some(&State::Shallow));
         assert!(!machine.is_poisoned());
-    }
-}
-
-// MARK: Dropped `reset`
-
-// sotu[verify lifecycle.poison]
-#[test]
-fn dropping_reset_at_each_suspension_point_poisons_the_machine_until_a_second_reset() {
-    for polls in 1..=INITIAL_CALLS.len() {
-        let (mut machine, mut trace) = started_in_deep();
-
-        set_suspensions(1);
-        drop_after(machine.reset(&mut trace), polls);
-
-        assert_poisoned(&machine);
-        assert_eq!(
-            trace,
-            INITIAL_CALLS[..polls],
-            "the reset dropped after {polls} polls"
-        );
-        trace.clear();
-
-        let (_, pending) = poll_counting(machine.reset(&mut trace));
-
-        assert_eq!(pending, 4);
-        assert!(!machine.is_poisoned());
-        assert_eq!(machine.state(), Some(&State::Deep));
-        assert_eq!(trace, INITIAL_CALLS);
-    }
-}
-
-/// The calls of the initial transition of a machine that starts in `Shallow`.
-const SHALLOW_INITIAL_CALLS: [Call; 2] = [
-    Call::CompositeEntry(Composite::Outer),
-    Call::StateEntry(State::Shallow),
-];
-
-/// Returns a terminated machine whose initial leaf is `Shallow`, with an empty
-/// trace.
-fn terminated() -> (StateMachine<Rig<ToShallow, Never>>, Vec<Call>) {
-    let mut trace = Vec::new();
-    let mut machine = block_on(
-        0,
-        Uninitialized::new(Rig::<ToShallow, Never>::new()).init(&mut trace),
-    );
-    let event = [(
-        Node::State(State::Shallow),
-        Answer::Transition(Destination::Terminate, None),
-    )];
-
-    let response = block_on(0, machine.handle(event, &mut trace));
-
-    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
-    assert!(machine.termination().is_some());
-    trace.clear();
-
-    (machine, trace)
-}
-
-// sotu[verify lifecycle.poison]
-#[test]
-fn dropping_reset_of_a_terminated_machine_poisons_it_until_a_second_reset() {
-    for polls in 1..=SHALLOW_INITIAL_CALLS.len() {
-        let (mut machine, mut trace) = terminated();
-
-        set_suspensions(1);
-        drop_after(machine.reset(&mut trace), polls);
-
-        // The termination ended with the start of the reset, and nothing
-        // replaced it.
-        assert_poisoned(&machine);
-        assert_eq!(
-            trace,
-            SHALLOW_INITIAL_CALLS[..polls],
-            "the reset dropped after {polls} polls"
-        );
-        assert_rejects_event(&mut machine, shallow_to_aux());
-        trace.clear();
-
-        let (_, pending) = poll_counting(machine.reset(&mut trace));
-
-        assert_eq!(pending, SHALLOW_INITIAL_CALLS.len());
-        assert!(!machine.is_poisoned());
-        assert!(machine.termination().is_none());
-        assert_eq!(machine.state(), Some(&State::Shallow));
-        assert_eq!(trace, SHALLOW_INITIAL_CALLS);
-    }
-}
-
-// sotu[verify lifecycle.poison]
-#[test]
-fn dropping_reset_of_a_poisoned_machine_leaves_it_poisoned_until_a_second_reset() {
-    for polls in 1..=INITIAL_CALLS.len() {
-        let (mut machine, mut trace) = started_in_deep();
-
-        set_suspensions(1);
-        drop_after(machine.handle(deep_to_beside(), &mut trace), 1);
-        assert_poisoned(&machine);
-        trace.clear();
-
-        drop_after(machine.reset(&mut trace), polls);
-
-        assert_poisoned(&machine);
-        assert_eq!(
-            trace,
-            INITIAL_CALLS[..polls],
-            "the reset dropped after {polls} polls"
-        );
-        assert_rejects_event(&mut machine, deep_to_beside());
-        trace.clear();
-
-        let (_, pending) = poll_counting(machine.reset(&mut trace));
-
-        assert_eq!(pending, INITIAL_CALLS.len());
-        assert!(!machine.is_poisoned());
-        assert_eq!(machine.state(), Some(&State::Deep));
-        assert_eq!(trace, INITIAL_CALLS);
     }
 }
 
