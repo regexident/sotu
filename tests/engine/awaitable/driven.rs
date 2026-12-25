@@ -96,10 +96,6 @@ impl<M: Behavior> StateMachine<M> {
     ) -> Result<(), Failed<M::Error>> {
         block_on(self.0.try_reset(context))
     }
-
-    pub(super) fn into_inner(self) -> M {
-        self.0.into_inner()
-    }
 }
 
 impl<M: Behavior<Error = Never>> StateMachine<M> {
