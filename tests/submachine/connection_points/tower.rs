@@ -12,12 +12,13 @@
 //! A composite state contains each of these submachine states: `Base` contains
 //! `Hold` in the tower, and `Well` contains `Slot` in the shaft. A transition to
 //! an exit point leaves the composite state, and the terminate pseudostate does
-//! not.
+//! not. The choice of the shaft is in `Well`.
 //!
 //! The cell selects its exit point with the field `exit`. The continuation of
-//! `Slot` maps `Halt` to the terminate pseudostate and `Sink` to the exit point
-//! `Down` of the shaft. The continuation of `Hold` maps `Down` to the terminate
-//! pseudostate.
+//! `Slot` maps `Halt` to the terminate pseudostate, `Sink` to the exit point
+//! `Down` of the shaft and `Check` to a choice of the shaft that fails. The
+//! continuation of `Hold` maps `Down` to the terminate pseudostate. Other fields
+//! make an exit behavior or the effects of the cell or of the shaft fail.
 //!
 //! The macro `tower!` writes the machines of one combination of modes, as the
 //! macro `washer!` does.
@@ -51,6 +52,7 @@ macro_rules! tower {
                 Out,
                 Halt,
                 Sink,
+                Check,
             }
 
             /// The error of a cell.
@@ -61,6 +63,8 @@ macro_rules! tower {
             #[derive(Default, Debug)]
             pub(crate) struct Cell {
                 pub(crate) exit: Exit,
+                pub(crate) fail_exit: bool,
+                pub(crate) fail_effect: bool,
             }
 
             #[state_machine(
@@ -117,8 +121,13 @@ macro_rules! tower {
                     trace.push("deep.entry");
                 }
 
-                fn deep_exit(trace: &mut Trace) {
+                fn deep_exit(&self, trace: &mut Trace) -> Result<(), Cause> {
                     trace.push("deep.exit");
+
+                    match self.fail_exit {
+                        true => Err(Cause),
+                        false => Ok(()),
+                    }
                 }
 
                 fn locked_entry(trace: &mut Trace) {
@@ -136,8 +145,13 @@ macro_rules! tower {
                 }
 
                 #[effect]
-                fn apply(trace: &mut Trace, effect: &'static str) {
+                fn apply(&self, trace: &mut Trace, effect: &'static str) -> Result<(), Cause> {
                     trace.push(effect);
+
+                    match self.fail_effect {
+                        true => Err(Cause),
+                        false => Ok(()),
+                    }
                 }
             }
         }
@@ -175,6 +189,9 @@ macro_rules! tower {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Fault {
                 Cell(cell::Cause),
+                Exit,
+                Effect,
+                Check,
             }
 
             impl From<cell::Cause> for Fault {
@@ -187,6 +204,8 @@ macro_rules! tower {
             #[derive(Default, Debug)]
             pub(crate) struct Shaft {
                 pub(crate) cell: sotu::Submachine<Cell>,
+                pub(crate) fail_exit: bool,
+                pub(crate) fail_effect: bool,
             }
 
             #[state_machine(
@@ -240,7 +259,15 @@ macro_rules! tower {
                         cell::Exit::Out => Target::exit(Exit::Up).with("shaft.up"),
                         cell::Exit::Halt => Target::terminate().with("shaft.halt"),
                         cell::Exit::Sink => Target::exit(Exit::Down).with("shaft.sink"),
+                        cell::Exit::Check => Choice::Checked.into(),
                     }
+                }
+
+                #[choice(parent = well)]
+                $($child)? fn checked(trace: &mut Trace) -> Result<Target<Self>, Fault> {
+                    trace.push("shaft.checked");
+
+                    Err(Fault::Check)
                 }
 
                 fn well_entry(trace: &mut Trace) {
@@ -255,13 +282,23 @@ macro_rules! tower {
                     trace.push("slot.entry");
                 }
 
-                fn slot_exit(trace: &mut Trace) {
+                fn slot_exit(&self, trace: &mut Trace) -> Result<(), Fault> {
                     trace.push("slot.exit");
+
+                    match self.fail_exit {
+                        true => Err(Fault::Exit),
+                        false => Ok(()),
+                    }
                 }
 
                 #[effect]
-                fn apply(trace: &mut Trace, effect: &'static str) {
+                fn apply(&self, trace: &mut Trace, effect: &'static str) -> Result<(), Fault> {
                     trace.push(effect);
+
+                    match self.fail_effect {
+                        true => Err(Fault::Effect),
+                        false => Ok(()),
+                    }
                 }
             }
         }
