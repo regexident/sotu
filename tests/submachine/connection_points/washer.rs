@@ -25,6 +25,22 @@
 //! and goes to `Idle` otherwise. If the lid reaches its final state, the
 //! completion function of `Filling` goes to `Idle`.
 //!
+//! A wringer runs a lid in submachine states that are in the composite state
+//! `Cycle`, so that a test sees which continuations exit `Cycle`.
+//!
+//! ```plain
+//! Wringer
+//!   Idle
+//!   Cycle (initial: Paused)
+//!     Paused
+//!     Rinsing: submachine state of Lid
+//!     Decide: choice that goes to Done, or to Rinsing if `revisit` is set
+//!   Done
+//! ```
+//!
+//! The continuation of `Rinsing` goes to the choice `Decide` for the exit point
+//! `Closed` and to `Rinsing` itself for `Jammed`.
+//!
 //! The macro `washer!` writes the machines of one combination of modes. A
 //! function of the washer or of the lid is `async` if the tokens before the
 //! semicolon or after it are `async`. The continuations are never `async`.
@@ -296,6 +312,137 @@ macro_rules! washer {
 
                 fn washing_entry(trace: &mut Trace) {
                     trace.push("washing.entry");
+                }
+
+                #[effect]
+                fn apply(trace: &mut Trace, effect: &'static str) {
+                    trace.push(effect);
+                }
+            }
+        }
+
+        /// A parent with a submachine state in a composite state.
+        pub(crate) mod wringer {
+            use sotu::prelude::*;
+
+            use super::lid::{self, Lid};
+            use crate::signal::{Break, Close, Jam, Latch, Order, Seal, Sort, Trace};
+
+            /// The events of the wringer: its own orders and the events of the
+            /// lid.
+            #[derive(Eq, PartialEq, Debug, Event)]
+            pub(crate) enum Input {
+                Order(Order),
+                Close(Close),
+                Jam(Jam),
+                Seal(Seal),
+                Break(Break),
+                Latch(Latch),
+                Sort(Sort),
+            }
+
+            /// The error of the wringer. It holds the error of the lid.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Error {
+                Lid(lid::Fault),
+            }
+
+            impl From<lid::Fault> for Error {
+                fn from(fault: lid::Fault) -> Self {
+                    Self::Lid(fault)
+                }
+            }
+
+            /// A wringer that owns one lid.
+            #[derive(Default, Debug)]
+            pub(crate) struct Wringer {
+                pub(crate) front: sotu::Submachine<Lid>,
+                /// Makes the choice `Decide` return to `Rinsing`.
+                pub(crate) revisit: bool,
+            }
+
+            #[state_machine(
+                initial = State::Idle,
+                event = event: Input,
+                context = trace: Trace,
+                effect = &'static str,
+                error = Error,
+                visibility = pub(crate),
+                derive(Clone, Eq, PartialEq, Debug),
+            )]
+            impl Wringer {
+                #[state]
+                $($parent)? fn idle(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("idle.event");
+
+                    match event {
+                        Input::Order(Order::Fill) => Transition(State::rinsing()).with("rinse"),
+                        _ => Unhandled,
+                    }
+                }
+
+                #[composite_state(initial = State::Paused, entry = cycle_entry, exit = cycle_exit)]
+                fn cycle() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[state(parent = cycle)]
+                fn paused() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[submachine_state(
+                    machine = Lid,
+                    field = front,
+                    parent = cycle,
+                    entry = rinsing_entry,
+                    exit = rinsing_exit,
+                    exit_point = after_rinsing,
+                )]
+                fn rinsing() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[state(entry = done_entry)]
+                fn done() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                fn after_rinsing(point: lid::Exit) -> Target<Self> {
+                    match point {
+                        lid::Exit::Closed => Choice::Decide.into(),
+                        lid::Exit::Jammed => State::rinsing().with("wringer.again"),
+                    }
+                }
+
+                #[choice(parent = cycle)]
+                $($parent)? fn decide(&self, trace: &mut Trace) -> Target<Self> {
+                    trace.push("wringer.decide");
+
+                    match self.revisit {
+                        true => State::rinsing().with("wringer.decided"),
+                        false => Target::from(State::Done).with("wringer.decided"),
+                    }
+                }
+
+                fn cycle_entry(trace: &mut Trace) {
+                    trace.push("cycle.entry");
+                }
+
+                fn cycle_exit(trace: &mut Trace) {
+                    trace.push("cycle.exit");
+                }
+
+                fn rinsing_entry(trace: &mut Trace) {
+                    trace.push("rinsing.entry");
+                }
+
+                fn rinsing_exit(trace: &mut Trace) {
+                    trace.push("rinsing.exit");
+                }
+
+                fn done_entry(trace: &mut Trace) {
+                    trace.push("done.entry");
                 }
 
                 #[effect]
