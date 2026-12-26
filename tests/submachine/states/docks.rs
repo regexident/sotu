@@ -266,6 +266,7 @@ macro_rules! docks {
                         Input::Conflict(_) => {
                             Transition(State::Idle.into()).with("group.conflict")
                         }
+                        Input::Step(_) => Handled,
                         _ => Unhandled,
                     }
                 }
