@@ -120,6 +120,47 @@ fn a_transition_out_of_the_outer_submachine_state_exits_each_level_innermost_fir
 
 // sotu[verify error.submachine]
 #[test]
+fn a_failing_entry_two_levels_down_is_a_failure_of_the_outer_machine_only() {
+    let (mut machine, _) = init(Laundry::default());
+
+    run(&mut machine, Input::Command(Command::Stop));
+    let (result, trace) = send(&mut machine, Input::Command(Command::Load));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    // The entry point of the washer goes to `Loading` through an entry point of
+    // the door, whose effect fails while the laundry enters the washer. Each
+    // level converts the error. The washer and the door have recovery
+    // functions, and they do not run.
+    assert_eq!(
+        failed.error,
+        Error::Washer(washer::Error::Door(door::Fault::Effect))
+    );
+    assert!(failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "resting.event",
+            "launder",
+            "cellar.entry",
+            "washing.entry",
+            "washer.load",
+            "loading.entry",
+            "fail",
+            "laundry.recovery",
+            "resting.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Resting));
+    assert_eq!(machine.washer.state(), None);
+    assert_eq!(machine.washer.seen, None);
+    assert_eq!(machine.washer.door.seen, None);
+}
+
+// sotu[verify error.submachine]
+#[test]
 fn the_innermost_of_three_machines_recovers_from_a_failure_in_its_own_transition() {
     let mut machine = laundry_in_loading(Laundry::default());
 
