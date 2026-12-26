@@ -135,6 +135,8 @@ mod failures;
 mod ill_formed;
 mod lifecycle;
 mod nested;
+/// The scenarios of the hand-written pair.
+mod pair;
 mod parent;
 mod priority;
 /// The step functions of the blocking machines.
