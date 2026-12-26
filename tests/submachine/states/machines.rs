@@ -37,8 +37,7 @@ macro_rules! machines {
     ($($parent:ident)?; $($child:ident)?) => {
         /// The events that the machines carry and the trace that they write.
         pub(crate) mod signal {
-            /// The trace of a step. It is also the context of the machines.
-            pub(crate) type Trace = Vec<&'static str>;
+            pub(crate) use crate::Trace;
 
             /// Opens a door.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
