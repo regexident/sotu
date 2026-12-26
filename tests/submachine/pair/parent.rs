@@ -10,7 +10,8 @@
 //! ```
 //!
 //! `DockA` uses the event map `Probe`, and `DockB` uses the event map `MapB`
-//! of the fixture.
+//! of the fixture. The continuation of each dock maps the exit point of the
+//! child to `Idle`.
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
@@ -18,7 +19,7 @@ use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{CompositeNode, EventMap, HistoryKind, Probe, StateKind, StateNode, Submachine};
 
-use super::child::{Child, Event, Point};
+use super::child::{Child, Event, Exit, Point};
 use crate::Trace;
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -167,6 +168,12 @@ impl Binding<Parent> for DockA {
         context
     }
 
+    fn exit_point(exit_point: Exit) -> Target<Parent> {
+        match exit_point {
+            Exit::Out => Target::state(State::Idle).with("a.out"),
+        }
+    }
+
     fn entry(_parent: &mut Parent, context: &mut Trace) -> Result<(), Never> {
         context.push("a.entry");
 
@@ -196,6 +203,12 @@ impl Binding<Parent> for DockB {
 
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {
         context
+    }
+
+    fn exit_point(exit_point: Exit) -> Target<Parent> {
+        match exit_point {
+            Exit::Out => Target::state(State::Idle).with("b.out"),
+        }
     }
 }
 

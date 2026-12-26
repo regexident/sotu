@@ -144,3 +144,35 @@ fn an_entry_point_to_a_state_in_a_composite_state_skips_every_initial_transition
     assert_eq!(machine.state(), Some(&State::DockA));
     assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf));
 }
+
+// uml[verify sm.sub.exit-point-kind]
+// uml[verify sm.sub.exit-point-inverse]
+// uml[verify sm.sub.exit-reference-source]
+// uml[verify sm.entry.exit-point-exit-behavior]
+// uml[verify sm.entry.exit-point-behavior-sequence]
+// sotu[verify submachine.continuation]
+#[test]
+fn a_transition_to_an_exit_point_exits_the_child_before_the_submachine_state() {
+    let mut machine = machine_in_dock_a();
+
+    let (result, trace) = send(&mut machine, Event::Leave);
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The child exits innermost first and runs its effect. Then the dock and
+    // `Frame` exit, the effect of the continuation runs, and the target enters.
+    assert_eq!(
+        trace,
+        [
+            "leaf.event",
+            "leaf.exit",
+            "region.exit",
+            "child.out",
+            "a.exit",
+            "frame.exit",
+            "a.out",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
+}
