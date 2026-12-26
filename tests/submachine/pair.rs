@@ -1,0 +1,71 @@
+//! Scenarios of a parent and a child that are written by hand. The two machines
+//! use only the public items of the library, so the scenarios show that these
+//! items are enough.
+//!
+//! Each test asserts the complete trace of behavior calls, the response and the
+//! configuration.
+
+mod child;
+mod parent;
+
+use sotu::Response;
+use sotu::blocking::StateMachine;
+
+use crate::steps_blocking::{init, run, send};
+use child::{Event, State as ChildState};
+use parent::{Parent, State};
+
+/// Returns a machine whose `DockA` is active, with the child in `Leaf`.
+fn machine_in_dock_a() -> StateMachine<Parent> {
+    let (mut machine, _) = init(Parent::default());
+
+    run(&mut machine, Event::ToA);
+
+    machine
+}
+
+// uml[verify sm.core.submachine-state]
+// uml[verify sm.sub.submachine-reference]
+// uml[verify sm.trans.completion-submachine-state]
+#[test]
+fn entering_a_submachine_state_runs_its_entry_and_then_the_initial_transition_of_the_child() {
+    // The dock refers to a whole machine: its entry comes before the initial
+    // transition of the child, and its field holds the leaf of the child. The
+    // child is not in a final state, so the dock does not complete.
+    let (mut machine, _) = init(Parent::default());
+
+    let (result, trace) = send(&mut machine, Event::ToA);
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "to_a",
+            "frame.entry",
+            "a.entry",
+            "child.initial",
+            "region.entry",
+            "region.initial",
+            "leaf.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf));
+}
+
+// sotu[verify submachine.events]
+#[test]
+fn the_submachine_state_handles_an_event_that_the_child_leaves_unhandled() {
+    // `Probe` gives the event to the child and the unhandled event back to the
+    // parent, so each state of the child selects before the dock does.
+    let mut machine = machine_in_dock_a();
+
+    let (result, trace) = send(&mut machine, Event::Ping);
+
+    assert!(matches!(result, Ok(Response::Consumed)), "{result:?}");
+    assert_eq!(trace, ["leaf.event", "region.event", "a.event"]);
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf));
+}
