@@ -137,6 +137,8 @@ mod lifecycle;
 mod nested;
 mod parent;
 mod priority;
+/// The step functions of the blocking machines.
+mod steps_blocking;
 mod termination;
 
 use sotu::blocking::{StateMachine, Uninitialized};
@@ -145,7 +147,7 @@ use sotu::{Failure, Response};
 use parent::{Input, Parent};
 
 /// The trace of a step. It is also the context of the machines.
-type Trace = Vec<&'static str>;
+pub(crate) type Trace = Vec<&'static str>;
 
 /// The result of one event and the trace of its step.
 type Step = (Result<Response<Parent>, Failure<Parent>>, Trace);
