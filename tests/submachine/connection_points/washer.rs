@@ -29,17 +29,20 @@
 //! `Cycle`, so that a test sees which continuations exit `Cycle`.
 //!
 //! ```plain
-//! Wringer
+//! Wringer (exit point Out)
 //!   Idle
 //!   Cycle (initial: Paused)
 //!     Paused
 //!     Rinsing: submachine state of Lid
+//!     Spinning: submachine state of Lid
 //!     Decide: choice that goes to Done, or to Rinsing if `revisit` is set
 //!   Done
 //! ```
 //!
 //! The continuation of `Rinsing` goes to the choice `Decide` for the exit point
-//! `Closed` and to `Rinsing` itself for `Jammed`.
+//! `Closed` and to `Rinsing` itself for `Jammed`. The continuation of
+//! `Spinning` goes to the terminate pseudostate for `Closed` and to the exit
+//! point `Out` of the wringer for `Jammed`.
 //!
 //! The macro `washer!` writes the machines of one combination of modes. A
 //! function of the washer or of the lid is `async` if the tokens before the
@@ -321,7 +324,8 @@ macro_rules! washer {
             }
         }
 
-        /// A parent with a submachine state in a composite state.
+        /// A parent with two submachine states in a composite state and an exit
+        /// point of its own.
         pub(crate) mod wringer {
             use sotu::prelude::*;
 
@@ -341,6 +345,12 @@ macro_rules! washer {
                 Sort(Sort),
             }
 
+            /// The exit point of a wringer.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Exit {
+                Out,
+            }
+
             /// The error of the wringer. It holds the error of the lid.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Error {
@@ -353,10 +363,11 @@ macro_rules! washer {
                 }
             }
 
-            /// A wringer that owns one lid.
+            /// A wringer that owns one lid for each submachine state.
             #[derive(Default, Debug)]
             pub(crate) struct Wringer {
                 pub(crate) front: sotu::Submachine<Lid>,
+                pub(crate) back: sotu::Submachine<Lid>,
                 /// Makes the choice `Decide` return to `Rinsing`.
                 pub(crate) revisit: bool,
             }
@@ -367,6 +378,7 @@ macro_rules! washer {
                 context = trace: Trace,
                 effect = &'static str,
                 error = Error,
+                exit_point = Exit,
                 visibility = pub(crate),
                 derive(Clone, Eq, PartialEq, Debug),
             )]
@@ -377,6 +389,7 @@ macro_rules! washer {
 
                     match event {
                         Input::Order(Order::Fill) => Transition(State::rinsing()).with("rinse"),
+                        Input::Order(Order::Drain) => Transition(State::spinning()).with("spin"),
                         _ => Unhandled,
                     }
                 }
@@ -403,6 +416,18 @@ macro_rules! washer {
                     Unhandled
                 }
 
+                #[submachine_state(
+                    machine = Lid,
+                    field = back,
+                    parent = cycle,
+                    entry = spinning_entry,
+                    exit = spinning_exit,
+                    exit_point = after_spinning,
+                )]
+                fn spinning() -> Outcome<Self> {
+                    Unhandled
+                }
+
                 #[state(entry = done_entry)]
                 fn done() -> Outcome<Self> {
                     Unhandled
@@ -412,6 +437,13 @@ macro_rules! washer {
                     match point {
                         lid::Exit::Closed => Choice::Decide.into(),
                         lid::Exit::Jammed => State::rinsing().with("wringer.again"),
+                    }
+                }
+
+                fn after_spinning(point: lid::Exit) -> Target<Self> {
+                    match point {
+                        lid::Exit::Closed => Target::terminate().with("wringer.halt"),
+                        lid::Exit::Jammed => Target::exit(Exit::Out).with("wringer.quit"),
                     }
                 }
 
@@ -439,6 +471,14 @@ macro_rules! washer {
 
                 fn rinsing_exit(trace: &mut Trace) {
                     trace.push("rinsing.exit");
+                }
+
+                fn spinning_entry(trace: &mut Trace) {
+                    trace.push("spinning.entry");
+                }
+
+                fn spinning_exit(trace: &mut Trace) {
+                    trace.push("spinning.exit");
                 }
 
                 fn done_entry(trace: &mut Trace) {
