@@ -5,6 +5,7 @@
 //!
 //! Region (initial: Leaf, effect "region.initial")
 //!   Leaf
+//! Done (final)
 //! ```
 //!
 //! Every behavior writes its name to the context, so a test reads the whole
@@ -23,6 +24,8 @@ pub enum Event {
     Ping,
     /// The event map of `DockB` turns it into `Ping` for the child.
     Poke,
+    /// `Leaf` goes to `Done`.
+    Finish,
     /// `Idle` of the parent goes to `DockA`.
     ToA,
     /// `Idle` of the parent goes to `DockB`.
@@ -43,6 +46,7 @@ impl SubEvent<Event> for Event {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum State {
     Leaf,
+    Done,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -81,11 +85,17 @@ impl Machine for Child {
 
 impl StateNode<Child> for State {
     fn parent(&self) -> Option<Composite> {
-        Some(Composite::Region)
+        match self {
+            Self::Leaf => Some(Composite::Region),
+            Self::Done => None,
+        }
     }
 
     fn kind(&self) -> StateKind {
-        StateKind::Simple
+        match self {
+            Self::Leaf => StateKind::Simple,
+            Self::Done => StateKind::Final,
+        }
     }
 }
 
@@ -110,13 +120,21 @@ impl CompositeNode<Child> for Composite {
 impl Behavior for Child {
     fn state_event(
         &mut self,
-        _state: &mut State,
-        _event: &Event,
+        state: &mut State,
+        event: &Event,
         context: &mut Trace,
     ) -> Result<Outcome<Self>, Never> {
+        // The engine selects no transition from a final state.
+        if *state == State::Done {
+            return Ok(Unhandled);
+        }
+
         context.push("leaf.event");
 
-        Ok(Unhandled)
+        Ok(match event {
+            Event::Finish => Transition(Target::state(State::Done).with("child.finish")),
+            _ => Unhandled,
+        })
     }
 
     fn composite_event(
@@ -130,14 +148,30 @@ impl Behavior for Child {
         Ok(Unhandled)
     }
 
-    fn state_entry(&mut self, _state: &mut State, context: &mut Trace) -> Result<(), Never> {
-        context.push("leaf.entry");
+    fn state_entry(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Never> {
+        if *state == State::Leaf {
+            context.push("leaf.entry");
+        }
 
         Ok(())
     }
 
     fn composite_entry(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Never> {
         context.push("region.entry");
+
+        Ok(())
+    }
+
+    fn state_exit(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Never> {
+        if *state == State::Leaf {
+            context.push("leaf.exit");
+        }
+
+        Ok(())
+    }
+
+    fn composite_exit(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Never> {
+        context.push("region.exit");
 
         Ok(())
     }
