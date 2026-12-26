@@ -130,6 +130,13 @@ macro_rules! machines {
                 Out,
             }
 
+            /// The entry points of a door.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Entry {
+                /// Goes to `Opened` with an effect that fails.
+                Broken,
+            }
+
             /// A door. Its fields select what its functions do. The completion
             /// function of `Closed` fails, seals the door or ends the machine,
             /// and it leaves the door as it is if no flag is set. If `leaves`
@@ -157,6 +164,7 @@ macro_rules! machines {
                 error = Fault,
                 recovery = recover,
                 exit_point = Exit,
+                entry_point = Entry,
                 visibility = pub(crate),
                 derive(Copy, Clone, Eq, PartialEq, Debug),
             )]
@@ -197,6 +205,13 @@ macro_rules! machines {
 
                 #[final_state]
                 fn sealed() {}
+
+                #[entry_point]
+                fn enter(entry: Entry) -> Target<Self> {
+                    match entry {
+                        Entry::Broken => Target::state(State::Opened).with("fail"),
+                    }
+                }
 
                 fn closed_entry(&self, trace: &mut Trace) -> Result<(), Fault> {
                     trace.push("closed.entry");
@@ -338,7 +353,7 @@ macro_rules! machines {
         }
 
         /// A parent that recovers. It runs a door in `Loading` and a hatch in
-        /// `Draining`.
+        /// `Draining`, and its entry point goes to `Loading`.
         pub(crate) mod washer {
             use sotu::prelude::*;
 
@@ -378,6 +393,12 @@ macro_rules! machines {
                 }
             }
 
+            /// The entry points of the washer.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Entry {
+                Load,
+            }
+
             /// A washer that owns one child for each submachine state.
             #[derive(Default, Debug)]
             pub(crate) struct Washer {
@@ -394,6 +415,7 @@ macro_rules! machines {
                 effect = &'static str,
                 error = Error,
                 recovery = recover,
+                entry_point = Entry,
                 visibility = pub(crate),
                 derive(Clone, Eq, PartialEq, Debug),
             )]
@@ -442,6 +464,15 @@ macro_rules! machines {
                     match event {
                         Input::Command(Command::Stop) => Transition(State::Idle.into()).with("stop"),
                         _ => Unhandled,
+                    }
+                }
+
+                #[entry_point]
+                fn enter(entry: Entry) -> Target<Self> {
+                    match entry {
+                        Entry::Load => {
+                            State::loading_via(door::Entry::Broken).with("washer.load")
+                        }
                     }
                 }
 
@@ -649,6 +680,9 @@ macro_rules! machines {
                     match event {
                         Input::Command(Command::Drain) => {
                             Transition(State::drying()).with("dry")
+                        }
+                        Input::Command(Command::Load) => {
+                            Transition(State::washing_via(washer::Entry::Load)).with("launder")
                         }
                         _ => Unhandled,
                     }
