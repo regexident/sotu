@@ -30,6 +30,10 @@ mod states;
 #[macro_use]
 mod connection_points;
 
+/// Support that makes behaviors suspend and polls a future by hand.
+#[cfg(feature = "macros")]
+mod pending;
+
 // The machines and the scenario files of the connection points import the events
 // from the root of the crate.
 #[cfg(feature = "macros")]
