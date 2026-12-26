@@ -6,6 +6,8 @@
 //! Region (initial: Leaf, effect "region.initial")
 //!   Leaf
 //! Done (final)
+//!
+//! entry point `Point::Leaf`: Leaf, effect "child.point"
 //! ```
 //!
 //! Every behavior writes its name to the context, so a test reads the whole
@@ -28,6 +30,9 @@ pub enum Event {
     Finish,
     /// `Idle` of the parent goes to `DockA`.
     ToA,
+    /// `Idle` of the parent goes to `DockA` through an entry point of the
+    /// child.
+    ViaA,
     /// `Idle` of the parent goes to `DockB`.
     ToB,
 }
@@ -41,6 +46,13 @@ impl SubEvent<Event> for Event {
     fn embed(self) -> Event {
         self
     }
+}
+
+/// The entry points of the child.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Point {
+    /// Goes to `Leaf` in `Region`.
+    Leaf,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -67,15 +79,17 @@ impl Machine for Child {
     type Context<'ctx, 'data: 'ctx> = Trace;
     type Effect = &'static str;
     type Error = Never;
-    type EntryPoint = Never;
+    type EntryPoint = Point;
     type ExitPoint = Never;
 
     fn initial() -> Target<Self> {
         Target::composite(Composite::Region).with("child.initial")
     }
 
-    fn entry_point(entry_point: Never) -> Target<Self> {
-        match entry_point {}
+    fn entry_point(entry_point: Point) -> Target<Self> {
+        match entry_point {
+            Point::Leaf => Target::state(State::Leaf).with("child.point"),
+        }
     }
 
     fn choice_parent(choice: &Never) -> Option<Composite> {

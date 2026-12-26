@@ -114,3 +114,33 @@ fn a_child_that_reaches_a_final_state_completes_the_submachine_state_in_the_same
     assert_eq!(machine.state(), Some(&State::Idle));
     assert_eq!(machine.dock_a.state(), None);
 }
+
+// uml[verify sm.entry.entry-point-effect-after-entry]
+// uml[verify sm.entry.entry-point-behavior-sequence]
+// uml[verify sm.sub.entry-point-regions]
+// uml[verify sm.sub.entry-reference-target]
+#[test]
+fn an_entry_point_to_a_state_in_a_composite_state_skips_every_initial_transition() {
+    let (mut machine, _) = init(Parent::default());
+
+    let (result, trace) = send(&mut machine, Event::ViaA);
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The effect of the entry point runs after the entry of the dock. The
+    // initial effect of the child and the one of `Region` do not run.
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "via_a",
+            "frame.entry",
+            "a.entry",
+            "child.point",
+            "region.entry",
+            "leaf.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf));
+}

@@ -18,7 +18,7 @@ use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{CompositeNode, EventMap, HistoryKind, Probe, StateKind, StateNode, Submachine};
 
-use super::child::{Child, Event};
+use super::child::{Child, Event, Point};
 use crate::Trace;
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -26,6 +26,14 @@ pub enum State {
     Idle,
     DockA,
     DockB,
+}
+
+/// The targets that enter a submachine state without a configuration of its
+/// child.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Entry {
+    /// `DockA`, through an entry point of the child if there is one.
+    DockA(Option<Point>),
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -44,7 +52,7 @@ impl Machine for Parent {
     type State = State;
     type CompositeState = Composite;
     type Choice = Never;
-    type SubmachineEntry = Never;
+    type SubmachineEntry = Entry;
     type History = ();
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = Trace;
@@ -63,6 +71,12 @@ impl Machine for Parent {
 
     fn choice_parent(choice: &Never) -> Option<Composite> {
         match *choice {}
+    }
+
+    fn submachine_parent(entry: &Entry) -> Option<Composite> {
+        match entry {
+            Entry::DockA(_) => Some(Composite::Frame),
+        }
     }
 
     fn discard_submachine(&mut self, state: &State) {
@@ -201,6 +215,11 @@ impl Behavior for Parent {
                 match event {
                     Event::ToA => Transition(Target::state(State::DockA).with("to_a")),
                     Event::ToB => Transition(Target::state(State::DockB).with("to_b")),
+                    Event::ViaA => {
+                        let entry = Entry::DockA(Some(Point::Leaf));
+
+                        Transition(Target::submachine(entry).with("via_a"))
+                    }
                     _ => Unhandled,
                 }
             }
@@ -317,6 +336,9 @@ impl Behavior for Parent {
         match entrance {
             Entrance::State(State::DockA) => {
                 blocking::enter::<DockA, _>(self, State::DockA, None, context)
+            }
+            Entrance::Entry(Entry::DockA(entry_point)) => {
+                blocking::enter::<DockA, _>(self, State::DockA, entry_point, context)
             }
             Entrance::State(State::DockB) => {
                 blocking::enter::<DockB, _>(self, State::DockB, None, context)
