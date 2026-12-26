@@ -6,9 +6,6 @@
 //! rig, so that the same scenario files run on both.
 
 use core::fmt::Debug;
-use core::future::Future;
-use core::pin::pin;
-use core::task::{Context, Poll, Waker};
 
 pub(crate) use sotu::awaitable::StateMachine;
 use sotu::awaitable::{Behavior, Uninitialized};
@@ -19,21 +16,10 @@ use sotu::{Failure, Probe, Response, Submachine};
 use super::states::door::Door;
 use super::states::washer::{self, Washer};
 use crate::Trace;
+use crate::pending::block_on;
 
 /// The result of one event and the trace of its step.
 pub(crate) type Step<M> = (Result<Response<M>, Failure<M>>, Trace);
-
-/// Polls `future` until it completes and returns its output.
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
 
 /// Initializes `machine` and returns it with the trace of the initial
 /// transition.

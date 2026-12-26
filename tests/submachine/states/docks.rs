@@ -19,6 +19,19 @@
 //! crate, and each behavior writes the same name to the context. The macro
 //! `docks!` writes the machines of one combination of modes, in the same way as
 //! the macro `machines!`.
+//!
+//! Each function of an awaitable bay or pump writes its name and then suspends
+//! once, so that a test can drop a step inside each behavior. `Leaf` and `Side`
+//! have a completion function that writes nothing and selects no transition. A
+//! step that enters one of them therefore ends in a behavior of the child.
+
+/// Suspends the function that calls it once, if the token is `async`.
+macro_rules! suspend_if_async {
+    () => {};
+    (async) => {
+        crate::pending::suspend().await
+    };
+}
 
 macro_rules! docks {
     ($($parent:ident)?; $($child:ident)?) => {
@@ -85,6 +98,7 @@ macro_rules! docks {
                 )]
                 $($child)? fn region(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("region.event");
+                    suspend_if_async!($($child)?);
 
                     match event {
                         Input::Conflict(_) => {
@@ -94,9 +108,15 @@ macro_rules! docks {
                     }
                 }
 
-                #[state(parent = region, entry = leaf_entry, exit = leaf_exit)]
+                #[state(
+                    parent = region,
+                    entry = leaf_entry,
+                    exit = leaf_exit,
+                    completion = leaf_completion,
+                )]
                 $($child)? fn leaf(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("leaf.event");
+                    suspend_if_async!($($child)?);
 
                     match event {
                         Input::Step(_) => Transition(State::Side.into()).with("child.step"),
@@ -107,9 +127,15 @@ macro_rules! docks {
                     }
                 }
 
-                #[state(parent = region, entry = side_entry, exit = side_exit)]
+                #[state(
+                    parent = region,
+                    entry = side_entry,
+                    exit = side_exit,
+                    completion = side_completion,
+                )]
                 $($child)? fn side(trace: &mut Trace) -> Outcome<Self> {
                     trace.push("side.event");
+                    suspend_if_async!($($child)?);
 
                     Unhandled
                 }
@@ -117,25 +143,30 @@ macro_rules! docks {
                 #[state(entry = idle_entry, exit = idle_exit)]
                 $($child)? fn idle(trace: &mut Trace) -> Outcome<Self> {
                     trace.push("idle.event");
+                    suspend_if_async!($($child)?);
 
                     Unhandled
                 }
 
-                fn region_entry(trace: &mut Trace) {
+                $($child)? fn region_entry(trace: &mut Trace) {
                     trace.push("region.entry");
+                    suspend_if_async!($($child)?);
                 }
 
-                fn region_exit(trace: &mut Trace) {
+                $($child)? fn region_exit(trace: &mut Trace) {
                     trace.push("region.exit");
+                    suspend_if_async!($($child)?);
                 }
 
-                fn leaf_entry(&mut self, trace: &mut Trace) {
+                $($child)? fn leaf_entry(&mut self, trace: &mut Trace) {
                     trace.push("leaf.entry");
+                    suspend_if_async!($($child)?);
                     self.entered += 1;
                 }
 
-                fn leaf_exit(&self, trace: &mut Trace) -> Result<(), Fault> {
+                $($child)? fn leaf_exit(&self, trace: &mut Trace) -> Result<(), Fault> {
                     trace.push("leaf.exit");
+                    suspend_if_async!($($child)?);
 
                     match self.fail_exit {
                         true => Err(Fault::Exit),
@@ -143,29 +174,47 @@ macro_rules! docks {
                     }
                 }
 
-                fn side_entry(trace: &mut Trace) {
+                $($child)? fn leaf_completion() -> Outcome<Self> {
+                    suspend_if_async!($($child)?);
+
+                    Unhandled
+                }
+
+                $($child)? fn side_entry(trace: &mut Trace) {
                     trace.push("side.entry");
+                    suspend_if_async!($($child)?);
                 }
 
-                fn side_exit(trace: &mut Trace) {
+                $($child)? fn side_exit(trace: &mut Trace) {
                     trace.push("side.exit");
+                    suspend_if_async!($($child)?);
                 }
 
-                fn idle_entry(trace: &mut Trace) {
+                $($child)? fn side_completion() -> Outcome<Self> {
+                    suspend_if_async!($($child)?);
+
+                    Unhandled
+                }
+
+                $($child)? fn idle_entry(trace: &mut Trace) {
                     trace.push("idle.entry");
+                    suspend_if_async!($($child)?);
                 }
 
-                fn idle_exit(trace: &mut Trace) {
+                $($child)? fn idle_exit(trace: &mut Trace) {
                     trace.push("idle.exit");
+                    suspend_if_async!($($child)?);
                 }
 
                 #[effect]
-                fn apply(trace: &mut Trace, effect: &'static str) {
+                $($child)? fn apply(trace: &mut Trace, effect: &'static str) {
                     trace.push(effect);
+                    suspend_if_async!($($child)?);
                 }
 
-                fn recover(trace: &mut Trace, _fault: &Fault) -> Target<Self> {
+                $($child)? fn recover(trace: &mut Trace, _fault: &Fault) -> Target<Self> {
                     trace.push("child.recovery");
+                    suspend_if_async!($($child)?);
 
                     State::Idle.into()
                 }
@@ -238,6 +287,7 @@ macro_rules! docks {
                 #[state(entry = idle_entry, exit = idle_exit)]
                 $($parent)? fn idle(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("idle.event");
+                    suspend_if_async!($($parent)?);
 
                     match event {
                         Input::Command(Command::EnterA) => {
@@ -258,6 +308,7 @@ macro_rules! docks {
                 )]
                 $($parent)? fn group(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("group.event");
+                    suspend_if_async!($($parent)?);
 
                     match event {
                         Input::Command(Command::Leave) => {
@@ -272,7 +323,9 @@ macro_rules! docks {
                 }
 
                 #[state(parent = group)]
-                fn held() -> Outcome<Self> {
+                $($parent)? fn held() -> Outcome<Self> {
+                    suspend_if_async!($($parent)?);
+
                     Unhandled
                 }
 
@@ -285,6 +338,7 @@ macro_rules! docks {
                 )]
                 $($parent)? fn dock_a(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("a.event");
+                    suspend_if_async!($($parent)?);
 
                     match event {
                         Input::Command(Command::EnterB) => {
@@ -305,6 +359,7 @@ macro_rules! docks {
                 )]
                 $($parent)? fn dock_b(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("b.event");
+                    suspend_if_async!($($parent)?);
 
                     match event {
                         Input::Command(Command::EnterA) => {
@@ -314,45 +369,59 @@ macro_rules! docks {
                     }
                 }
 
-                fn idle_entry(trace: &mut Trace) {
+                $($parent)? fn idle_entry(trace: &mut Trace) {
                     trace.push("idle.entry");
+                    suspend_if_async!($($parent)?);
                 }
 
-                fn idle_exit(trace: &mut Trace) {
+                $($parent)? fn idle_exit(trace: &mut Trace) {
                     trace.push("idle.exit");
+                    suspend_if_async!($($parent)?);
                 }
 
-                fn group_entry(trace: &mut Trace) {
+                $($parent)? fn group_entry(trace: &mut Trace) {
                     trace.push("group.entry");
+                    suspend_if_async!($($parent)?);
                 }
 
-                fn group_exit(trace: &mut Trace) {
+                $($parent)? fn group_exit(trace: &mut Trace) {
                     trace.push("group.exit");
+                    suspend_if_async!($($parent)?);
                 }
 
-                fn dock_a_entry(trace: &mut Trace) {
+                $($parent)? fn dock_a_entry(trace: &mut Trace) {
                     trace.push("a.entry");
+                    suspend_if_async!($($parent)?);
                 }
 
-                fn dock_a_exit(trace: &mut Trace) {
+                $($parent)? fn dock_a_exit(trace: &mut Trace) {
                     trace.push("a.exit");
+                    suspend_if_async!($($parent)?);
                 }
 
-                fn dock_b_entry(trace: &mut Trace) {
+                $($parent)? fn dock_b_entry(trace: &mut Trace) {
                     trace.push("b.entry");
+                    suspend_if_async!($($parent)?);
                 }
 
-                fn dock_b_exit(trace: &mut Trace) {
+                $($parent)? fn dock_b_exit(trace: &mut Trace) {
                     trace.push("b.exit");
+                    suspend_if_async!($($parent)?);
                 }
 
                 #[effect]
-                fn apply(trace: &mut Trace, effect: &'static str) {
+                $($parent)? fn apply(trace: &mut Trace, effect: &'static str) {
                     trace.push(effect);
+                    suspend_if_async!($($parent)?);
                 }
 
-                fn recover(&mut self, trace: &mut Trace, error: &Error) -> Target<Self> {
+                $($parent)? fn recover(
+                    &mut self,
+                    trace: &mut Trace,
+                    error: &Error,
+                ) -> Target<Self> {
                     trace.push("parent.recovery");
+                    suspend_if_async!($($parent)?);
                     self.seen = Some(*error);
 
                     State::Idle.into()
