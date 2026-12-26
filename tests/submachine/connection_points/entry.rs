@@ -26,6 +26,9 @@ fn the_default_entry_of_the_child_runs_its_initial_transition() {
             "lobby.exit",
             "enter",
             "doorway.entry",
+            "door.initial",
+            "front.entry",
+            "front.initial",
             "closed.entry"
         ]
     );
@@ -130,6 +133,9 @@ fn a_child_that_the_parent_left_starts_again_at_its_default_entry() {
             "lobby.exit",
             "enter",
             "doorway.entry",
+            "door.initial",
+            "front.entry",
+            "front.initial",
             "closed.entry"
         ]
     );
