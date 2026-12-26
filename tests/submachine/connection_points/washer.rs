@@ -207,6 +207,7 @@ macro_rules! washer {
             pub(crate) enum Error {
                 Lid(lid::Fault),
                 Overflow,
+                Exit,
             }
 
             impl From<lid::Fault> for Error {
@@ -223,6 +224,8 @@ macro_rules! washer {
                 /// Makes the choice that the continuation of `Draining` targets
                 /// fail.
                 pub(crate) refuse: bool,
+                /// Makes the exit behavior of `Filling` fail.
+                pub(crate) fail_exit: bool,
             }
 
             #[state_machine(
@@ -303,8 +306,13 @@ macro_rules! washer {
                     trace.push("filling.entry");
                 }
 
-                fn filling_exit(trace: &mut Trace) {
+                fn filling_exit(&self, trace: &mut Trace) -> Result<(), Error> {
                     trace.push("filling.exit");
+
+                    match self.fail_exit {
+                        true => Err(Error::Exit),
+                        false => Ok(()),
+                    }
                 }
 
                 $($parent)? fn filling_completion(trace: &mut Trace) -> Outcome<Self> {
@@ -355,6 +363,8 @@ macro_rules! washer {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Error {
                 Lid(lid::Fault),
+                Exit,
+                Effect,
             }
 
             impl From<lid::Fault> for Error {
@@ -370,6 +380,10 @@ macro_rules! washer {
                 pub(crate) back: sotu::Submachine<Lid>,
                 /// Makes the choice `Decide` return to `Rinsing`.
                 pub(crate) revisit: bool,
+                /// Makes the exit behavior of `Spinning` fail.
+                pub(crate) fail_exit: bool,
+                /// Makes the effects of the wringer fail.
+                pub(crate) fail_effect: bool,
             }
 
             #[state_machine(
@@ -477,8 +491,13 @@ macro_rules! washer {
                     trace.push("spinning.entry");
                 }
 
-                fn spinning_exit(trace: &mut Trace) {
+                fn spinning_exit(&self, trace: &mut Trace) -> Result<(), Error> {
                     trace.push("spinning.exit");
+
+                    match self.fail_exit {
+                        true => Err(Error::Exit),
+                        false => Ok(()),
+                    }
                 }
 
                 fn done_entry(trace: &mut Trace) {
@@ -486,8 +505,13 @@ macro_rules! washer {
                 }
 
                 #[effect]
-                fn apply(trace: &mut Trace, effect: &'static str) {
+                fn apply(&self, trace: &mut Trace, effect: &'static str) -> Result<(), Error> {
                     trace.push(effect);
+
+                    match self.fail_effect {
+                        true => Err(Error::Effect),
+                        false => Ok(()),
+                    }
                 }
             }
         }

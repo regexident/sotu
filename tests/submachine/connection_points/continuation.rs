@@ -1,14 +1,15 @@
 //! Tests of the targets of a continuation of a generated parent whose
-//! submachine state is in a composite state.
+//! submachine states are in a composite state, and of the failures of the parent
+//! after the child left through an exit point.
 //!
 //! The scenarios run in each combination of modes, with the same steps and the
 //! same expected traces.
 
-use sotu::{Response, Termination};
+use sotu::{Failure, Response, Termination};
 
 use super::lid;
 use super::rig::{init, run, send};
-use super::wringer::{Exit, Input, State, Wringer};
+use super::wringer::{Error, Exit, Input, State, Wringer};
 use crate::signal::{Close, Jam, Order};
 
 // sotu[verify submachine.continuation]
@@ -159,4 +160,68 @@ fn a_continuation_that_terminates_exits_the_child_and_the_submachine_state_and_n
         machine.termination(),
         Some(Termination::Terminated)
     ));
+}
+
+// MARK: Failures after the child left
+
+#[test]
+fn a_failing_exit_behavior_of_the_submachine_state_fails_the_transition_of_the_parent() {
+    // The target of the continuation is the terminate pseudostate for `Close`
+    // and an exit point of the wringer for `Jam`.
+    for (event, effect) in [
+        (Input::Close(Close), "lid.close"),
+        (Input::Jam(Jam), "lid.jam"),
+    ] {
+        let (mut machine, _) = init(Wringer::default());
+
+        run(&mut machine, Input::Order(Order::Drain));
+        machine.fail_exit = true;
+        let (result, trace) = send(&mut machine, event);
+
+        let Err(Failure::Execution(failed)) = result else {
+            panic!("{result:?}");
+        };
+
+        assert_eq!(failed.error, Error::Exit);
+        assert!(!failed.recovered);
+        // The effect of the continuation does not run.
+        assert_eq!(trace, ["up.event", "up.exit", effect, "spinning.exit"]);
+        assert_eq!(machine.state(), None);
+        assert!(machine.is_poisoned());
+        assert!(machine.termination().is_none());
+        assert_eq!(machine.back.state(), None);
+    }
+}
+
+#[test]
+fn a_failing_effect_of_the_continuation_fails_the_transition_of_the_parent() {
+    let (mut machine, _) = init(Wringer::default());
+
+    run(&mut machine, Input::Order(Order::Drain));
+    machine.fail_effect = true;
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    // The lid finished its transition before the continuation ran, so the
+    // failure is a failure of the transition of the wringer.
+    assert_eq!(failed.error, Error::Effect);
+    assert!(!failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "up.event",
+            "up.exit",
+            "lid.jam",
+            "spinning.exit",
+            "cycle.exit",
+            "wringer.quit",
+        ]
+    );
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
+    assert!(machine.termination().is_none());
+    assert_eq!(machine.back.state(), None);
 }
