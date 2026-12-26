@@ -88,3 +88,29 @@ fn a_parent_names_the_event_map_of_each_submachine_state() {
     assert_eq!(machine.state(), Some(&State::DockB));
     assert_eq!(machine.dock_b.state(), Some(&ChildState::Leaf));
 }
+
+// uml[verify sm.trans.completion-submachine-state]
+#[test]
+fn a_child_that_reaches_a_final_state_completes_the_submachine_state_in_the_same_step() {
+    let mut machine = machine_in_dock_a();
+
+    let (result, trace) = send(&mut machine, Event::Finish);
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(
+        trace,
+        [
+            "leaf.event",
+            "leaf.exit",
+            "region.exit",
+            "child.finish",
+            "a.completion",
+            "a.exit",
+            "frame.exit",
+            "a.completed",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
+}

@@ -4,7 +4,7 @@
 //! initial: Idle
 //!
 //! Frame
-//!   DockA (submachine state of Child)
+//!   DockA (submachine state of Child, completes into Idle)
 //! Idle
 //! DockB (submachine state of Child)
 //! ```
@@ -201,7 +201,7 @@ impl Behavior for Parent {
                 match event {
                     Event::ToA => Transition(Target::state(State::DockA).with("to_a")),
                     Event::ToB => Transition(Target::state(State::DockB).with("to_b")),
-                    Event::Ping | Event::Poke => Unhandled,
+                    _ => Unhandled,
                 }
             }
             State::DockA => {
@@ -209,7 +209,7 @@ impl Behavior for Parent {
 
                 match event {
                     Event::Ping => Handled,
-                    Event::Poke | Event::ToA | Event::ToB => Unhandled,
+                    _ => Unhandled,
                 }
             }
             State::DockB => match event {
@@ -223,7 +223,7 @@ impl Behavior for Parent {
 
                     Handled
                 }
-                Event::ToA | Event::ToB => {
+                _ => {
                     context.push("b.event");
 
                     Unhandled
@@ -263,6 +263,27 @@ impl Behavior for Parent {
         }
 
         Ok(())
+    }
+
+    fn composite_exit(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Never> {
+        context.push("frame.exit");
+
+        Ok(())
+    }
+
+    fn state_completion(
+        &mut self,
+        state: &mut State,
+        context: &mut Trace,
+    ) -> Result<Outcome<Self>, Never> {
+        Ok(match state {
+            State::DockA => {
+                context.push("a.completion");
+
+                Transition(Target::state(State::Idle).with("a.completed"))
+            }
+            State::Idle | State::DockB => Unhandled,
+        })
     }
 
     fn effect(&mut self, effect: &'static str, context: &mut Trace) -> Result<(), Never> {
