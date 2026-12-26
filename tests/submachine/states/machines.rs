@@ -47,10 +47,6 @@ macro_rules! machines {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Close;
 
-            /// Seals a door, so that it reaches its final state.
-            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
-            pub(crate) struct Seal;
-
             /// Makes the handler of a closed door or of a shut hatch fail.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Slam;
@@ -92,14 +88,13 @@ macro_rules! machines {
         pub(crate) mod door {
             use sotu::prelude::*;
 
-            use super::signal::{Close, Halt, Jam, Open, Seal, Slam, Trace};
+            use super::signal::{Close, Halt, Jam, Open, Slam, Trace};
 
             /// The events of a door.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Open(Open),
                 Close(Close),
-                Seal(Seal),
                 Slam(Slam),
                 Jam(Jam),
                 Halt(Halt),
@@ -182,7 +177,6 @@ macro_rules! machines {
 
                     match event {
                         Input::Open(_) => Ok(Transition(State::Opened.into()).with("open")),
-                        Input::Seal(_) => Ok(Transition(State::Sealed.into()).with("seal")),
                         Input::Jam(_) if self.leaves => {
                             let effect = if self.jams { "fail" } else { "leave" };
 
@@ -363,7 +357,7 @@ macro_rules! machines {
 
             use super::door::{self, Door};
             use super::hatch::{self, Hatch};
-            use super::signal::{Close, Command, Halt, Jam, Open, Seal, Slam, Trace};
+            use super::signal::{Close, Command, Halt, Jam, Open, Slam, Trace};
 
             /// The events of the washer: its own commands and each event of
             /// the door and of the hatch.
@@ -372,7 +366,6 @@ macro_rules! machines {
                 Command(Command),
                 Open(Open),
                 Close(Close),
-                Seal(Seal),
                 Slam(Slam),
                 Jam(Jam),
                 Halt(Halt),
@@ -595,7 +588,7 @@ macro_rules! machines {
             use sotu::prelude::*;
 
             use super::dryer::{self, Dryer};
-            use super::signal::{Close, Command, Halt, Jam, Open, Seal, Slam, Trace};
+            use super::signal::{Close, Command, Halt, Jam, Open, Slam, Trace};
             use super::washer::{self, Washer};
 
             /// The events of the laundry: the events of the washer and of the
@@ -605,7 +598,6 @@ macro_rules! machines {
                 Command(Command),
                 Open(Open),
                 Close(Close),
-                Seal(Seal),
                 Slam(Slam),
                 Jam(Jam),
                 Halt(Halt),
