@@ -9,7 +9,7 @@ use sotu::Response;
 use super::door;
 use super::hall::{Hall, Input, State};
 use super::rig::{init, run, send};
-use crate::signal::{Command, Knock};
+use crate::signal::{Command, Knock, Point};
 
 // sotu[verify submachine.modes]
 #[test]
@@ -139,4 +139,87 @@ fn a_child_that_the_parent_left_starts_again_at_its_default_entry() {
             "closed.entry"
         ]
     );
+}
+
+// MARK: Targets of the entry points
+
+#[test]
+fn an_entry_point_to_a_history_without_a_record_enters_the_default_history_target() {
+    let (mut machine, _) = init(Hall::default());
+
+    let (result, trace) = send(
+        &mut machine,
+        Input::Command(Command::EnterAt(Point::Recall)),
+    );
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(
+        trace,
+        [
+            "lobby.event",
+            "lobby.exit",
+            "enter.at",
+            "doorway.entry",
+            "door.recall",
+            "frame.entry",
+            "frame.default",
+            "hinge.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Doorway));
+    assert_eq!(machine.door.state(), Some(&door::State::Hinge));
+}
+
+#[test]
+fn an_entry_point_to_a_history_restores_the_leaf_that_the_last_exit_recorded() {
+    let (mut machine, _) = init(Hall::default());
+
+    let entered = run(&mut machine, Input::Command(Command::EnterAt(Point::Latch)));
+    let left = run(&mut machine, Input::Command(Command::Leave));
+    let (result, restored) = send(
+        &mut machine,
+        Input::Command(Command::EnterAt(Point::Recall)),
+    );
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+
+    // The entry point to a state in a composite state runs no initial transition.
+    assert_eq!(
+        entered,
+        [
+            "lobby.event",
+            "lobby.exit",
+            "enter.at",
+            "doorway.entry",
+            "door.latch",
+            "frame.entry",
+            "latch.entry",
+        ]
+    );
+    assert_eq!(
+        left,
+        [
+            "doorway.event",
+            "latch.exit",
+            "frame.exit",
+            "doorway.exit",
+            "leave",
+            "lobby.entry",
+        ]
+    );
+    // The restored leaf enters without a default effect.
+    assert_eq!(
+        restored,
+        [
+            "lobby.event",
+            "lobby.exit",
+            "enter.at",
+            "doorway.entry",
+            "door.recall",
+            "frame.entry",
+            "latch.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Doorway));
+    assert_eq!(machine.door.state(), Some(&door::State::Latch));
 }
