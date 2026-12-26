@@ -26,10 +26,16 @@ pub(crate) enum Command {
 /// The entry points of a door that the command `EnterAt` names.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) enum Point {
+    /// Returns the initial target of the door.
+    Initial,
     /// Goes to a state in a composite state of the door.
     Latch,
     /// Goes to the history of the composite state.
     Recall,
+    /// Goes to a choice of the door.
+    Route,
+    /// Goes to the terminate pseudostate.
+    Stop,
 }
 
 /// Closes a lid.
