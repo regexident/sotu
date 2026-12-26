@@ -13,9 +13,12 @@
 //!                                          Frame (shallow history)
 //!                                            Hinge (initial and default)
 //!                                            Latch  (entry point Latch)
+//!                                          Route: choice that goes to Latch
 //! ```
 //!
-//! The entry point `Recall` of the door goes to the history of `Frame`.
+//! The entry points `Initial`, `Recall`, `Route` and `Stop` of the door go to
+//! its initial target, to the history of `Frame`, to the choice `Route` and to
+//! the terminate pseudostate.
 //!
 //! The macro `hall!` writes the machines of one combination of modes. A
 //! function of the hall or of the door is `async` if the tokens before the
@@ -24,7 +27,8 @@
 
 macro_rules! hall {
     ($($parent:ident)?; $($child:ident)?) => {
-        /// A child with entry points to states and to a composite state history.
+        /// A child with entry points to a state, a composite state history, a
+        /// choice, the terminate pseudostate and the initial target.
         pub(crate) mod door {
             use sotu::prelude::*;
 
@@ -41,8 +45,11 @@ macro_rules! hall {
             pub(crate) enum Entry {
                 Ajar,
                 Locked,
+                Initial,
                 Latch,
                 Recall,
+                Route,
+                Stop,
             }
 
             /// A door.
@@ -110,15 +117,25 @@ macro_rules! hall {
                     Unhandled
                 }
 
+                #[choice]
+                $($child)? fn route(trace: &mut Trace) -> Target<Self> {
+                    trace.push("door.choice");
+
+                    Target::from(State::Latch).with("door.picked")
+                }
+
                 #[entry_point]
                 fn enter(entry: Entry) -> Target<Self> {
                     match entry {
                         Entry::Ajar => Target::state(State::Ajar).with("door.ajar"),
                         Entry::Locked => Target::state(State::Locked).with("door.locked"),
+                        Entry::Initial => <Self as sotu::Machine>::initial(),
                         Entry::Latch => Target::state(State::Latch).with("door.latch"),
                         Entry::Recall => {
                             Target::history(CompositeState::Frame).with("door.recall")
                         }
+                        Entry::Route => Target::from(Choice::Route).with("door.route"),
+                        Entry::Stop => Target::terminate().with("door.stop"),
                     }
                 }
 
@@ -220,8 +237,11 @@ macro_rules! hall {
                         }
                         Input::Command(Command::EnterAt(point)) => {
                             let entry = match point {
+                                Point::Initial => door::Entry::Initial,
                                 Point::Latch => door::Entry::Latch,
                                 Point::Recall => door::Entry::Recall,
+                                Point::Route => door::Entry::Route,
+                                Point::Stop => door::Entry::Stop,
                             };
 
                             Transition(State::doorway_via(entry)).with("enter.at")
