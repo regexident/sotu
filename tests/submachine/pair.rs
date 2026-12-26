@@ -69,3 +69,22 @@ fn the_submachine_state_handles_an_event_that_the_child_leaves_unhandled() {
     assert_eq!(machine.state(), Some(&State::DockA));
     assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf));
 }
+
+// sotu[verify submachine.events]
+#[test]
+fn a_parent_names_the_event_map_of_each_submachine_state() {
+    // `MapB` turns `Poke` into `Ping` for the child and back into `Poke` for the
+    // dock. It gives `Ping` to the dock and not to the child.
+    let (mut machine, _) = init(Parent::default());
+
+    run(&mut machine, Event::ToB);
+    let (poke, poke_trace) = send(&mut machine, Event::Poke);
+    let (ping, ping_trace) = send(&mut machine, Event::Ping);
+
+    assert!(matches!(poke, Ok(Response::Consumed)), "{poke:?}");
+    assert_eq!(poke_trace, ["leaf.event", "region.event", "b.poke"]);
+    assert!(matches!(ping, Ok(Response::Consumed)), "{ping:?}");
+    assert_eq!(ping_trace, ["b.ping"]);
+    assert_eq!(machine.state(), Some(&State::DockB));
+    assert_eq!(machine.dock_b.state(), Some(&ChildState::Leaf));
+}

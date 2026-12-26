@@ -21,8 +21,12 @@ use crate::Trace;
 pub enum Event {
     /// No state of the child handles it.
     Ping,
+    /// The event map of `DockB` turns it into `Ping` for the child.
+    Poke,
     /// `Idle` of the parent goes to `DockA`.
     ToA,
+    /// `Idle` of the parent goes to `DockB`.
+    ToB,
 }
 
 /// The map `Probe` gives each event to the child without a change.
