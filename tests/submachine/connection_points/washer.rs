@@ -31,7 +31,8 @@
 
 macro_rules! washer {
     ($($parent:ident)?; $($child:ident)?) => {
-        /// A child with two exit points.
+        /// A child with two exit points. Its exit behavior of `Up` and its effects
+        /// fail when a flag says so.
         pub(crate) mod lid {
             use sotu::prelude::*;
 
@@ -61,7 +62,10 @@ macro_rules! washer {
 
             /// A lid.
             #[derive(Default, Debug)]
-            pub(crate) struct Lid;
+            pub(crate) struct Lid {
+                pub(crate) fail_exit: bool,
+                pub(crate) fail_effect: bool,
+            }
 
             #[state_machine(
                 initial = State::Up,
@@ -110,8 +114,13 @@ macro_rules! washer {
                 #[final_state]
                 fn sealed() {}
 
-                fn up_exit(trace: &mut Trace) {
+                fn up_exit(&self, trace: &mut Trace) -> Result<(), Fault> {
                     trace.push("up.exit");
+
+                    match self.fail_exit {
+                        true => Err(Fault),
+                        false => Ok(()),
+                    }
                 }
 
                 fn latched_entry(trace: &mut Trace) {
@@ -143,8 +152,13 @@ macro_rules! washer {
                 }
 
                 #[effect]
-                fn apply(trace: &mut Trace, effect: &'static str) {
+                fn apply(&self, trace: &mut Trace, effect: &'static str) -> Result<(), Fault> {
                     trace.push(effect);
+
+                    match self.fail_effect {
+                        true => Err(Fault),
+                        false => Ok(()),
+                    }
                 }
             }
         }

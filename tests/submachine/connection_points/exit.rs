@@ -210,6 +210,60 @@ fn a_lid_whose_completion_function_answers_a_choice_with_an_exit_point_leaves_th
     assert_eq!(machine.front.state(), None);
 }
 
+// sotu[verify error.submachine]
+#[test]
+fn a_failure_of_the_lid_in_its_transition_to_an_exit_point_runs_no_continuation() {
+    // A handler, a completion function and a choice select the transition to the
+    // exit point. In the last case the exit behavior fails, and in each other
+    // case the effect fails.
+    let handled = ["up.event", "up.exit", "lid.close"];
+    let completed = [
+        "up.event",
+        "up.exit",
+        "latched.entry",
+        "latched.completion",
+        "latched.exit",
+        "lid.latch",
+    ];
+    let chosen = [
+        "up.event",
+        "up.exit",
+        "sorting.entry",
+        "sorting.completion",
+        "sorting.exit",
+        "lid.sorted",
+        "lid.sort",
+    ];
+    let exited = ["up.event", "up.exit"];
+
+    for (event, fail_exit, expected) in [
+        (Input::Close(Close), false, &handled[..]),
+        (Input::Latch(Latch), false, &completed[..]),
+        (Input::Sort(Sort), false, &chosen[..]),
+        (Input::Close(Close), true, &exited[..]),
+    ] {
+        let mut washer = Washer::default();
+        washer.front.fail_exit = fail_exit;
+        washer.front.fail_effect = !fail_exit;
+        let (mut machine, _) = init(washer);
+
+        run(&mut machine, Input::Order(Order::Fill));
+        let (result, trace) = send(&mut machine, event);
+
+        let Err(Failure::Execution(failed)) = result else {
+            panic!("{result:?}");
+        };
+
+        // The washer has no recovery function, and neither has the lid.
+        assert_eq!(failed.error, Error::Lid(lid::Fault));
+        assert!(!failed.recovered);
+        assert_eq!(trace, expected);
+        assert_eq!(machine.state(), None);
+        assert!(machine.is_poisoned());
+        assert_eq!(machine.front.state(), None);
+    }
+}
+
 #[test]
 fn an_error_of_the_lid_converts_into_the_error_of_the_washer() {
     let (mut machine, _) = init(Washer::default());
