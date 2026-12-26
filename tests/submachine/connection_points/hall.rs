@@ -6,7 +6,8 @@
 //!
 //! ```plain
 //! Hall                                   Door
-//!   Lobby                                  Closed (initial)
+//!   Lobby                                  Front (initial)
+//!                                            Closed (initial)
 //!   Doorway: submachine state of Door      Ajar     (entry point Ajar)
 //!                                          Locked   (entry point Locked)
 //! ```
@@ -42,7 +43,7 @@ macro_rules! hall {
             pub(crate) struct Door;
 
             #[state_machine(
-                initial = State::Closed,
+                initial = Target::from(CompositeState::Front).with("door.initial"),
                 event = event: Input,
                 context = trace: Trace,
                 effect = &'static str,
@@ -51,7 +52,15 @@ macro_rules! hall {
                 derive(Copy, Clone, Eq, PartialEq, Debug),
             )]
             impl Door {
-                #[state(entry = closed_entry, exit = closed_exit)]
+                #[composite_state(
+                    initial = Target::from(State::Closed).with("front.initial"),
+                    entry = front_entry,
+                )]
+                fn front() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[state(parent = front, entry = closed_entry, exit = closed_exit)]
                 $($child)? fn closed(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("closed.event");
 
@@ -80,6 +89,10 @@ macro_rules! hall {
                         Entry::Ajar => Target::state(State::Ajar).with("door.ajar"),
                         Entry::Locked => Target::state(State::Locked).with("door.locked"),
                     }
+                }
+
+                fn front_entry(trace: &mut Trace) {
+                    trace.push("front.entry");
                 }
 
                 fn closed_entry(trace: &mut Trace) {
