@@ -12,12 +12,12 @@ use sotu::Response;
 use sotu::blocking::StateMachine;
 
 use crate::steps_blocking::{init, run, send};
-use child::{Event, State as ChildState};
+use child::{Child, Event, State as ChildState};
 use parent::{Parent, State};
 
 /// Returns a machine whose `DockA` is active, with the child in `Leaf`.
-fn machine_in_dock_a() -> StateMachine<Parent> {
-    let (mut machine, _) = init(Parent::default());
+fn machine_in_dock_a() -> StateMachine<Parent<Child>> {
+    let (mut machine, _) = init(Parent::<Child>::default());
 
     run(&mut machine, Event::ToA);
 
@@ -32,7 +32,7 @@ fn entering_a_submachine_state_runs_its_entry_and_then_the_initial_transition_of
     // The dock refers to a whole machine: its entry comes before the initial
     // transition of the child, and its field holds the leaf of the child. The
     // child is not in a final state, so the dock does not complete.
-    let (mut machine, _) = init(Parent::default());
+    let (mut machine, _) = init(Parent::<Child>::default());
 
     let (result, trace) = send(&mut machine, Event::ToA);
 
@@ -75,7 +75,7 @@ fn the_submachine_state_handles_an_event_that_the_child_leaves_unhandled() {
 fn a_parent_names_the_event_map_of_each_submachine_state() {
     // `MapB` turns `Poke` into `Ping` for the child and back into `Poke` for the
     // dock. It gives `Ping` to the dock and not to the child.
-    let (mut machine, _) = init(Parent::default());
+    let (mut machine, _) = init(Parent::<Child>::default());
 
     run(&mut machine, Event::ToB);
     let (poke, poke_trace) = send(&mut machine, Event::Poke);
@@ -121,7 +121,7 @@ fn a_child_that_reaches_a_final_state_completes_the_submachine_state_in_the_same
 // uml[verify sm.sub.entry-reference-target]
 #[test]
 fn an_entry_point_to_a_state_in_a_composite_state_skips_every_initial_transition() {
-    let (mut machine, _) = init(Parent::default());
+    let (mut machine, _) = init(Parent::<Child>::default());
 
     let (result, trace) = send(&mut machine, Event::ViaA);
 
@@ -175,4 +175,34 @@ fn a_transition_to_an_exit_point_exits_the_child_before_the_submachine_state() {
     );
     assert_eq!(machine.state(), Some(&State::Idle));
     assert_eq!(machine.dock_a.state(), None);
+}
+
+#[test]
+fn entering_the_outer_submachine_state_enters_each_level_in_order() {
+    let (mut machine, _) = init(Parent::<Parent<Child>>::default());
+
+    let (result, trace) = send(&mut machine, Event::ViaA);
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The outer dock enters the inner parent through its entry point, and this
+    // entry point goes to the dock of the inner parent.
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "via_a",
+            "frame.entry",
+            "a.entry",
+            "parent.point",
+            "frame.entry",
+            "a.entry",
+            "child.point",
+            "region.entry",
+            "leaf.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.state(), Some(&State::DockA));
+    assert_eq!(machine.dock_a.dock_a.state(), Some(&ChildState::Leaf));
 }
