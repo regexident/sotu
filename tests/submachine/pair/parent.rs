@@ -12,6 +12,11 @@
 //! `DockA` uses the event map `Probe`, and `DockB` uses the event map `MapB`
 //! of the fixture. The continuation of each dock maps the exit point of the
 //! child to `Idle`.
+//!
+//! The parent is generic over its child, and it can be the child itself. The
+//! type `Parent<Parent<Child>>` has a submachine state inside a submachine
+//! state without a third machine. The entry point `Point::Leaf` of the parent
+//! goes to `DockA` through the same entry point of its child.
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
@@ -29,6 +34,28 @@ pub enum State {
     DockB,
 }
 
+/// What a parent needs of the child of its submachine states. `Child` and
+/// `Parent` implement it.
+pub trait Docked:
+    Behavior<Event = Event, Error = Never, EntryPoint = Point, ExitPoint = Exit>
+{
+    /// Returns the context of a parent as the context of this machine.
+    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace)
+    -> &'a mut Self::Context<'ctx, 'data>;
+}
+
+impl Docked for Child {
+    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {
+        context
+    }
+}
+
+impl<C: Docked> Docked for Parent<C> {
+    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {
+        context
+    }
+}
+
 /// The targets that enter a submachine state without a configuration of its
 /// child.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -44,12 +71,12 @@ pub enum Composite {
 
 /// The data of the parent. It owns one child for each submachine state.
 #[derive(Default)]
-pub struct Parent {
-    pub dock_a: Submachine<Child>,
-    pub dock_b: Submachine<Child>,
+pub struct Parent<C: Docked> {
+    pub dock_a: Submachine<C>,
+    pub dock_b: Submachine<C>,
 }
 
-impl Machine for Parent {
+impl<C: Docked> Machine for Parent<C> {
     type State = State;
     type CompositeState = Composite;
     type Choice = Never;
@@ -59,15 +86,17 @@ impl Machine for Parent {
     type Context<'ctx, 'data: 'ctx> = Trace;
     type Effect = &'static str;
     type Error = Never;
-    type EntryPoint = Never;
-    type ExitPoint = Never;
+    type EntryPoint = Point;
+    type ExitPoint = Exit;
 
     fn initial() -> Target<Self> {
         Target::state(State::Idle)
     }
 
-    fn entry_point(entry_point: Never) -> Target<Self> {
-        match entry_point {}
+    fn entry_point(entry_point: Point) -> Target<Self> {
+        match entry_point {
+            Point::Leaf => Target::submachine(Entry::DockA(Some(Point::Leaf))).with("parent.point"),
+        }
     }
 
     fn choice_parent(choice: &Never) -> Option<Composite> {
@@ -94,7 +123,7 @@ impl Machine for Parent {
     }
 }
 
-impl StateNode<Parent> for State {
+impl<C: Docked> StateNode<Parent<C>> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Idle | Self::DockB => None,
@@ -110,12 +139,12 @@ impl StateNode<Parent> for State {
     }
 }
 
-impl CompositeNode<Parent> for Composite {
+impl<C: Docked> CompositeNode<Parent<C>> for Composite {
     fn parent(self) -> Option<Self> {
         None
     }
 
-    fn initial(self) -> Target<Parent> {
+    fn initial(self) -> Target<Parent<C>> {
         Target::state(State::DockA)
     }
 
@@ -123,7 +152,7 @@ impl CompositeNode<Parent> for Composite {
         None
     }
 
-    fn history_default(self) -> Option<Target<Parent>> {
+    fn history_default(self) -> Option<Target<Parent<C>>> {
         None
     }
 }
@@ -152,35 +181,35 @@ impl EventMap<Event, Event> for MapB {
 
 struct DockA;
 
-impl Binding<Parent> for DockA {
-    type Child = Child;
+impl<C: Docked> Binding<Parent<C>> for DockA {
+    type Child = C;
     type Events = Probe;
 
-    fn submachine(parent: &Parent) -> &Submachine<Child> {
+    fn submachine(parent: &Parent<C>) -> &Submachine<C> {
         &parent.dock_a
     }
 
-    fn submachine_mut(parent: &mut Parent) -> &mut Submachine<Child> {
+    fn submachine_mut(parent: &mut Parent<C>) -> &mut Submachine<C> {
         &mut parent.dock_a
     }
 
-    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {
-        context
+    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut C::Context<'ctx, 'data> {
+        C::context(context)
     }
 
-    fn exit_point(exit_point: Exit) -> Target<Parent> {
+    fn exit_point(exit_point: Exit) -> Target<Parent<C>> {
         match exit_point {
             Exit::Out => Target::state(State::Idle).with("a.out"),
         }
     }
 
-    fn entry(_parent: &mut Parent, context: &mut Trace) -> Result<(), Never> {
+    fn entry(_parent: &mut Parent<C>, context: &mut Trace) -> Result<(), Never> {
         context.push("a.entry");
 
         Ok(())
     }
 
-    fn exit(_parent: &mut Parent, context: &mut Trace) -> Result<(), Never> {
+    fn exit(_parent: &mut Parent<C>, context: &mut Trace) -> Result<(), Never> {
         context.push("a.exit");
 
         Ok(())
@@ -189,23 +218,23 @@ impl Binding<Parent> for DockA {
 
 struct DockB;
 
-impl Binding<Parent> for DockB {
-    type Child = Child;
+impl<C: Docked> Binding<Parent<C>> for DockB {
+    type Child = C;
     type Events = MapB;
 
-    fn submachine(parent: &Parent) -> &Submachine<Child> {
+    fn submachine(parent: &Parent<C>) -> &Submachine<C> {
         &parent.dock_b
     }
 
-    fn submachine_mut(parent: &mut Parent) -> &mut Submachine<Child> {
+    fn submachine_mut(parent: &mut Parent<C>) -> &mut Submachine<C> {
         &mut parent.dock_b
     }
 
-    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {
-        context
+    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut C::Context<'ctx, 'data> {
+        C::context(context)
     }
 
-    fn exit_point(exit_point: Exit) -> Target<Parent> {
+    fn exit_point(exit_point: Exit) -> Target<Parent<C>> {
         match exit_point {
             Exit::Out => Target::state(State::Idle).with("b.out"),
         }
@@ -214,7 +243,7 @@ impl Binding<Parent> for DockB {
 
 // MARK: Behavior
 
-impl Behavior for Parent {
+impl<C: Docked> Behavior for Parent<C> {
     fn state_event(
         &mut self,
         state: &mut State,
