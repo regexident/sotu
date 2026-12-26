@@ -8,6 +8,7 @@
 //! Done (final)
 //!
 //! entry point `Point::Leaf`: Leaf, effect "child.point"
+//! exit point `Exit::Out`
 //! ```
 //!
 //! Every behavior writes its name to the context, so a test reads the whole
@@ -28,6 +29,8 @@ pub enum Event {
     Poke,
     /// `Leaf` goes to `Done`.
     Finish,
+    /// `Leaf` goes to the exit point `Out`.
+    Leave,
     /// `Idle` of the parent goes to `DockA`.
     ToA,
     /// `Idle` of the parent goes to `DockA` through an entry point of the
@@ -55,6 +58,12 @@ pub enum Point {
     Leaf,
 }
 
+/// The exit points of the child.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Exit {
+    Out,
+}
+
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum State {
     Leaf,
@@ -80,7 +89,7 @@ impl Machine for Child {
     type Effect = &'static str;
     type Error = Never;
     type EntryPoint = Point;
-    type ExitPoint = Never;
+    type ExitPoint = Exit;
 
     fn initial() -> Target<Self> {
         Target::composite(Composite::Region).with("child.initial")
@@ -147,6 +156,7 @@ impl Behavior for Child {
 
         Ok(match event {
             Event::Finish => Transition(Target::state(State::Done).with("child.finish")),
+            Event::Leave => Transition(Target::exit(Exit::Out).with("child.out")),
             _ => Unhandled,
         })
     }
