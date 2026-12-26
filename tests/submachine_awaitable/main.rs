@@ -14,6 +14,9 @@
 mod awaitable_child;
 mod awaitable_levels;
 mod blocking_levels;
+
+/// Support that makes behaviors suspend and polls a future by hand.
+#[path = "../submachine/pending.rs"]
 mod pending;
 
 /// The blocking child of the blocking fixture. The awaitable child shares its
