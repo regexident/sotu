@@ -293,6 +293,9 @@ macro_rules! docks {
                         Input::Command(Command::EnterA) => {
                             Transition(State::dock_a()).with("entry_a")
                         }
+                        Input::Command(Command::EnterB) => {
+                            Transition(State::dock_b()).with("entry_b")
+                        }
                         Input::Command(Command::ToGroupHistory) => {
                             Transition(Target::history(CompositeState::Group)).with("to_group")
                         }
