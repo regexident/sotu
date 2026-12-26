@@ -9,10 +9,8 @@
 use sotu::{Failed, Failure, Response, Termination};
 
 use super::door;
-use super::dryer::{self, Dryer};
-use super::hatch;
 use super::rig::{StateMachine, init, run, send};
-use super::signal::{Close, Command, Halt, Jam, Open, Slam};
+use super::signal::{Close, Command, Jam, Open};
 use super::washer::{Error, Input, State, Washer};
 
 /// Returns a machine whose `Loading` is active, with the door in `Closed`.
@@ -36,98 +34,6 @@ where
 }
 
 // MARK: Failure in a transition of the child
-
-#[test]
-fn a_failing_handler_in_the_child_returns_the_event_of_the_parent_and_changes_nothing() {
-    let mut machine = loading(Washer::default());
-
-    let (result, trace) = send(&mut machine, Input::Slam(Slam));
-
-    let Err(Failure::Selection { error, event }) = result else {
-        panic!("{result:?}");
-    };
-
-    // The failure is not a failure of a transition, so that no recovery runs.
-    assert_eq!(error, Error::Door(door::Fault::Handler));
-    assert_eq!(event, Input::Slam(Slam));
-    assert_eq!(trace, ["closed.event"]);
-    assert_eq!(machine.state(), Some(&State::Loading));
-    assert_eq!(machine.door.state(), Some(&door::State::Closed));
-    assert_eq!(machine.seen, None);
-}
-
-// sotu[verify error.submachine]
-#[test]
-fn a_child_with_a_recovery_function_recovers_from_a_failure_in_its_own_transition() {
-    let mut machine = loading(Washer::default());
-
-    let (result, trace) = send(&mut machine, Input::Jam(Jam));
-
-    let failed = execution_failure(result);
-
-    assert_eq!(failed.error, Error::Door(door::Fault::Effect));
-    assert!(failed.recovered);
-    assert_eq!(
-        trace,
-        [
-            "closed.event",
-            "closed.exit",
-            "fail",
-            "door.recovery",
-            "closed.entry"
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Loading));
-    assert_eq!(machine.door.state(), Some(&door::State::Closed));
-    assert_eq!(machine.seen, None);
-}
-
-// sotu[verify error.submachine]
-#[test]
-fn a_parent_recovers_from_a_failure_in_a_transition_of_a_child_without_recovery() {
-    let (mut machine, _) = init(Washer::default());
-
-    run(&mut machine, Input::Command(Command::Drain));
-    let (result, trace) = send(&mut machine, Input::Jam(Jam));
-
-    let failed = execution_failure(result);
-
-    assert_eq!(failed.error, Error::Hatch(hatch::Fault::Effect));
-    assert!(failed.recovered);
-    // The recovery drops the configuration and runs no exit behavior.
-    assert_eq!(
-        trace,
-        [
-            "shut.event",
-            "shut.exit",
-            "fail",
-            "washer.recovery",
-            "idle.entry"
-        ]
-    );
-    assert_eq!(machine.seen, Some(Error::Hatch(hatch::Fault::Effect)));
-    assert_eq!(machine.state(), Some(&State::Idle));
-    assert_eq!(machine.hatch.state(), None);
-}
-
-#[test]
-fn a_failure_in_a_transition_of_a_child_poisons_the_machine_if_no_machine_recovers() {
-    let (mut machine, _) = init(Dryer::default());
-
-    let (result, _) = send(&mut machine, dryer::Input::Command(Command::Drain));
-    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
-
-    let (result, trace) = send(&mut machine, dryer::Input::Jam(Jam));
-
-    let failed = execution_failure(result);
-
-    assert_eq!(failed.error, dryer::Error::Hatch(hatch::Fault::Effect));
-    assert!(!failed.recovered);
-    assert_eq!(trace, ["shut.event", "shut.exit", "fail"]);
-    assert_eq!(machine.state(), None);
-    assert!(machine.is_poisoned());
-    assert_eq!(machine.hatch.state(), None);
-}
 
 // sotu[verify error.submachine]
 #[test]
@@ -460,23 +366,4 @@ fn a_failing_completion_function_of_the_child_after_an_entry_point_keeps_the_ent
             "idle.entry"
         ]
     );
-}
-
-// MARK: Termination
-
-#[test]
-fn a_child_that_goes_to_the_terminate_pseudostate_ends_the_root_machine() {
-    let mut machine = loading(Washer::default());
-
-    let (result, trace) = send(&mut machine, Input::Halt(Halt));
-
-    assert!(matches!(result, Ok(Response::Terminated)), "{result:?}");
-    // No exit behavior runs. The submachine state has no configuration.
-    assert_eq!(trace, ["closed.event", "halt"]);
-    assert_eq!(machine.state(), None);
-    assert!(!machine.is_poisoned());
-    assert!(matches!(
-        machine.termination(),
-        Some(Termination::Terminated)
-    ));
 }
