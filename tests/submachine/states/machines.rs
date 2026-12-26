@@ -74,6 +74,8 @@ macro_rules! machines {
                 Load,
                 /// Enters `Loading` with the target of its function.
                 Fill,
+                /// Enters `Loading` through an entry point of the door.
+                Reload,
                 /// Enters the submachine state that runs a hatch.
                 Drain,
                 /// Leaves a submachine state.
@@ -135,6 +137,8 @@ macro_rules! machines {
             pub(crate) enum Entry {
                 /// Goes to `Opened` with an effect that fails.
                 Broken,
+                /// Goes to `Closed`.
+                Shut,
             }
 
             /// A door. Its fields select what its functions do. The completion
@@ -210,6 +214,7 @@ macro_rules! machines {
                 fn enter(entry: Entry) -> Target<Self> {
                     match entry {
                         Entry::Broken => Target::state(State::Opened).with("fail"),
+                        Entry::Shut => Target::state(State::Closed).with("door.shut"),
                     }
                 }
 
@@ -429,6 +434,9 @@ macro_rules! machines {
                             Transition(State::Loading.into()).with("load")
                         }
                         Input::Command(Command::Fill) => Transition(State::loading()).with("fill"),
+                        Input::Command(Command::Reload) => {
+                            Transition(State::loading_via(door::Entry::Shut)).with("reload")
+                        }
                         Input::Command(Command::Drain) => {
                             Transition(State::draining()).with("drain")
                         }
