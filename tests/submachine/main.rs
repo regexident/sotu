@@ -119,6 +119,11 @@ mod awaitable_parent_with_blocking_children {
 #[path = "."]
 mod awaitable_parent_with_awaitable_children {
     combination!("rig_awaitable.rs", async; async);
+
+    // Only the functions of an awaitable child suspend inside the child, so
+    // only this combination can drop a step inside a behavior of the child.
+    #[path = "states/dropped.rs"]
+    mod dropped;
 }
 
 mod child;
