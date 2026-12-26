@@ -6,15 +6,17 @@
 //! Frame
 //!   DockA (submachine state of Child)
 //! Idle
+//! DockB (submachine state of Child)
 //! ```
 //!
-//! `DockA` uses the event map `Probe`.
+//! `DockA` uses the event map `Probe`, and `DockB` uses the event map `MapB`
+//! of the fixture.
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
 use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
-use sotu::{CompositeNode, HistoryKind, Probe, StateKind, StateNode, Submachine};
+use sotu::{CompositeNode, EventMap, HistoryKind, Probe, StateKind, StateNode, Submachine};
 
 use super::child::{Child, Event};
 use crate::Trace;
@@ -23,6 +25,7 @@ use crate::Trace;
 pub enum State {
     Idle,
     DockA,
+    DockB,
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -34,6 +37,7 @@ pub enum Composite {
 #[derive(Default)]
 pub struct Parent {
     pub dock_a: Submachine<Child>,
+    pub dock_b: Submachine<Child>,
 }
 
 impl Machine for Parent {
@@ -64,19 +68,21 @@ impl Machine for Parent {
     fn discard_submachine(&mut self, state: &State) {
         match state {
             State::DockA => self.dock_a.discard(),
+            State::DockB => self.dock_b.discard(),
             State::Idle => {}
         }
     }
 
     fn reset_submachines(&mut self) {
         Submachine::reset(&mut self.dock_a);
+        Submachine::reset(&mut self.dock_b);
     }
 }
 
 impl StateNode<Parent> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
-            Self::Idle => None,
+            Self::Idle | Self::DockB => None,
             Self::DockA => Some(Composite::Frame),
         }
     }
@@ -84,7 +90,7 @@ impl StateNode<Parent> for State {
     fn kind(&self) -> StateKind {
         match self {
             Self::Idle => StateKind::Simple,
-            Self::DockA => StateKind::Submachine,
+            Self::DockA | Self::DockB => StateKind::Submachine,
         }
     }
 }
@@ -108,6 +114,26 @@ impl CompositeNode<Parent> for Composite {
 }
 
 // MARK: Bindings
+
+/// The event map of `DockB`, which a parent writes in place of `Probe`. The
+/// child receives `Ping` for `Poke`, and no other event.
+struct MapB;
+
+impl EventMap<Event, Event> for MapB {
+    fn project(event: Event) -> Result<Event, Event> {
+        match event {
+            Event::Poke => Ok(Event::Ping),
+            event => Err(event),
+        }
+    }
+
+    fn embed(event: Event) -> Event {
+        match event {
+            Event::Ping => Event::Poke,
+            event => event,
+        }
+    }
+}
 
 struct DockA;
 
@@ -140,6 +166,25 @@ impl Binding<Parent> for DockA {
     }
 }
 
+struct DockB;
+
+impl Binding<Parent> for DockB {
+    type Child = Child;
+    type Events = MapB;
+
+    fn submachine(parent: &Parent) -> &Submachine<Child> {
+        &parent.dock_b
+    }
+
+    fn submachine_mut(parent: &mut Parent) -> &mut Submachine<Child> {
+        &mut parent.dock_b
+    }
+
+    fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace) -> &'a mut Trace {
+        context
+    }
+}
+
 // MARK: Behavior
 
 impl Behavior for Parent {
@@ -155,7 +200,8 @@ impl Behavior for Parent {
 
                 match event {
                     Event::ToA => Transition(Target::state(State::DockA).with("to_a")),
-                    Event::Ping => Unhandled,
+                    Event::ToB => Transition(Target::state(State::DockB).with("to_b")),
+                    Event::Ping | Event::Poke => Unhandled,
                 }
             }
             State::DockA => {
@@ -163,9 +209,26 @@ impl Behavior for Parent {
 
                 match event {
                     Event::Ping => Handled,
-                    Event::ToA => Unhandled,
+                    Event::Poke | Event::ToA | Event::ToB => Unhandled,
                 }
             }
+            State::DockB => match event {
+                Event::Ping => {
+                    context.push("b.ping");
+
+                    Handled
+                }
+                Event::Poke => {
+                    context.push("b.poke");
+
+                    Handled
+                }
+                Event::ToA | Event::ToB => {
+                    context.push("b.event");
+
+                    Unhandled
+                }
+            },
         })
     }
 
@@ -220,6 +283,7 @@ impl Behavior for Parent {
     ) -> Result<Dispatched<Self>, DispatchFailure<Self>> {
         match state {
             State::DockA => blocking::dispatch::<DockA, _>(self, event, context),
+            State::DockB => blocking::dispatch::<DockB, _>(self, event, context),
             State::Idle => Ok(Dispatched::Unhandled(event)),
         }
     }
@@ -233,6 +297,9 @@ impl Behavior for Parent {
             Entrance::State(State::DockA) => {
                 blocking::enter::<DockA, _>(self, State::DockA, None, context)
             }
+            Entrance::State(State::DockB) => {
+                blocking::enter::<DockB, _>(self, State::DockB, None, context)
+            }
             Entrance::State(state @ State::Idle) => Ok(Entered::State(state)),
         }
     }
@@ -240,6 +307,7 @@ impl Behavior for Parent {
     fn submachine_exit(&mut self, state: &State, context: &mut Trace) -> Result<(), Never> {
         match state {
             State::DockA => blocking::exit::<DockA, _>(self, context),
+            State::DockB => blocking::exit::<DockB, _>(self, context),
             State::Idle => Ok(()),
         }
     }
@@ -247,6 +315,7 @@ impl Behavior for Parent {
     fn submachine_completed(&self, state: &State) -> bool {
         match state {
             State::DockA => blocking::completed::<DockA, Self>(self),
+            State::DockB => blocking::completed::<DockB, Self>(self),
             State::Idle => false,
         }
     }
