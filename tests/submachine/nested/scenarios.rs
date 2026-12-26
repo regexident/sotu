@@ -2,9 +2,8 @@
 //!
 //! Each of the three machines has an error type of its own. Each test asserts
 //! the complete trace, the result of the step and the configuration, with
-//! literal values. The blocking and the awaitable fixture include this file.
-//! The module that includes it defines the types of the machines and the
-//! functions `started`, `started_with` and `send`.
+//! literal values. The module that includes this file defines the types of the
+//! machines and the functions `started`, `started_with` and `send`.
 
 use sotu::{Failed, Failure, Response};
 

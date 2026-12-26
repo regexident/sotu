@@ -24,9 +24,9 @@ impl Future for Suspend {
     }
 }
 
-/// Returns a future that suspends once. Each behavior of the fixtures writes
-/// its trace entries and then awaits it, so a call is in the trace from the
-/// moment it starts and suspends once after that.
+/// Returns a future that suspends once. A function of an awaitable test machine
+/// writes its trace entries, if it has any, and then awaits the future. A call
+/// is therefore in the trace before it suspends.
 pub fn suspend() -> Suspend {
     Suspend { suspended: false }
 }
