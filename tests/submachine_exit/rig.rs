@@ -1,8 +1,7 @@
 //! The wrappers of the root machine as plain functions.
 //!
 //! The scenario files call a step as a function that returns the result and the
-//! trace. The scenario files of the awaitable parent use functions with the same
-//! names and results.
+//! trace.
 
 use sotu::blocking::{StateMachine, Uninitialized};
 use sotu::{Failure, Response};
