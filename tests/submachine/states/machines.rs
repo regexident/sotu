@@ -1,16 +1,17 @@
 //! The washer, the dryer and their children, written with the attributes of
 //! the crate.
 //!
-//! A laundry runs a washer in its submachine state `Washing`. A washer runs a
-//! door in its submachine state `Loading` and a hatch in its submachine state
-//! `Draining`. A dryer runs a hatch in its submachine state
-//! `Venting` and has no recovery function. The door has an exit point, and the
-//! continuation of `Loading` maps it to `Idle`.
+//! A laundry runs a washer in its submachine state `Washing` and a dryer in its
+//! submachine state `Drying`. A washer runs a door in its submachine state
+//! `Loading` and a hatch in its submachine state `Draining`. A dryer runs a
+//! hatch in its submachine state `Venting` and has no recovery function. The
+//! door has an exit point, and the continuation of `Loading` maps it to `Idle`.
 //!
 //! ```plain
-//! Laundry
+//! Laundry (recovery)
 //!   Cellar (composite, handles no event)
 //!     Washing (initial): submachine state of Washer
+//!   Drying: submachine state of Dryer
 //!   Resting
 //!
 //! Washer (recovery)                      Dryer (no recovery)
@@ -144,6 +145,8 @@ macro_rules! machines {
                 pub(crate) leaves: bool,
                 pub(crate) jams: bool,
                 pub(crate) recovery: Recovery,
+                /// The error that the recovery function received last.
+                pub(crate) seen: Option<Fault>,
             }
 
             #[state_machine(
@@ -255,8 +258,9 @@ macro_rules! machines {
                     }
                 }
 
-                fn recover(&self, trace: &mut Trace, _fault: &Fault) -> Target<Self> {
+                fn recover(&mut self, trace: &mut Trace, fault: &Fault) -> Target<Self> {
                     trace.push("door.recovery");
+                    self.seen = Some(*fault);
 
                     match self.recovery {
                         Recovery::Closed => State::Closed.into(),
@@ -546,15 +550,18 @@ macro_rules! machines {
             }
         }
 
-        /// A parent that runs a washer in a submachine state, so that its events
-        /// cross two boundaries.
+        /// A parent with a recovery function that runs a washer and a dryer in
+        /// submachine states, so that its events and failures cross two
+        /// boundaries.
         pub(crate) mod laundry {
             use sotu::prelude::*;
 
+            use super::dryer::{self, Dryer};
             use super::signal::{Close, Command, Halt, Jam, Open, Seal, Slam, Trace};
             use super::washer::{self, Washer};
 
-            /// The events of the laundry: the events of the washer.
+            /// The events of the laundry: the events of the washer and of the
+            /// dryer.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Command(Command),
@@ -566,10 +573,11 @@ macro_rules! machines {
                 Halt(Halt),
             }
 
-            /// The error of the laundry. It holds the error of the washer.
+            /// The error of the laundry. It holds the error of a child.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Error {
                 Washer(washer::Error),
+                Dryer(dryer::Error),
             }
 
             impl From<washer::Error> for Error {
@@ -578,10 +586,19 @@ macro_rules! machines {
                 }
             }
 
-            /// A laundry that owns a washer.
+            impl From<dryer::Error> for Error {
+                fn from(error: dryer::Error) -> Self {
+                    Self::Dryer(error)
+                }
+            }
+
+            /// A laundry that owns a washer and a dryer.
             #[derive(Default, Debug)]
             pub(crate) struct Laundry {
                 pub(crate) washer: sotu::Submachine<Washer>,
+                pub(crate) dryer: sotu::Submachine<Dryer>,
+                /// The error that the recovery function received last.
+                pub(crate) seen: Option<Error>,
             }
 
             #[state_machine(
@@ -590,6 +607,7 @@ macro_rules! machines {
                 context = trace: Trace,
                 effect = &'static str,
                 error = Error,
+                recovery = recover,
                 visibility = pub(crate),
                 derive(Clone, Eq, PartialEq, Debug),
             )]
@@ -612,16 +630,28 @@ macro_rules! machines {
                     trace.push("washing.event");
 
                     match event {
-                        Input::Command(Command::Drain) => {
+                        Input::Command(Command::Drain | Command::Stop) => {
                             Transition(State::Resting.into()).with("rest")
                         }
                         _ => Unhandled,
                     }
                 }
 
-                #[state(entry = resting_entry)]
-                fn resting() -> Outcome<Self> {
+                #[submachine_state(machine = Dryer, field = dryer)]
+                fn drying() -> Outcome<Self> {
                     Unhandled
+                }
+
+                #[state(entry = resting_entry)]
+                $($parent)? fn resting(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("resting.event");
+
+                    match event {
+                        Input::Command(Command::Drain) => {
+                            Transition(State::drying()).with("dry")
+                        }
+                        _ => Unhandled,
+                    }
                 }
 
                 fn cellar_entry(trace: &mut Trace) {
@@ -647,6 +677,13 @@ macro_rules! machines {
                 #[effect]
                 fn apply(trace: &mut Trace, effect: &'static str) {
                     trace.push(effect);
+                }
+
+                fn recover(&mut self, trace: &mut Trace, error: &Error) -> Target<Self> {
+                    trace.push("laundry.recovery");
+                    self.seen = Some(*error);
+
+                    State::Resting.into()
                 }
             }
         }

@@ -3,15 +3,18 @@
 //!
 //! The outer submachine state is in a composite state. An event goes down one
 //! level at a time and comes back up if no state of a lower level handles it.
-//! The scenarios run in each combination of modes, with the same steps and the
-//! same expected traces.
+//! The innermost machine that selected a failing transition and has a recovery
+//! function recovers. The scenarios run in each combination of modes, with the
+//! same steps and the same expected traces.
 
-use sotu::{Response, Termination};
+use sotu::{Failure, Response, Termination};
 
 use super::door;
-use super::laundry::{Input, Laundry, State};
+use super::dryer;
+use super::hatch;
+use super::laundry::{Error, Input, Laundry, State};
 use super::rig::{StateMachine, init, run, send};
-use super::signal::{Command, Halt, Open};
+use super::signal::{Command, Halt, Jam, Open};
 use super::washer;
 
 /// Returns a laundry whose washer has entered `Loading`.
@@ -111,4 +114,128 @@ fn a_transition_out_of_the_outer_submachine_state_exits_each_level_innermost_fir
     );
     assert_eq!(machine.state(), Some(&State::Resting));
     assert_eq!(machine.washer.state(), None);
+}
+
+// MARK: Recovery at each level
+
+// sotu[verify error.submachine]
+#[test]
+fn the_innermost_of_three_machines_recovers_from_a_failure_in_its_own_transition() {
+    let mut machine = laundry_in_loading(Laundry::default());
+
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    // The error crosses two boundaries, and the recovery functions of the washer
+    // and of the laundry do not run.
+    assert_eq!(
+        failed.error,
+        Error::Washer(washer::Error::Door(door::Fault::Effect))
+    );
+    assert!(failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "closed.event",
+            "closed.exit",
+            "fail",
+            "door.recovery",
+            "closed.entry"
+        ]
+    );
+    assert_eq!(machine.washer.state(), Some(&washer::State::Loading));
+    assert_eq!(machine.washer.door.state(), Some(&door::State::Closed));
+    // The door receives the error in its own type.
+    assert_eq!(machine.washer.door.seen, Some(door::Fault::Effect));
+    assert_eq!(machine.washer.seen, None);
+    assert_eq!(machine.seen, None);
+    assert_eq!(machine.state(), Some(&State::Washing));
+
+    // The submachine state of the washer is still active.
+    let next = run(&mut machine, Input::Command(Command::Rinse));
+
+    assert_eq!(next, ["loading.event"]);
+}
+
+// sotu[verify error.submachine]
+#[test]
+fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function() {
+    let (mut machine, _) = init(Laundry::default());
+
+    run(&mut machine, Input::Command(Command::Drain));
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    let hatch_fault = washer::Error::Hatch(hatch::Fault::Effect);
+
+    assert_eq!(failed.error, Error::Washer(hatch_fault));
+    assert!(failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "shut.event",
+            "shut.exit",
+            "fail",
+            "washer.recovery",
+            "idle.entry"
+        ]
+    );
+    assert_eq!(machine.washer.seen, Some(hatch_fault));
+    assert_eq!(machine.seen, None);
+    assert_eq!(machine.state(), Some(&State::Washing));
+    assert_eq!(machine.washer.state(), Some(&washer::State::Idle));
+    assert_eq!(machine.washer.hatch.state(), None);
+
+    // The submachine state of the laundry is still active. Its handler and the
+    // handler of its composite state see an event that the washer does not
+    // handle.
+    let (next, next_trace) = send(&mut machine, Input::Command(Command::Rinse));
+
+    assert!(matches!(next, Ok(Response::Discarded)), "{next:?}");
+    assert_eq!(next_trace, ["idle.event", "washing.event", "cellar.event"]);
+}
+
+// sotu[verify error.submachine]
+#[test]
+fn the_outer_machine_recovers_if_no_lower_machine_has_a_recovery_function() {
+    let (mut machine, _) = init(Laundry::default());
+
+    run(&mut machine, Input::Command(Command::Stop));
+    run(&mut machine, Input::Command(Command::Drain));
+    run(&mut machine, Input::Command(Command::Drain));
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    let dryer_fault = Error::Dryer(dryer::Error::Hatch(hatch::Fault::Effect));
+
+    assert_eq!(failed.error, dryer_fault);
+    assert!(failed.recovered);
+    // The recovery drops the configuration of the dryer and of its hatch.
+    assert_eq!(
+        trace,
+        [
+            "shut.event",
+            "shut.exit",
+            "fail",
+            "laundry.recovery",
+            "resting.entry"
+        ]
+    );
+    assert_eq!(machine.seen, Some(dryer_fault));
+    assert_eq!(machine.state(), Some(&State::Resting));
+    assert_eq!(machine.dryer.state(), None);
+
+    let (next, next_trace) = send(&mut machine, Input::Command(Command::Rinse));
+
+    assert!(matches!(next, Ok(Response::Discarded)), "{next:?}");
+    assert_eq!(next_trace, ["resting.event"]);
 }
