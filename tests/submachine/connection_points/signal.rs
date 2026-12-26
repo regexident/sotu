@@ -16,8 +16,20 @@ pub(crate) enum Command {
     EnterAjar,
     /// Enters the doorway through the entry point `Locked` of its door.
     EnterLocked,
+    /// Enters the doorway through the entry point of its door that the value
+    /// names.
+    EnterAt(Point),
     /// Leaves the doorway.
     Leave,
+}
+
+/// The entry points of a door that the command `EnterAt` names.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) enum Point {
+    /// Goes to a state in a composite state of the door.
+    Latch,
+    /// Goes to the history of the composite state.
+    Recall,
 }
 
 /// Closes a lid.

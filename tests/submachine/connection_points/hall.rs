@@ -1,8 +1,8 @@
 //! The machines of the entry points.
 //!
-//! A hall runs a door in its submachine state `Doorway`. The door has two entry
-//! points. The hall can enter the doorway through the default entry of the door
-//! or through each entry point.
+//! A hall runs a door in its submachine state `Doorway`. The door has several
+//! entry points. The hall can enter the doorway through the default entry of the
+//! door or through each entry point.
 //!
 //! ```plain
 //! Hall                                   Door
@@ -10,7 +10,12 @@
 //!                                            Closed (initial)
 //!   Doorway: submachine state of Door      Ajar     (entry point Ajar)
 //!                                          Locked   (entry point Locked)
+//!                                          Frame (shallow history)
+//!                                            Hinge (initial and default)
+//!                                            Latch  (entry point Latch)
 //! ```
+//!
+//! The entry point `Recall` of the door goes to the history of `Frame`.
 //!
 //! The macro `hall!` writes the machines of one combination of modes. A
 //! function of the hall or of the door is `async` if the tokens before the
@@ -19,7 +24,7 @@
 
 macro_rules! hall {
     ($($parent:ident)?; $($child:ident)?) => {
-        /// A child with two entry points.
+        /// A child with entry points to states and to a composite state history.
         pub(crate) mod door {
             use sotu::prelude::*;
 
@@ -36,6 +41,8 @@ macro_rules! hall {
             pub(crate) enum Entry {
                 Ajar,
                 Locked,
+                Latch,
+                Recall,
             }
 
             /// A door.
@@ -83,12 +90,56 @@ macro_rules! hall {
                     Unhandled
                 }
 
+                #[composite_state(
+                    initial = Target::from(State::Hinge).with("frame.initial"),
+                    history = shallow(Target::from(State::Hinge).with("frame.default")),
+                    entry = frame_entry,
+                    exit = frame_exit,
+                )]
+                fn frame() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[state(parent = frame, entry = hinge_entry)]
+                fn hinge() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                #[state(parent = frame, entry = latch_entry, exit = latch_exit)]
+                fn latch() -> Outcome<Self> {
+                    Unhandled
+                }
+
                 #[entry_point]
                 fn enter(entry: Entry) -> Target<Self> {
                     match entry {
                         Entry::Ajar => Target::state(State::Ajar).with("door.ajar"),
                         Entry::Locked => Target::state(State::Locked).with("door.locked"),
+                        Entry::Latch => Target::state(State::Latch).with("door.latch"),
+                        Entry::Recall => {
+                            Target::history(CompositeState::Frame).with("door.recall")
+                        }
                     }
+                }
+
+                fn frame_entry(trace: &mut Trace) {
+                    trace.push("frame.entry");
+                }
+
+                fn frame_exit(trace: &mut Trace) {
+                    trace.push("frame.exit");
+                }
+
+                fn hinge_entry(trace: &mut Trace) {
+                    trace.push("hinge.entry");
+                }
+
+                fn latch_entry(trace: &mut Trace) {
+                    trace.push("latch.entry");
+                }
+
+                fn latch_exit(trace: &mut Trace) {
+                    trace.push("latch.exit");
                 }
 
                 fn front_entry(trace: &mut Trace) {
@@ -127,7 +178,7 @@ macro_rules! hall {
             use sotu::prelude::*;
 
             use super::door::{self, Door};
-            use crate::signal::{Command, Knock, Trace};
+            use crate::signal::{Command, Knock, Point, Trace};
 
             /// The events of the hall: its own commands and the events of the
             /// door.
@@ -166,6 +217,14 @@ macro_rules! hall {
                         Input::Command(Command::EnterLocked) => {
                             Transition(State::doorway_via(door::Entry::Locked))
                                 .with("enter.locked")
+                        }
+                        Input::Command(Command::EnterAt(point)) => {
+                            let entry = match point {
+                                Point::Latch => door::Entry::Latch,
+                                Point::Recall => door::Entry::Recall,
+                            };
+
+                            Transition(State::doorway_via(entry)).with("enter.at")
                         }
                         _ => Unhandled,
                     }
