@@ -72,6 +72,7 @@ macro_rules! combination {
             pier!($($parent)?; $($child)?);
             tower!($($parent)?; $($child)?);
 
+            mod continuation;
             mod entry;
             mod exit;
             mod history;
