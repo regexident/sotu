@@ -265,6 +265,31 @@ fn a_failure_of_the_lid_in_its_transition_to_an_exit_point_runs_no_continuation(
 }
 
 #[test]
+fn a_failing_exit_behavior_of_the_submachine_state_before_a_state_target_fails_the_transition() {
+    let washer = Washer {
+        fail_exit: true,
+        ..Washer::default()
+    };
+    let (mut machine, _) = init(washer);
+
+    run(&mut machine, Input::Order(Order::Fill));
+    let (result, trace) = send(&mut machine, Input::Close(Close));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    // The exit point `Closed` maps to the state `Washing`. Neither the effect of
+    // the continuation nor the entry of `Washing` runs.
+    assert_eq!(failed.error, Error::Exit);
+    assert!(!failed.recovered);
+    assert_eq!(trace, ["up.event", "up.exit", "lid.close", "filling.exit"]);
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
+    assert_eq!(machine.front.state(), None);
+}
+
+#[test]
 fn an_error_of_the_lid_converts_into_the_error_of_the_washer() {
     let (mut machine, _) = init(Washer::default());
 
