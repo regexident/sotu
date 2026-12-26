@@ -14,7 +14,7 @@ mod awaitable_inner;
 mod awaitable_middle;
 
 /// Support that makes behaviors suspend and polls a future by hand.
-#[path = "../submachine_awaitable/pending.rs"]
+#[path = "../submachine/pending.rs"]
 mod pending;
 
 /// The blocking grandchild of the blocking fixture. The awaitable grandchild

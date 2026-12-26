@@ -17,7 +17,7 @@
 mod awaitable_leaver;
 
 /// Support that makes behaviors suspend and polls a future by hand.
-#[path = "../submachine_awaitable/pending.rs"]
+#[path = "../submachine/pending.rs"]
 mod pending;
 
 /// The blocking child of the blocking fixture. The awaitable child shares its
