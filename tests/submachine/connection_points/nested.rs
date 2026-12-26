@@ -41,8 +41,10 @@ fn an_entry_point_of_the_shaft_enters_the_cell_through_its_own_entry_point() {
         [
             "idle.event",
             "enter.low",
+            "base.entry",
             "hold.entry",
             "shaft.low",
+            "well.entry",
             "slot.entry",
             "cell.deep",
             "deep.entry",
@@ -76,13 +78,17 @@ fn an_exit_point_of_the_cell_runs_the_exits_and_the_effects_from_the_inside_to_t
             "deep.exit",
             "cell.press",
             "slot.exit",
+            "well.exit",
             "shaft.up",
             "hold.exit",
+            "base.exit",
             "tower.done",
             "done.entry",
         ]
     );
     assert_eq!(machine.state(), Some(&State::Done));
+    assert_eq!(machine.shaft.state(), None);
+    assert_eq!(machine.shaft.cell.state(), None);
 }
 
 // sotu[verify submachine.continuation]
@@ -109,8 +115,10 @@ fn a_completion_exit_point_of_the_cell_runs_the_exits_and_the_effects_from_the_i
             "locked.exit",
             "cell.lock",
             "slot.exit",
+            "well.exit",
             "shaft.up",
             "hold.exit",
+            "base.exit",
             "tower.done",
             "done.entry",
         ]
@@ -129,8 +137,11 @@ fn a_shaft_that_the_tower_entered_by_default_reaches_the_cell_and_leaves_through
 
     // The shaft starts at its initial state. It enters the cell through the
     // default entry of the cell, so that the cell starts at its initial state.
-    assert_eq!(entered, ["idle.event", "enter", "hold.entry"]);
-    assert_eq!(descend, ["rest.event", "shaft.descend", "slot.entry"]);
+    assert_eq!(entered, ["idle.event", "enter", "base.entry", "hold.entry"]);
+    assert_eq!(
+        descend,
+        ["rest.event", "shaft.descend", "well.entry", "slot.entry"]
+    );
     assert_holding(
         machine.state(),
         machine.shaft.state(),
@@ -147,8 +158,10 @@ fn a_shaft_that_the_tower_entered_by_default_reaches_the_cell_and_leaves_through
             "start.event",
             "cell.start.press",
             "slot.exit",
+            "well.exit",
             "shaft.up",
             "hold.exit",
+            "base.exit",
             "tower.done",
             "done.entry",
         ]

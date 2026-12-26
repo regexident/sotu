@@ -9,6 +9,11 @@
 //! the cell to the exit point `Up` of the shaft. The continuation of `Hold` maps
 //! `Up` to `Done`.
 //!
+//! A composite state contains each of these submachine states: `Base` contains
+//! `Hold` in the tower, and `Well` contains `Slot` in the shaft. A transition to
+//! an exit point leaves the composite state, and the terminate pseudostate does
+//! not.
+//!
 //! The macro `tower!` writes the machines of one combination of modes, as the
 //! macro `washer!` does.
 
@@ -195,9 +200,15 @@ macro_rules! tower {
                     }
                 }
 
+                #[composite_state(initial = State::slot(), entry = well_entry, exit = well_exit)]
+                fn well() -> Outcome<Self> {
+                    Unhandled
+                }
+
                 #[submachine_state(
                     machine = Cell,
                     field = cell,
+                    parent = well,
                     entry = slot_entry,
                     exit = slot_exit,
                     exit_point = pass,
@@ -217,6 +228,14 @@ macro_rules! tower {
                     match point {
                         cell::Exit::Out => Target::exit(Exit::Up).with("shaft.up"),
                     }
+                }
+
+                fn well_entry(trace: &mut Trace) {
+                    trace.push("well.entry");
+                }
+
+                fn well_exit(trace: &mut Trace) {
+                    trace.push("well.exit");
                 }
 
                 fn slot_entry(trace: &mut Trace) {
@@ -292,9 +311,15 @@ macro_rules! tower {
                     }
                 }
 
+                #[composite_state(initial = State::hold(), entry = base_entry, exit = base_exit)]
+                fn base() -> Outcome<Self> {
+                    Unhandled
+                }
+
                 #[submachine_state(
                     machine = Shaft,
                     field = shaft,
+                    parent = base,
                     entry = hold_entry,
                     exit = hold_exit,
                     exit_point = drop,
@@ -312,6 +337,14 @@ macro_rules! tower {
                     match point {
                         shaft::Exit::Up => Target::state(State::Done).with("tower.done"),
                     }
+                }
+
+                fn base_entry(trace: &mut Trace) {
+                    trace.push("base.entry");
+                }
+
+                fn base_exit(trace: &mut Trace) {
+                    trace.push("base.exit");
                 }
 
                 fn hold_entry(trace: &mut Trace) {
