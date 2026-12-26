@@ -4,7 +4,7 @@
 //! The scenarios run in each combination of modes, with the same steps and the
 //! same expected traces.
 
-use sotu::{Failure, Response};
+use sotu::{Failure, Response, Termination};
 
 use super::cell;
 use super::rig::{init, run, send};
@@ -193,4 +193,77 @@ fn an_error_of_the_cell_converts_into_the_error_of_each_machine_above_it() {
         machine.shaft.cell.state(),
         cell::State::Deep,
     );
+}
+
+// MARK: Terminate after an exit point
+
+// uml[verify sm.pseudo.terminate-ends-machine]
+// sotu[verify submachine.exit-terminate]
+#[test]
+fn a_continuation_of_the_shaft_that_terminates_exits_no_state_of_the_tower() {
+    let mut tower = Tower::default();
+    tower.shaft.cell.exit = cell::Exit::Halt;
+    let (mut machine, _) = init(tower);
+
+    run(&mut machine, Input::Task(Task::EnterLow));
+    let (result, trace) = send(&mut machine, Input::Press(Press));
+
+    assert!(matches!(result, Ok(Response::Terminated)), "{result:?}");
+    // The shaft ends the root machine, so the continuation of `Hold` maps
+    // nothing. Neither `Well`, `Hold` nor `Base` exits.
+    assert_eq!(
+        trace,
+        [
+            "deep.event",
+            "deep.exit",
+            "cell.press",
+            "slot.exit",
+            "shaft.halt",
+        ]
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Terminated)
+    ));
+    assert_eq!(machine.shaft.state(), None);
+    assert_eq!(machine.shaft.cell.state(), None);
+}
+
+// uml[verify sm.pseudo.terminate-ends-machine]
+// sotu[verify submachine.exit-terminate]
+#[test]
+fn a_continuation_of_the_tower_that_terminates_runs_after_each_submachine_state_exited() {
+    let mut tower = Tower::default();
+    tower.shaft.cell.exit = cell::Exit::Sink;
+    let (mut machine, _) = init(tower);
+
+    run(&mut machine, Input::Task(Task::EnterLow));
+    let (result, trace) = send(&mut machine, Input::Press(Press));
+
+    assert!(matches!(result, Ok(Response::Terminated)), "{result:?}");
+    // The shaft leaves through an exit point, so `Well` exits. The tower ends in
+    // the terminate pseudostate, so `Base` does not exit.
+    assert_eq!(
+        trace,
+        [
+            "deep.event",
+            "deep.exit",
+            "cell.press",
+            "slot.exit",
+            "well.exit",
+            "shaft.sink",
+            "hold.exit",
+            "tower.halt",
+        ]
+    );
+    assert_eq!(machine.state(), None);
+    assert!(!machine.is_poisoned());
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Terminated)
+    ));
+    assert_eq!(machine.shaft.state(), None);
+    assert_eq!(machine.shaft.cell.state(), None);
 }

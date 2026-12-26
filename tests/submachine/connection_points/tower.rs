@@ -14,6 +14,11 @@
 //! an exit point leaves the composite state, and the terminate pseudostate does
 //! not.
 //!
+//! The cell selects its exit point with the field `exit`. The continuation of
+//! `Slot` maps `Halt` to the terminate pseudostate and `Sink` to the exit point
+//! `Down` of the shaft. The continuation of `Hold` maps `Down` to the terminate
+//! pseudostate.
+//!
 //! The macro `tower!` writes the machines of one combination of modes, as the
 //! macro `washer!` does.
 
@@ -40,18 +45,23 @@ macro_rules! tower {
             }
 
             /// The exit points of a cell.
-            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            #[derive(Copy, Clone, Default, Eq, PartialEq, Debug)]
             pub(crate) enum Exit {
+                #[default]
                 Out,
+                Halt,
+                Sink,
             }
 
             /// The error of a cell.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) struct Cause;
 
-            /// A cell.
+            /// A cell. `Deep` leaves through the exit point `exit`.
             #[derive(Default, Debug)]
-            pub(crate) struct Cell;
+            pub(crate) struct Cell {
+                pub(crate) exit: Exit,
+            }
 
             #[state_machine(
                 initial = State::Start,
@@ -79,12 +89,12 @@ macro_rules! tower {
                 }
 
                 #[state(entry = deep_entry, exit = deep_exit)]
-                fn deep(trace: &mut Trace, event: &Input) -> Result<Outcome<Self>, Cause> {
+                fn deep(&self, trace: &mut Trace, event: &Input) -> Result<Outcome<Self>, Cause> {
                     trace.push("deep.event");
 
                     match event {
                         Input::Press(_) => {
-                            Ok(Transition(Target::exit(Exit::Out).with("cell.press")))
+                            Ok(Transition(Target::exit(self.exit).with("cell.press")))
                         }
                         Input::Hit(_) => Err(Cause),
                         Input::Lock(_) => Ok(Transition(State::Locked.into())),
@@ -158,6 +168,7 @@ macro_rules! tower {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Exit {
                 Up,
+                Down,
             }
 
             /// The error of a shaft. It holds the error of the cell.
@@ -227,6 +238,8 @@ macro_rules! tower {
                 fn pass(point: cell::Exit) -> Target<Self> {
                     match point {
                         cell::Exit::Out => Target::exit(Exit::Up).with("shaft.up"),
+                        cell::Exit::Halt => Target::terminate().with("shaft.halt"),
+                        cell::Exit::Sink => Target::exit(Exit::Down).with("shaft.sink"),
                     }
                 }
 
@@ -336,6 +349,7 @@ macro_rules! tower {
                 fn drop(point: shaft::Exit) -> Target<Self> {
                     match point {
                         shaft::Exit::Up => Target::state(State::Done).with("tower.done"),
+                        shaft::Exit::Down => Target::terminate().with("tower.halt"),
                     }
                 }
 
