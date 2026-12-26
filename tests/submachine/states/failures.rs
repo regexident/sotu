@@ -416,6 +416,52 @@ fn a_failing_completion_function_after_a_transition_of_the_child_keeps_the_enter
     assert_eq!(next, ["closed.event", "loading.event"]);
 }
 
+#[test]
+fn a_failing_completion_function_of_the_child_after_an_entry_point_keeps_the_entered_leaf() {
+    let mut washer = Washer::default();
+    washer.door.fail_completion = true;
+    let (mut machine, _) = init(washer);
+
+    let (result, trace) = send(&mut machine, Input::Command(Command::Reload));
+
+    let Err(Failure::Completion { error }) = result else {
+        panic!("{result:?}");
+    };
+
+    assert_eq!(error, Error::Door(door::Fault::Completion));
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "reload",
+            "loading.entry",
+            "door.shut",
+            "closed.entry",
+            "closed.completion",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Loading));
+    assert_eq!(machine.door.state(), Some(&door::State::Closed));
+    assert!(!machine.is_poisoned());
+    assert!(machine.termination().is_none());
+
+    // The completion event is consumed, so the next step leaves the child
+    // without a second completion.
+    let next = run(&mut machine, Input::Command(Command::Stop));
+
+    assert_eq!(
+        next,
+        [
+            "loading.event",
+            "closed.exit",
+            "loading.exit",
+            "stop",
+            "idle.entry"
+        ]
+    );
+}
+
 // MARK: Termination
 
 #[test]
