@@ -1,7 +1,6 @@
 //! The events that the machines carry and the trace that they write.
 
-/// The trace of a step. It is also the context of the machines.
-pub(crate) type Trace = Vec<&'static str>;
+pub(crate) use crate::Trace;
 
 /// Knocks on a door.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
