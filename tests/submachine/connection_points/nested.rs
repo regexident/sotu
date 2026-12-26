@@ -195,6 +195,134 @@ fn an_error_of_the_cell_converts_into_the_error_of_each_machine_above_it() {
     );
 }
 
+// MARK: Failures of the lower machines
+
+#[test]
+fn a_failing_entry_point_effect_of_the_cell_fails_the_entry_of_each_submachine_state() {
+    let mut tower = Tower::default();
+    tower.shaft.cell.fail_effect = true;
+    let (mut machine, _) = init(tower);
+
+    let (result, trace) = send(&mut machine, Input::Task(Task::EnterLow));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    // Each level converts the error into its own error type. No machine has a
+    // recovery function.
+    assert_eq!(failed.error, Error::Shaft(shaft::Fault::Cell(cell::Cause)));
+    assert!(!failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "enter.low",
+            "base.entry",
+            "hold.entry",
+            "shaft.low",
+            "well.entry",
+            "slot.entry",
+            "cell.deep",
+        ]
+    );
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
+    assert_eq!(machine.shaft.state(), None);
+}
+
+/// The change that makes one behavior fail, the error that the tower reports
+/// for it, and the trace of the step.
+type Case<'a> = (fn(&mut Tower), shaft::Fault, &'a [&'a str]);
+
+#[test]
+fn a_failure_of_the_cell_or_of_the_shaft_after_an_exit_point_poisons_the_tower() {
+    let exited = ["deep.event", "deep.exit"];
+    let effect = ["deep.event", "deep.exit", "cell.press"];
+    let slot = ["deep.event", "deep.exit", "cell.press", "slot.exit"];
+    let shaft_effect = [
+        "deep.event",
+        "deep.exit",
+        "cell.press",
+        "slot.exit",
+        "well.exit",
+        "shaft.up",
+    ];
+    let cases: [Case; 4] = [
+        (
+            |tower| tower.shaft.cell.fail_exit = true,
+            shaft::Fault::Cell(cell::Cause),
+            &exited,
+        ),
+        (
+            |tower| tower.shaft.cell.fail_effect = true,
+            shaft::Fault::Cell(cell::Cause),
+            &effect,
+        ),
+        (
+            |tower| tower.shaft.fail_exit = true,
+            shaft::Fault::Exit,
+            &slot,
+        ),
+        (
+            |tower| tower.shaft.fail_effect = true,
+            shaft::Fault::Effect,
+            &shaft_effect,
+        ),
+    ];
+
+    for (make_fail, fault, expected) in cases {
+        let (mut machine, _) = init(Tower::default());
+
+        run(&mut machine, Input::Task(Task::EnterLow));
+        make_fail(&mut machine);
+        let (result, trace) = send(&mut machine, Input::Press(Press));
+
+        let Err(Failure::Execution(failed)) = result else {
+            panic!("{result:?}");
+        };
+
+        assert_eq!(failed.error, Error::Shaft(fault));
+        assert!(!failed.recovered);
+        assert_eq!(trace, expected);
+        assert_eq!(machine.state(), None);
+        assert!(machine.is_poisoned());
+        assert_eq!(machine.shaft.state(), None);
+        assert_eq!(machine.shaft.cell.state(), None);
+    }
+}
+
+#[test]
+fn a_failing_choice_of_the_shaft_is_a_failure_of_the_tower() {
+    let mut tower = Tower::default();
+    tower.shaft.cell.exit = cell::Exit::Check;
+    let (mut machine, _) = init(tower);
+
+    run(&mut machine, Input::Task(Task::EnterLow));
+    let (result, trace) = send(&mut machine, Input::Press(Press));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    // The choice is in `Well`, so that `Well` does not exit before it.
+    assert_eq!(failed.error, Error::Shaft(shaft::Fault::Check));
+    assert!(!failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "deep.event",
+            "deep.exit",
+            "cell.press",
+            "slot.exit",
+            "shaft.checked",
+        ]
+    );
+    assert_eq!(machine.state(), None);
+    assert!(machine.is_poisoned());
+    assert_eq!(machine.shaft.state(), None);
+}
+
 // MARK: Terminate after an exit point
 
 // uml[verify sm.pseudo.terminate-ends-machine]
