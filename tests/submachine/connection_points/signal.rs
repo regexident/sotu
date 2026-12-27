@@ -55,10 +55,6 @@ pub(crate) struct Press;
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Hit;
 
-/// Locks a cell, so that its completion function leaves through an exit point.
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub(crate) struct Lock;
-
 /// The events of a tower that its shaft does not carry.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) enum Task {

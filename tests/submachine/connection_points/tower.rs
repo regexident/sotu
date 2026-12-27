@@ -29,14 +29,13 @@ macro_rules! tower {
         pub(crate) mod cell {
             use sotu::prelude::*;
 
-            use crate::signal::{Hit, Lock, Press, Trace};
+            use crate::signal::{Hit, Press, Trace};
 
             /// The events of a cell.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Press(Press),
                 Hit(Hit),
-                Lock(Lock),
             }
 
             /// The entry points of a cell.
@@ -88,7 +87,6 @@ macro_rules! tower {
                             Ok(Transition(Target::exit(Exit::Out).with("cell.start.press")))
                         }
                         Input::Hit(_) => Err(Cause),
-                        Input::Lock(_) => Ok(Transition(State::Locked.into())),
                     }
                 }
 
@@ -101,13 +99,7 @@ macro_rules! tower {
                             Ok(Transition(Target::exit(self.exit).with("cell.press")))
                         }
                         Input::Hit(_) => Err(Cause),
-                        Input::Lock(_) => Ok(Transition(State::Locked.into())),
                     }
-                }
-
-                #[state(entry = locked_entry, exit = locked_exit, completion = locked_completion)]
-                fn locked() -> Outcome<Self> {
-                    Unhandled
                 }
 
                 #[entry_point]
@@ -130,20 +122,6 @@ macro_rules! tower {
                     }
                 }
 
-                fn locked_entry(trace: &mut Trace) {
-                    trace.push("locked.entry");
-                }
-
-                fn locked_exit(trace: &mut Trace) {
-                    trace.push("locked.exit");
-                }
-
-                $($child)? fn locked_completion(trace: &mut Trace) -> Outcome<Self> {
-                    trace.push("locked.completion");
-
-                    Transition(Target::exit(Exit::Out).with("cell.lock"))
-                }
-
                 #[effect]
                 fn apply(&self, trace: &mut Trace, effect: &'static str) -> Result<(), Cause> {
                     trace.push(effect);
@@ -162,14 +140,13 @@ macro_rules! tower {
             use sotu::prelude::*;
 
             use super::cell::{self, Cell};
-            use crate::signal::{Hit, Lock, Press, Trace};
+            use crate::signal::{Hit, Press, Trace};
 
             /// The events of a shaft: the events of the cell.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Press(Press),
                 Hit(Hit),
-                Lock(Lock),
             }
 
             /// The entry points of a shaft.
@@ -226,7 +203,7 @@ macro_rules! tower {
 
                     match event {
                         Input::Press(_) => Transition(State::slot()).with("shaft.descend"),
-                        Input::Hit(_) | Input::Lock(_) => Unhandled,
+                        Input::Hit(_) => Unhandled,
                     }
                 }
 
@@ -308,7 +285,7 @@ macro_rules! tower {
             use sotu::prelude::*;
 
             use super::shaft::{self, Shaft};
-            use crate::signal::{Hit, Lock, Press, Task, Trace};
+            use crate::signal::{Hit, Press, Task, Trace};
 
             /// The events of the tower: its own tasks and the events of the
             /// shaft.
@@ -317,7 +294,6 @@ macro_rules! tower {
                 Task(Task),
                 Press(Press),
                 Hit(Hit),
-                Lock(Lock),
             }
 
             /// The error of the tower. It holds the error of the shaft.

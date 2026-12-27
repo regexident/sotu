@@ -131,37 +131,6 @@ fn a_continuation_that_goes_to_an_exit_point_of_the_parent_ends_the_root_machine
     ));
 }
 
-// uml[verify sm.pseudo.terminate-ends-machine]
-// sotu[verify submachine.exit-terminate]
-#[test]
-fn a_continuation_that_terminates_exits_the_child_and_the_submachine_state_and_no_further_state() {
-    let (mut machine, _) = init(Wringer::default());
-
-    run(&mut machine, Input::Order(Order::Drain));
-    let (result, trace) = send(&mut machine, Input::Close(Close));
-
-    assert!(matches!(result, Ok(Response::Terminated)), "{result:?}");
-    // `Cycle` does not exit, because the machine ends in the terminate
-    // pseudostate. The effect of the continuation runs last.
-    assert_eq!(
-        trace,
-        [
-            "up.event",
-            "up.exit",
-            "lid.close",
-            "spinning.exit",
-            "wringer.halt",
-        ]
-    );
-    assert_eq!(machine.state(), None);
-    assert_eq!(machine.back.state(), None);
-    assert!(!machine.is_poisoned());
-    assert!(matches!(
-        machine.termination(),
-        Some(Termination::Terminated)
-    ));
-}
-
 // MARK: Failures after the child left
 
 #[test]

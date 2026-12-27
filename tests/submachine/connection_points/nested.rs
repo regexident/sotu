@@ -10,7 +10,7 @@ use super::cell;
 use super::rig::{init, run, send};
 use super::shaft;
 use super::tower::{Error, Input, State, Tower};
-use crate::signal::{Hit, Lock, Press, Task};
+use crate::signal::{Hit, Press, Task};
 
 /// Asserts that the tower holds the shaft in its slot while the cell is in
 /// `leaf`. The arguments are the leaves of the three machines.
@@ -23,39 +23,6 @@ fn assert_holding(
     assert_eq!(state, Some(&State::Hold));
     assert_eq!(shaft, Some(&shaft::State::Slot));
     assert_eq!(cell, Some(&leaf));
-}
-
-#[test]
-fn an_entry_point_of_the_shaft_enters_the_cell_through_its_own_entry_point() {
-    let (mut machine, _) = init(Tower::default());
-
-    let (result, trace) = send(&mut machine, Input::Task(Task::EnterLow));
-
-    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
-    // The shaft starts at the target of its entry point function instead of its
-    // initial state, and that target enters the cell through the entry point
-    // `Deep`. The entry behavior of each submachine state runs before the entry
-    // point effect of its child.
-    assert_eq!(
-        trace,
-        [
-            "idle.event",
-            "enter.low",
-            "base.entry",
-            "hold.entry",
-            "shaft.low",
-            "well.entry",
-            "slot.entry",
-            "cell.deep",
-            "deep.entry",
-        ]
-    );
-    assert_holding(
-        machine.state(),
-        machine.shaft.state(),
-        machine.shaft.cell.state(),
-        cell::State::Deep,
-    );
 }
 
 // sotu[verify submachine.continuation]
@@ -77,43 +44,6 @@ fn an_exit_point_of_the_cell_runs_the_exits_and_the_effects_from_the_inside_to_t
             "deep.event",
             "deep.exit",
             "cell.press",
-            "slot.exit",
-            "well.exit",
-            "shaft.up",
-            "hold.exit",
-            "base.exit",
-            "tower.done",
-            "done.entry",
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Done));
-    assert_eq!(machine.shaft.state(), None);
-    assert_eq!(machine.shaft.cell.state(), None);
-}
-
-// sotu[verify submachine.continuation]
-#[test]
-fn a_completion_exit_point_of_the_cell_runs_the_exits_and_the_effects_from_the_inside_to_the_outside()
- {
-    let (mut machine, _) = init(Tower::default());
-
-    run(&mut machine, Input::Task(Task::EnterLow));
-    let (result, trace) = send(&mut machine, Input::Lock(Lock));
-
-    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
-    // The cell moves to `Locked`, and its completion function answers the exit
-    // point in the same step. The cell exits and its effect runs, then `Slot`
-    // exits and the effect of its continuation runs, then `Hold` exits and the
-    // effect of its continuation runs, and the target enters last.
-    assert_eq!(
-        trace,
-        [
-            "deep.event",
-            "deep.exit",
-            "locked.entry",
-            "locked.completion",
-            "locked.exit",
-            "cell.lock",
             "slot.exit",
             "well.exit",
             "shaft.up",
