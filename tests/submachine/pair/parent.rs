@@ -18,6 +18,8 @@
 //! type `Parent<Parent<Child>>` has a submachine state inside a submachine
 //! state without a third machine. The entry point `Point::Leaf` of the parent
 //! goes to `DockA` through the same entry point of its child.
+//!
+//! A root parent recovers from a failure into `Idle`.
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
@@ -25,7 +27,7 @@ use sotu::submachine::blocking::{self, Binding};
 use sotu::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use sotu::{CompositeNode, EventMap, HistoryKind, Probe, StateKind, StateNode, Submachine};
 
-use super::child::{Child, Event, Exit, Marker, Point, record};
+use super::child::{Child, Event, Exit, Fault, Marker, Point, record};
 use crate::Trace;
 
 #[derive(Eq, PartialEq, Debug)]
@@ -38,7 +40,7 @@ pub enum State {
 /// What a parent needs of the child of its submachine states. `Child` and
 /// `Parent` implement it.
 pub trait Docked:
-    Behavior<Event = Event, Error = Never, EntryPoint = Point, ExitPoint = Exit>
+    Behavior<Event = Event, Error = Fault, EntryPoint = Point, ExitPoint = Exit>
 {
     /// Returns the context of a parent as the context of this machine.
     fn context<'a, 'ctx, 'data: 'ctx>(context: &'a mut Trace)
@@ -75,8 +77,8 @@ pub enum Composite {
 pub struct Parent<C: Docked> {
     pub dock_a: Submachine<C>,
     pub dock_b: Submachine<C>,
-    /// The parent is the root: it handles `Quit`, which a parent below the
-    /// root leaves to it.
+    /// The parent is the root: it handles `Quit` and recovers from a failure,
+    /// which a parent below the root leaves to it.
     pub root: bool,
 }
 
@@ -89,7 +91,7 @@ impl<C: Docked> Machine for Parent<C> {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = Trace;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Fault;
     type EntryPoint = Point;
     type ExitPoint = Exit;
 
@@ -207,13 +209,13 @@ impl<C: Docked> Binding<Parent<C>> for DockA {
         }
     }
 
-    fn entry(_parent: &mut Parent<C>, context: &mut Trace) -> Result<(), Never> {
+    fn entry(_parent: &mut Parent<C>, context: &mut Trace) -> Result<(), Fault> {
         record(context, "a.entry");
 
         Ok(())
     }
 
-    fn exit(_parent: &mut Parent<C>, context: &mut Trace) -> Result<(), Never> {
+    fn exit(_parent: &mut Parent<C>, context: &mut Trace) -> Result<(), Fault> {
         record(context, "a.exit");
 
         Ok(())
@@ -253,7 +255,7 @@ impl<C: Docked> Behavior for Parent<C> {
         state: &mut State,
         event: &Event,
         context: &mut Trace,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Fault> {
         Ok(match state {
             State::Idle => {
                 record(context, "idle.event");
@@ -303,13 +305,13 @@ impl<C: Docked> Behavior for Parent<C> {
         _composite: Composite,
         _event: &Event,
         context: &mut Trace,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Fault> {
         record(context, "frame.event");
 
         Ok(Unhandled)
     }
 
-    fn state_entry(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Never> {
+    fn state_entry(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Fault> {
         if *state == State::Idle {
             record(context, "idle.entry");
         }
@@ -317,13 +319,13 @@ impl<C: Docked> Behavior for Parent<C> {
         Ok(())
     }
 
-    fn composite_entry(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Never> {
+    fn composite_entry(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Fault> {
         record(context, "frame.entry");
 
         Ok(())
     }
 
-    fn state_exit(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Never> {
+    fn state_exit(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Fault> {
         if *state == State::Idle {
             record(context, "idle.exit");
         }
@@ -331,7 +333,7 @@ impl<C: Docked> Behavior for Parent<C> {
         Ok(())
     }
 
-    fn composite_exit(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Never> {
+    fn composite_exit(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Fault> {
         record(context, "frame.exit");
 
         Ok(())
@@ -341,7 +343,7 @@ impl<C: Docked> Behavior for Parent<C> {
         &mut self,
         state: &mut State,
         context: &mut Trace,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Fault> {
         Ok(match state {
             State::DockA(_) => {
                 record(context, "a.completion");
@@ -352,14 +354,24 @@ impl<C: Docked> Behavior for Parent<C> {
         })
     }
 
-    fn effect(&mut self, effect: &'static str, context: &mut Trace) -> Result<(), Never> {
+    fn effect(&mut self, effect: &'static str, context: &mut Trace) -> Result<(), Fault> {
         record(context, effect);
 
         Ok(())
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Trace) -> Result<Target<Self>, Never> {
+    fn choice(&mut self, choice: Never, _context: &mut Trace) -> Result<Target<Self>, Fault> {
         match choice {}
+    }
+
+    fn recovery(&mut self, _error: &Fault, context: &mut Trace) -> Option<Target<Self>> {
+        if !self.root {
+            return None;
+        }
+
+        record(context, "parent.recovery");
+
+        Some(Target::state(State::Idle))
     }
 
     fn submachine_dispatch(
@@ -394,7 +406,7 @@ impl<C: Docked> Behavior for Parent<C> {
         }
     }
 
-    fn submachine_exit(&mut self, state: &State, context: &mut Trace) -> Result<(), Never> {
+    fn submachine_exit(&mut self, state: &State, context: &mut Trace) -> Result<(), Fault> {
         match state {
             State::DockA(_) => blocking::exit::<DockA, _>(self, context),
             State::DockB => blocking::exit::<DockB, _>(self, context),

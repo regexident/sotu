@@ -4,7 +4,8 @@
 //! initial: Region, effect "child.initial"
 //!
 //! Region (initial: Leaf, effect "region.initial")
-//!   Leaf: terminate on `Halt`
+//!   Leaf: terminate on `Halt`, new `Leaf` on `Renew`, exit behavior that can
+//!     fail
 //! Done (final)
 //!
 //! entry point `Point::Leaf`: Leaf, effect "child.point"
@@ -50,6 +51,10 @@ pub fn record(trace: &mut Trace, name: &'static str) {
     trace.push(name);
 }
 
+/// The error of the two machines of the pair.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct Fault;
+
 /// The event type of the two machines of the pair.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum Event {
@@ -59,6 +64,8 @@ pub enum Event {
     Poke,
     /// `Leaf` goes to `Done`.
     Finish,
+    /// `Leaf` goes to a new `Leaf`, whose marker writes `drop.next`.
+    Renew,
     /// `Leaf` goes to the exit point `Out`.
     Leave,
     /// `Leaf` goes to the terminate pseudostate.
@@ -110,7 +117,10 @@ pub enum Composite {
 }
 
 #[derive(Default, Debug)]
-pub struct Child;
+pub struct Child {
+    /// The exit behavior of `Leaf` fails.
+    pub fail_exit: bool,
+}
 
 impl Machine for Child {
     type State = State;
@@ -121,7 +131,7 @@ impl Machine for Child {
     type Event = Event;
     type Context<'ctx, 'data: 'ctx> = Trace;
     type Effect = &'static str;
-    type Error = Never;
+    type Error = Fault;
     type EntryPoint = Point;
     type ExitPoint = Exit;
 
@@ -180,7 +190,7 @@ impl Behavior for Child {
         state: &mut State,
         event: &Event,
         context: &mut Trace,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Fault> {
         // The engine selects no transition from a final state.
         if *state == State::Done {
             return Ok(Unhandled);
@@ -192,6 +202,7 @@ impl Behavior for Child {
             Event::Finish => Transition(Target::state(State::Done).with("child.finish")),
             Event::Leave => Transition(Target::exit(Exit::Out).with("child.out")),
             Event::Halt => Transition(Target::terminate()),
+            Event::Renew => Transition(Target::state(State::Leaf(Some(Marker("drop.next"))))),
             _ => Unhandled,
         })
     }
@@ -201,13 +212,13 @@ impl Behavior for Child {
         _composite: Composite,
         _event: &Event,
         context: &mut Trace,
-    ) -> Result<Outcome<Self>, Never> {
+    ) -> Result<Outcome<Self>, Fault> {
         record(context, "region.event");
 
         Ok(Unhandled)
     }
 
-    fn state_entry(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Never> {
+    fn state_entry(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Fault> {
         if matches!(state, State::Leaf(_)) {
             record(context, "leaf.entry");
         }
@@ -215,33 +226,37 @@ impl Behavior for Child {
         Ok(())
     }
 
-    fn composite_entry(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Never> {
+    fn composite_entry(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Fault> {
         record(context, "region.entry");
 
         Ok(())
     }
 
-    fn state_exit(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Never> {
+    fn state_exit(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Fault> {
         if matches!(state, State::Leaf(_)) {
             record(context, "leaf.exit");
+
+            if self.fail_exit {
+                return Err(Fault);
+            }
         }
 
         Ok(())
     }
 
-    fn composite_exit(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Never> {
+    fn composite_exit(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Fault> {
         record(context, "region.exit");
 
         Ok(())
     }
 
-    fn effect(&mut self, effect: &'static str, context: &mut Trace) -> Result<(), Never> {
+    fn effect(&mut self, effect: &'static str, context: &mut Trace) -> Result<(), Fault> {
         record(context, effect);
 
         Ok(())
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Trace) -> Result<Target<Self>, Never> {
+    fn choice(&mut self, choice: Never, _context: &mut Trace) -> Result<Target<Self>, Fault> {
         match choice {}
     }
 }
