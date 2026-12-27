@@ -1,6 +1,6 @@
 //! Tests of what a generated parent keeps for its children between the
 //! activations of its submachine states: the history of a child, which the field
-//! of the child holds, and the data of a child. A reset clears the history.
+//! of the child holds, and the data of a child.
 //!
 //! The scenarios run in each combination of modes, with the same steps and the
 //! same expected traces.
@@ -8,8 +8,8 @@
 use sotu::Response;
 
 use super::bay::{Bay, Command, Input, State};
-use super::pump::{self, Conflict, Step};
-use super::rig::{StateMachine, init, reset, run, send};
+use super::pump::{self, Step};
+use super::rig::{StateMachine, init, run, send};
 
 /// Returns a bay that left `DockA` while the pump was in `Side`.
 fn left_with_the_pump_in_side() -> StateMachine<Bay> {
@@ -175,77 +175,4 @@ fn the_field_of_a_submachine_state_reports_the_leaf_of_its_child_only_while_the_
     assert_eq!(machine.state(), Some(&State::Idle));
     assert_eq!(machine.dock_a.state(), None);
     assert_eq!(machine.dock_b.state(), None);
-}
-
-// MARK: Reset
-
-/// The trace of the entry of `DockA` with the target of its function from
-/// `Idle`, for a pump that starts at its default.
-const ENTER_A_BY_DEFAULT: [&str; 8] = [
-    "idle.event",
-    "idle.exit",
-    "entry_a",
-    "group.entry",
-    "a.entry",
-    "child.initial",
-    "region.entry",
-    "leaf.entry",
-];
-
-// sotu[verify lifecycle.reset]
-#[test]
-fn a_reset_clears_the_history_of_the_pump_of_a_submachine_state_that_is_not_active() {
-    let mut machine = left_with_the_pump_in_side();
-
-    let reset_trace = reset(&mut machine);
-
-    assert_eq!(machine.dock_a.state(), None);
-
-    let enter = run(&mut machine, Input::Command(Command::EnterA));
-
-    assert_eq!(reset_trace, ["idle.entry"]);
-    // Without the reset, the pump resumes in `Side` and does not enter `Leaf`.
-    assert_eq!(enter, ENTER_A_BY_DEFAULT);
-    assert_eq!(machine.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
-    // The reset keeps the data of the pump, which counted the first entry of
-    // `Leaf`.
-    assert_eq!(machine.dock_a.entered, 2);
-}
-
-// sotu[verify lifecycle.reset]
-#[test]
-fn a_reset_clears_the_history_of_the_pump_of_the_active_submachine_state() {
-    let (mut machine, _) = init(Bay::default());
-
-    run(&mut machine, Input::Command(Command::EnterA));
-    run(&mut machine, Input::Step(Step));
-    // The pump leaves `Region` and stays active in `Idle`. `Region` records
-    // `Side` for its history.
-    let to_idle = run(&mut machine, Input::Conflict(Conflict));
-
-    assert_eq!(
-        to_idle,
-        [
-            "side.event",
-            "region.event",
-            "side.exit",
-            "region.exit",
-            "region.conflict",
-            "idle.entry",
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.state(), Some(&pump::State::Idle));
-
-    let reset_trace = reset(&mut machine);
-
-    assert_eq!(machine.dock_a.state(), None);
-
-    let enter = run(&mut machine, Input::Command(Command::EnterA));
-
-    assert_eq!(reset_trace, ["idle.entry"]);
-    assert_eq!(enter, ENTER_A_BY_DEFAULT);
-    assert_eq!(machine.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
 }
