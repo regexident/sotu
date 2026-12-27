@@ -1,15 +1,18 @@
 //! Tests of what a generated parent keeps for its children between the
 //! activations of its submachine states: the history of a child, which the field
-//! of the child holds, and the data of a child.
+//! of the child holds, and the data of a child. A submachine state that the
+//! child leaves through an exit point is recorded by the history around it.
 //!
 //! The scenarios run in each combination of modes, with the same steps and the
 //! same expected traces.
 
 use sotu::Response;
 
+use super::connection_points::{gate, pier};
 use super::rig::{StateMachine, init, run, send};
 use super::states::bay::{Bay, Command, Input, State};
 use super::states::pump::{self, Step};
+use crate::signal::{Berthing, Go};
 
 /// Returns a bay that left `DockA` while the pump was in `Side`.
 fn left_with_the_pump_in_side() -> StateMachine<Bay> {
@@ -175,4 +178,48 @@ fn the_field_of_a_submachine_state_reports_the_leaf_of_its_child_only_while_the_
     assert_eq!(machine.state(), Some(&State::Idle));
     assert_eq!(machine.dock_a.state(), None);
     assert_eq!(machine.dock_b.state(), None);
+}
+
+// uml[verify sm.pseudo.deep-history-restores]
+// sotu[verify history.record]
+#[test]
+fn a_deep_history_restores_the_submachine_state_that_a_direct_exit_left() {
+    let (mut machine, _) = init(pier::Pier::default());
+
+    run(&mut machine, pier::Input::Berthing(Berthing::Slip));
+    let (result, trace) = send(&mut machine, pier::Input::Go(Go));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(machine.state(), Some(&pier::State::Landing));
+    assert_eq!(
+        trace,
+        [
+            "open.event",
+            "open.exit",
+            "gate.go",
+            "slip.exit",
+            "jetty.exit",
+            "mole.exit",
+            "pier.land",
+        ]
+    );
+    assert_eq!(machine.slip.state(), None);
+
+    let trace = run(&mut machine, pier::Input::Berthing(Berthing::Mole));
+
+    // The deep history enters `Jetty` and `Slip`, and it skips the initial
+    // transitions of `Mole` and `Jetty`.
+    assert_eq!(
+        trace,
+        [
+            "landing.event",
+            "to_mole",
+            "mole.entry",
+            "jetty.entry",
+            "slip.entry",
+            "open.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&pier::State::Slip));
+    assert_eq!(machine.slip.state(), Some(&gate::State::Open));
 }
