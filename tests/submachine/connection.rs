@@ -6,10 +6,10 @@
 
 use sotu::{Failure, Response, Termination};
 
-use super::cell;
+use super::connection_points::cell;
+use super::connection_points::shaft;
+use super::connection_points::tower::{Error, Input, State, Tower};
 use super::rig::{init, run, send};
-use super::shaft;
-use super::tower::{Error, Input, State, Tower};
 use crate::signal::{Hit, Press, Task};
 
 /// Asserts that the tower holds the shaft in its slot while the cell is in
@@ -111,10 +111,7 @@ fn an_error_of_the_cell_converts_into_the_error_of_each_machine_above_it() {
         panic!("{result:?}");
     };
 
-    assert_eq!(
-        error,
-        Error::Shaft(shaft::Fault::Cell(cell::Cause)),
-    );
+    assert_eq!(error, Error::Shaft(shaft::Fault::Cell(cell::Cause)));
     assert_eq!(event, Input::Hit(Hit));
     assert_eq!(trace, ["deep.event"]);
     assert_holding(

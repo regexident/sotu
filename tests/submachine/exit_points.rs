@@ -6,9 +6,9 @@
 
 use sotu::{Failure, Response};
 
-use super::lid;
+use super::connection_points::lid;
+use super::connection_points::washer::{Error, Input, State, Washer};
 use super::rig::{init, run, send};
-use super::washer::{Error, Input, State, Washer};
 use crate::signal::{Close, Latch, Order, Sort};
 
 // sotu[verify submachine.continuation]
