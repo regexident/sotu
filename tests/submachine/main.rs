@@ -58,7 +58,6 @@ macro_rules! combination {
             docks!($($parent)?; $($child)?);
 
             mod deferral;
-            mod ill_formed;
         }
 
         /// The machines of the entry points and the exit points, and the
