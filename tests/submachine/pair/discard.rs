@@ -7,9 +7,9 @@
 //! hold data in a submachine state.
 
 use sotu::blocking::{StateMachine, Uninitialized};
-use sotu::{Response, Submachine, Termination};
+use sotu::{Failure, Response, Submachine, Termination};
 
-use super::child::{Child, Event, Marker, State as ChildState, take_drops};
+use super::child::{Child, Event, Fault, Marker, State as ChildState, take_drops};
 use super::parent::{Parent, State};
 use crate::Trace;
 use crate::steps_blocking::{Step, send};
@@ -21,7 +21,7 @@ type Root = Parent<Parent<Child>>;
 /// Returns the child parent in `DockA`, with its child in `Leaf`. The markers
 /// of the two states write `dock` and `leaf` when they drop.
 fn docked(dock: &'static str, leaf: &'static str) -> Submachine<Parent<Child>> {
-    let child = Submachine::resume(Child, ChildState::Leaf(Some(Marker(leaf))));
+    let child = Submachine::resume(Child::default(), ChildState::Leaf(Some(Marker(leaf))));
     let parent = Parent {
         dock_a: child,
         ..Parent::default()
@@ -50,6 +50,42 @@ fn send_with_drops(machine: &mut StateMachine<Root>, event: Event) -> Step<Root>
     trace.append(&mut take_drops());
 
     (result, trace)
+}
+
+// sotu[verify submachine.encapsulation]
+// sotu[verify error.execution]
+#[test]
+fn a_child_that_fails_without_recovery_leaves_no_state_and_drops_innermost_first() {
+    let mut machine = resumed_chain();
+
+    machine.dock_a.dock_a.fail_exit = true;
+
+    let (result, trace) = send_with_drops(&mut machine, Event::Renew);
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    assert_eq!(failed.error, Fault);
+    assert!(failed.recovered);
+    // The leaf that the child did not enter drops first, and then the chain.
+    // The recovery of the root runs no exit behavior of a dock.
+    assert_eq!(
+        trace,
+        [
+            "leaf.event",
+            "leaf.exit",
+            "drop.next",
+            "drop.leaf",
+            "drop.middle",
+            "parent.recovery",
+            "drop.top",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
+    assert_eq!(machine.dock_a.dock_a.state(), None);
 }
 
 // sotu[verify submachine.encapsulation]
