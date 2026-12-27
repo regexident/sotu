@@ -9,11 +9,8 @@
 //!   Idle                                   Up (initial)
 //!   Filling: submachine state of Lid         Close: exit point Closed
 //!   Draining: submachine state of Lid        Jam: exit point Jammed
-//!   Washing                                  Break: the handler fails
-//!                                            Seal: goes to Sealed
-//!                                            Latch: goes to Latched
+//!   Washing                                  Latch: goes to Latched
 //!                                            Sort: goes to Sorting
-//!                                          Sealed: final state
 //!                                          Latched: completes to Closed
 //!                                          Sorting: completes to the choice
 //!                                            Sorted, which returns Jammed
@@ -21,9 +18,7 @@
 //!
 //! The continuation of `Filling` goes to `Washing` for the exit point `Closed`
 //! and to `Idle` for `Jammed`. The continuation of `Draining` goes to the choice
-//! `Checked` for each exit point. The choice fails if the field `refuse` is set,
-//! and goes to `Idle` otherwise. If the lid reaches its final state, the
-//! completion function of `Filling` goes to `Idle`.
+//! `Checked` for each exit point, and this choice fails.
 //!
 //! A wringer runs a lid in submachine states that are in the composite state
 //! `Cycle`, so that a test sees which continuations exit `Cycle`.
@@ -55,15 +50,13 @@ macro_rules! washer {
         pub(crate) mod lid {
             use sotu::prelude::*;
 
-            use crate::signal::{Break, Close, Jam, Latch, Seal, Sort, Trace};
+            use crate::signal::{Close, Jam, Latch, Sort, Trace};
 
             /// The events of a lid.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Close(Close),
                 Jam(Jam),
-                Seal(Seal),
-                Break(Break),
                 Latch(Latch),
                 Sort(Sort),
             }
@@ -106,8 +99,6 @@ macro_rules! washer {
                             Ok(Transition(Target::exit(Exit::Closed).with("lid.close")))
                         }
                         Input::Jam(_) => Ok(Transition(Target::exit(Exit::Jammed).with("lid.jam"))),
-                        Input::Seal(_) => Ok(Transition(State::Sealed.into()).with("lid.seal")),
-                        Input::Break(_) => Err(Fault),
                         Input::Latch(_) => Ok(Transition(State::Latched.into())),
                         Input::Sort(_) => Ok(Transition(State::Sorting.into())),
                     }
@@ -129,9 +120,6 @@ macro_rules! washer {
 
                     Ok(Target::exit(Exit::Jammed).with("lid.sort"))
                 }
-
-                #[final_state]
-                fn sealed() {}
 
                 fn up_exit(&self, trace: &mut Trace) -> Result<(), Fault> {
                     trace.push("up.exit");
@@ -187,7 +175,7 @@ macro_rules! washer {
             use sotu::prelude::*;
 
             use super::lid::{self, Lid};
-            use crate::signal::{Break, Close, Jam, Latch, Order, Seal, Sort, Trace};
+            use crate::signal::{Close, Jam, Latch, Order, Sort, Trace};
 
             /// The events of the washer: its own orders and the events of the
             /// lid.
@@ -196,8 +184,6 @@ macro_rules! washer {
                 Order(Order),
                 Close(Close),
                 Jam(Jam),
-                Seal(Seal),
-                Break(Break),
                 Latch(Latch),
                 Sort(Sort),
             }
@@ -221,9 +207,6 @@ macro_rules! washer {
             pub(crate) struct Washer {
                 pub(crate) front: sotu::Submachine<Lid>,
                 pub(crate) back: sotu::Submachine<Lid>,
-                /// Makes the choice that the continuation of `Draining` targets
-                /// fail.
-                pub(crate) refuse: bool,
                 /// Makes the exit behavior of `Filling` fail.
                 pub(crate) fail_exit: bool,
             }
@@ -254,16 +237,12 @@ macro_rules! washer {
                     field = front,
                     entry = filling_entry,
                     exit = filling_exit,
-                    completion = filling_completion,
                     exit_point = land,
                 )]
-                fn filling(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                fn filling(trace: &mut Trace) -> Outcome<Self> {
                     trace.push("filling.event");
 
-                    match event {
-                        Input::Jam(_) => Handled,
-                        _ => Unhandled,
-                    }
+                    Unhandled
                 }
 
                 #[submachine_state(machine = Lid, field = back, exit_point = land_checked)]
@@ -290,16 +269,10 @@ macro_rules! washer {
                 }
 
                 #[choice]
-                $($parent)? fn checked(&self, trace: &mut Trace) -> Result<Target<Self>, Error> {
-                    if self.refuse {
-                        trace.push("checked.refused");
+                $($parent)? fn checked(trace: &mut Trace) -> Result<Target<Self>, Error> {
+                    trace.push("checked.refused");
 
-                        return Err(Error::Overflow);
-                    }
-
-                    trace.push("checked.closed");
-
-                    Ok(Target::state(State::Idle).with("washer.reset"))
+                    Err(Error::Overflow)
                 }
 
                 fn filling_entry(trace: &mut Trace) {
@@ -313,12 +286,6 @@ macro_rules! washer {
                         true => Err(Error::Exit),
                         false => Ok(()),
                     }
-                }
-
-                $($parent)? fn filling_completion(trace: &mut Trace) -> Outcome<Self> {
-                    trace.push("filling.completion");
-
-                    Transition(State::Idle.into()).with("washer.sealed")
                 }
 
                 fn washing_entry(trace: &mut Trace) {
@@ -338,7 +305,7 @@ macro_rules! washer {
             use sotu::prelude::*;
 
             use super::lid::{self, Lid};
-            use crate::signal::{Break, Close, Jam, Latch, Order, Seal, Sort, Trace};
+            use crate::signal::{Close, Jam, Latch, Order, Sort, Trace};
 
             /// The events of the wringer: its own orders and the events of the
             /// lid.
@@ -347,8 +314,6 @@ macro_rules! washer {
                 Order(Order),
                 Close(Close),
                 Jam(Jam),
-                Seal(Seal),
-                Break(Break),
                 Latch(Latch),
                 Sort(Sort),
             }

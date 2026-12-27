@@ -90,6 +90,7 @@ fn a_parent_names_the_event_map_of_each_submachine_state() {
 }
 
 // uml[verify sm.trans.completion-submachine-state]
+// uml[verify sm.sub.submachine-exit]
 #[test]
 fn a_child_that_reaches_a_final_state_completes_the_submachine_state_in_the_same_step() {
     let mut machine = machine_in_dock_a();
@@ -152,6 +153,7 @@ fn an_entry_point_to_a_state_in_a_composite_state_skips_every_initial_transition
 // uml[verify sm.sub.exit-reference-source]
 // uml[verify sm.entry.exit-point-exit-behavior]
 // uml[verify sm.entry.exit-point-behavior-sequence]
+// uml[verify sm.sub.submachine-exit]
 // sotu[verify submachine.continuation]
 #[test]
 fn a_transition_to_an_exit_point_exits_the_child_before_the_submachine_state() {

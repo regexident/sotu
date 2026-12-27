@@ -90,6 +90,7 @@ fn terminate_at_the_second_level_ends_the_root_without_any_exit_behavior() {
     ));
 }
 
+// uml[verify sm.sub.submachine-exit]
 #[test]
 fn a_transition_out_of_the_outer_submachine_state_exits_each_level_innermost_first() {
     let mut machine = laundry_in_loading(Laundry::default());
