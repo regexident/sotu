@@ -1,16 +1,13 @@
 //! The machines of the entry points.
 //!
 //! A hall runs a door in its submachine state `Doorway`. The door has several
-//! entry points. The hall can enter the doorway through the default entry of the
-//! door or through each entry point.
+//! entry points, and the hall enters the doorway through them.
 //!
 //! ```plain
 //! Hall                                   Door
 //!   Lobby                                  Front (initial)
 //!                                            Closed (initial)
-//!   Doorway: submachine state of Door      Ajar     (entry point Ajar)
-//!                                          Locked   (entry point Locked)
-//!                                          Frame (shallow history)
+//!   Doorway: submachine state of Door      Frame (shallow history)
 //!                                            Hinge (initial and default)
 //!                                            Latch  (entry point Latch)
 //!                                          Route: choice that goes to Latch
@@ -28,23 +25,20 @@
 macro_rules! hall {
     ($($parent:ident)?; $($child:ident)?) => {
         /// A child with entry points to a state, a composite state history, a
-        /// choice, the terminate pseudostate and the initial target.
+        /// choice, the terminate pseudostate and the initial target. It has
+        /// no events.
         pub(crate) mod door {
             use sotu::prelude::*;
 
-            use crate::signal::{Knock, Trace};
+            use crate::signal::Trace;
 
             /// The events of a door.
             #[derive(Eq, PartialEq, Debug, Event)]
-            pub(crate) enum Input {
-                Knock(Knock),
-            }
+            pub(crate) enum Input {}
 
             /// The entry points of a door.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Entry {
-                Ajar,
-                Locked,
                 Initial,
                 Latch,
                 Recall,
@@ -74,26 +68,8 @@ macro_rules! hall {
                     Unhandled
                 }
 
-                #[state(parent = front, entry = closed_entry, exit = closed_exit)]
-                $($child)? fn closed(trace: &mut Trace, event: &Input) -> Outcome<Self> {
-                    trace.push("closed.event");
-
-                    match event {
-                        Input::Knock(_) => Transition(State::Ajar.into()).with("knock"),
-                    }
-                }
-
-                #[state(entry = ajar_entry, exit = ajar_exit)]
-                fn ajar(trace: &mut Trace, event: &Input) -> Outcome<Self> {
-                    trace.push("ajar.event");
-
-                    match event {
-                        Input::Knock(_) => Unhandled,
-                    }
-                }
-
-                #[state(entry = locked_entry)]
-                fn locked() -> Outcome<Self> {
+                #[state(parent = front, entry = closed_entry)]
+                fn closed() -> Outcome<Self> {
                     Unhandled
                 }
 
@@ -127,8 +103,6 @@ macro_rules! hall {
                 #[entry_point]
                 fn enter(entry: Entry) -> Target<Self> {
                     match entry {
-                        Entry::Ajar => Target::state(State::Ajar).with("door.ajar"),
-                        Entry::Locked => Target::state(State::Locked).with("door.locked"),
                         Entry::Initial => <Self as sotu::Machine>::initial(),
                         Entry::Latch => Target::state(State::Latch).with("door.latch"),
                         Entry::Recall => {
@@ -167,22 +141,6 @@ macro_rules! hall {
                     trace.push("closed.entry");
                 }
 
-                fn closed_exit(trace: &mut Trace) {
-                    trace.push("closed.exit");
-                }
-
-                fn ajar_entry(trace: &mut Trace) {
-                    trace.push("ajar.entry");
-                }
-
-                fn ajar_exit(trace: &mut Trace) {
-                    trace.push("ajar.exit");
-                }
-
-                fn locked_entry(trace: &mut Trace) {
-                    trace.push("locked.entry");
-                }
-
                 #[effect]
                 fn apply(trace: &mut Trace, effect: &'static str) {
                     trace.push(effect);
@@ -195,14 +153,12 @@ macro_rules! hall {
             use sotu::prelude::*;
 
             use super::door::{self, Door};
-            use crate::signal::{Command, Knock, Point, Trace};
+            use crate::signal::{Command, Point, Trace};
 
-            /// The events of the hall: its own commands and the events of the
-            /// door.
+            /// The events of the hall.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Command(Command),
-                Knock(Knock),
             }
 
             /// A hall that owns a door.
@@ -227,13 +183,6 @@ macro_rules! hall {
                     match event {
                         Input::Command(Command::Enter) => {
                             Transition(State::doorway()).with("enter")
-                        }
-                        Input::Command(Command::EnterAjar) => {
-                            Transition(State::doorway_via(door::Entry::Ajar)).with("enter.ajar")
-                        }
-                        Input::Command(Command::EnterLocked) => {
-                            Transition(State::doorway_via(door::Entry::Locked))
-                                .with("enter.locked")
                         }
                         Input::Command(Command::EnterAt(point)) => {
                             let entry = match point {
