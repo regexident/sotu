@@ -9,9 +9,7 @@
 //! Pier                                   Gate
 //!   Landing                                Open (initial)
 //!   Mole (deep history)                      Go: exit point Out
-//!     Post (initial)                         Branch: goes to the choice Pick
-//!                                          Pick: a choice that returns the
-//!                                            exit point Out
+//!     Post (initial)
 //!     Jetty
 //!       Pontoon (initial)
 //!       Slip: submachine state of Gate
@@ -22,17 +20,16 @@
 
 macro_rules! pier {
     ($($parent:ident)?; $($child:ident)?) => {
-        /// A child with an exit point that a handler and a choice reach.
+        /// A child with an exit point.
         pub(crate) mod gate {
             use sotu::prelude::*;
 
-            use crate::signal::{Branch, Go, Trace};
+            use crate::signal::{Go, Trace};
 
             /// The events of a gate.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Go(Go),
-                Branch(Branch),
             }
 
             /// The exit points of a gate.
@@ -40,10 +37,6 @@ macro_rules! pier {
             pub(crate) enum Exit {
                 Out,
             }
-
-            /// The error of a gate.
-            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
-            pub(crate) struct Fault;
 
             /// A gate.
             #[derive(Default, Debug)]
@@ -54,7 +47,6 @@ macro_rules! pier {
                 event = event: Input,
                 context = trace: Trace,
                 effect = &'static str,
-                error = Fault,
                 exit_point = Exit,
                 visibility = pub(crate),
                 derive(Copy, Clone, Eq, PartialEq, Debug),
@@ -66,15 +58,7 @@ macro_rules! pier {
 
                     match event {
                         Input::Go(_) => Transition(Target::exit(Exit::Out).with("gate.go")),
-                        Input::Branch(_) => Transition(Choice::Pick.into()),
                     }
-                }
-
-                #[choice]
-                $($child)? fn pick(trace: &mut Trace) -> Result<Target<Self>, Fault> {
-                    trace.push("gate.choice");
-
-                    Ok(Target::exit(Exit::Out).with("gate.picked"))
                 }
 
                 fn open_entry(trace: &mut Trace) {
@@ -98,7 +82,7 @@ macro_rules! pier {
             use sotu::prelude::*;
 
             use super::gate::{self, Gate};
-            use crate::signal::{Berthing, Branch, Go, Trace};
+            use crate::signal::{Berthing, Go, Trace};
 
             /// The events of the pier: its own orders and the events of the
             /// gate.
@@ -106,19 +90,6 @@ macro_rules! pier {
             pub(crate) enum Input {
                 Berthing(Berthing),
                 Go(Go),
-                Branch(Branch),
-            }
-
-            /// The error of the pier. It holds the error of the gate.
-            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
-            pub(crate) enum Error {
-                Gate(gate::Fault),
-            }
-
-            impl From<gate::Fault> for Error {
-                fn from(fault: gate::Fault) -> Self {
-                    Self::Gate(fault)
-                }
             }
 
             /// A pier that owns the gate of its submachine state.
@@ -132,7 +103,6 @@ macro_rules! pier {
                 event = event: Input,
                 context = trace: Trace,
                 effect = &'static str,
-                error = Error,
                 visibility = pub(crate),
                 derive(Clone, Eq, PartialEq, Debug),
             )]
