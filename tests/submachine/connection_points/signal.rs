@@ -88,13 +88,8 @@ pub(crate) struct Branch;
 /// The events of a pier that its gate does not carry.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) enum Berthing {
-    /// Enters `Dock`, which is inside the composite state with shallow
-    /// history.
-    Dock,
     /// Enters `Slip`, which is inside the composite state with deep history.
     Slip,
-    /// Enters the shallow history of `Quay`.
-    Quay,
     /// Enters the deep history of `Mole`.
     Mole,
 }

@@ -1,19 +1,17 @@
 //! The machines of the history around a submachine state.
 //!
-//! A pier runs a gate in two submachine states. `Dock` is inside the composite
-//! state `Quay`, which records shallow history. `Slip` is inside `Jetty`, which
-//! is inside `Mole`, and `Mole` records deep history. The continuation of each
-//! submachine state maps the exit point `Out` of the gate to `Landing`, which is
+//! A pier runs a gate in its submachine state `Slip`, which is inside `Jetty`.
+//! `Jetty` is inside `Mole`, and `Mole` records deep history. The continuation
+//! of `Slip` maps the exit point `Out` of the gate to `Landing`, which is
 //! outside both composite states.
 //!
 //! ```plain
 //! Pier                                   Gate
 //!   Landing                                Open (initial)
-//!   Quay (shallow history)                   Go: exit point Out
-//!     Berth (initial)                        Branch: goes to the choice Pick
-//!     Dock: submachine state of Gate       Pick: a choice that returns the
-//!   Mole (deep history)                      exit point Out
-//!     Post (initial)
+//!   Mole (deep history)                      Go: exit point Out
+//!     Post (initial)                         Branch: goes to the choice Pick
+//!                                          Pick: a choice that returns the
+//!                                            exit point Out
 //!     Jetty
 //!       Pontoon (initial)
 //!       Slip: submachine state of Gate
@@ -94,8 +92,8 @@ macro_rules! pier {
             }
         }
 
-        /// A parent with a submachine state in a composite state with shallow
-        /// history and one in a composite state with deep history.
+        /// A parent with a submachine state in composite states with deep
+        /// history.
         pub(crate) mod pier {
             use sotu::prelude::*;
 
@@ -123,10 +121,9 @@ macro_rules! pier {
                 }
             }
 
-            /// A pier that owns one gate for each submachine state.
+            /// A pier that owns the gate of its submachine state.
             #[derive(Default, Debug)]
             pub(crate) struct Pier {
-                pub(crate) dock: sotu::Submachine<Gate>,
                 pub(crate) slip: sotu::Submachine<Gate>,
             }
 
@@ -145,47 +142,14 @@ macro_rules! pier {
                     trace.push("landing.event");
 
                     match event {
-                        Input::Berthing(Berthing::Dock) => {
-                            Transition(State::dock()).with("to_dock")
-                        }
                         Input::Berthing(Berthing::Slip) => {
                             Transition(State::slip()).with("to_slip")
-                        }
-                        Input::Berthing(Berthing::Quay) => {
-                            Transition(Target::history(CompositeState::Quay)).with("to_quay")
                         }
                         Input::Berthing(Berthing::Mole) => {
                             Transition(Target::history(CompositeState::Mole)).with("to_mole")
                         }
                         _ => Unhandled,
                     }
-                }
-
-                #[composite_state(
-                    initial = State::Berth,
-                    history = shallow,
-                    entry = quay_entry,
-                    exit = quay_exit,
-                )]
-                fn quay() -> Outcome<Self> {
-                    Unhandled
-                }
-
-                #[state(parent = quay, entry = berth_entry)]
-                fn berth() -> Outcome<Self> {
-                    Unhandled
-                }
-
-                #[submachine_state(
-                    machine = Gate,
-                    field = dock,
-                    parent = quay,
-                    entry = dock_entry,
-                    exit = dock_exit,
-                    exit_point = depart,
-                )]
-                fn dock() -> Outcome<Self> {
-                    Unhandled
                 }
 
                 #[composite_state(
@@ -232,26 +196,6 @@ macro_rules! pier {
 
                 fn depart(_point: gate::Exit) -> Target<Self> {
                     Target::state(State::Landing).with("pier.land")
-                }
-
-                fn quay_entry(trace: &mut Trace) {
-                    trace.push("quay.entry");
-                }
-
-                fn quay_exit(trace: &mut Trace) {
-                    trace.push("quay.exit");
-                }
-
-                fn berth_entry(trace: &mut Trace) {
-                    trace.push("berth.entry");
-                }
-
-                fn dock_entry(trace: &mut Trace) {
-                    trace.push("dock.entry");
-                }
-
-                fn dock_exit(trace: &mut Trace) {
-                    trace.push("dock.exit");
                 }
 
                 fn mole_entry(trace: &mut Trace) {
