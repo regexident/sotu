@@ -1,55 +1,14 @@
-//! Tests of the events and of the targets of a generated parent that runs a
-//! generated child.
+//! Tests of what a generated parent does with the completion of a generated
+//! child, and with the results of the entry of the child.
 //!
 //! The scenarios run in each combination of modes, with the same steps and the
 //! same expected traces.
 
 use sotu::{Response, Termination};
 
-use super::rig::{StateMachine, init, run, send};
-use super::states::door;
-use super::states::signal::{Close, Command, Open};
+use super::rig::{init, send};
+use super::states::signal::Command;
 use super::states::washer::{Input, State, Washer};
-
-/// Returns a washer that has entered `Loading` through the default entry of
-/// its door.
-fn loading() -> StateMachine<Washer> {
-    let (mut machine, _) = init(Washer::default());
-
-    run(&mut machine, Input::Command(Command::Fill));
-
-    machine
-}
-
-// MARK: Events
-
-// sotu[verify submachine.modes]
-#[test]
-fn an_event_of_the_child_is_handled_inside_the_child_and_the_parent_shows_the_new_leaf() {
-    let mut machine = loading();
-
-    let (result, trace) = send(&mut machine, Input::Open(Open));
-
-    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
-    // The handler of the submachine state does not run.
-    assert_eq!(
-        trace,
-        ["closed.event", "closed.exit", "open", "opened.entry"]
-    );
-    assert_eq!(machine.state(), Some(&State::Loading));
-    assert_eq!(machine.door.state(), Some(&door::State::Opened));
-
-    let trace = run(&mut machine, Input::Close(Close));
-
-    assert_eq!(
-        trace,
-        ["opened.event", "opened.exit", "close", "closed.entry"]
-    );
-    assert_eq!(machine.state(), Some(&State::Loading));
-    assert_eq!(machine.door.state(), Some(&door::State::Closed));
-}
-
-// MARK: Results of the entry of the child
 
 /// The two targets that enter `Loading`, each with the command that selects it
 /// and the effect of its transition: the variant of the state, and the result of
