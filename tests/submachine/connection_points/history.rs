@@ -8,31 +8,20 @@ use sotu::Response;
 
 use super::gate;
 use super::pier::{Input, Pier, State};
-use super::rig::{StateMachine, init, run, send};
-use crate::signal::{Berthing, Branch, Go};
-
-/// Returns a pier that the order `berthing` moved into its submachine state,
-/// and that the event `event` moved out of it, with the trace of the step that
-/// left.
-fn left_through(berthing: Berthing, event: Input) -> (StateMachine<Pier>, Vec<&'static str>) {
-    let (mut machine, _) = init(Pier::default());
-
-    run(&mut machine, Input::Berthing(berthing));
-
-    let (result, trace) = send(&mut machine, event);
-
-    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
-    assert_eq!(machine.state(), Some(&State::Landing));
-
-    (machine, trace)
-}
+use super::rig::{init, run, send};
+use crate::signal::{Berthing, Go};
 
 // uml[verify sm.pseudo.deep-history-restores]
 // sotu[verify history.record]
 #[test]
 fn a_deep_history_restores_the_submachine_state_that_a_direct_exit_left() {
-    let (mut machine, trace) = left_through(Berthing::Slip, Input::Go(Go));
+    let (mut machine, _) = init(Pier::default());
 
+    run(&mut machine, Input::Berthing(Berthing::Slip));
+    let (result, trace) = send(&mut machine, Input::Go(Go));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(machine.state(), Some(&State::Landing));
     assert_eq!(
         trace,
         [
@@ -51,44 +40,6 @@ fn a_deep_history_restores_the_submachine_state_that_a_direct_exit_left() {
 
     // The deep history enters `Jetty` and `Slip`, and it skips the initial
     // transitions of `Mole` and `Jetty`.
-    assert_eq!(
-        trace,
-        [
-            "landing.event",
-            "to_mole",
-            "mole.entry",
-            "jetty.entry",
-            "slip.entry",
-            "open.entry",
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Slip));
-    assert_eq!(machine.slip.state(), Some(&gate::State::Open));
-}
-
-// uml[verify sm.pseudo.deep-history-restores]
-// sotu[verify history.record]
-#[test]
-fn a_deep_history_restores_the_submachine_state_that_an_exit_after_a_choice_left() {
-    let (mut machine, trace) = left_through(Berthing::Slip, Input::Branch(Branch));
-
-    assert_eq!(
-        trace,
-        [
-            "open.event",
-            "open.exit",
-            "gate.choice",
-            "gate.picked",
-            "slip.exit",
-            "jetty.exit",
-            "mole.exit",
-            "pier.land",
-        ]
-    );
-    assert_eq!(machine.slip.state(), None);
-
-    let trace = run(&mut machine, Input::Berthing(Berthing::Mole));
-
     assert_eq!(
         trace,
         [

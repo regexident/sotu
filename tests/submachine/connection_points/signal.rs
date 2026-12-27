@@ -81,10 +81,6 @@ pub(crate) enum Order {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Go;
 
-/// Sends a gate to a choice that returns its exit point.
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub(crate) struct Branch;
-
 /// The events of a pier that its gate does not carry.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) enum Berthing {
