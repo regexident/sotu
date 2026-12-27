@@ -5,10 +5,18 @@
 //! recovery function recovers. A failure while the parent enters or exits the
 //! child is a failure of the parent, also if the child has a recovery function.
 //! The error of a child converts into the error of the parent with `From`.
+//!
+//! The boundary also has two logic errors. A submachine state is not a composite
+//! state, so it cannot answer a local transition. The operation `enter` needs the
+//! variant of its submachine state. A debug build asserts on both errors. A
+//! release build takes the local transition as an external transition, and
+//! `enter` returns the state that the caller gave.
 
+#[cfg(not(debug_assertions))]
+use sotu::submachine::Entered;
 use sotu::{Failed, Failure, Response, Termination};
 
-use super::rig::{StateMachine, init, run, send};
+use super::rig::{StateMachine, enter_loading, init, run, send};
 use super::states::bay::{self, Bay};
 use super::states::door;
 use super::states::pump;
@@ -403,4 +411,62 @@ fn a_failing_completion_function_of_the_child_after_an_entry_point_keeps_the_ent
             "idle.entry"
         ]
     );
+}
+
+// MARK: Logic errors at the boundary
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "ill-formed local transition")]
+fn a_submachine_state_that_answers_a_local_transition_asserts_in_a_debug_build() {
+    let (mut machine, _) = init(Washer::default());
+
+    run(&mut machine, Input::Command(Command::Fill));
+    let _ = run(&mut machine, Input::Command(Command::Restart));
+}
+
+// sotu[verify illformed.local]
+#[cfg(not(debug_assertions))]
+#[test]
+fn a_submachine_state_that_answers_a_local_transition_takes_an_external_transition_in_a_release_build()
+ {
+    let (mut machine, _) = init(Washer::default());
+
+    run(&mut machine, Input::Command(Command::Fill));
+    let (result, trace) = send(&mut machine, Input::Command(Command::Restart));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    assert_eq!(
+        trace,
+        [
+            "loading.event",
+            "closed.exit",
+            "loading.exit",
+            "restart",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "the operation `enter` needs the state of its submachine state")]
+fn entering_with_a_state_that_is_not_a_submachine_state_asserts_in_a_debug_build() {
+    let mut washer = Washer::default();
+
+    let _ = enter_loading(&mut washer, State::Idle);
+}
+
+#[cfg(not(debug_assertions))]
+#[test]
+fn entering_with_a_state_that_is_not_a_submachine_state_returns_it_in_a_release_build() {
+    let mut washer = Washer::default();
+
+    let entered = enter_loading(&mut washer, State::Idle);
+
+    // The operation does not check the state in a release build. It enters the
+    // child and returns the state as it is.
+    assert!(matches!(entered, Ok(Entered::State(State::Idle))));
+    assert_eq!(washer.door.state(), Some(&door::State::Closed));
 }
