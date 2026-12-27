@@ -5,6 +5,7 @@
 //!
 //! Frame
 //!   DockA (submachine state of Child, completes into Idle)
+//!     Quit: terminate, in a root parent
 //! Idle
 //! DockB (submachine state of Child)
 //! ```
@@ -74,6 +75,9 @@ pub enum Composite {
 pub struct Parent<C: Docked> {
     pub dock_a: Submachine<C>,
     pub dock_b: Submachine<C>,
+    /// The parent is the root: it handles `Quit`, which a parent below the
+    /// root leaves to it.
+    pub root: bool,
 }
 
 impl<C: Docked> Machine for Parent<C> {
@@ -270,6 +274,7 @@ impl<C: Docked> Behavior for Parent<C> {
 
                 match event {
                     Event::Ping => Handled,
+                    Event::Quit if self.root => Transition(Target::terminate()),
                     _ => Unhandled,
                 }
             }

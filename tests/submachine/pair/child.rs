@@ -4,7 +4,7 @@
 //! initial: Region, effect "child.initial"
 //!
 //! Region (initial: Leaf, effect "region.initial")
-//!   Leaf
+//!   Leaf: terminate on `Halt`
 //! Done (final)
 //!
 //! entry point `Point::Leaf`: Leaf, effect "child.point"
@@ -61,6 +61,10 @@ pub enum Event {
     Finish,
     /// `Leaf` goes to the exit point `Out`.
     Leave,
+    /// `Leaf` goes to the terminate pseudostate.
+    Halt,
+    /// `DockA` of a root parent goes to the terminate pseudostate.
+    Quit,
     /// `Idle` of the parent goes to `DockA`.
     ToA,
     /// `Idle` of the parent goes to `DockA` through an entry point of the
@@ -187,6 +191,7 @@ impl Behavior for Child {
         Ok(match event {
             Event::Finish => Transition(Target::state(State::Done).with("child.finish")),
             Event::Leave => Transition(Target::exit(Exit::Out).with("child.out")),
+            Event::Halt => Transition(Target::terminate()),
             _ => Unhandled,
         })
     }
