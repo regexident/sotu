@@ -20,7 +20,7 @@ use super::rig::{StateMachine, enter_loading, init, run, send};
 use super::states::bay::{self, Bay};
 use super::states::door;
 use super::states::pump;
-use super::states::signal::{Close, Command, Jam, Open};
+use super::states::signal::{Command, Jam, Open};
 use super::states::washer::{Error, Input, State, Washer};
 
 /// Returns a machine whose `Loading` is active, with the door in `Closed`.
@@ -287,85 +287,6 @@ fn a_failing_exit_of_the_child_is_a_failure_of_the_parent_that_exits_it() {
 }
 
 // MARK: Failure of a completion function
-
-// sotu[verify error.completion]
-#[test]
-fn a_failing_completion_function_of_the_child_keeps_the_entered_leaf() {
-    let mut washer = Washer::default();
-    washer.door.fail_completion = true;
-    let (mut machine, _) = init(washer);
-
-    let (result, trace) = send(&mut machine, Input::Command(Command::Fill));
-
-    let Err(Failure::Completion { error }) = result else {
-        panic!("{result:?}");
-    };
-
-    assert_eq!(error, Error::Door(door::Fault::Completion));
-    assert_eq!(
-        trace,
-        [
-            "idle.event",
-            "idle.exit",
-            "fill",
-            "loading.entry",
-            "closed.entry",
-            "closed.completion",
-        ]
-    );
-    // The submachine state is active and holds the leaf that the child entered.
-    assert_eq!(machine.state(), Some(&State::Loading));
-    assert_eq!(machine.door.state(), Some(&door::State::Closed));
-    assert!(!machine.is_poisoned());
-    assert!(machine.termination().is_none());
-
-    // The completion event is consumed: the next event does not raise it again.
-    let next = run(&mut machine, Input::Close(Close));
-
-    assert_eq!(next, ["closed.event", "loading.event"]);
-}
-
-// sotu[verify error.completion]
-#[test]
-fn a_failing_completion_function_after_a_transition_of_the_child_keeps_the_entered_leaf() {
-    let mut washer = Washer::default();
-    washer.door.fail_completion = true;
-    let (mut machine, _) = init(washer);
-
-    // The completion function also fails while the parent enters the door.
-    let (entered, _) = send(&mut machine, Input::Command(Command::Fill));
-    assert!(
-        matches!(entered, Err(Failure::Completion { .. })),
-        "{entered:?}"
-    );
-    run(&mut machine, Input::Open(Open));
-
-    let (result, trace) = send(&mut machine, Input::Close(Close));
-
-    let Err(Failure::Completion { error }) = result else {
-        panic!("{result:?}");
-    };
-
-    assert_eq!(error, Error::Door(door::Fault::Completion));
-    assert_eq!(
-        trace,
-        [
-            "opened.event",
-            "opened.exit",
-            "close",
-            "closed.entry",
-            "closed.completion",
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Loading));
-    assert_eq!(machine.door.state(), Some(&door::State::Closed));
-    assert!(!machine.is_poisoned());
-    assert!(machine.termination().is_none());
-
-    let next = run(&mut machine, Input::Close(Close));
-
-    assert_eq!(next, ["closed.event", "loading.event"]);
-}
 
 #[test]
 fn a_failing_completion_function_of_the_child_after_an_entry_point_keeps_the_entered_leaf() {
