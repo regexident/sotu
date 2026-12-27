@@ -12,13 +12,43 @@
 //! ```
 //!
 //! Every behavior writes its name to the context, so a test reads the whole
-//! trace of a step.
+//! trace of a step. A test can give a state a marker, which writes its name
+//! when the state drops.
+
+use core::cell::RefCell;
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
 use sotu::{CompositeNode, HistoryKind, StateKind, StateNode, SubEvent};
 
 use crate::Trace;
+
+thread_local! {
+    /// The names of the markers that dropped since the last record.
+    static DROPS: RefCell<Trace> = const { RefCell::new(Trace::new()) };
+}
+
+/// Writes its name to the trace when it drops.
+#[derive(Eq, PartialEq, Debug)]
+pub struct Marker(pub &'static str);
+
+impl Drop for Marker {
+    fn drop(&mut self) {
+        DROPS.with_borrow_mut(|drops| drops.push(self.0));
+    }
+}
+
+/// Returns the names of the markers that dropped since the last record.
+pub fn take_drops() -> Trace {
+    DROPS.take()
+}
+
+/// Writes `name` to the trace, after the markers that dropped since the last
+/// record. The trace therefore shows where each drop is between the behaviors.
+pub fn record(trace: &mut Trace, name: &'static str) {
+    trace.append(&mut take_drops());
+    trace.push(name);
+}
 
 /// The event type of the two machines of the pair.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -64,9 +94,9 @@ pub enum Exit {
     Out,
 }
 
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+#[derive(Eq, PartialEq, Debug)]
 pub enum State {
-    Leaf,
+    Leaf(Option<Marker>),
     Done,
 }
 
@@ -97,7 +127,7 @@ impl Machine for Child {
 
     fn entry_point(entry_point: Point) -> Target<Self> {
         match entry_point {
-            Point::Leaf => Target::state(State::Leaf).with("child.point"),
+            Point::Leaf => Target::state(State::Leaf(None)).with("child.point"),
         }
     }
 
@@ -109,14 +139,14 @@ impl Machine for Child {
 impl StateNode<Child> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
-            Self::Leaf => Some(Composite::Region),
+            Self::Leaf(_) => Some(Composite::Region),
             Self::Done => None,
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
-            Self::Leaf => StateKind::Simple,
+            Self::Leaf(_) => StateKind::Simple,
             Self::Done => StateKind::Final,
         }
     }
@@ -128,7 +158,7 @@ impl CompositeNode<Child> for Composite {
     }
 
     fn initial(self) -> Target<Child> {
-        Target::state(State::Leaf).with("region.initial")
+        Target::state(State::Leaf(None)).with("region.initial")
     }
 
     fn history(self) -> Option<HistoryKind> {
@@ -152,7 +182,7 @@ impl Behavior for Child {
             return Ok(Unhandled);
         }
 
-        context.push("leaf.event");
+        record(context, "leaf.event");
 
         Ok(match event {
             Event::Finish => Transition(Target::state(State::Done).with("child.finish")),
@@ -167,41 +197,41 @@ impl Behavior for Child {
         _event: &Event,
         context: &mut Trace,
     ) -> Result<Outcome<Self>, Never> {
-        context.push("region.event");
+        record(context, "region.event");
 
         Ok(Unhandled)
     }
 
     fn state_entry(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Never> {
-        if *state == State::Leaf {
-            context.push("leaf.entry");
+        if matches!(state, State::Leaf(_)) {
+            record(context, "leaf.entry");
         }
 
         Ok(())
     }
 
     fn composite_entry(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Never> {
-        context.push("region.entry");
+        record(context, "region.entry");
 
         Ok(())
     }
 
     fn state_exit(&mut self, state: &mut State, context: &mut Trace) -> Result<(), Never> {
-        if *state == State::Leaf {
-            context.push("leaf.exit");
+        if matches!(state, State::Leaf(_)) {
+            record(context, "leaf.exit");
         }
 
         Ok(())
     }
 
     fn composite_exit(&mut self, _composite: Composite, context: &mut Trace) -> Result<(), Never> {
-        context.push("region.exit");
+        record(context, "region.exit");
 
         Ok(())
     }
 
     fn effect(&mut self, effect: &'static str, context: &mut Trace) -> Result<(), Never> {
-        context.push(effect);
+        record(context, effect);
 
         Ok(())
     }
