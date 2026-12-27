@@ -2,12 +2,12 @@
 //! states.
 //!
 //! The machines are the parent, a parent as its child, and the child below
-//! both. A state holds a marker, so the trace shows the order of the drops
-//! between the behaviors. Only a hand-written machine can hold data in a
-//! submachine state.
+//! both. Each active state of the chain holds a marker, so the trace shows the
+//! order of the drops between the behaviors. Only a hand-written machine can
+//! hold data in a submachine state.
 
 use sotu::blocking::{StateMachine, Uninitialized};
-use sotu::{Response, Submachine};
+use sotu::{Response, Submachine, Termination};
 
 use super::child::{Child, Event, Marker, State as ChildState, take_drops};
 use super::parent::{Parent, State};
@@ -30,6 +30,18 @@ fn docked(dock: &'static str, leaf: &'static str) -> Submachine<Parent<Child>> {
     Submachine::resume(parent, State::DockA(Some(Marker(dock))))
 }
 
+/// Returns a root parent that resumed in `DockA`, with the whole chain of
+/// configurations in the fields.
+fn resumed_chain() -> StateMachine<Root> {
+    let root = Parent {
+        dock_a: docked("drop.middle", "drop.leaf"),
+        root: true,
+        ..Parent::default()
+    };
+
+    Uninitialized::new(root).resume(State::DockA(Some(Marker("drop.top"))))
+}
+
 /// Sends `event` to `machine` and returns the result with the trace of the
 /// step, which ends with the drops after the last behavior.
 fn send_with_drops(machine: &mut StateMachine<Root>, event: Event) -> Step<Root> {
@@ -38,6 +50,54 @@ fn send_with_drops(machine: &mut StateMachine<Root>, event: Event) -> Step<Root>
     trace.append(&mut take_drops());
 
     (result, trace)
+}
+
+// sotu[verify submachine.encapsulation]
+#[test]
+fn a_termination_inside_the_nested_child_leaves_no_state_in_any_field() {
+    let mut machine = resumed_chain();
+
+    let (result, trace) = send_with_drops(&mut machine, Event::Halt);
+
+    assert!(matches!(result, Ok(Response::Terminated)), "{result:?}");
+    assert_eq!(
+        trace,
+        ["leaf.event", "drop.leaf", "drop.middle", "drop.top"]
+    );
+    assert_eq!(machine.state(), None);
+    assert_eq!(machine.dock_a.state(), None);
+    assert_eq!(machine.dock_a.dock_a.state(), None);
+    assert!(matches!(
+        machine.termination(),
+        Some(Termination::Terminated)
+    ));
+}
+
+// sotu[verify submachine.encapsulation]
+#[test]
+fn a_termination_of_the_root_discards_the_nested_children_innermost_first_without_exit_behavior() {
+    let mut machine = resumed_chain();
+
+    let (result, trace) = send_with_drops(&mut machine, Event::Quit);
+
+    assert!(matches!(result, Ok(Response::Terminated)), "{result:?}");
+    // Each state below the root selects before the root does.
+    assert_eq!(
+        trace,
+        [
+            "leaf.event",
+            "region.event",
+            "a.event",
+            "frame.event",
+            "a.event",
+            "drop.leaf",
+            "drop.middle",
+            "drop.top",
+        ]
+    );
+    assert_eq!(machine.state(), None);
+    assert_eq!(machine.dock_a.state(), None);
+    assert_eq!(machine.dock_a.dock_a.state(), None);
 }
 
 // sotu[verify submachine.encapsulation]
