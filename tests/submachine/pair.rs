@@ -119,6 +119,8 @@ fn a_child_that_reaches_a_final_state_completes_the_submachine_state_in_the_same
 // uml[verify sm.entry.entry-point-behavior-sequence]
 // uml[verify sm.sub.entry-point-regions]
 // uml[verify sm.sub.entry-reference-target]
+// uml[verify sm.sub.entry-point-kind]
+// uml[verify sm.sub.connection-point-reference]
 #[test]
 fn an_entry_point_to_a_state_in_a_composite_state_skips_every_initial_transition() {
     let (mut machine, _) = init(Parent::<Child>::default());
