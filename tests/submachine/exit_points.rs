@@ -1,5 +1,5 @@
 //! Tests of a generated parent that continues after a generated child leaves
-//! through an exit point.
+//! through an exit point, and of the failures of the parent after that.
 //!
 //! The scenarios run in each combination of modes, with the same steps and the
 //! same expected traces.
@@ -8,8 +8,9 @@ use sotu::{Failure, Response};
 
 use super::connection_points::lid;
 use super::connection_points::washer::{Error, Input, State, Washer};
+use super::connection_points::wringer;
 use super::rig::{init, run, send};
-use crate::signal::{Close, Latch, Order, Sort};
+use crate::signal::{Close, Jam, Latch, Order, Sort};
 
 // sotu[verify submachine.continuation]
 #[test]
@@ -172,4 +173,93 @@ fn a_failing_exit_behavior_of_the_submachine_state_before_a_state_target_fails_t
     assert_eq!(machine.state(), None);
     assert!(machine.is_poisoned());
     assert_eq!(machine.front.state(), None);
+}
+
+// sotu[verify submachine.continuation]
+#[test]
+fn a_choice_in_the_composite_state_runs_before_the_composite_state_exits() {
+    let (mut machine, _) = init(wringer::Wringer::default());
+
+    let trace = run(&mut machine, wringer::Input::Order(Order::Fill));
+
+    assert_eq!(
+        trace,
+        ["idle.event", "rinse", "cycle.entry", "rinsing.entry"]
+    );
+
+    let (result, trace) = send(&mut machine, wringer::Input::Close(Close));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The choice runs after the lid and `Rinsing` exited. The effect that it
+    // returned runs after the exit of `Cycle`.
+    assert_eq!(
+        trace,
+        [
+            "up.event",
+            "up.exit",
+            "lid.close",
+            "rinsing.exit",
+            "wringer.decide",
+            "cycle.exit",
+            "wringer.decided",
+            "done.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&wringer::State::Done));
+    assert_eq!(machine.front.state(), None);
+}
+
+// sotu[verify submachine.continuation]
+#[test]
+fn a_choice_that_returns_the_submachine_state_keeps_the_composite_state_active() {
+    let wringer = wringer::Wringer {
+        revisit: true,
+        ..wringer::Wringer::default()
+    };
+    let (mut machine, _) = init(wringer);
+
+    run(&mut machine, wringer::Input::Order(Order::Fill));
+    let (result, trace) = send(&mut machine, wringer::Input::Close(Close));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The choice reads the data of the wringer. `Cycle` does not exit, and the
+    // lid enters by default after the effect.
+    assert_eq!(
+        trace,
+        [
+            "up.event",
+            "up.exit",
+            "lid.close",
+            "rinsing.exit",
+            "wringer.decide",
+            "wringer.decided",
+            "rinsing.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&wringer::State::Rinsing));
+    assert_eq!(machine.front.state(), Some(&lid::State::Up));
+}
+
+#[test]
+fn a_continuation_that_targets_its_submachine_state_exits_and_enters_the_child() {
+    let (mut machine, _) = init(wringer::Wringer::default());
+
+    run(&mut machine, wringer::Input::Order(Order::Fill));
+    let (result, trace) = send(&mut machine, wringer::Input::Jam(Jam));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The composite state of the submachine state stays active.
+    assert_eq!(
+        trace,
+        [
+            "up.event",
+            "up.exit",
+            "lid.jam",
+            "rinsing.exit",
+            "wringer.again",
+            "rinsing.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&wringer::State::Rinsing));
+    assert_eq!(machine.front.state(), Some(&lid::State::Up));
 }
