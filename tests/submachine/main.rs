@@ -67,6 +67,8 @@ macro_rules! combination {
             mod priority;
         }
 
+        mod reset;
+
         /// The tests of the entry points and the exit points.
         mod connection_points {
             use super::rig;

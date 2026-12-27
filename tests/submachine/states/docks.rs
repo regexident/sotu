@@ -3,7 +3,8 @@
 //!
 //! A bay runs a pump in its submachine state `DockA`, which is in the composite
 //! state `Group`, and a pump in its submachine state `DockB`. Both the bay and
-//! the pump have a recovery function.
+//! the pump have a recovery function. A yard runs a bay in its submachine state
+//! `Inside`, so that a test reaches the pumps through two levels.
 //!
 //! ```plain
 //! Bay (recovery)                         Pump (recovery)
@@ -13,6 +14,10 @@
 //!     DockA: submachine state of Pump        Leaf (initial)
 //!   DockB: submachine state of Pump          Side
 //!                                        Idle
+//!
+//! Yard
+//!   Outside (initial)
+//!   Inside: submachine state of Bay
 //! ```
 //!
 //! The machines have the structure of the hand-written machines of this test
@@ -428,6 +433,69 @@ macro_rules! docks {
                     self.seen = Some(*error);
 
                     State::Idle.into()
+                }
+            }
+        }
+
+        /// A parent that runs a bay in its submachine state, so that the pumps
+        /// of the bay are two levels below it.
+        pub(crate) mod yard {
+            use sotu::prelude::*;
+
+            use super::bay::{self, Bay};
+            use super::pump::{Conflict, Step, Wait};
+            use super::signal::Trace;
+
+            /// Enters and leaves the bay of a yard.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Gate {
+                Enter,
+                Leave,
+            }
+
+            /// The events of a yard: its own commands and each event of the bay.
+            #[derive(Eq, PartialEq, Debug, Event)]
+            pub(crate) enum Input {
+                Gate(Gate),
+                Command(bay::Command),
+                Step(Step),
+                Conflict(Conflict),
+                Wait(Wait),
+            }
+
+            /// A yard that owns one bay.
+            #[derive(Default, Debug)]
+            pub(crate) struct Yard {
+                pub(crate) bay: sotu::Submachine<Bay>,
+            }
+
+            #[state_machine(
+                initial = State::Outside,
+                event = event: Input,
+                context = trace: Trace,
+                error = bay::Error,
+                visibility = pub(crate),
+                derive(Clone, Eq, PartialEq, Debug),
+            )]
+            impl Yard {
+                #[state(entry = outside_entry)]
+                $($parent)? fn outside(event: &Input) -> Outcome<Self> {
+                    match event {
+                        Input::Gate(Gate::Enter) => Transition(State::inside()),
+                        _ => Unhandled,
+                    }
+                }
+
+                #[submachine_state(machine = Bay, field = bay)]
+                fn inside(event: &Input) -> Outcome<Self> {
+                    match event {
+                        Input::Gate(Gate::Leave) => Transition(State::Outside.into()),
+                        _ => Unhandled,
+                    }
+                }
+
+                fn outside_entry(trace: &mut Trace) {
+                    trace.push("outside.entry");
                 }
             }
         }
