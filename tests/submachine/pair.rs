@@ -9,7 +9,7 @@ mod child;
 mod parent;
 
 use sotu::Response;
-use sotu::blocking::StateMachine;
+use sotu::blocking::{StateMachine, Uninitialized};
 
 use crate::steps_blocking::{init, run, send};
 use child::{Child, Event, State as ChildState};
@@ -179,6 +179,20 @@ fn a_transition_to_an_exit_point_exits_the_child_before_the_submachine_state() {
     );
     assert_eq!(machine.state(), Some(&State::Idle));
     assert_eq!(machine.dock_a.state(), None);
+}
+
+// sotu[verify submachine.encapsulation]
+#[test]
+fn a_resumed_parent_whose_field_has_no_configuration_gives_the_event_to_its_own_handler() {
+    let mut machine = Uninitialized::new(Parent::<Child>::default()).resume(State::DockA);
+
+    assert_eq!(machine.dock_a.state(), None);
+
+    let (result, trace) = send(&mut machine, Event::Finish);
+
+    assert!(matches!(result, Ok(Response::Discarded)), "{result:?}");
+    assert_eq!(trace, ["a.event", "frame.event"]);
+    assert_eq!(machine.state(), Some(&State::DockA));
 }
 
 #[test]
