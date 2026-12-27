@@ -20,15 +20,15 @@
 //!   Inside: submachine state of Bay
 //! ```
 //!
-//! The machines have the structure of the hand-written machines of this test
-//! crate, and each behavior writes the same name to the context. The macro
-//! `docks!` writes the machines of one combination of modes, in the same way as
-//! the macro `machines!`.
+//! The macro `docks!` writes the machines of one combination of modes, in the
+//! same way as the macro `machines!`.
 //!
-//! Each function of an awaitable bay or pump writes its name and then suspends
-//! once, so that a test can drop a step inside each behavior. `Leaf` and `Side`
-//! have a completion function that writes nothing and selects no transition. A
-//! step that enters one of them therefore ends in a behavior of the child.
+//! Each function of an awaitable bay or pump suspends once, so that a test can
+//! drop a step inside each behavior. A function that has a name in the trace
+//! writes it before it suspends. The function of `Held` and the completion
+//! functions of `Leaf` and `Side` write nothing. The completion functions select
+//! no transition. A step that enters `Leaf` or `Side` therefore ends in a
+//! behavior of the child.
 
 /// Suspends the function that calls it once, if the token is `async`.
 macro_rules! suspend_if_async {

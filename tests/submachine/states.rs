@@ -1,9 +1,6 @@
 //! The machines of the tests of the submachine states that
-//! `#[submachine_state]` generates.
-//!
-//! The macro `machines!` writes a washer and a dryer with their children. The
-//! macro `docks!` writes a bay and its pump, which need composite states and
-//! history.
+//! `#[submachine_state]` generates. They are apart from the machines of the
+//! connection points, because both have machines of the same name.
 
 #[macro_use]
 mod docks;

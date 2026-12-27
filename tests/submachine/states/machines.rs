@@ -60,8 +60,8 @@ macro_rules! machines {
             /// handles.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Command {
-                /// Enters `Loading` with a target that names a leaf of the
-                /// door.
+                /// Enters `Loading` with the variant of the state as the
+                /// target.
                 Load,
                 /// Enters `Loading` with the target of its function.
                 Fill,
