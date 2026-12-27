@@ -66,7 +66,6 @@ macro_rules! combination {
             tower!($($parent)?; $($child)?);
 
             mod continuation;
-            mod history;
         }
 
         mod completion;
