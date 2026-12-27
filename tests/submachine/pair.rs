@@ -6,6 +6,7 @@
 //! configuration.
 
 mod child;
+mod discard;
 mod parent;
 
 use sotu::Response;
@@ -51,8 +52,8 @@ fn entering_a_submachine_state_runs_its_entry_and_then_the_initial_transition_of
             "leaf.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf));
+    assert_eq!(machine.state(), Some(&State::DockA(None)));
+    assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf(None)));
 }
 
 // sotu[verify submachine.events]
@@ -66,8 +67,8 @@ fn the_submachine_state_handles_an_event_that_the_child_leaves_unhandled() {
 
     assert!(matches!(result, Ok(Response::Consumed)), "{result:?}");
     assert_eq!(trace, ["leaf.event", "region.event", "a.event"]);
-    assert_eq!(machine.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf));
+    assert_eq!(machine.state(), Some(&State::DockA(None)));
+    assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf(None)));
 }
 
 // sotu[verify submachine.events]
@@ -86,7 +87,7 @@ fn a_parent_names_the_event_map_of_each_submachine_state() {
     assert!(matches!(ping, Ok(Response::Consumed)), "{ping:?}");
     assert_eq!(ping_trace, ["b.ping"]);
     assert_eq!(machine.state(), Some(&State::DockB));
-    assert_eq!(machine.dock_b.state(), Some(&ChildState::Leaf));
+    assert_eq!(machine.dock_b.state(), Some(&ChildState::Leaf(None)));
 }
 
 // uml[verify sm.trans.completion-submachine-state]
@@ -144,8 +145,8 @@ fn an_entry_point_to_a_state_in_a_composite_state_skips_every_initial_transition
             "leaf.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf));
+    assert_eq!(machine.state(), Some(&State::DockA(None)));
+    assert_eq!(machine.dock_a.state(), Some(&ChildState::Leaf(None)));
 }
 
 // uml[verify sm.sub.exit-point-kind]
@@ -184,7 +185,7 @@ fn a_transition_to_an_exit_point_exits_the_child_before_the_submachine_state() {
 // sotu[verify submachine.encapsulation]
 #[test]
 fn a_resumed_parent_whose_field_has_no_configuration_gives_the_event_to_its_own_handler() {
-    let mut machine = Uninitialized::new(Parent::<Child>::default()).resume(State::DockA);
+    let mut machine = Uninitialized::new(Parent::<Child>::default()).resume(State::DockA(None));
 
     assert_eq!(machine.dock_a.state(), None);
 
@@ -192,7 +193,7 @@ fn a_resumed_parent_whose_field_has_no_configuration_gives_the_event_to_its_own_
 
     assert!(matches!(result, Ok(Response::Discarded)), "{result:?}");
     assert_eq!(trace, ["a.event", "frame.event"]);
-    assert_eq!(machine.state(), Some(&State::DockA));
+    assert_eq!(machine.state(), Some(&State::DockA(None)));
 }
 
 #[test]
@@ -220,7 +221,7 @@ fn entering_the_outer_submachine_state_enters_each_level_in_order() {
             "leaf.entry",
         ]
     );
-    assert_eq!(machine.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.dock_a.state(), Some(&ChildState::Leaf));
+    assert_eq!(machine.state(), Some(&State::DockA(None)));
+    assert_eq!(machine.dock_a.state(), Some(&State::DockA(None)));
+    assert_eq!(machine.dock_a.dock_a.state(), Some(&ChildState::Leaf(None)));
 }
