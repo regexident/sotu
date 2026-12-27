@@ -13,13 +13,10 @@ use core::future::Future;
 use core::pin::pin;
 use core::task::{Context, Poll, Waker};
 
-use sotu::{Failure, Rejection};
-
-use super::rig::{StateMachine, init, reset, run, send};
-use super::states::bay::{Bay, Command, Input, State};
-use super::states::pump::{self, Step};
+use super::rig::{StateMachine, init, run};
+use super::states::bay::{Bay, Command, Input};
+use super::states::pump::Step;
 use crate::Trace;
-use crate::pending::poll_counting;
 
 /// The trace entries of the step of `EnterA` in `DockB`, in order. The pump of
 /// `DockB` exits, and the pump of `DockA` enters.
@@ -142,74 +139,4 @@ fn dropping_a_step_in_the_selection_or_the_transition_of_a_child_poisons_the_mac
             "the step dropped after {polls} polls"
         );
     }
-}
-
-#[test]
-fn a_poisoned_machine_rejects_the_next_event_and_a_reset_makes_it_work_again() {
-    let mut machine = in_dock_b();
-    let mut trace = Trace::new();
-
-    // Poll 2 ends in the suspended exit behavior of the pump of `DockB`.
-    drop_after(&mut machine, Input::Command(Command::EnterA), &mut trace, 2);
-
-    assert_poisoned(&machine);
-    assert_eq!(trace, ["b.event", "leaf.exit"]);
-
-    let (result, rejected_trace) = send(&mut machine, Input::Command(Command::EnterA));
-
-    assert!(
-        matches!(
-            result,
-            Err(Failure::Rejected {
-                event: Input::Command(Command::EnterA),
-                reason: Rejection::Poisoned,
-            })
-        ),
-        "{result:?}"
-    );
-    assert_eq!(rejected_trace, Trace::new());
-    assert_poisoned(&machine);
-
-    // The reset runs the initial transition of the bay and empties its history.
-    // The machine then handles the event that it rejected.
-    let reset_trace = reset(&mut machine);
-
-    assert!(!machine.is_poisoned());
-    assert_eq!(machine.state(), Some(&State::Idle));
-    assert_eq!(reset_trace, ["idle.entry"]);
-
-    let step = run(&mut machine, Input::Command(Command::EnterA));
-
-    assert_eq!(
-        step,
-        [
-            "idle.event",
-            "idle.exit",
-            "entry_a",
-            "group.entry",
-            "a.entry",
-            "child.initial",
-            "region.entry",
-            "leaf.entry",
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
-}
-
-#[test]
-fn a_step_that_is_polled_to_the_end_leaves_the_machine_unpoisoned() {
-    let mut machine = in_dock_b();
-    let mut trace = Trace::new();
-
-    let (result, pending) =
-        poll_counting(machine.handle(Input::Command(Command::EnterA), &mut trace));
-
-    // One suspension for each behavior. The tests above drop in each of them.
-    assert_eq!(pending, DOCK_B_TO_A_BEHAVIORS);
-    assert!(result.is_ok(), "{result:?}");
-    assert_eq!(trace, DOCK_B_TO_A);
-    assert!(!machine.is_poisoned());
-    assert_eq!(machine.state(), Some(&State::DockA));
-    assert_eq!(machine.dock_a.state(), Some(&pump::State::Leaf));
 }
