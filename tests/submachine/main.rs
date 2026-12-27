@@ -55,17 +55,12 @@ macro_rules! combination {
             docks!($($parent)?; $($child)?);
         }
 
-        /// The machines of the entry points and the exit points, and the
-        /// tests of them that have no topic file yet.
+        /// The machines of the entry points and the exit points.
         mod connection_points {
-            use super::rig;
-
             hall!($($parent)?; $($child)?);
             washer!($($parent)?; $($child)?);
             pier!($($parent)?; $($child)?);
             tower!($($parent)?; $($child)?);
-
-            mod continuation;
         }
 
         mod completion;
