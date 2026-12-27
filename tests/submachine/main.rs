@@ -49,15 +49,10 @@ macro_rules! combination {
         #[path = $rig]
         mod rig;
 
-        /// The machines of the submachine states, and the tests of them
-        /// that have no topic file yet.
+        /// The machines of the submachine states.
         mod states {
-            use super::rig;
-
             machines!($($parent)?; $($child)?);
             docks!($($parent)?; $($child)?);
-
-            mod deferral;
         }
 
         /// The machines of the entry points and the exit points, and the
