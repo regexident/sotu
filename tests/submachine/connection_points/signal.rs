@@ -37,14 +37,6 @@ pub(crate) struct Close;
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Jam;
 
-/// Seals a lid, so that it reaches its final state.
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub(crate) struct Seal;
-
-/// Makes the handler of a lid fail.
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub(crate) struct Break;
-
 /// Latches a lid, so that its completion function leaves through an exit
 /// point.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
