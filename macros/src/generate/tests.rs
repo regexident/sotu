@@ -1609,6 +1609,7 @@ const FINAL: &str = "impl Lamp {
     fn done() {}
 }";
 
+// sotu[verify am.final-state]
 #[test]
 fn final_state_is_a_unit_variant_of_the_state_type_in_source_order() {
     let file = generate_with("initial = State::Idle", FINAL);
