@@ -58,7 +58,6 @@ macro_rules! combination {
             docks!($($parent)?; $($child)?);
 
             mod deferral;
-            mod dock_failures;
             mod ill_formed;
         }
 

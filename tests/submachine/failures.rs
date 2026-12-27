@@ -9,7 +9,9 @@
 use sotu::{Failed, Failure, Response, Termination};
 
 use super::rig::{StateMachine, init, run, send};
+use super::states::bay::{self, Bay};
 use super::states::door;
+use super::states::pump;
 use super::states::signal::{Close, Command, Jam, Open};
 use super::states::washer::{Error, Input, State, Washer};
 
@@ -239,6 +241,41 @@ fn a_failing_entry_of_the_child_is_a_failure_of_the_parent_that_enters_it() {
     );
     assert_eq!(machine.seen, Some(Error::Door(door::Fault::Entry)));
     assert_eq!(machine.state(), Some(&State::Idle));
+}
+
+// sotu[verify error.submachine]
+#[test]
+fn a_failing_exit_of_the_child_is_a_failure_of_the_parent_that_exits_it() {
+    let mut bay = Bay::default();
+    bay.dock_a.fail_exit = true;
+    let (mut machine, _) = init(bay);
+
+    run(&mut machine, bay::Input::Command(bay::Command::EnterA));
+    let (result, trace) = send(&mut machine, bay::Input::Command(bay::Command::Leave));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    assert_eq!(failed.error, bay::Error::Pump(pump::Fault::Exit));
+    assert!(failed.recovered);
+    // The recovery function of the parent applies, and the one of the pump
+    // does not, although the pump has one. The failure stops the exit: no
+    // exit behavior of the pump, of the submachine state or of the composite
+    // state runs after the failing one, and the effect does not run.
+    assert_eq!(
+        trace,
+        [
+            "a.event",
+            "group.event",
+            "leaf.exit",
+            "parent.recovery",
+            "idle.entry"
+        ]
+    );
+    assert_eq!(machine.seen, Some(bay::Error::Pump(pump::Fault::Exit)));
+    assert_eq!(machine.state(), Some(&bay::State::Idle));
+    assert!(!machine.is_poisoned());
 }
 
 // MARK: Failure of a completion function
