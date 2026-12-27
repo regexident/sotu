@@ -49,27 +49,21 @@ macro_rules! combination {
         #[path = $rig]
         mod rig;
 
-        /// The tests of the submachine states.
+        /// The machines of the submachine states, and the tests of them
+        /// that have no topic file yet.
         mod states {
             use super::rig;
 
             machines!($($parent)?; $($child)?);
             docks!($($parent)?; $($child)?);
 
-            mod composite;
             mod deferral;
             mod dock_failures;
-            mod entry;
-            mod failures;
             mod ill_formed;
-            mod levels;
-            mod lifecycle;
-            mod priority;
         }
 
-        mod reset;
-
-        /// The tests of the entry points and the exit points.
+        /// The machines of the entry points and the exit points, and the
+        /// tests of them that have no topic file yet.
         mod connection_points {
             use super::rig;
 
@@ -79,11 +73,19 @@ macro_rules! combination {
             tower!($($parent)?; $($child)?);
 
             mod continuation;
-            mod entry;
-            mod exit;
             mod history;
-            mod nested;
         }
+
+        mod completion;
+        mod connection;
+        mod dispatch;
+        mod entry_points;
+        mod exit_points;
+        mod failures;
+        mod lifecycle;
+        mod nesting;
+        mod priority;
+        mod reset;
     };
 }
 
@@ -124,7 +126,6 @@ mod awaitable_parent_with_awaitable_children {
 
     // Only the functions of an awaitable child suspend inside the child, so
     // only this combination can drop a step inside a behavior of the child.
-    #[path = "states/dropped.rs"]
     mod dropped;
 }
 

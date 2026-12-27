@@ -9,13 +9,13 @@
 
 use sotu::{Failure, Response, Termination};
 
-use super::door;
-use super::dryer;
-use super::hatch;
-use super::laundry::{Error, Input, Laundry, State};
 use super::rig::{StateMachine, init, run, send};
-use super::signal::{Command, Halt, Jam, Open};
-use super::washer;
+use super::states::door;
+use super::states::dryer;
+use super::states::hatch;
+use super::states::laundry::{Error, Input, Laundry, State};
+use super::states::signal::{Command, Halt, Jam, Open};
+use super::states::washer;
 
 /// Returns a laundry whose washer has entered `Loading`.
 fn laundry_in_loading(laundry: Laundry) -> StateMachine<Laundry> {

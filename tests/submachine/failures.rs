@@ -8,10 +8,10 @@
 
 use sotu::{Failed, Failure, Response, Termination};
 
-use super::door;
 use super::rig::{StateMachine, init, run, send};
-use super::signal::{Close, Command, Jam, Open};
-use super::washer::{Error, Input, State, Washer};
+use super::states::door;
+use super::states::signal::{Close, Command, Jam, Open};
+use super::states::washer::{Error, Input, State, Washer};
 
 /// Returns a machine whose `Loading` is active, with the door in `Closed`.
 fn loading(washer: Washer) -> StateMachine<Washer> {

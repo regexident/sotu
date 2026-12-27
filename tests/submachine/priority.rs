@@ -9,9 +9,9 @@
 
 use sotu::Response;
 
-use super::bay::{Bay, Command, Input, State};
-use super::pump::{Conflict, Step};
 use super::rig::{init, run, send};
+use super::states::bay::{Bay, Command, Input, State};
+use super::states::pump::{Conflict, Step};
 
 // uml[verify sm.evt.priority-partial-order]
 // uml[verify sm.evt.priority-by-source-state]

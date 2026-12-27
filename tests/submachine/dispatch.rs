@@ -6,9 +6,9 @@
 
 use sotu::Response;
 
-use super::bay::{Bay, Command, Input, State};
-use super::pump::{self, Step};
 use super::rig::{init, run, send};
+use super::states::bay::{Bay, Command, Input, State};
+use super::states::pump::{self, Step};
 
 #[test]
 fn a_composite_state_of_the_parent_consumes_an_event_that_the_child_gave_back() {

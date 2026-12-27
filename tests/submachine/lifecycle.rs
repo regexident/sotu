@@ -7,9 +7,9 @@
 
 use sotu::Response;
 
-use super::bay::{Bay, Command, Input, State};
-use super::pump::{self, Step};
 use super::rig::{StateMachine, init, run, send};
+use super::states::bay::{Bay, Command, Input, State};
+use super::states::pump::{self, Step};
 
 /// Returns a bay that left `DockA` while the pump was in `Side`.
 fn left_with_the_pump_in_side() -> StateMachine<Bay> {

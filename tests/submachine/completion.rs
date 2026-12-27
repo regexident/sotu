@@ -6,10 +6,10 @@
 
 use sotu::{Response, Termination};
 
-use super::door;
 use super::rig::{StateMachine, init, run, send};
-use super::signal::{Close, Command, Open};
-use super::washer::{Input, State, Washer};
+use super::states::door;
+use super::states::signal::{Close, Command, Open};
+use super::states::washer::{Input, State, Washer};
 
 /// Returns a washer that has entered `Loading` through the default entry of
 /// its door.

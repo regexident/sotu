@@ -6,8 +6,8 @@
 
 use sotu::{Response, Termination};
 
-use super::door;
-use super::hall::{Hall, Input, State};
+use super::connection_points::door;
+use super::connection_points::hall::{Hall, Input, State};
 use super::rig::{init, run, send};
 use crate::signal::{Command, Point};
 
