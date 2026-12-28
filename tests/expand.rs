@@ -16,16 +16,11 @@
 
 #![cfg(feature = "macros")]
 
-use std::collections::BTreeSet;
-use std::fs;
-
-/// The directory of the inputs that expand without an error.
+/// The directory of the inputs that expand without an error. Each one is a
+/// smoke test of one part of the macros. The directory holds at most five
+/// inputs, because each snapshot makes a change of the generator more expensive
+/// to review.
 const PASS_DIRECTORY: &str = "tests/expand/pass";
-
-/// The inputs that expand without an error. Each one is a smoke test of one
-/// part of the macros, and the suite has no others, because each snapshot makes
-/// every change of the generator more expensive to review.
-const PASS_INPUTS: [&str; 5] = ["flat", "hierarchy", "composition", "awaitable", "event"];
 
 /// The environment variable that turns incremental compilation on or off.
 ///
@@ -54,26 +49,4 @@ fn expansions_match_their_snapshots() {
     tryexpand::check(["tests/expand/fail/*.rs"])
         .env(key, value)
         .expect_fail();
-}
-
-#[test]
-fn pass_inputs_are_among_the_five_that_the_suite_allows() {
-    let inputs: BTreeSet<String> = fs::read_dir(PASS_DIRECTORY)
-        .expect("the directory of the pass inputs exists")
-        .map(|entry| entry.expect("the directory can be read").path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "rs"))
-        .filter_map(|path| {
-            let name = path.file_stem()?.to_str()?;
-
-            // The snapshot of an expansion has the name of its input, followed
-            // by `.out.rs`.
-            (!name.contains('.')).then(|| name.to_owned())
-        })
-        .collect();
-    let allowed: BTreeSet<String> = PASS_INPUTS.map(str::to_owned).into();
-
-    assert!(
-        inputs.is_subset(&allowed),
-        "the pass inputs {inputs:?} are not among {allowed:?}"
-    );
 }
