@@ -2030,6 +2030,31 @@ fn machine_and_composite_state_without_initial_are_reported_at_the_attribute_of_
 }
 
 #[test]
+fn composite_state_attribute_without_a_key_list_is_reported_at_the_attribute() {
+    let analysis = analyze_source(
+        INITIAL,
+        "impl Lamp {
+            #[composite_state]
+            fn on() {}
+
+            #[state(parent = on)]
+            fn off(event: &Input) {}
+        }",
+    );
+
+    assert_eq!(
+        analysis.errors.iter().map(located).collect::<Vec<_>>(),
+        [(
+            "A composite state needs `initial`. \
+             Add the key, as in `#[composite_state(initial = State::Name)]`."
+                .to_owned(),
+            Some("#[composite_state]".to_owned())
+        )]
+    );
+    assert!(analysis.model.composites[0].initial.is_none());
+}
+
+#[test]
 fn composite_initial_that_is_not_valid_is_not_reported_again_as_missing() {
     let analysis = analyze_source(
         INITIAL,
