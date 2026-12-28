@@ -210,39 +210,6 @@ fn state_attribute_keys_name_the_entry_the_exit_and_the_completion_function() {
 }
 
 #[test]
-fn second_state_attribute_of_a_function_is_reported_at_the_second_attribute() {
-    let syntax = syntax_of(
-        "",
-        "impl Lamp {
-            #[state(entry = first)]
-            #[state(entry = second)]
-            fn on() {}
-        }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "A function declares one vertex. \
-             Remove this attribute, or move it to another function."
-                .to_owned(),
-            Some("#[state(entry = second)]".to_owned())
-        )]
-    );
-    assert_eq!(
-        state_keys(&syntax),
-        [(
-            "on".to_owned(),
-            Some([None, Some("first".to_owned()), None, None])
-        )]
-    );
-    assert_eq!(
-        normalized(syntax.item),
-        normalized(tokens("impl Lamp { fn on() {} }"))
-    );
-}
-
-#[test]
 fn state_attribute_with_a_value_is_reported_at_the_attribute() {
     let syntax = syntax_of("", "impl Lamp { #[state = 3] fn off() {} }");
 
@@ -1100,35 +1067,127 @@ fn default_target_of_history_that_is_not_an_expression_is_reported_inside_the_pa
     assert_eq!(history_of(&syntax, "outer"), None);
 }
 
+// MARK: Several vertex attributes
+
 #[test]
-fn second_vertex_attribute_of_another_kind_is_reported_at_the_second_attribute() {
+fn second_vertex_attribute_of_a_function_is_reported_at_the_second_attribute_whatever_its_kind() {
     let syntax = syntax_of(
         "",
         "impl Lamp {
             #[state(entry = first)]
+            #[state(entry = second)]
+            fn same() {}
+
+            #[state]
             #[composite_state(initial = State::Off)]
-            fn on() {}
+            fn state_then_composite() {}
 
             #[composite_state(initial = State::Off)]
             #[state]
-            fn off() {}
+            fn composite_then_state() {}
+
+            #[state]
+            #[final_state]
+            fn state_then_final() {}
+
+            #[composite_state(initial = State::Off)]
+            #[final_state]
+            fn composite_then_final() {}
+
+            #[final_state]
+            #[state(entry = warm_up)]
+            fn final_then_state() {}
+
+            #[final_state]
+            #[choice]
+            fn final_then_choice() {}
+
+            #[choice]
+            #[state]
+            fn choice_then_state() {}
+
+            #[submachine_state(machine = Door, field = door)]
+            #[state]
+            fn submachine_then_state() {}
         }",
     );
+    let kind = |name: &str| match vertex_of(&syntax, name) {
+        Some(Vertex::State(_)) => "state",
+        Some(Vertex::Composite(_)) => "composite",
+        Some(Vertex::Submachine(_)) => "submachine",
+        Some(Vertex::Final { .. }) => "final",
+        Some(Vertex::Choice { .. }) => "choice",
+        None => "none",
+    };
 
     assert_eq!(
         syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        ["#[composite_state(initial = State::Off)]", "#[state]"].map(|attribute| (
+        [
+            "#[state(entry = second)]",
+            "#[composite_state(initial = State::Off)]",
+            "#[state]",
+            "#[final_state]",
+            "#[final_state]",
+            "#[state(entry = warm_up)]",
+            "#[choice]",
+            "#[state]",
+            "#[state]",
+        ]
+        .map(|attribute| (
             "A function declares one vertex. \
              Remove this attribute, or move it to another function."
                 .to_owned(),
             Some(attribute.to_owned())
         ))
     );
-    assert!(matches!(vertex_of(&syntax, "on"), Some(Vertex::State(_))));
-    assert!(matches!(
-        vertex_of(&syntax, "off"),
-        Some(Vertex::Composite(_))
-    ));
+    assert_eq!(
+        [
+            "same",
+            "state_then_composite",
+            "composite_then_state",
+            "state_then_final",
+            "composite_then_final",
+            "final_then_state",
+            "final_then_choice",
+            "choice_then_state",
+            "submachine_then_state",
+        ]
+        .map(kind),
+        [
+            "state",
+            "state",
+            "composite",
+            "state",
+            "composite",
+            "final",
+            "final",
+            "choice",
+            "submachine",
+        ]
+    );
+    assert_eq!(
+        state_keys(&syntax)[0],
+        (
+            "same".to_owned(),
+            Some([None, Some("first".to_owned()), None, None])
+        )
+    );
+    assert_eq!(
+        normalized(syntax.item),
+        normalized(tokens(
+            "impl Lamp {
+                fn same() {}
+                fn state_then_composite() {}
+                fn composite_then_state() {}
+                fn state_then_final() {}
+                fn composite_then_final() {}
+                fn final_then_state() {}
+                fn final_then_choice() {}
+                fn choice_then_state() {}
+                fn submachine_then_state() {}
+            }"
+        ))
+    );
 }
 
 // MARK: Final states
@@ -1205,29 +1264,6 @@ fn final_attribute_with_a_value_is_reported_and_the_function_keeps_its_vertex() 
     ));
 }
 
-#[test]
-fn final_attribute_after_another_vertex_attribute_is_reported_at_the_second_attribute() {
-    let syntax = syntax_of(
-        "",
-        "impl Lamp {
-            #[state]
-            #[final_state]
-            fn done() {}
-        }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "A function declares one vertex. \
-             Remove this attribute, or move it to another function."
-                .to_owned(),
-            Some("#[final_state]".to_owned())
-        )]
-    );
-    assert!(matches!(vertex_of(&syntax, "done"), Some(Vertex::State(_))));
-}
-
 // MARK: Choices
 
 #[test]
@@ -1293,58 +1329,6 @@ fn choice_attribute_with_a_value_is_reported_and_the_function_keeps_its_vertex()
         [(
             "This attribute takes no value with `=`. Write `#[choice]`.".to_owned(),
             Some("#[choice = 3]".to_owned())
-        )]
-    );
-    assert!(matches!(
-        vertex_of(&syntax, "pick"),
-        Some(Vertex::Choice { parent: None })
-    ));
-}
-
-#[test]
-fn choice_attribute_after_another_vertex_attribute_is_reported_at_the_second_attribute() {
-    let syntax = syntax_of(
-        "",
-        "impl Lamp {
-            #[final_state]
-            #[choice]
-            fn pick() {}
-        }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "A function declares one vertex. \
-             Remove this attribute, or move it to another function."
-                .to_owned(),
-            Some("#[choice]".to_owned())
-        )]
-    );
-    assert!(matches!(
-        vertex_of(&syntax, "pick"),
-        Some(Vertex::Final { parent: None })
-    ));
-}
-
-#[test]
-fn state_attribute_after_a_choice_attribute_is_reported_at_the_state_attribute() {
-    let syntax = syntax_of(
-        "",
-        "impl Lamp {
-            #[choice]
-            #[state]
-            fn pick() {}
-        }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "A function declares one vertex. \
-             Remove this attribute, or move it to another function."
-                .to_owned(),
-            Some("#[state]".to_owned())
         )]
     );
     assert!(matches!(
@@ -1501,30 +1485,4 @@ fn value_of_a_submachine_key_that_is_not_valid_is_reported_once_and_marked() {
 
     assert!(submachine.machine.is_none() && submachine.field.is_none());
     assert!(submachine.machine_malformed && submachine.field_malformed);
-}
-
-#[test]
-fn second_vertex_attribute_after_a_submachine_attribute_is_reported_at_the_second_attribute() {
-    let syntax = syntax_of(
-        "",
-        "impl Washer {
-            #[submachine_state(machine = Door, field = door)]
-            #[state]
-            fn loading() {}
-        }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "A function declares one vertex. \
-             Remove this attribute, or move it to another function."
-                .to_owned(),
-            Some("#[state]".to_owned())
-        )]
-    );
-    assert!(matches!(
-        vertex_of(&syntax, "loading"),
-        Some(Vertex::Submachine(_))
-    ));
 }
