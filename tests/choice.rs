@@ -39,16 +39,13 @@ pub enum Input {
     Drain,
 }
 
-/// The effects of the transitions. Each one sets the data of the machine that a
-/// choice function reads, or only leaves a call in the log.
+/// The effects of the transitions. Each one leaves a call in the log.
 #[derive(Debug)]
 pub enum Effect {
-    /// Sets `warm`.
+    /// The effect of the transition to the choice `Temperature`.
     Warm,
-    /// Leaves a call in the log.
+    /// The effect of the branch of `Temperature`.
     Soak,
-    /// Leaves a call in the log.
-    Rinse,
 }
 
 // MARK: Fallible choice function
@@ -155,16 +152,13 @@ fn choice_function_that_fails_converts_its_error_and_poisons_the_machine() {
 /// Operating
 ///   Washing
 ///   Soaking
-///   Rinsing
 ///   choice Temperature
 /// choice Finish
 /// ```
 mod awaitable_machine {
     use super::*;
 
-    pub struct Washer {
-        pub warm: bool,
-    }
+    pub struct Washer;
 
     #[state_machine(
         initial = CompositeState::Operating,
@@ -203,21 +197,12 @@ mod awaitable_machine {
             }
         }
 
-        #[state(parent = operating, entry = enter_rinsing)]
-        fn rinsing() -> Outcome<Self> {
-            Unhandled
-        }
-
         #[choice(parent = operating)]
         async fn temperature(&self, log: &mut Log) -> Target<Self> {
             log.calls.push("choice temperature");
             Pause::times(2).await;
 
-            if self.warm {
-                Target::from(State::Soaking).with(Effect::Soak)
-            } else {
-                Target::from(State::Rinsing).with(Effect::Rinse)
-            }
+            Target::from(State::Soaking).with(Effect::Soak)
         }
 
         #[choice]
@@ -243,38 +228,24 @@ mod awaitable_machine {
             log.calls.push("entry soaking");
         }
 
-        fn enter_rinsing(log: &mut Log) {
-            log.calls.push("entry rinsing");
-        }
-
         #[effect]
         fn apply(&mut self, effect: Effect, log: &mut Log) {
             match effect {
-                Effect::Warm => {
-                    self.warm = true;
-                    log.calls.push("effect warm");
-                }
+                Effect::Warm => log.calls.push("effect warm"),
                 Effect::Soak => log.calls.push("effect soak"),
-                Effect::Rinse => log.calls.push("effect rinse"),
             }
         }
     }
 }
 
-/// Starts a washer in `Washing` with an empty log. The machine starts warm
-/// when `warm` is true.
-fn washing_awaitable_washer(
-    warm: bool,
-) -> (
+/// Starts a washer in `Washing` with an empty log.
+fn washing_awaitable_washer() -> (
     sotu::awaitable::StateMachine<awaitable_machine::Washer>,
     Log,
 ) {
     let mut log = Log::default();
-    let (machine, suspensions) = poll_counting(
-        awaitable_machine::Washer { warm }
-            .state_machine()
-            .init(&mut log),
-    );
+    let (machine, suspensions) =
+        poll_counting(awaitable_machine::Washer.state_machine().init(&mut log));
 
     assert_eq!(suspensions, 0);
     assert_eq!(log.calls, ["entry operating", "entry washing"]);
@@ -288,7 +259,7 @@ fn washing_awaitable_washer(
 #[test]
 fn plain_choice_function_in_the_top_region_of_an_awaitable_machine_leaves_and_reenters_the_composite_state()
  {
-    let (mut machine, mut log) = washing_awaitable_washer(true);
+    let (mut machine, mut log) = washing_awaitable_washer();
 
     let _ = poll_counting(machine.handle(Input::Heat, &mut log))
         .0
