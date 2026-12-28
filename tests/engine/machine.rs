@@ -47,6 +47,7 @@ use sotu::{
 };
 
 pub(super) mod chain;
+pub(super) mod counter;
 pub(super) mod data;
 pub(super) mod history_data;
 pub(super) mod reset_submachines;

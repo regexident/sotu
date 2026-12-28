@@ -8,7 +8,8 @@ use std::vec;
 use sotu::Response;
 
 use super::{StateMachine, Uninitialized};
-use crate::machine::data::{Input, Log, Phase, Record, Tally};
+use crate::machine::counter::{Log, Record};
+use crate::machine::data::{Input, Phase, Tally};
 
 /// Returns a machine in `Idle` and its log.
 fn idle() -> (StateMachine<Tally>, Log) {

@@ -3,7 +3,8 @@
 use sotu::blocking::Behavior;
 use sotu::{Never, Outcome, Target};
 
-use crate::machine::data::{Counter, Input, Moved, Phase, Record, Tally};
+use crate::machine::counter::{Counter, Record};
+use crate::machine::data::{Input, Moved, Phase, Tally};
 
 impl Behavior for Tally {
     fn state_event(

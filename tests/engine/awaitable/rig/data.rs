@@ -4,7 +4,8 @@ use sotu::awaitable::Behavior;
 use sotu::{Never, Outcome, Target};
 
 use crate::awaitable::pending::suspend;
-use crate::machine::data::{Counter, Input, Moved, Phase, Record, Tally};
+use crate::machine::counter::{Counter, Record};
+use crate::machine::data::{Input, Moved, Phase, Tally};
 
 impl Behavior for Tally {
     async fn state_event<'ctx, 'data: 'ctx>(
