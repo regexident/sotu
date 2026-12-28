@@ -3326,30 +3326,22 @@ fn key_exit_point_with_the_name_of_no_function_is_reported_at_the_name() {
 }
 
 #[test]
-fn continuation_with_a_receiver_is_reported_at_the_signature() {
-    let signature = "fn land(&self, point: Exit) -> Target<Self>";
-    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
+fn continuation_that_does_not_take_exactly_the_exit_point_is_reported_at_the_signature() {
+    for signature in [
+        "fn land(&self, point: Exit) -> Target<Self>",
+        "fn land(&self) -> Target<Self>",
+        "fn land(point: Exit, context: &mut Log) -> Target<Self>",
+        "fn land(point: Exit, event: &Input) -> Target<Self>",
+        "fn land(context: &mut Log) -> Target<Self>",
+        "fn land(event: &Input) -> Target<Self>",
+        "fn land() -> Target<Self>",
+        "fn land(point: Exit, other: Exit) -> Target<Self>",
+    ] {
+        let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
 
-    assert_eq!(errors, continuation_error(signature));
-    assert_eq!(continuation, Some(None));
-}
-
-#[test]
-fn continuation_with_a_context_parameter_is_reported_at_the_signature() {
-    let signature = "fn land(point: Exit, context: &mut Log) -> Target<Self>";
-    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
-
-    assert_eq!(errors, continuation_error(signature));
-    assert_eq!(continuation, Some(None));
-}
-
-#[test]
-fn continuation_with_an_event_parameter_is_reported_at_the_signature() {
-    let signature = "fn land(point: Exit, event: &Input) -> Target<Self>";
-    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
-
-    assert_eq!(errors, continuation_error(signature));
-    assert_eq!(continuation, Some(None));
+        assert_eq!(errors, continuation_error(signature), "{signature}");
+        assert_eq!(continuation, Some(None), "{signature}");
+    }
 }
 
 #[test]
@@ -3393,24 +3385,6 @@ fn continuation_that_is_async_is_reported_at_the_signature_and_leaves_the_machin
         continuation_error(signature)
     );
     assert_eq!(analysis.model.mode, Mode::Blocking);
-}
-
-#[test]
-fn continuation_without_a_parameter_is_reported_at_the_signature() {
-    let signature = "fn land() -> Target<Self>";
-    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
-
-    assert_eq!(errors, continuation_error(signature));
-    assert_eq!(continuation, Some(None));
-}
-
-#[test]
-fn continuation_with_a_second_parameter_is_reported_at_the_signature() {
-    let signature = "fn land(point: Exit, other: Exit) -> Target<Self>";
-    let (errors, continuation) = analyze_continuation_of(&format!("{signature} {{}}"));
-
-    assert_eq!(errors, continuation_error(signature));
-    assert_eq!(continuation, Some(None));
 }
 
 #[test]
