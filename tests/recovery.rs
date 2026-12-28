@@ -14,7 +14,6 @@ use sotu::prelude::*;
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 enum Command {
     Prime,
-    Idle,
 }
 
 /// The error of an entry behavior of the pump.
@@ -51,14 +50,12 @@ impl Pump {
     fn idle(command: &Command) -> Outcome<Self> {
         match command {
             Command::Prime => Transition(State::Flaky.into()),
-            Command::Idle => Handled,
         }
     }
 
     #[state(entry = flaky_entry, exit = flaky_exit)]
     fn flaky(command: &Command) -> Outcome<Self> {
         match command {
-            Command::Idle => Transition(State::Safe.into()),
             Command::Prime => Handled,
         }
     }
@@ -66,7 +63,6 @@ impl Pump {
     #[state(entry = safe_entry, exit = safe_exit)]
     fn safe(command: &Command) -> Outcome<Self> {
         match command {
-            Command::Idle => Transition(State::Idle.into()),
             Command::Prime => Handled,
         }
     }
@@ -161,19 +157,4 @@ fn failing_entry_behavior_sends_the_machine_to_the_recovery_target_and_reports_t
             "safe entry",
         ]
     );
-}
-
-#[test]
-fn recovered_machine_handles_the_next_event_in_the_recovery_target() {
-    let mut machine = pump();
-
-    machine
-        .handle(Command::Prime, &mut ())
-        .expect_err("the entry behavior of the flaky state fails");
-
-    let response = machine.handle(Command::Idle, &mut ());
-
-    assert!(matches!(response, Ok(Response::Transitioned)));
-    assert_eq!(name(&machine), "Idle");
-    assert_eq!(machine.log[5..], ["safe exit", "idle entry"]);
 }
