@@ -48,7 +48,7 @@
 use std::vec;
 use std::vec::Vec;
 
-use crate::planner::{Region, record_step, restore};
+use crate::planner::{Region, Resumption, record_step, restore};
 use crate::target::Vertex;
 use crate::{
     CompositeNode, HistoryKind, HistoryStore, Machine, Never, StateKind, StateNode, Target,
@@ -575,11 +575,20 @@ enum Entered {
     Composite(TreeComposite),
 }
 
+/// Restores the history of `composite` from `slots` and returns the target.
+/// `Tree` has no submachine state, so no restoration enters a child.
+fn restored_target(composite: TreeComposite, slots: &mut Slots) -> Target<Tree> {
+    match restore::<Tree>(composite, slots) {
+        Resumption::Target(target) => target,
+        Resumption::Child(_) => panic!("the restoration enters a child"),
+    }
+}
+
 /// Restores the history of `composite` from a store that holds `records` and
 /// returns what the segment enters.
 fn restored(composite: TreeComposite, records: &[(TreeComposite, TreeState)]) -> Entered {
     let mut slots = Slots(records.to_vec());
-    let target = restore::<Tree>(composite, &mut slots);
+    let target = restored_target(composite, &mut slots);
 
     match target.vertex() {
         Vertex::State(state) => Entered::State(state.clone()),
@@ -663,8 +672,8 @@ fn deep_history_enters_the_composite_state_of_a_deeper_final_leaf_by_default() {
 fn restoration_removes_the_record_of_the_composite_state() {
     let mut slots = Slots(vec![(Dock, TreeState::Berth), (Outer, TreeState::Near)]);
 
-    let first = restore::<Tree>(Dock, &mut slots);
-    let second = restore::<Tree>(Dock, &mut slots);
+    let first = restored_target(Dock, &mut slots);
+    let second = restored_target(Dock, &mut slots);
 
     assert!(matches!(first.vertex(), Vertex::State(TreeState::Berth)));
     assert!(matches!(

@@ -13,7 +13,7 @@
 //! - a hidden unit type that implements the `Binding` of the library for the
 //!   state
 //! - one arm in each function of `Behavior` that runs an operation on the
-//!   child, and two arms in the function that enters it
+//!   child, and three arms in the function that enters it
 //! - one arm for the state in the function `discard_submachine` of `Machine`,
 //!   which calls `Submachine::discard` for the field of the state
 //! - one call of `Submachine::reset` for the field of the state in the function
@@ -611,7 +611,8 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
 
         quote! {
             #results::Entrance::State(State::#variant) => #by_default,
-            #results::Entrance::Entry(SubmachineEntry::#variant(#entry_point_name)) => #through
+            #results::Entrance::Entry(SubmachineEntry::#variant(#entry_point_name)) => #through,
+            #results::Entrance::Restored(State::#variant) => #by_default
         }
     });
     let exit_arms = bound.iter().map(|bound| {
@@ -632,7 +633,8 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
     });
     let keep = (!all).then(|| {
         quote! {
-            #results::Entrance::State(#state_name) => ::core::result::Result::Ok(
+            #results::Entrance::State(#state_name)
+            | #results::Entrance::Restored(#state_name) => ::core::result::Result::Ok(
                 #results::Entered::State(#state_name)
             ),
         }
