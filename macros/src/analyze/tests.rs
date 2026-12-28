@@ -265,7 +265,7 @@ fn event_type_is_the_one_of_the_first_handler_that_declares_it() {
         INITIAL,
         "impl Lamp {
             #[state] fn off() {}
-            #[state] fn on(event: &First) {}
+            #[composite_state(initial = State::Off)] fn on(event: &First) {}
             #[state] fn dim(event: &Second) {}
         }",
     );
@@ -411,13 +411,6 @@ fn parameter_with_another_name_is_a_field_of_the_state_and_an_argument_of_the_ca
 }
 
 #[test]
-fn state_without_data_parameters_has_no_fields() {
-    let analysis = analyze_source(INITIAL, "impl Lamp { #[state] fn off(event: &Input) {} }");
-
-    assert!(fields_of(&analysis, "Off").is_empty());
-}
-
-#[test]
 fn functions_of_one_state_share_a_field_of_the_same_name_and_type() {
     let analysis = analyze_source(
         INITIAL,
@@ -447,7 +440,7 @@ fn fields_belong_to_the_state_that_names_the_function() {
         INITIAL,
         "impl Lamp {
             #[state(exit = leave)] fn on(event: &Input, count: &u32) {}
-            #[state(exit = leave)] fn off(event: &Input, total: &i8) {}
+            #[state(exit = leave)] fn off(event: &Input, count: &i8) {}
             fn leave() {}
         }",
     );
@@ -459,7 +452,7 @@ fn fields_belong_to_the_state_that_names_the_function() {
     );
     assert_eq!(
         fields_of(&analysis, "Off"),
-        [("total".to_owned(), "i8".to_owned())]
+        [("count".to_owned(), "i8".to_owned())]
     );
 }
 
@@ -490,19 +483,6 @@ fn name_with_two_types_in_one_state_is_reported_at_the_second_parameter() {
     );
     assert!(call_of(&analysis, "Counting", |state| &state.exit).is_none());
     assert!(call_of(&analysis, "Counting", |state| &state.handler).is_some());
-}
-
-#[test]
-fn same_name_with_different_types_in_two_states_is_no_conflict() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[state] fn on(event: &Input, count: &u32) {}
-            #[state] fn off(event: &Input, count: &u64) {}
-        }",
-    );
-
-    assert!(analysis.errors.is_empty());
 }
 
 #[test]
@@ -745,36 +725,11 @@ fn key_that_names_no_function_of_the_block_is_reported_at_the_value() {
 }
 
 #[test]
-fn behavior_function_that_takes_the_event_is_reported_at_the_parameter() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[state(entry = warm_up, exit = cool_down)]
-            fn on(event: &Input) {}
-
-            fn warm_up(event: &Input) {}
-            fn cool_down(&self, event: &Input, context: &mut Log) {}
-        }",
-    );
-    let message = "This function does not receive the event. Remove the parameter.";
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [
-            (message.to_owned(), Some("event: &Input".to_owned())),
-            (message.to_owned(), Some("event: &Input".to_owned())),
-        ]
-    );
-    assert!(call_of(&analysis, "On", |state| &state.entry).is_none());
-    assert!(call_of(&analysis, "On", |state| &state.exit).is_none());
-}
-
-#[test]
 fn completion_function_and_behaviors_of_a_composite_state_that_take_the_event_are_reported() {
     let analysis = analyze_source(
         INITIAL,
         "impl Lamp {
-            #[state(completion = settle)]
+            #[state(entry = begin, exit = leave, completion = settle)]
             fn off(event: &Input) {}
 
             #[composite_state(
@@ -785,6 +740,8 @@ fn completion_function_and_behaviors_of_a_composite_state_that_take_the_event_ar
             )]
             fn on(event: &Input) {}
 
+            fn begin(event: &Begin) {}
+            fn leave(&self, event: &Leave, context: &mut Log) {}
             fn settle(event: &First) {}
             fn warm_up(&self, event: &Second) {}
             fn cool_down(event: &Third) {}
@@ -796,6 +753,8 @@ fn completion_function_and_behaviors_of_a_composite_state_that_take_the_event_ar
     assert_eq!(
         analysis.errors.iter().map(located).collect::<Vec<_>>(),
         [
+            "event: &Begin",
+            "event: &Leave",
             "event: &First",
             "event: &Second",
             "event: &Third",
@@ -803,6 +762,10 @@ fn completion_function_and_behaviors_of_a_composite_state_that_take_the_event_ar
         ]
         .map(|parameter| (message.to_owned(), Some(parameter.to_owned())))
     );
+    assert!(call_of(&analysis, "Off", |state| &state.entry).is_none());
+    assert!(call_of(&analysis, "Off", |state| &state.exit).is_none());
+    assert!(call_of(&analysis, "Off", |state| &state.completion).is_none());
+    assert!(call_of(&analysis, "Off", |state| &state.handler).is_some());
     assert!(composite_call(&analysis, "On", |composite| &composite.entry).is_none());
     assert!(composite_call(&analysis, "On", |composite| &composite.exit).is_none());
     assert!(composite_call(&analysis, "On", |composite| &composite.completion).is_none());
@@ -1959,26 +1922,6 @@ fn data_parameter_of_a_composite_state_function_is_reported_at_the_parameter() {
     assert_eq!(
         fields_of(&analysis, "Off"),
         [("brightness".to_owned(), "u8".to_owned())]
-    );
-}
-
-#[test]
-fn handler_of_a_composite_state_gives_the_event_type_in_source_order() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[composite_state(initial = State::Off)]
-            fn on(event: &First) {}
-
-            #[state]
-            fn off(event: &Second) {}
-        }",
-    );
-
-    assert!(analysis.errors.is_empty());
-    assert_eq!(
-        analysis.model.event.map(normalized).as_deref(),
-        Some("First")
     );
 }
 
