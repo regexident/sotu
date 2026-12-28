@@ -34,7 +34,7 @@
 macro_rules! suspend_if_async {
     () => {};
     (async) => {
-        crate::pending::suspend().await
+        crate::common::Pause::times(1).await
     };
 }
 

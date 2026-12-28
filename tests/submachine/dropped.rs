@@ -9,14 +9,11 @@
 //! writes no entry, so the last poll of a step that enters one of these states
 //! has no entry of its own.
 
-use core::future::Future;
-use core::pin::pin;
-use core::task::{Context, Poll, Waker};
-
 use super::rig::{StateMachine, init, run};
 use super::states::bay::{Bay, Command, Input};
 use super::states::pump::Step;
 use crate::Trace;
+use crate::common::{assert_poisoned, drop_after};
 
 /// The trace entries of the step of `EnterA` in `DockB`, in order. The pump of
 /// `DockB` exits, and the pump of `DockA` enters.
@@ -73,22 +70,10 @@ fn in_dock_b() -> StateMachine<Bay> {
     machine
 }
 
-/// Polls the future of `machine.handle(event, trace)` `polls` times, asserts
-/// that each poll returns `Pending`, and drops the future.
-fn drop_after(machine: &mut StateMachine<Bay>, event: Input, trace: &mut Trace, polls: usize) {
-    let mut future = pin!(machine.handle(event, trace));
-    let mut context = Context::from_waker(Waker::noop());
-
-    for _ in 0..polls {
-        assert!(matches!(future.as_mut().poll(&mut context), Poll::Pending));
-    }
-}
-
-/// Asserts that `machine` has no configuration and did not end.
-fn assert_poisoned(machine: &StateMachine<Bay>) {
-    assert!(machine.is_poisoned());
-    assert_eq!(machine.state(), None);
-    assert!(machine.termination().is_none());
+/// Asserts that `machine` is poisoned and that its children have no
+/// configuration.
+fn assert_bay_and_pumps_poisoned(machine: &StateMachine<Bay>) {
+    assert_poisoned(machine);
     // The configuration of a child drops with the future, so the fields of the
     // submachine states hold none.
     assert_eq!(machine.dock_a.state(), None);
@@ -106,13 +91,11 @@ fn dropping_a_step_at_each_behavior_of_a_child_poisons_the_machine() {
         let mut trace = Trace::new();
 
         drop_after(
-            &mut machine,
-            Input::Command(Command::EnterA),
-            &mut trace,
+            machine.handle(Input::Command(Command::EnterA), &mut trace),
             polls,
         );
 
-        assert_poisoned(&machine);
+        assert_bay_and_pumps_poisoned(&machine);
         assert_eq!(
             trace,
             entries_of_first(&DOCK_B_TO_A, polls),
@@ -130,9 +113,9 @@ fn dropping_a_step_in_the_selection_or_the_transition_of_a_child_poisons_the_mac
         let mut machine = in_dock_a();
         let mut trace = Trace::new();
 
-        drop_after(&mut machine, Input::Step(Step), &mut trace, polls);
+        drop_after(machine.handle(Input::Step(Step), &mut trace), polls);
 
-        assert_poisoned(&machine);
+        assert_bay_and_pumps_poisoned(&machine);
         assert_eq!(
             trace,
             entries_of_first(&CHILD_STEP, polls),
