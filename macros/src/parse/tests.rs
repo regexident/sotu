@@ -9,7 +9,9 @@ use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::Error;
 
-use super::{HistoryKind, MACHINE_KEYS, Parsed, Syntax, Vertex, parse, parse_entries};
+use super::{
+    HistoryKind, MACHINE_KEYS, MachineSetting, Parsed, Syntax, Vertex, parse, parse_entries,
+};
 
 const NOT_AN_IMPL: &str = "Expected an inherent `impl` block. \
                            Apply `#[state_machine]` to an `impl` block without a trait.";
@@ -206,29 +208,6 @@ fn state_attribute_keys_name_the_entry_the_exit_and_the_completion_function() {
 }
 
 #[test]
-fn repeated_key_of_a_state_attribute_is_reported_at_the_second_key() {
-    let syntax = syntax_of(
-        "",
-        "impl Lamp { #[state(entry = first, entry = second)] fn on() {} }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "Duplicate key `entry`. Give each key one value only.".to_owned(),
-            Some("entry".to_owned())
-        )]
-    );
-    assert_eq!(
-        state_keys(&syntax),
-        [(
-            "on".to_owned(),
-            Some([Some("first".to_owned()), None, None])
-        )]
-    );
-}
-
-#[test]
 fn key_of_a_state_attribute_with_a_value_that_is_no_name_is_reported_once() {
     let syntax = syntax_of("", "impl Lamp { #[state(entry = 3)] fn on() {} }");
 
@@ -315,23 +294,6 @@ fn attribute_without_the_initial_key_gives_no_initial_expression() {
 
     assert!(syntax.errors.is_empty());
     assert!(syntax.arguments.initial.is_none());
-}
-
-#[test]
-fn repeated_initial_key_keeps_the_first_expression() {
-    let syntax = syntax_of("initial = State::Off, initial = State::On", "impl Lamp {}");
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "Duplicate key `initial`. Give each key one value only.".to_owned(),
-            Some("initial".to_owned())
-        )]
-    );
-    assert_eq!(
-        syntax.arguments.initial.map(normalized).as_deref(),
-        Some("State :: Off")
-    );
 }
 
 #[test]
@@ -679,26 +641,6 @@ fn key_derive_with_an_equals_sign_is_reported_and_keeps_the_block() {
 }
 
 #[test]
-fn repeated_key_derive_is_reported_and_keeps_the_first_list() {
-    let syntax = syntax_of("derive(Clone), derive(Debug)", "impl Lamp {}");
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "Duplicate key `derive`. Give each key one value only.".to_owned(),
-            Some("derive".to_owned())
-        )]
-    );
-    assert_eq!(
-        syntax
-            .arguments
-            .derive
-            .map(|paths| paths.into_iter().map(normalized).collect::<Vec<_>>()),
-        Some(vec!["Clone".to_owned()])
-    );
-}
-
-#[test]
 fn key_event_with_a_value_that_is_no_type_is_reported_once_and_keeps_the_block() {
     let syntax = syntax_of("event = 3", "impl Lamp {}");
 
@@ -778,6 +720,12 @@ fn repeated_key_is_reported_at_its_second_occurrence_and_dropped() {
         ["initial"]
     );
     assert_eq!(errors[0].span().start().column, 22);
+
+    let Some(MachineSetting::Initial(initial)) = &entries[0].setting else {
+        panic!("the entry has the setting of the first key");
+    };
+
+    assert_eq!(normalized(initial), "State :: Off");
 }
 
 #[test]
@@ -1706,31 +1654,6 @@ fn value_of_a_submachine_key_that_is_not_valid_is_reported_once_and_marked() {
 
     assert!(submachine.machine.is_none() && submachine.field.is_none());
     assert!(submachine.machine_malformed && submachine.field_malformed);
-}
-
-#[test]
-fn repeated_key_machine_is_reported_at_the_second_key_and_the_first_value_stays() {
-    let syntax = syntax_of(
-        "",
-        "impl Washer { #[submachine_state(machine = First, machine = Second)] fn loading() {} }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "Duplicate key `machine`. Give each key one value only.".to_owned(),
-            Some("machine".to_owned())
-        )]
-    );
-
-    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
-        panic!("the function declares a submachine state");
-    };
-
-    assert_eq!(
-        submachine.machine.clone().map(normalized).as_deref(),
-        Some("First")
-    );
 }
 
 #[test]
