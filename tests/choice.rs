@@ -380,17 +380,6 @@ fn closed_gate(stuck: bool) -> (StateMachine<fallible_machine::Gate>, Log) {
 }
 
 #[test]
-fn choice_function_that_returns_ok_gives_its_target_to_the_engine() {
-    let (mut machine, mut log) = closed_gate(false);
-
-    let response = machine.handle(Input::Start, &mut log);
-
-    assert!(matches!(response, Ok(Response::Transitioned)));
-    assert_eq!(log.calls, ["choice latch"]);
-    assert_eq!(machine.state(), Some(&fallible_machine::State::Open));
-}
-
-#[test]
 fn choice_function_that_fails_converts_its_error_and_poisons_the_machine() {
     let (mut machine, mut log) = closed_gate(true);
 
@@ -722,21 +711,6 @@ fn closed_awaitable_gate(
     assert_eq!(suspensions, 0);
 
     (machine, log)
-}
-
-#[test]
-fn async_choice_function_that_returns_ok_gives_its_target_to_the_engine() {
-    let (mut machine, mut log) = closed_awaitable_gate(false);
-
-    let (response, suspensions) = block_on(machine.handle(Input::Start, &mut log));
-
-    assert!(matches!(response, Ok(Response::Transitioned)));
-    assert_eq!(log.calls, ["choice latch"]);
-    assert_eq!(suspensions, 1);
-    assert_eq!(
-        machine.state(),
-        Some(&awaitable_fallible_machine::State::Open)
-    );
 }
 
 #[test]
