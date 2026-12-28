@@ -3,13 +3,19 @@
 //! A submachine state is a leaf of its parent machine. It refers to another
 //! machine, the child, which has its own states, history and effect function.
 //! The child is a machine in its own right and never sees its parent. The
-//! parent reaches the child only through four operations: the parent offers an
-//! event to the child, enters the child, exits the child, and asks whether the
-//! child is in a final state of its top region. Each operation is a function
-//! that takes a binding type. The binding names the child and the other things
-//! that the parent supplies. The module [`blocking`] has the operations and the
-//! binding trait for a parent and a child that do not suspend. The module
-//! [`awaitable`] has them for a parent that can suspend.
+//! parent reaches the child only through five operations. With them, the parent:
+//!
+//! - offers an event to the child
+//! - enters the child
+//! - restores the child
+//! - exits the child
+//! - asks whether the child is in a final state of its top region
+//!
+//! Each operation is a function that takes a binding type. The binding names
+//! the child and the other things that the parent supplies. The module
+//! [`blocking`] has the operations and the binding trait for a parent and a
+//! child that do not suspend. The module [`awaitable`] has them for a parent
+//! that can suspend.
 //!
 //! The types of this module are the results of the operations. They do not
 //! depend on the way that a machine runs.
@@ -24,6 +30,11 @@
 //!   lives as long as the parent, so it keeps the data and the history while
 //!   the child is not active. The configuration exists while the submachine
 //!   state is active.
+//! - The field can also hold a record, which is the leaf that the child had
+//!   when it stopped being active. The record has the storage of the leaf of
+//!   the configuration. A deep history restore of the parent enters the child
+//!   at the record with the operation `restore`. Each other entry of the
+//!   submachine state, a discard and a reset drop it.
 //! - The variant of the submachine state in the type `State` of the parent is a
 //!   unit variant. The parent reads the configuration of the child from the
 //!   field, with [`Submachine::state`](crate::Submachine::state).
@@ -349,7 +360,49 @@ pub mod awaitable;
 pub mod blocking;
 mod report;
 
-use crate::{Machine, Target};
+use crate::planner::{Resumption, restore_record};
+use crate::{Machine, Submachine, Target};
+
+/// How the transition of a child that its parent enters starts.
+enum Start<C: Machine> {
+    /// The initial transition of the child, or the transition of the entry
+    /// point.
+    Initial(Option<C::EntryPoint>),
+
+    /// The record of the child. A child without a record enters by default.
+    Record,
+}
+
+impl<C: Machine> Start<C> {
+    /// Returns the name of the public operation that starts in this way.
+    fn operation(&self) -> &'static str {
+        match self {
+            Self::Initial(_) => "enter",
+            Self::Record => "restore",
+        }
+    }
+}
+
+/// Removes what `field` holds and returns what the transition of the child
+/// that `start` names begins with.
+fn child_resumption<C: Machine>(field: &mut Submachine<C>, start: Start<C>) -> Resumption<C> {
+    let target = match start {
+        Start::Initial(entry_point) => {
+            field.discard();
+
+            match entry_point {
+                Some(entry_point) => C::entry_point(entry_point),
+                None => C::initial(),
+            }
+        }
+        Start::Record => match field.take_record() {
+            Some(record) => return restore_record::<C>(record),
+            None => C::initial(),
+        },
+    };
+
+    Resumption::Target(target)
+}
 
 /// What happened to an event that a parent offered to the child of a
 /// submachine state.
@@ -444,8 +497,9 @@ pub enum DispatchFailure<P: Machine> {
 /// What a transition of the parent enters when it enters a submachine state.
 ///
 /// The engine gives this value to the function `submachine_enter` of the parent.
-/// The parent calls the same operation for each case. The case decides which
-/// transition of the child the operation runs.
+/// The parent calls the operation `restore` for [`Entrance::Restored`] and the
+/// operation `enter` for each other case. The case decides which transition of
+/// the child the operation runs.
 pub enum Entrance<P: Machine> {
     /// A value of the type `State` that names the submachine state. A target
     /// that names the state has this case, and so has a leaf that a shallow
@@ -453,7 +507,9 @@ pub enum Entrance<P: Machine> {
     State(P::State),
 
     /// A value of the type `State` that names the submachine state, which a
-    /// deep history restores. The child enters by default.
+    /// deep history restores. The parent calls
+    /// [`restore`](crate::submachine::blocking::restore), and the child enters
+    /// at its record.
     Restored(P::State),
 
     /// A value that [`Target::submachine`](crate::Target::submachine) made. It

@@ -234,10 +234,10 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 /// history of `composite` in any other step finds the slot empty.
 ///
 /// A recorded submachine state is a leaf like any other. For shallow history,
-/// the target carries it. The entry of a submachine state ignores the
-/// configuration that the target carries, so the segment enters the child of
-/// the state by default. For deep history, the result is
-/// [`Resumption::Child`].
+/// the target carries it, and the segment enters the child of the state by
+/// default. For deep history, the result is [`Resumption::Child`]. The entry of
+/// the submachine state then restores the record of its child, as
+/// [`restore_record`] says.
 ///
 /// A composite state without history is a logic error. A debug build asserts
 /// it, and a release build runs the initial transition of `composite`. A
@@ -275,6 +275,26 @@ pub(crate) fn restore<M: Machine>(
 
             default_entry::<M>(composite)
         }
+    };
+
+    Resumption::Target(target)
+}
+
+/// Returns what the transition of a child continues with, if the child enters
+/// at `record`, the leaf that the child had when it stopped being active.
+///
+/// The transition starts in the top region of the child. It enters the
+/// composite states that contain the leaf, outermost first, and runs no initial
+/// transition. A recorded submachine state restores the record of its own child
+/// in the same way. A final state is not restored: its composite state enters
+/// by default, and a final state in the top region makes the child enter by
+/// default.
+pub(crate) fn restore_record<M: Machine>(record: M::State) -> Resumption<M> {
+    let target = match (record.kind(), record.parent()) {
+        (StateKind::Final, Some(composite)) => Target::composite(composite),
+        (StateKind::Final, None) => M::initial(),
+        (StateKind::Submachine, _) => return Resumption::Child(record),
+        (StateKind::Simple, _) => Target::state(record),
     };
 
     Resumption::Target(target)

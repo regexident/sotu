@@ -6,7 +6,8 @@
 //! one operation of this module with the binding as a type argument. The
 //! functions are `submachine_dispatch`, `submachine_enter`, `submachine_exit`
 //! and `submachine_completed`, and the operations are [`dispatch`], [`enter`],
-//! [`exit`] and [`completed`], in this order.
+//! [`exit`] and [`completed`], in this order. The function `submachine_enter`
+//! also calls [`restore`], for a deep history restore of the parent.
 //!
 //! Each operation runs the functions of the engine of the child, on the data,
 //! the configuration and the history in the field that the parent lends. The
@@ -18,8 +19,10 @@
 //! the child reached and returns the target of the parent that continues it.
 
 use crate::blocking::{Behavior, driver};
-use crate::planner::{Conclusion, Resumption, Stepped, completed as completed_leaf};
-use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, report};
+use crate::planner::{Conclusion, Stepped, completed as completed_leaf};
+use crate::submachine::{
+    DispatchFailure, Dispatched, EnterFailure, Entered, Start, child_resumption, report,
+};
 use crate::{EventMap, Machine, StateKind, StateNode, Submachine, Target};
 
 // uml[impl sm.core.submachine-state]
@@ -108,8 +111,8 @@ pub trait Binding<P: Behavior> {
 
     /// Runs the entry behavior of the submachine state.
     ///
-    /// The operation [`enter`] calls this function before it enters the child.
-    /// The default entry behavior does nothing.
+    /// The operations [`enter`] and [`restore`] call this function before they
+    /// enter the child. The default entry behavior does nothing.
     fn entry(_parent: &mut P, _context: &mut P::Context<'_, '_>) -> Result<(), P::Error> {
         Ok(())
     }
@@ -211,7 +214,7 @@ where
 {
     // A resumed submachine state whose field was not resumed has no child to
     // offer the event to.
-    if B::submachine(parent).leaf.is_none() {
+    if B::submachine(parent).state().is_none() {
         return Ok(Dispatched::Unhandled(event));
     }
 
@@ -224,6 +227,7 @@ where
         machine,
         leaf,
         history,
+        ..
     } = B::submachine_mut(parent);
     let stepped = driver::step(machine, leaf, history, event, B::context(context));
 
@@ -270,8 +274,8 @@ where
 /// its leaf in the field. The function returns `state`, which is the variant of
 /// the submachine state.
 ///
-/// If the field still holds a configuration, the function discards it before it
-/// enters the child.
+/// If the field still holds a configuration or a record, the function discards
+/// it before it enters the child.
 ///
 /// If `entry_point` is `None`, the transition is the initial transition of the
 /// child. If it is `Some`, the transition is the one that
@@ -320,9 +324,63 @@ where
     B: Binding<P>,
     P::Error: From<<B::Child as Machine>::Error>,
 {
+    enter_child::<B, P>(parent, state, Start::Initial(entry_point), context)
+}
+
+/// Restores the child of a submachine state from its record.
+///
+/// The function runs the entry behavior of the submachine state. It then
+/// enters the child at its record, in the same way as a deep history restore of
+/// a composite state: it enters the composite states of the child that contain
+/// the recorded leaf, outermost first, and then the leaf, with its data. It
+/// runs no initial transition of a restored level and no effect. A recorded
+/// submachine state restores its own child in the same way. The function
+/// removes the record.
+///
+/// A final state is not restored. If the record is a final state in the top
+/// region of the child, or if the field holds no record, the child enters by
+/// default. If the record is a final state in a composite state, that composite
+/// state enters by default.
+///
+/// The results are the results of [`enter`].
+///
+/// # Panics
+///
+/// Panics in a debug build if `state` is not a submachine state.
+///
+/// # Errors
+///
+/// Returns the errors of [`enter`].
+pub fn restore<B, P>(
+    parent: &mut P,
+    state: P::State,
+    context: &mut P::Context<'_, '_>,
+) -> Result<Entered<P>, EnterFailure<P>>
+where
+    P: Behavior,
+    B: Binding<P>,
+    P::Error: From<<B::Child as Machine>::Error>,
+{
+    enter_child::<B, P>(parent, state, Start::Record, context)
+}
+
+/// Runs the entry behavior of the submachine state and then the transition of
+/// the child that `start` names.
+fn enter_child<B, P>(
+    parent: &mut P,
+    state: P::State,
+    start: Start<B::Child>,
+    context: &mut P::Context<'_, '_>,
+) -> Result<Entered<P>, EnterFailure<P>>
+where
+    P: Behavior,
+    B: Binding<P>,
+    P::Error: From<<B::Child as Machine>::Error>,
+{
     debug_assert!(
         state.kind() == StateKind::Submachine,
-        "the operation `enter` needs the state of its submachine state"
+        "the operation `{}` needs the state of its submachine state",
+        start.operation()
     );
 
     if let Err(error) = B::entry(parent, context) {
@@ -332,19 +390,15 @@ where
     }
 
     // The field can hold a configuration that no entry made, for example after
-    // a resume. The child enters by default or through the entry point, so the
-    // configuration is of no use.
-    B::submachine_mut(parent).discard();
-
-    let resumption = Resumption::Target(match entry_point {
-        Some(entry_point) => <B::Child as Machine>::entry_point(entry_point),
-        None => <B::Child as Machine>::initial(),
-    });
+    // a resume. `child_resumption` removes it.
+    let field = B::submachine_mut(parent);
+    let resumption = child_resumption(field, start);
     let Submachine {
         machine: child,
         leaf,
         history: child_history,
-    } = B::submachine_mut(parent);
+        ..
+    } = field;
     let child_context = B::context(context);
 
     let result = driver::enter_resumption(child, leaf, child_history, resumption, child_context)
@@ -392,6 +446,7 @@ where
         machine,
         leaf,
         history,
+        ..
     } = B::submachine_mut(parent);
 
     // A child that fails to exit does not stay in the field, so that its
@@ -415,7 +470,6 @@ where
     B: Binding<P>,
 {
     B::submachine(parent)
-        .leaf
-        .as_ref()
+        .state()
         .is_some_and(completed_leaf::<B::Child>)
 }

@@ -3145,17 +3145,22 @@ fn submachine_enter_has_an_arm_for_each_entrance_of_each_state() {
     let behavior = impl_of(&file, ":: sotu :: __private :: blocking :: Behavior");
     let entrance = ":: sotu :: __private :: submachine :: Entrance";
     let enter = |variant: &str| {
-        let call = format!(
-            ":: sotu :: __private :: submachine :: blocking :: enter :: < {variant}Binding , _ >"
-        );
+        let call = |operation: &str| {
+            format!(
+                ":: sotu :: __private :: submachine :: blocking :: {operation} \
+                 :: < {variant}Binding , _ >"
+            )
+        };
+        let (by_default, restored) = (call("enter"), call("restore"));
 
         format!(
             "{entrance} :: State (State :: {variant}) => \
-             {call} (self , State :: {variant} , :: core :: option :: Option :: None , context) , \
+             {by_default} (self , State :: {variant} , \
+             :: core :: option :: Option :: None , context) , \
              {entrance} :: Entry (SubmachineEntry :: {variant} (entry_point)) => \
-             {call} (self , State :: {variant} , entry_point , context) , \
+             {by_default} (self , State :: {variant} , entry_point , context) , \
              {entrance} :: Restored (State :: {variant}) => \
-             {call} (self , State :: {variant} , :: core :: option :: Option :: None , context) ,"
+             {restored} (self , State :: {variant} , context) ,"
         )
     };
 

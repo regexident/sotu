@@ -559,12 +559,12 @@ fn behavior_functions(model: &Model, bound: &Bound<'_>) -> TokenStream {
 /// Each function has one arm for each submachine state, which is one call of an
 /// operation with the binding of the state. The function `submachine_enter` has
 /// one arm for each case of `Entrance`, so that an entry point reaches the
-/// operation. The other states get the answer of
-/// the default function: the event stays unhandled, the state enters as it is,
-/// nothing exits and the state is not complete. The arm `_` is left out if
-/// every state of the machine is a submachine state, because the compiler warns
-/// about an arm that no value reaches. The path of each call has the place of
-/// the key `machine`.
+/// operation `enter` and a deep history restore reaches the operation
+/// `restore`. The other states get the answer of the default function: the event
+/// stays unhandled, the state enters as it is, nothing exits and the state is
+/// not complete. The arm `_` is left out if every state of the machine is a
+/// submachine state, because the compiler warns about an arm that no value
+/// reaches. The path of each call has the place of the key `machine`.
 pub(super) fn operations(model: &Model) -> Option<TokenStream> {
     let bound = bound(model);
 
@@ -609,10 +609,17 @@ pub(super) fn operations(model: &Model) -> Option<TokenStream> {
             quote!(State::#variant, #entry_point_name, #context_name),
         );
 
+        let restored = operation(
+            model,
+            bound,
+            "restore",
+            quote!(State::#variant, #context_name),
+        );
+
         quote! {
             #results::Entrance::State(State::#variant) => #by_default,
             #results::Entrance::Entry(SubmachineEntry::#variant(#entry_point_name)) => #through,
-            #results::Entrance::Restored(State::#variant) => #by_default
+            #results::Entrance::Restored(State::#variant) => #restored
         }
     });
     let exit_arms = bound.iter().map(|bound| {

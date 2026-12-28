@@ -16,9 +16,14 @@ use crate::{Machine, StateKind, StateNode};
 /// `C`. The leaf and the history are not public. Read the leaf with
 /// [`Submachine::state`].
 ///
-/// The leaf of the value is `Some` only while the submachine state of the
-/// parent is active. A value that left its submachine state through an exit
-/// point has no leaf.
+/// The value has an active leaf only while the submachine state of the parent
+/// is active. A value that left its submachine state through an exit point has
+/// no active leaf.
+///
+/// A value can also hold a record. A record is a leaf that is not active, with
+/// the data of the leaf.
+/// [`restore`](crate::submachine::blocking::restore) enters the machine at this
+/// leaf. [`Submachine::state`] does not return it.
 ///
 /// # Examples
 ///
@@ -82,9 +87,13 @@ pub struct Submachine<C: Machine> {
     /// The data of the machine.
     pub(crate) machine: C,
 
-    /// The active leaf. The operations of a parent borrow it together with
-    /// `machine` and `history`, which are separate fields for this reason.
+    /// The active leaf, or the record. The operations of a parent borrow it
+    /// together with `machine` and `history`, which are separate fields for
+    /// this reason.
     pub(crate) leaf: Option<C::State>,
+
+    /// `true` if `leaf` is a record and not an active leaf.
+    pub(crate) recorded: bool,
 
     /// The leaves that the steps recorded for the composite states of the
     /// machine.
@@ -117,6 +126,7 @@ impl<C: Machine> Submachine<C> {
         Self {
             machine,
             leaf: None,
+            recorded: false,
             history: C::History::default(),
         }
     }
@@ -135,17 +145,22 @@ impl<C: Machine> Submachine<C> {
         Self {
             machine,
             leaf: Some(state),
+            recorded: false,
             history: C::History::default(),
         }
     }
 
     /// Returns the active leaf of the submachine, or `None` if it has none.
     ///
-    /// A submachine has no leaf before its first entry, after it left through
-    /// an exit point, and after [`Submachine::discard`] or
-    /// [`Submachine::reset`].
+    /// A submachine has no active leaf before its first entry, after its parent
+    /// exited it, after it left through an exit point, and after
+    /// [`Submachine::discard`] or [`Submachine::reset`]. A record is not an
+    /// active leaf.
     pub fn state(&self) -> Option<&C::State> {
-        self.leaf.as_ref()
+        match self.recorded {
+            true => None,
+            false => self.leaf.as_ref(),
+        }
     }
 
     /// Returns the data of the submachine and drops the leaf and the history.
@@ -153,18 +168,41 @@ impl<C: Machine> Submachine<C> {
         self.machine
     }
 
-    /// Drops the active leaf without a behavior, and keeps the history.
+    /// Drops the active leaf or the record without a behavior, and keeps the
+    /// history.
     ///
-    /// If the leaf is a submachine state, the function first calls
+    /// If the active leaf is a submachine state, the function first calls
     /// [`Machine::discard_submachine`] on the data. The data of the leaf of the
     /// submachine of that state then drops before the data of the leaf of this
-    /// submachine, so the leaves drop innermost first. The function does
-    /// nothing if the submachine has no leaf.
+    /// submachine, so the leaves drop innermost first. A record that is a
+    /// submachine state drops alone, because the record of its submachine lives
+    /// until the next entry of that submachine state. The function does
+    /// nothing if the submachine has no leaf and no record.
     pub fn discard(&mut self) {
-        discard_leaf(&mut self.machine, &mut self.leaf);
+        if self.recorded {
+            self.recorded = false;
+            self.leaf = None;
+        } else {
+            discard_leaf(&mut self.machine, &mut self.leaf);
+        }
     }
 
-    /// Drops the active leaf and the history without a behavior.
+    /// Removes the record and returns it. If the field holds no record, the
+    /// function discards the configuration and returns `None`.
+    pub(crate) fn take_record(&mut self) -> Option<C::State> {
+        if self.recorded {
+            self.recorded = false;
+
+            return self.leaf.take();
+        }
+
+        self.discard();
+
+        None
+    }
+
+    /// Drops the active leaf or the record, and the history, without a
+    /// behavior.
     ///
     /// The function drops the leaf in the same way as [`Submachine::discard`],
     /// so the leaves of a chain of active submachines drop innermost first. It
@@ -172,7 +210,7 @@ impl<C: Machine> Submachine<C> {
     /// submachine field of the data resets, also those whose submachine state
     /// is not active.
     pub fn reset(&mut self) {
-        discard_leaf(&mut self.machine, &mut self.leaf);
+        self.discard();
         self.history = C::History::default();
         self.machine.reset_submachines();
     }
@@ -201,7 +239,7 @@ where
         formatter
             .debug_struct("Submachine")
             .field("machine", &self.machine)
-            .field("leaf", &self.leaf)
+            .field("leaf", &self.state())
             .field("history", &self.history)
             .finish()
     }
