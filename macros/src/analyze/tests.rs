@@ -1331,53 +1331,33 @@ fn second_entry_point_function_is_reported_at_its_attribute() {
 
 #[test]
 fn entry_point_function_with_a_receiver_is_reported_at_the_receiver() {
-    let analysis = analyze_source(
-        ENTRANT,
-        "impl Lamp {
-            #[state] fn off(event: &Input) {}
-            #[entry_point] fn enter(&self, which: Entry) -> Target<Self> {}
-        }",
-    );
-    let message = "An entry point function has no receiver. Remove the receiver.";
+    for receiver in ["&self", "&mut self", "self"] {
+        let analysis = analyze_source(
+            ENTRANT,
+            &format!(
+                "impl Lamp {{
+                    #[state] fn off(event: &Input) {{}}
+                    #[entry_point] fn enter({receiver}, which: Entry) -> Target<Self> {{}}
+                }}"
+            ),
+        );
 
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [(message.to_owned(), Some("&self".to_owned()))]
-    );
-    assert!(
-        analysis
-            .model
-            .entry_point
-            .is_some_and(|entry_point| entry_point.call.is_none())
-    );
-}
-
-#[test]
-fn entry_point_function_with_a_mutable_or_owned_receiver_is_reported_once_each() {
-    let analysis = analyze_source(
-        ENTRANT,
-        "impl Lamp {
-            #[state] fn off(event: &Input) {}
-            #[entry_point] fn enter(&mut self, which: Entry) -> Target<Self> {}
-        }",
-    );
-    let owned = analyze_source(
-        ENTRANT,
-        "impl Lamp {
-            #[state] fn off(event: &Input) {}
-            #[entry_point] fn enter(self, which: Entry) -> Target<Self> {}
-        }",
-    );
-    let message = "An entry point function has no receiver. Remove the receiver.";
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [(message.to_owned(), Some("&mut self".to_owned()))]
-    );
-    assert_eq!(
-        owned.errors.iter().map(located).collect::<Vec<_>>(),
-        [(message.to_owned(), Some("self".to_owned()))]
-    );
+        assert_eq!(
+            analysis.errors.iter().map(located).collect::<Vec<_>>(),
+            [(
+                "An entry point function has no receiver. Remove the receiver.".to_owned(),
+                Some(receiver.to_owned())
+            )],
+            "{receiver}"
+        );
+        assert!(
+            analysis
+                .model
+                .entry_point
+                .is_some_and(|entry_point| entry_point.call.is_none()),
+            "{receiver}"
+        );
+    }
 }
 
 #[test]
