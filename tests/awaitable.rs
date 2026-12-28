@@ -314,29 +314,19 @@ fn run_suspending_lamp() -> Vec<Observed> {
     observed
 }
 
+// A machine with one `async fn` entry behavior runs on the awaitable engine.
+// Its blocking twin runs on the blocking engine, has the same responses and
+// states, and writes the same lines in the same order. The futures of the entry
+// behavior suspend the steps that enter `bright`, and no other step suspends.
 #[test]
-fn blocking_lamp_runs_on_the_blocking_engine_and_writes_the_expected_lines() {
-    let expected: Vec<Observed> = expected_lamp_run()
+fn lamp_with_one_async_entry_behavior_has_the_trace_of_the_blocking_lamp() {
+    let expected_blocking: Vec<Observed> = expected_lamp_run()
         .into_iter()
         .map(|(response, state, lines, _)| (response, state, lines, 0))
         .collect();
 
-    assert_eq!(run_blocking_lamp(), expected);
-}
-
-// A machine with one `async fn` entry behavior runs on the awaitable engine
-// and writes the same lines in the same order as its blocking twin. The
-// futures of the entry behavior suspend the steps that enter `bright`, and no
-// other step suspends.
-#[test]
-fn lamp_with_one_async_entry_behavior_has_the_trace_of_the_blocking_lamp() {
-    let suspending = run_suspending_lamp();
-    let lines = |run: &[Observed]| -> Vec<Vec<&'static str>> {
-        run.iter().map(|(_, _, lines, _)| lines.clone()).collect()
-    };
-
-    assert_eq!(suspending, expected_lamp_run());
-    assert_eq!(lines(&suspending), lines(&run_blocking_lamp()));
+    assert_eq!(run_suspending_lamp(), expected_lamp_run());
+    assert_eq!(run_blocking_lamp(), expected_blocking);
 }
 
 // MARK: Mixed machine
