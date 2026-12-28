@@ -9,11 +9,13 @@ mod child;
 mod discard;
 mod parent;
 
-use sotu::Response;
-use sotu::blocking::{StateMachine, Uninitialized};
+use sotu::blocking::{Behavior, StateMachine, Uninitialized};
+use sotu::submachine::{Entered, Entrance};
+use sotu::{Response, Submachine};
 
+use crate::Trace;
 use crate::steps_blocking::{init, run, send};
-use child::{Child, Event, State as ChildState};
+use child::{Child, Event, Marker, State as ChildState};
 use parent::{Parent, State};
 
 /// Returns a machine whose `DockA` is active, with the child in `Leaf`.
@@ -194,6 +196,38 @@ fn a_resumed_parent_whose_field_has_no_configuration_gives_the_event_to_its_own_
     assert!(matches!(result, Ok(Response::Discarded)), "{result:?}");
     assert_eq!(trace, ["a.event", "frame.event"]);
     assert_eq!(machine.state(), Some(&State::DockA(None)));
+}
+
+#[test]
+fn a_second_exit_of_a_child_keeps_its_record() {
+    let mut parent = Parent::<Child>::default();
+    let dock = State::DockA(None);
+    let mut trace = Trace::new();
+
+    parent.dock_a = Submachine::resume(
+        Child::default(),
+        ChildState::Leaf(Some(Marker("leaf.dropped"))),
+    );
+
+    assert_eq!(parent.submachine_exit(&dock, &mut trace), Ok(()));
+    assert_eq!(trace, ["leaf.exit", "region.exit", "a.exit"]);
+    assert_eq!(parent.dock_a.state(), None);
+    trace.clear();
+
+    // The field holds a record, which is not an active leaf. Only the exit
+    // behavior of the dock runs, and the data of the record does not drop.
+    assert_eq!(parent.submachine_exit(&dock, &mut trace), Ok(()));
+    assert_eq!(trace, ["a.exit"]);
+    trace.clear();
+
+    let entered = parent.submachine_enter(Entrance::Restored(State::DockA(None)), &mut trace);
+
+    assert!(matches!(entered, Ok(Entered::State(State::DockA(None)))));
+    assert_eq!(trace, ["a.entry", "region.entry", "leaf.entry"]);
+    assert!(matches!(
+        parent.dock_a.state(),
+        Some(ChildState::Leaf(Some(_)))
+    ));
 }
 
 #[test]
