@@ -206,6 +206,12 @@ impl Destination {
     }
 }
 
+/// Returns the answer of a state that transitions to the leaf `state` without
+/// an effect.
+pub(super) const fn to(state: State) -> Answer {
+    Answer::Transition(Destination::State(state), None)
+}
+
 /// The error of a machine that can fail: the call that failed.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(super) struct Fault(pub(super) Call);
@@ -531,6 +537,19 @@ pub(super) struct ToIdle;
 impl Scenario for ToIdle {
     fn initial<E: RigError>() -> Target<Rig<Self, E>> {
         Target::state(State::Idle)
+    }
+}
+
+/// The initial leaf is `Idle`, whose completion function answers `Unhandled`.
+pub(super) struct Quiet;
+
+impl Scenario for Quiet {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn completion(node: Node) -> Option<Answer> {
+        (node == Node::State(State::Idle)).then_some(Answer::Unhandled)
     }
 }
 

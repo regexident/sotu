@@ -7,21 +7,16 @@
 use std::vec;
 use std::vec::Vec;
 
-use super::{StateMachine, Uninitialized};
-use super::{init, started};
+use super::{Uninitialized, init, started, started_failing};
 use crate::machine::{
-    Answer, Call, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario, State,
+    Answer, Call, Composite, Destination, Effect, Fault, Node, Quiet, Rig, RigError, Scenario,
+    State, to,
 };
 use sotu::{Failure, Response, Target};
 
 const IDLE: Node = Node::State(State::Idle);
 const BESIDE: Node = Node::State(State::Beside);
 const SIDE: Node = Node::Composite(Composite::Side);
-
-/// Returns the answer of a transition to `state`.
-fn to(state: State, effect: Option<Effect>) -> Answer {
-    Answer::Transition(Destination::State(state), effect)
-}
 
 /// The event that moves `Beside` to `Idle`.
 const BESIDE_TO_IDLE: [(Node, Answer); 1] = [(
@@ -36,8 +31,11 @@ const BESIDE_TO_IDLE: [(Node, Answer); 1] = [(
 /// `Aux` answers `Unhandled`.
 fn chain(node: Node) -> Option<Answer> {
     match node {
-        Node::State(State::Idle) => Some(to(State::Shallow, Some(Effect::Taken))),
-        Node::State(State::Shallow) => Some(to(State::Aux, None)),
+        Node::State(State::Idle) => Some(Answer::Transition(
+            Destination::State(State::Shallow),
+            Some(Effect::Taken),
+        )),
+        Node::State(State::Shallow) => Some(to(State::Aux)),
         Node::State(State::Aux) => Some(Answer::Unhandled),
         Node::State(_) | Node::Composite(_) => None,
     }
@@ -98,19 +96,6 @@ fn chain_of_completion_transitions_runs_in_one_handle_call() {
 
 // MARK: Completion function that answers `Unhandled`
 
-/// The initial leaf is `Idle`, whose completion function answers `Unhandled`.
-struct Quiet;
-
-impl Scenario for Quiet {
-    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
-        Target::state(State::Idle)
-    }
-
-    fn completion(node: Node) -> Option<Answer> {
-        (node == IDLE).then_some(Answer::Unhandled)
-    }
-}
-
 // uml[verify sm.trans.completion-transition-guard]
 // uml[verify sm.hier.stable-configuration]
 #[test]
@@ -149,7 +134,10 @@ impl Scenario for SideCompletes {
     }
 
     fn completion(node: Node) -> Option<Answer> {
-        (node == SIDE).then_some(to(State::Idle, Some(Effect::Taken)))
+        (node == SIDE).then_some(Answer::Transition(
+            Destination::State(State::Idle),
+            Some(Effect::Taken),
+        ))
     }
 }
 
@@ -163,7 +151,7 @@ impl Scenario for SideCompletes {
 fn final_state_completes_its_composite_state_which_exits_after_no_exit_of_the_final_state() {
     let (mut machine, mut trace) = started::<SideCompletes>();
 
-    let response = machine.handle([(IDLE, to(State::Finished, None))], &mut trace);
+    let response = machine.handle([(IDLE, to(State::Finished))], &mut trace);
 
     assert!(
         matches!(response, Ok(Response::Transitioned)),
@@ -194,7 +182,7 @@ impl Scenario for SideRestarts {
     }
 
     fn completion(node: Node) -> Option<Answer> {
-        (node == SIDE).then_some(to(State::Aux, None))
+        (node == SIDE).then_some(to(State::Aux))
     }
 }
 
@@ -203,7 +191,7 @@ impl Scenario for SideRestarts {
 fn completion_transition_of_a_composite_state_to_a_substate_exits_and_enters_the_composite_state() {
     let (mut machine, mut trace) = started::<SideRestarts>();
 
-    let response = machine.handle([(IDLE, to(State::Finished, None))], &mut trace);
+    let response = machine.handle([(IDLE, to(State::Finished))], &mut trace);
 
     assert!(
         matches!(response, Ok(Response::Transitioned)),
@@ -238,20 +226,6 @@ impl Scenario for EntersIdle {
     fn completion(node: Node) -> Option<Answer> {
         (node == IDLE).then_some(Answer::Unhandled)
     }
-}
-
-/// Initializes a machine that fails on `call` and returns it with an empty
-/// trace. The call must not occur during the initial transition.
-fn started_failing<S: Scenario>(call: Call) -> (StateMachine<Rig<S, Fault>>, Vec<Call>) {
-    let mut trace = Vec::new();
-    let machine = Uninitialized::new(Rig::failing_on(call)).try_init(&mut trace);
-    let Ok(machine) = machine else {
-        panic!("the initial transition does not call {call:?}");
-    };
-
-    trace.clear();
-
-    (machine, trace)
 }
 
 // sotu[verify error.completion]

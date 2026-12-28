@@ -4,29 +4,15 @@
 use std::vec;
 use std::vec::Vec;
 
-use super::{StateMachine, Uninitialized};
+use super::{Uninitialized, started_failing};
 use crate::machine::{
-    Answer, Call, Choice, Composite, Destination, Effect, Event, Fault, Node, Rig, Scenario, State,
-    ToChoice, ToDeep, ToIdle,
+    Answer, Call, Choice, Composite, Destination, Effect, Event, Fault, Node, Rig, State, ToChoice,
+    ToDeep, ToIdle,
 };
 use sotu::{Failed, Failure, Response};
 
 const DEEP: Node = Node::State(State::Deep);
 const OUTER: Node = Node::Composite(Composite::Outer);
-
-/// Initializes a machine that fails on `call` and returns it with an empty
-/// trace. The call must not occur during the initial transition.
-fn started_failing<S: Scenario>(call: Call) -> (StateMachine<Rig<S, Fault>>, Vec<Call>) {
-    let mut trace = Vec::new();
-    let machine = Uninitialized::new(Rig::failing_on(call)).try_init(&mut trace);
-    let Ok(machine) = machine else {
-        panic!("the initial transition does not call {call:?}");
-    };
-
-    trace.clear();
-
-    (machine, trace)
-}
 
 // MARK: Failure during the initial transition
 
