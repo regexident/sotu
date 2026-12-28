@@ -16,7 +16,7 @@ use sotu::{Failure, Probe, Response, Submachine};
 use super::states::door::Door;
 use super::states::washer::{self, Washer};
 use crate::Trace;
-use crate::pending::block_on;
+use crate::common::block_on;
 
 /// The result of one event and the trace of its step.
 pub(crate) type Step<M> = (Result<Response<M>, Failure<M>>, Trace);
