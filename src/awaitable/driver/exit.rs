@@ -4,28 +4,28 @@
 //! function removes the leaf after the exit behavior of the leaf returned.
 
 use crate::awaitable::Behavior;
-use crate::planner::{Region, exit_path, record_exit, record_step};
+use crate::planner::{Region, continuation_boundary, exit_path, record_exit, record_step};
 use crate::target::Vertex;
-use crate::{StateKind, StateNode};
+use crate::{StateKind, StateNode, Target};
 
-/// Runs [`Behavior::submachine_exit`] for the active leaf, which is a submachine
-/// state.
+/// Exits what the transition from the active submachine state to `target` exits,
+/// after the child left through an exit point, and returns the boundary of the
+/// segment that runs the transition.
 ///
-/// The leaf stays in place while the child exits. A machine without a leaf here
-/// is a logic error that a debug build asserts. A release build runs no
-/// behavior.
-pub(super) async fn exit_submachine<M: Behavior>(
+/// The transition exits the submachine state and the composite states below the
+/// boundary that [`continuation_boundary`] gives, as [`exit_below`] does.
+pub(super) async fn exit_for_continuation<M: Behavior>(
     machine: &mut M,
-    leaf: &Option<M::State>,
+    leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    target: &Target<M>,
     context: &mut M::Context<'_, '_>,
-) -> Result<(), M::Error> {
-    let Some(state) = leaf.as_ref() else {
-        debug_assert!(false, "the exit of a submachine state needs its leaf");
+) -> Result<Region<M>, M::Error> {
+    let boundary = continuation_boundary::<M>(leaf, target);
 
-        return Ok(());
-    };
+    exit_below(machine, leaf, history, boundary, target.vertex(), context).await?;
 
-    machine.submachine_exit(state, context).await
+    Ok(boundary)
 }
 
 // uml[impl sm.trans.external-group-transition]

@@ -305,6 +305,27 @@ pub(crate) fn choice_boundary<M: Machine>(position: Region<M>, target: &Target<M
     common_region::<M>(position, vertex_region::<M>(target.vertex()))
 }
 
+// uml[impl sm.entry.exit-point-behavior-sequence]
+// sotu[impl submachine.exit-terminate]
+/// Returns the boundary of the transition from the submachine state in `leaf`
+/// to `target`, after the child left through an exit point.
+///
+/// The transition is external with the submachine state as source. It starts in
+/// the region of that state, so [`choice_boundary`] gives the boundary that it
+/// gives for a choice in this region.
+///
+/// For the terminate pseudostate the boundary is that region too. The
+/// submachine state exits, and the composite states that contain it stay as
+/// they are, because the machine ends.
+pub(crate) fn continuation_boundary<M: Machine>(
+    leaf: &Option<M::State>,
+    target: &Target<M>,
+) -> Region<M> {
+    let region = leaf.as_ref().and_then(|state| state.parent());
+
+    choice_boundary::<M>(region, target)
+}
+
 /// Returns `true` if the leaf is a final state in the top region.
 ///
 /// A parent asks this for the child of a submachine state. The child completes
