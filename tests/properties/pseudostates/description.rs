@@ -4,28 +4,11 @@ use super::{
     AGAIN, BACK, BEGIN, DIG, END, ENTER, HOLD, LOCAL, MIX, PARK, RECALL, SEAL, SHED, SPLIT, SWAP,
     WARM,
 };
+use crate::answers::{go, go_plain, recall, with_bit};
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
 use crate::model::{
     Answer, Branch, Condition, Counting, Data, Description, HistoryKind, Rule, Target, Vertex,
 };
-
-fn go(name: &'static str, effect: &'static str) -> Answer {
-    Answer::Transition(Target::vertex(name).with_effect(effect))
-}
-
-fn go_plain(name: &'static str) -> Answer {
-    Answer::Transition(Target::vertex(name))
-}
-
-/// The answer of a state that goes to the history of `composite` with the
-/// effect `Taken`.
-fn recall(composite: &'static str) -> Answer {
-    Answer::Transition(Target::history(composite).with_effect("Taken"))
-}
-
-fn with_guard(guard: u32) -> Condition {
-    Condition::ANY.with_bits_set(guard)
-}
 
 /// Returns the description of the machine.
 pub fn description() -> Description {
@@ -77,7 +60,7 @@ pub fn description() -> Description {
                 .with_history(HistoryKind::Shallow, None)
                 .with_entry()
                 .with_exit()
-                .with_completion([Rule::if_met(with_guard(GUARD_B), go("Idle", "Completed"))])
+                .with_completion([Rule::if_met(with_bit(GUARD_B), go("Idle", "Completed"))])
                 .on(Rule::on_kind(HOLD, Answer::Defer))
                 .on(Rule::on_kind(PARK, go("Idle", "Taken")))
                 .on(Rule::on_kind(
@@ -155,7 +138,7 @@ pub fn description() -> Description {
                 .inside("Plant")
                 .with_entry()
                 .with_exit()
-                .with_completion([Rule::if_met(with_guard(GUARD_D), go("Split", "Tick"))])
+                .with_completion([Rule::if_met(with_bit(GUARD_D), go("Split", "Tick"))])
                 .on(Rule::on_kind(SPLIT, go("Split", "Tick")))
                 .on(Rule::on_kind(SEAL, go_plain("Spent")))
                 .on(Rule::on_kind(DIG, go("Pit", "Taken"))),
@@ -231,8 +214,8 @@ pub fn description() -> Description {
                         .with_effect("Taken"),
                 )
                 .with_counter_at_least(2),
-                Branch::to(Target::vertex("Warm").with_effect("Taken")).if_met(with_guard(GUARD_A)),
-                Branch::to(Target::vertex("Seed").with_effect("Taken")).if_met(with_guard(GUARD_B)),
+                Branch::to(Target::vertex("Warm").with_effect("Taken")).if_met(with_bit(GUARD_A)),
+                Branch::to(Target::vertex("Seed").with_effect("Taken")).if_met(with_bit(GUARD_B)),
                 Branch::to(Target::vertex("Plant").with_effect("Tick")),
             ],
         ))
@@ -241,7 +224,7 @@ pub fn description() -> Description {
                 "Seed",
                 [
                     Branch::to(Target::vertex("Mix").with_effect("Taken"))
-                        .if_met(with_guard(GUARD_B)),
+                        .if_met(with_bit(GUARD_B)),
                     Branch::to(Target::vertex("Rest").with_effect("Tick")).with_counter_at_least(1),
                     Branch::to(Target::vertex("Warm").with_effect("Taken")),
                 ],
@@ -253,9 +236,9 @@ pub fn description() -> Description {
                 "Fork",
                 [
                     Branch::to(Target::vertex("Idle").with_effect("Taken"))
-                        .if_met(with_guard(GUARD_A)),
+                        .if_met(with_bit(GUARD_A)),
                     Branch::to(Target::vertex("Rest").with_effect("Tick"))
-                        .if_met(with_guard(GUARD_B)),
+                        .if_met(with_bit(GUARD_B)),
                     Branch::to(Target::vertex("Hole").with_effect("Taken")),
                 ],
             )
@@ -266,7 +249,7 @@ pub fn description() -> Description {
                 "Mix",
                 [
                     Branch::to(Target::vertex("Split").with_effect("Taken"))
-                        .if_met(with_guard(GUARD_D)),
+                        .if_met(with_bit(GUARD_D)),
                     Branch::to(Target::vertex("Rest").with_effect("Tick"))
                         .if_met(Condition::ANY.with_bits_clear(GUARD_C))
                         .with_counter_at_least(3),
@@ -275,7 +258,7 @@ pub fn description() -> Description {
                             .with_data(Data::Payload)
                             .with_effect("Taken"),
                     )
-                    .if_met(with_guard(GUARD_A)),
+                    .if_met(with_bit(GUARD_A)),
                     Branch::to(Target::vertex("Cooling").with_effect("Taken")),
                 ],
             )
@@ -286,10 +269,9 @@ pub fn description() -> Description {
                 "Split",
                 [
                     Branch::to(Target::vertex("Idle").with_effect("Taken"))
-                        .if_met(with_guard(GUARD_D)),
+                        .if_met(with_bit(GUARD_D)),
                     Branch::to(Target::exit("Out").with_effect("Taken")).with_counter_at_least(4),
-                    Branch::to(Target::terminate().with_effect("Taken"))
-                        .if_met(with_guard(GUARD_A)),
+                    Branch::to(Target::terminate().with_effect("Taken")).if_met(with_bit(GUARD_A)),
                     Branch::to(Target::vertex("Cooling").with_effect("Tick")),
                 ],
             )

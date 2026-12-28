@@ -1,12 +1,9 @@
 //! The description of the `flat` fixture for the model.
 
 use super::{GO, HALT, HOLD, LEAVE, PING, STOP};
+use crate::answers::go;
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C};
 use crate::model::{Answer, Condition, Data, Description, Rule, Target, Vertex};
-
-fn go(name: &'static str, effect: &'static str) -> Answer {
-    Answer::Transition(Target::vertex(name).with_effect(effect))
-}
 
 /// Returns the description of the machine.
 pub fn description() -> Description {

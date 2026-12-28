@@ -1,16 +1,9 @@
 //! The description of the `hierarchy` fixture for the model.
 
 use super::{AGAIN, CLOSE, END, ENTER, HOLD, LEAVE, LOCAL, PING, SEAL, SWAP, UP};
+use crate::answers::{go, go_plain};
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
 use crate::model::{Answer, Condition, Data, Description, Rule, Target, Vertex};
-
-fn go(name: &'static str, effect: &'static str) -> Answer {
-    Answer::Transition(Target::vertex(name).with_effect(effect))
-}
-
-fn go_plain(name: &'static str) -> Answer {
-    Answer::Transition(Target::vertex(name))
-}
 
 fn leave_to(exit_point: &'static str) -> Answer {
     Answer::Transition(Target::exit(exit_point).with_effect("Taken"))
