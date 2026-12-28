@@ -608,7 +608,6 @@ impl<M: Behavior> StateMachine<M> {
             &mut self.machine,
             &mut self.leaf,
             &mut self.history,
-            None,
             context,
         )
         .and_then(|conclusion| {

@@ -166,13 +166,13 @@ pub trait Engine<Mode>: Machine {
         context: &mut Self::Context<'_, '_>,
     ) -> Result<Stepped<Self>, StepFailure<Self>>;
 
-    /// Runs the initial transition of the machine, or the transition of
-    /// `entry_point` if it is `Some`, and the completion events that it causes.
+    /// Runs the transition from the top region of the machine to `target`, and
+    /// the completion events that it causes.
     async fn enter(
         machine: &mut Self,
         leaf: &mut Option<Self::State>,
         history: &mut Self::History,
-        entry_point: Option<Self::EntryPoint>,
+        target: Target<Self>,
         context: &mut Self::Context<'_, '_>,
     ) -> Result<Conclusion<Self>, Interruption<Self::Error>>;
 
@@ -201,10 +201,10 @@ impl<C: blocking::Behavior> Engine<Blocking> for C {
         machine: &mut Self,
         leaf: &mut Option<Self::State>,
         history: &mut Self::History,
-        entry_point: Option<Self::EntryPoint>,
+        target: Target<Self>,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Conclusion<Self>, Interruption<Self::Error>> {
-        blocking::driver::initialize(machine, leaf, history, entry_point, context).and_then(
+        blocking::driver::enter_segment(machine, leaf, history, None, target, context).and_then(
             |conclusion| blocking::driver::settle(machine, leaf, history, conclusion, context),
         )
     }
@@ -234,10 +234,10 @@ impl<C: Behavior> Engine<Awaitable> for C {
         machine: &mut Self,
         leaf: &mut Option<Self::State>,
         history: &mut Self::History,
-        entry_point: Option<Self::EntryPoint>,
+        target: Target<Self>,
         context: &mut Self::Context<'ctx, 'data>,
     ) -> Result<Conclusion<Self>, Interruption<Self::Error>> {
-        match driver::initialize(machine, leaf, history, entry_point, context).await {
+        match driver::enter_segment(machine, leaf, history, None, target, context).await {
             Ok(conclusion) => driver::settle(machine, leaf, history, conclusion, context).await,
             Err(interruption) => Err(interruption),
         }
@@ -472,6 +472,10 @@ where
     // configuration is of no use.
     B::submachine_mut(parent).discard();
 
+    let target = match entry_point {
+        Some(entry_point) => <B::Child as Machine>::entry_point(entry_point),
+        None => <B::Child as Machine>::initial(),
+    };
     let Submachine {
         machine,
         leaf,
@@ -479,7 +483,7 @@ where
     } = B::submachine_mut(parent);
 
     let result =
-        <B::Child as Engine<Mode>>::enter(machine, leaf, history, entry_point, B::context(context))
+        <B::Child as Engine<Mode>>::enter(machine, leaf, history, target, B::context(context))
             .await;
     let entered = report::entered::<P, B::Child>(result, leaf.is_some(), state);
 
