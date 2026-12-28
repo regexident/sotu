@@ -12,7 +12,8 @@ use std::task::{Context, Poll, Waker};
 use sotu::Machine;
 use sotu::awaitable::{Behavior, StateMachine, Uninitialized};
 
-use crate::harness::{Failing, Input, Log, discard_drops, pauses, poll_to_end};
+use crate::common::poll_counting;
+use crate::harness::{Failing, Input, Log, discard_drops, pauses};
 use crate::model::Description;
 use crate::model::{Call, Configuration, Failed, Failure, Response, Step, Termination};
 use crate::subject::{Fixture, Run, failure, response, termination};
@@ -110,7 +111,7 @@ where
 
         log.set_pauses(START_PAUSES);
 
-        let (result, _) = poll_to_end(Uninitialized::new(F::new()).try_init(&mut log));
+        let (result, _) = poll_counting(Uninitialized::new(F::new()).try_init(&mut log));
         let trace = log.finish();
         let (machine, result) = match result {
             Ok(machine) => (machine, Ok(())),
@@ -135,7 +136,7 @@ where
         self.log.begin(input, input.bits);
         self.log.set_pauses(pauses(input.bits));
 
-        let (result, _) = poll_to_end(self.machine.handle(input, &mut self.log));
+        let (result, _) = poll_counting(self.machine.handle(input, &mut self.log));
         let trace = self.log.finish();
 
         Step {
@@ -148,7 +149,7 @@ where
         self.log.begin(Input::default(), failing.0);
         self.log.set_pauses(pauses(failing.0));
 
-        let (result, _) = poll_to_end(self.machine.try_reset(&mut self.log));
+        let (result, _) = poll_counting(self.machine.try_reset(&mut self.log));
         let trace = self.log.finish();
 
         Step {

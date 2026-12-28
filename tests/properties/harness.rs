@@ -7,14 +7,12 @@
 //! one event.
 
 use std::cell::RefCell;
-use std::future::Future;
 use std::mem;
-use std::pin::{Pin, pin};
-use std::task::{Context, Poll, Waker};
 
 use proptest::prelude::*;
 use test_strategy::Arbitrary;
 
+use crate::common::Pause;
 use crate::model::{Call, CallKind, Event, Name};
 
 // MARK: Payload bits
@@ -167,42 +165,6 @@ pub fn pauses(bits: u32) -> usize {
     bits.count_ones() as usize % 4
 }
 
-/// A future that returns [`Poll::Pending`] a fixed number of times and then
-/// completes.
-pub struct Pause {
-    remaining: usize,
-}
-
-impl Future for Pause {
-    type Output = ();
-
-    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
-        if self.remaining == 0 {
-            return Poll::Ready(());
-        }
-
-        self.remaining -= 1;
-        context.waker().wake_by_ref();
-
-        Poll::Pending
-    }
-}
-
-/// Polls `future` until it completes, and returns its output together with the
-/// number of polls that returned [`Poll::Pending`].
-pub fn poll_to_end<F: Future>(future: F) -> (F::Output, usize) {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-    let mut pending = 0;
-
-    loop {
-        match future.as_mut().poll(&mut context) {
-            Poll::Ready(output) => return (output, pending),
-            Poll::Pending => pending += 1,
-        }
-    }
-}
-
 // MARK: Errors
 
 /// The error of every fixture: the call that failed.
@@ -347,9 +309,7 @@ impl Log {
     }
 
     fn pause(&self) -> Pause {
-        Pause {
-            remaining: self.pauses,
-        }
+        Pause::times(self.pauses)
     }
 
     /// Appends `call` for a function of a simple state, or for the effect
@@ -431,7 +391,7 @@ macro_rules! blocking_run {
 /// of polls that returned [`Poll::Pending`].
 macro_rules! awaitable_run {
     ($call:expr) => {
-        $crate::harness::poll_to_end($call)
+        $crate::common::poll_counting($call)
     };
 }
 
@@ -442,6 +402,7 @@ mod tests {
     use test_strategy::proptest;
 
     use super::*;
+    use crate::common::poll_counting;
 
     fn failing_kinds(bits: u32, composite: bool) -> Vec<CallKind> {
         [
@@ -541,18 +502,18 @@ mod tests {
         log.set_pauses(2);
 
         assert_eq!(
-            poll_to_end(log.simple_paused(Call::entry("A"))),
+            poll_counting(log.simple_paused(Call::entry("A"))),
             (Ok(()), 2)
         );
         assert_eq!(
-            poll_to_end(log.simple_paused(Call::exit("A"))),
+            poll_counting(log.simple_paused(Call::exit("A"))),
             (Err(Fault(Call::exit("A"))), 2)
         );
         assert_eq!(
-            poll_to_end(log.composite_paused(Call::exit("Outer"))),
+            poll_counting(log.composite_paused(Call::exit("Outer"))),
             (Ok(()), 2)
         );
-        assert_eq!(poll_to_end(log.note_paused(Call::recovery())), ((), 2));
+        assert_eq!(poll_counting(log.note_paused(Call::recovery())), ((), 2));
         assert_eq!(
             log.finish(),
             [
@@ -572,7 +533,7 @@ mod tests {
         log.finish();
 
         assert_eq!(
-            poll_to_end(log.simple_paused(Call::entry("A"))),
+            poll_counting(log.simple_paused(Call::entry("A"))),
             (Ok(()), 0)
         );
     }

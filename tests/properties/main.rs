@@ -18,6 +18,12 @@
 #![cfg(feature = "macros")]
 #![deny(warnings, missing_docs, clippy::all)]
 
+#[allow(
+    dead_code,
+    reason = "each test crate uses a part of the shared support"
+)]
+#[path = "../common/mod.rs"]
+mod common;
 #[path = "../model/mod.rs"]
 mod model;
 
