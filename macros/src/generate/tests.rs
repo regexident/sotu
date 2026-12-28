@@ -1308,20 +1308,6 @@ fn function_bodies(block: &ItemImpl) -> Vec<(String, String)> {
 }
 
 #[test]
-fn machine_without_composite_states_gets_no_composite_type_and_no_composite_impls() {
-    let file = generate_with("initial = State::Off", FLAT);
-
-    assert!(enum_named(&file, "CompositeState").is_none());
-    assert_eq!(
-        trait_impls(&file)
-            .iter()
-            .filter(|(path, _)| path.contains("CompositeNode") || path.contains("CompositeState"))
-            .count(),
-        0
-    );
-}
-
-#[test]
 fn composite_type_has_one_unit_variant_for_each_composite_state_in_source_order() {
     let file = generate_with("initial = State::Idle", HIERARCHY);
     let composite = enum_named(&file, "CompositeState").expect("the output has the type");
@@ -1748,7 +1734,7 @@ fn final_state_adds_no_composite_state_and_no_structure_of_a_region() {
     assert_eq!(
         trait_impls(&file)
             .iter()
-            .filter(|(path, _)| path.contains("CompositeNode"))
+            .filter(|(path, _)| path.contains("CompositeNode") || path.contains("CompositeState"))
             .count(),
         0
     );
