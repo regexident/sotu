@@ -10,14 +10,19 @@
 #![cfg(feature = "macros")]
 #![deny(warnings, missing_docs, clippy::all, elided_lifetimes_in_paths)]
 
+#[allow(
+    dead_code,
+    reason = "each test crate uses a part of the shared support"
+)]
+mod common;
+
 use core::fmt::Debug;
-use core::future::Future;
-use core::pin::{Pin, pin};
-use core::task::{Context as TaskContext, Poll, Waker};
 
 use sotu::blocking::{Behavior, StateMachine};
 use sotu::prelude::*;
 use sotu::{StateKind, StateNode, awaitable};
+
+use common::{Pause, block_on};
 
 /// The response and the active state after each event, as the tests compare
 /// them.
@@ -616,41 +621,6 @@ fn composite_state_and_final_state_of_a_generic_machine_report_their_structure()
 
 // MARK: Awaitable support
 
-/// A future that returns `Pending` once and then completes.
-struct Pause(bool);
-
-impl Future for Pause {
-    type Output = ();
-
-    fn poll(mut self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<()> {
-        if self.0 {
-            return Poll::Ready(());
-        }
-
-        self.0 = true;
-        context.waker().wake_by_ref();
-
-        Poll::Pending
-    }
-}
-
-/// Returns a future that suspends the function that awaits it once.
-fn pause() -> Pause {
-    Pause(false)
-}
-
-/// Polls `future` until it completes and returns its output.
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = TaskContext::from_waker(Waker::noop());
-
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
-
 /// Sends `events` to an awaitable `machine` and returns the response and the
 /// `Debug` text of the state after each one, as `drive` does for a blocking
 /// machine.
@@ -768,7 +738,7 @@ mod scanner_awaitable {
 
         async fn release(&mut self, word: &&'a str) {
             self.released.push(word);
-            pause().await;
+            Pause::times(1).await;
         }
     }
 }
@@ -841,7 +811,7 @@ mod sensor_awaitable {
 
         async fn power_up(&mut self) {
             self.driver.power_on();
-            pause().await;
+            Pause::times(1).await;
         }
     }
 }

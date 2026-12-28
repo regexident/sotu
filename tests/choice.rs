@@ -8,12 +8,16 @@
 #![cfg(feature = "macros")]
 #![deny(warnings, missing_docs, clippy::all)]
 
-use core::future::Future;
-use core::pin::{Pin, pin};
-use core::task::{Context as TaskContext, Poll, Waker};
+#[allow(
+    dead_code,
+    reason = "each test crate uses a part of the shared support"
+)]
+mod common;
 
 use sotu::blocking::StateMachine;
 use sotu::prelude::*;
+
+use common::{Pause, poll_counting};
 
 /// The calls of the functions of a machine, in order.
 #[derive(Default)]
@@ -144,39 +148,6 @@ fn choice_function_that_fails_converts_its_error_and_poisons_the_machine() {
 
 // MARK: Awaitable machine
 
-/// A future that returns `Pending` a fixed number of times and then completes.
-struct Pause(usize);
-
-impl Future for Pause {
-    type Output = ();
-
-    fn poll(mut self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<()> {
-        if self.0 == 0 {
-            return Poll::Ready(());
-        }
-
-        self.0 -= 1;
-        context.waker().wake_by_ref();
-
-        Poll::Pending
-    }
-}
-
-/// Polls `future` until it completes. The result is its output and the number
-/// of polls that returned `Pending`, which is the number of suspensions.
-fn block_on<F: Future>(future: F) -> (F::Output, usize) {
-    let mut future = pin!(future);
-    let mut context = TaskContext::from_waker(Waker::noop());
-    let mut suspensions = 0;
-
-    loop {
-        match future.as_mut().poll(&mut context) {
-            Poll::Ready(output) => return (output, suspensions),
-            Poll::Pending => suspensions += 1,
-        }
-    }
-}
-
 /// A machine whose choice `Temperature` is an `async fn` that suspends twice,
 /// next to the choice `Finish`, which is a plain function.
 ///
@@ -240,7 +211,7 @@ mod awaitable_machine {
         #[choice(parent = operating)]
         async fn temperature(&self, log: &mut Log) -> Target<Self> {
             log.calls.push("choice temperature");
-            Pause(2).await;
+            Pause::times(2).await;
 
             if self.warm {
                 Target::from(State::Soaking).with(Effect::Soak)
@@ -299,7 +270,7 @@ fn washing_awaitable_washer(
     Log,
 ) {
     let mut log = Log::default();
-    let (machine, suspensions) = block_on(
+    let (machine, suspensions) = poll_counting(
         awaitable_machine::Washer { warm }
             .state_machine()
             .init(&mut log),
@@ -319,12 +290,12 @@ fn plain_choice_function_in_the_top_region_of_an_awaitable_machine_leaves_and_re
  {
     let (mut machine, mut log) = washing_awaitable_washer(true);
 
-    let _ = block_on(machine.handle(Input::Heat, &mut log))
+    let _ = poll_counting(machine.handle(Input::Heat, &mut log))
         .0
         .expect("the washer soaks without a failure");
     log.calls.clear();
 
-    let (response, suspensions) = block_on(machine.handle(Input::Drain, &mut log));
+    let (response, suspensions) = poll_counting(machine.handle(Input::Drain, &mut log));
 
     assert!(matches!(response, Ok(Response::Transitioned)));
     assert_eq!(
@@ -393,7 +364,7 @@ mod awaitable_fallible_machine {
         #[choice]
         async fn latch(&self, log: &mut Log) -> Result<Target<Self>, Jam> {
             log.calls.push("choice latch");
-            Pause(1).await;
+            Pause::times(1).await;
 
             if self.stuck {
                 Err(Jam(3))
@@ -412,7 +383,7 @@ fn closed_awaitable_gate(
     Log,
 ) {
     let mut log = Log::default();
-    let (started, suspensions) = block_on(
+    let (started, suspensions) = poll_counting(
         awaitable_fallible_machine::Gate { stuck }
             .state_machine()
             .try_init(&mut log),
@@ -430,7 +401,7 @@ fn closed_awaitable_gate(
 fn async_choice_function_that_fails_converts_its_error_and_poisons_the_machine() {
     let (mut machine, mut log) = closed_awaitable_gate(true);
 
-    let (response, suspensions) = block_on(machine.handle(Input::Start, &mut log));
+    let (response, suspensions) = poll_counting(machine.handle(Input::Start, &mut log));
     let failure = response.expect_err("the choice function fails for a stuck gate");
     let Failure::Execution(failed) = failure else {
         panic!("a failing choice function is an execution failure");
