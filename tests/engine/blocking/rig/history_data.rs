@@ -3,7 +3,8 @@
 use sotu::blocking::Behavior;
 use sotu::{Never, Outcome, Target};
 
-use crate::machine::history_data::{Counter, Input, Leave, Ledger, Phase, Record, Shelf};
+use crate::machine::counter::{Counter, Record};
+use crate::machine::history_data::{Input, Leave, Ledger, Phase, Shelf};
 
 impl Behavior for Ledger {
     fn state_event(

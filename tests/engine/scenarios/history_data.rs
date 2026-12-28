@@ -8,7 +8,8 @@ use std::vec;
 use sotu::Response;
 
 use super::{StateMachine, Uninitialized};
-use crate::machine::history_data::{Input, Ledger, Log, Phase, Record};
+use crate::machine::counter::{Log, Record};
+use crate::machine::history_data::{Input, Ledger, Phase};
 
 /// Returns a machine in `Idle` and its log. The exit behavior of `Counting`
 /// adds `exit_adds` to the counter.
