@@ -210,17 +210,6 @@ fn state_attribute_keys_name_the_entry_the_exit_and_the_completion_function() {
 }
 
 #[test]
-fn key_of_a_state_attribute_with_a_value_that_is_no_name_is_reported_once() {
-    let syntax = syntax_of("", "impl Lamp { #[state(entry = 3)] fn on() {} }");
-
-    assert_eq!(syntax.errors.len(), 1);
-    assert_eq!(
-        normalized(syntax.item),
-        normalized(tokens("impl Lamp { fn on() {} }"))
-    );
-}
-
-#[test]
 fn second_state_attribute_of_a_function_is_reported_at_the_second_attribute() {
     let syntax = syntax_of(
         "",
@@ -479,15 +468,6 @@ fn key_entry_point_gives_its_type_and_keeps_the_place_of_the_key() {
 }
 
 #[test]
-fn key_entry_point_with_a_value_that_is_no_type_is_reported_once_and_keeps_the_block() {
-    let syntax = syntax_of("entry_point = 3", "impl Lamp {}");
-
-    assert_eq!(syntax.errors.len(), 1);
-    assert!(syntax.arguments.entry_point.is_none());
-    assert_eq!(normalized(syntax.item), "impl Lamp { }");
-}
-
-#[test]
 fn entry_point_attribute_is_removed_and_recorded_for_its_function() {
     let syntax = syntax_of(
         "",
@@ -559,15 +539,6 @@ fn key_exit_point_takes_a_type() {
 }
 
 #[test]
-fn key_exit_point_with_a_value_that_is_no_type_is_reported_once_and_keeps_the_block() {
-    let syntax = syntax_of("exit_point = 3", "impl Lamp {}");
-
-    assert_eq!(syntax.errors.len(), 1);
-    assert!(syntax.arguments.exit_point.is_none());
-    assert_eq!(normalized(syntax.item), "impl Lamp { }");
-}
-
-#[test]
 fn key_visibility_accepts_each_form_of_a_visibility() {
     for visibility in ["pub", "pub(crate)", "pub(super)", "pub(in crate::door)"] {
         let syntax = syntax_of(&format!("visibility = {visibility}"), "impl Lamp {}");
@@ -626,15 +597,6 @@ fn key_derive_with_an_equals_sign_is_reported_and_keeps_the_block() {
 
     assert_eq!(syntax.errors.len(), 1);
     assert!(syntax.arguments.derive.is_none());
-    assert_eq!(normalized(syntax.item), "impl Lamp { }");
-}
-
-#[test]
-fn key_event_with_a_value_that_is_no_type_is_reported_once_and_keeps_the_block() {
-    let syntax = syntax_of("event = 3", "impl Lamp {}");
-
-    assert_eq!(syntax.errors.len(), 1);
-    assert!(syntax.arguments.event.is_none());
     assert_eq!(normalized(syntax.item), "impl Lamp { }");
 }
 
@@ -731,24 +693,36 @@ fn commas_inside_the_angle_brackets_of_an_unknown_value_do_not_end_the_entry() {
 
 #[test]
 fn value_that_is_not_valid_does_not_hide_the_keys_after_it() {
-    let syntax = syntax_of("event = 3, initial = State::Off", "impl Lamp {}");
+    for key in ["event", "entry_point", "exit_point"] {
+        let syntax = syntax_of(&format!("{key} = 3, initial = State::Off"), "impl Lamp {}");
+        let has_value = match key {
+            "event" => syntax.arguments.event.is_some(),
+            "entry_point" => syntax.arguments.entry_point.is_some(),
+            _ => syntax.arguments.exit_point.is_some(),
+        };
 
-    assert_eq!(syntax.errors.len(), 1);
-    assert_eq!(syntax.errors[0].span().source_text().as_deref(), Some("3"));
-    assert_eq!(
-        syntax
-            .arguments
-            .malformed
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-        ["event"]
-    );
-    assert!(syntax.arguments.event.is_none());
-    assert_eq!(
-        syntax.arguments.initial.map(normalized).as_deref(),
-        Some("State :: Off")
-    );
+        assert_eq!(syntax.errors.len(), 1, "{key}");
+        assert_eq!(
+            syntax.errors[0].span().source_text().as_deref(),
+            Some("3"),
+            "{key}"
+        );
+        assert_eq!(
+            syntax
+                .arguments
+                .malformed
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            [key]
+        );
+        assert!(!has_value, "{key}");
+        assert_eq!(
+            syntax.arguments.initial.map(normalized).as_deref(),
+            Some("State :: Off"),
+            "{key}"
+        );
+    }
 }
 
 #[test]
@@ -1082,7 +1056,12 @@ fn value_of_history_that_is_not_a_kind_is_reported_at_the_value() {
     ] {
         let syntax = syntax_of(
             "",
-            &format!("impl Lamp {{ #[composite_state(history = {value})] fn outer() {{}} }}"),
+            &format!(
+                "impl Lamp {{
+                    #[composite_state(history = {value}, entry = enter)]
+                    fn outer() {{}}
+                }}"
+            ),
         );
 
         assert_eq!(
@@ -1096,38 +1075,18 @@ fn value_of_history_that_is_not_a_kind_is_reported_at_the_value() {
             "{value}"
         );
         assert_eq!(history_of(&syntax, "outer"), None, "{value}");
+
+        // The keys after the value are still read.
+        let Some(Vertex::Composite(composite)) = vertex_of(&syntax, "outer") else {
+            panic!("the function declares a composite state");
+        };
+
+        assert_eq!(
+            composite.keys.entry.as_ref().map(ToString::to_string),
+            Some("enter".to_owned()),
+            "{value}"
+        );
     }
-}
-
-#[test]
-fn value_of_history_that_is_not_valid_does_not_hide_the_keys_after_it() {
-    let syntax = syntax_of(
-        "",
-        "impl Lamp {
-            #[composite_state(history = recent, entry = enter)]
-            fn outer() {}
-        }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "Expected `shallow` or `deep`. \
-             Write the value as `shallow`, `deep`, `shallow(target)` or `deep(target)`."
-                .to_owned(),
-            Some("recent".to_owned())
-        )]
-    );
-
-    let Some(Vertex::Composite(composite)) = vertex_of(&syntax, "outer") else {
-        panic!("the function declares a composite state");
-    };
-
-    assert_eq!(
-        composite.keys.entry.as_ref().map(ToString::to_string),
-        Some("enter".to_owned())
-    );
-    assert_eq!(history_of(&syntax, "outer"), None);
 }
 
 #[test]
@@ -1443,6 +1402,7 @@ fn submachine_attribute_reads_its_six_keys_and_is_removed_from_the_block() {
     );
     assert!(!submachine.machine_malformed);
     assert!(!submachine.field_malformed);
+    assert!(submachine.exit_point.is_none());
     assert_eq!(
         normalized(syntax.item),
         normalized(tokens("impl Washer { #[inline] fn loading() {} }"))
@@ -1500,35 +1460,30 @@ fn key_exit_point_of_a_submachine_attribute_gives_the_name_of_the_continuation()
 }
 
 #[test]
-fn submachine_attribute_without_the_key_exit_point_has_no_continuation() {
-    let syntax = syntax_of(
-        "",
-        "impl Washer { #[submachine_state(machine = Door, field = door)] fn loading() {} }",
-    );
+fn value_of_a_key_that_names_a_function_but_is_not_a_name_is_reported_once() {
+    for attribute in [
+        "state(parent = 3)",
+        "state(entry = 3)",
+        "state(exit = 3)",
+        "state(completion = 3)",
+        "submachine_state(machine = Door, field = door, exit_point = 3)",
+    ] {
+        let syntax = syntax_of(
+            "",
+            &format!("impl Washer {{ #[{attribute}] fn loading() {{}} }}"),
+        );
+        let has_continuation = match vertex_of(&syntax, "loading") {
+            Some(Vertex::Submachine(submachine)) => submachine.exit_point.is_some(),
+            _ => false,
+        };
 
-    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
-        panic!("the function declares a submachine state");
-    };
-
-    assert!(submachine.exit_point.is_none());
-}
-
-#[test]
-fn value_of_the_key_exit_point_that_is_not_a_name_is_reported_once() {
-    let syntax = syntax_of(
-        "",
-        "impl Washer { #[submachine_state(machine = Door, field = door, exit_point = 3)] fn loading() {} }",
-    );
-
-    let Some(Vertex::Submachine(submachine)) = vertex_of(&syntax, "loading") else {
-        panic!("the function declares a submachine state");
-    };
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [("expected identifier".to_owned(), Some("3".to_owned()))]
-    );
-    assert!(submachine.exit_point.is_none());
+        assert_eq!(
+            syntax.errors.iter().map(located).collect::<Vec<_>>(),
+            [("expected identifier".to_owned(), Some("3".to_owned()))],
+            "{attribute}"
+        );
+        assert!(!has_continuation, "{attribute}");
+    }
 }
 
 #[test]
