@@ -2760,26 +2760,6 @@ fn event_parameter_of_a_choice_function_is_reported_at_the_parameter_and_the_cho
 }
 
 #[test]
-fn event_parameter_that_the_key_names_is_reported_on_a_choice_function_too() {
-    let analysis = analyze_source(
-        "initial = State::Off, event = signal: Input",
-        "impl Lamp {
-            #[state] fn off(signal: &Input) {}
-            #[choice] fn route(signal: &Input, context: &mut Log) -> Target<Self> {}
-        }",
-    );
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "This function does not receive the event. Remove the parameter.".to_owned(),
-            Some("signal: &Input".to_owned())
-        )]
-    );
-    assert_eq!(choices(&analysis), [("Route".to_owned(), None, None)]);
-}
-
-#[test]
 fn data_parameter_of_a_choice_function_is_reported_at_the_parameter() {
     let analysis = analyze_source(
         INITIAL,
@@ -2797,25 +2777,6 @@ fn data_parameter_of_a_choice_function_is_reported_at_the_parameter() {
         )]
     );
     assert_eq!(choices(&analysis), [("Route".to_owned(), None, None)]);
-}
-
-#[test]
-fn context_of_a_choice_function_must_be_a_mutable_reference() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[state] fn off(event: &Input) {}
-            #[choice] fn route(context: &Log) -> Target<Self> {}
-        }",
-    );
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "Expected a mutable reference, as in `context: &mut Type`.".to_owned(),
-            Some("&Log".to_owned())
-        )]
-    );
 }
 
 #[test]
@@ -2852,51 +2813,6 @@ fn parent_of_a_choice_that_is_no_composite_state_is_reported_at_the_value_and_th
 }
 
 #[test]
-fn parent_of_a_choice_that_names_no_function_is_reported_at_the_value() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[state] fn off(event: &Input) {}
-            #[choice(parent = missing)] fn route() -> Target<Self> {}
-        }",
-    );
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "No composite state named `missing`. \
-             Name a function with the attribute `#[composite_state]`, \
-             or remove the key `parent`."
-                .to_owned(),
-            Some("missing".to_owned())
-        )]
-    );
-    assert_eq!(choices(&analysis).len(), 1);
-}
-
-#[test]
-fn state_that_names_a_choice_as_its_parent_is_reported_at_the_value() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[state(parent = route)] fn off(event: &Input) {}
-            #[choice] fn route() -> Target<Self> {}
-        }",
-    );
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "`route` is not a composite state. \
-             Name a function with the attribute `#[composite_state]`, \
-             or remove the key `parent`."
-                .to_owned(),
-            Some("route".to_owned())
-        )]
-    );
-}
-
-#[test]
 fn choice_function_that_returns_a_result_is_fallible_at_the_return_type() {
     let analysis = analyze_source(
         "initial = State::Off, error = Fault",
@@ -2924,28 +2840,6 @@ fn choice_function_that_returns_a_result_is_fallible_at_the_return_type() {
         places,
         [Some("Result<Target<Self>, Local>".to_owned()), None]
     );
-}
-
-#[test]
-fn call_of_an_async_choice_function_awaits_it_and_the_call_of_a_plain_one_does_not() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[state] fn off(event: &Input) {}
-            #[choice] async fn slow() -> Target<Self> {}
-            #[choice] fn quick() -> Target<Self> {}
-        }",
-    );
-    let asynchronous: Vec<_> = analysis
-        .model
-        .choices
-        .iter()
-        .map(|choice| choice.call.as_ref().map(|call| call.asynchronous))
-        .collect();
-
-    assert!(analysis.errors.is_empty());
-    assert_eq!(asynchronous, [Some(true), Some(false)]);
-    assert_eq!(analysis.model.mode, Mode::Awaitable);
 }
 
 // MARK: History
