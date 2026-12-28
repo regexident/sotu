@@ -4,9 +4,11 @@
 //! Each input under `tests/expand/pass/` is expanded and compared with its
 //! snapshot, and the expansion has to compile. Each input under
 //! `tests/expand/fail/` has to fail, and its snapshot is the complete output of
-//! the compiler. The output shows the errors of the macros, the errors of the
-//! compiler for the code that the macros generate, and any error that follows
-//! from them. The snapshots depend on the compiler version and on the version
+//! the compiler. The output shows an error of the compiler for the code that
+//! the macros generate, such as a missing trait implementation or a type
+//! mismatch. No input shows only an error that a macro reports itself, because
+//! the unit tests of the macros assert the message and the span of each such
+//! error. The snapshots depend on the compiler version and on the version
 //! of `cargo-expand`, so that the repository pins both. Write the snapshots
 //! again with `TRYEXPAND=overwrite cargo test --test expand`, and read each
 //! change before it is committed.
@@ -45,7 +47,7 @@ fn expansions_match_their_snapshots() {
 
     // The compiler checks the failing inputs, and an expansion alone does not
     // show the errors of the compiler, such as an error about a missing impl
-    // that follows from an error of a macro.
+    // in the generated code.
     tryexpand::check(["tests/expand/fail/*.rs"])
         .env(key, value)
         .expect_fail();
