@@ -4,9 +4,10 @@
 //! submachine states. The binding implements [`Binding`], and it is a unit type
 //! in most cases. The functions of [`Behavior`] for a submachine state each call
 //! one operation of this module with the binding as a type argument. The
-//! operations are [`dispatch`], [`enter`], [`exit`] and [`completed`]. They are
-//! the operations of [`blocking`](crate::submachine::blocking) for a parent that
-//! can suspend, and they have the same results.
+//! operations are [`dispatch`], [`enter`], [`restore`], [`exit`] and
+//! [`completed`]. They are the operations of
+//! [`blocking`](crate::submachine::blocking) for a parent that can suspend, and
+//! they have the same results.
 //!
 //! The child is a blocking machine or an awaitable machine, as the module
 //! [`submachine`](crate::submachine) says. The type argument `Mode` of an
@@ -30,7 +31,9 @@ use crate::blocking;
 use crate::planner::{
     Conclusion, Interruption, Resumption, StepFailure, Stepped, completed as completed_leaf,
 };
-use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, report};
+use crate::submachine::{
+    DispatchFailure, Dispatched, EnterFailure, Entered, Start, child_resumption, report,
+};
 use crate::{EventMap, Machine, StateKind, StateNode, Submachine, Target};
 
 // uml[impl sm.core.submachine-state]
@@ -118,8 +121,8 @@ pub trait Binding<P: Behavior> {
 
     /// Runs the entry behavior of the submachine state.
     ///
-    /// The operation [`enter`] calls this function before it enters the child.
-    /// The default entry behavior does nothing.
+    /// The operations [`enter`] and [`restore`] call this function before they
+    /// enter the child. The default entry behavior does nothing.
     async fn entry(_parent: &mut P, _context: &mut P::Context<'_, '_>) -> Result<(), P::Error> {
         Ok(())
     }
@@ -345,7 +348,7 @@ where
 {
     // A resumed submachine state whose field was not resumed has no child to
     // offer the event to.
-    if B::submachine(parent).leaf.is_none() {
+    if B::submachine(parent).state().is_none() {
         return Ok(Dispatched::Unhandled(event));
     }
 
@@ -358,6 +361,7 @@ where
         machine,
         leaf,
         history,
+        ..
     } = B::submachine_mut(parent);
     let stepped =
         <B::Child as Engine<Mode>>::step(machine, leaf, history, event, B::context(context)).await;
@@ -407,8 +411,8 @@ where
 /// leaf in the field. The function returns `state`, which is the variant of the
 /// submachine state.
 ///
-/// If the field still holds a configuration, the function discards it before it
-/// enters the child.
+/// If the field still holds a configuration or a record, the function discards
+/// it before it enters the child.
 ///
 /// If `entry_point` is `None`, the transition is the initial transition of the
 /// child. If it is `Some`, the transition is the one that
@@ -458,9 +462,53 @@ where
     B::Child: Engine<Mode>,
     P::Error: From<<B::Child as Machine>::Error>,
 {
+    enter_child::<B, P, Mode>(parent, state, Start::Initial(entry_point), context).await
+}
+
+/// Restores the child of a submachine state from its record.
+///
+/// The operation is [`restore`](crate::submachine::blocking::restore) of a
+/// parent that can suspend, and it has the same results and the same errors.
+///
+/// # Panics
+///
+/// Panics in a debug build if `state` is not a submachine state.
+///
+/// # Errors
+///
+/// Returns the errors of [`enter`].
+pub async fn restore<B, P, Mode>(
+    parent: &mut P,
+    state: P::State,
+    context: &mut P::Context<'_, '_>,
+) -> Result<Entered<P>, EnterFailure<P>>
+where
+    P: Behavior,
+    B: Binding<P>,
+    B::Child: Engine<Mode>,
+    P::Error: From<<B::Child as Machine>::Error>,
+{
+    enter_child::<B, P, Mode>(parent, state, Start::Record, context).await
+}
+
+/// Runs the entry behavior of the submachine state and then the transition of
+/// the child that `start` names.
+async fn enter_child<B, P, Mode>(
+    parent: &mut P,
+    state: P::State,
+    start: Start<B::Child>,
+    context: &mut P::Context<'_, '_>,
+) -> Result<Entered<P>, EnterFailure<P>>
+where
+    P: Behavior,
+    B: Binding<P>,
+    B::Child: Engine<Mode>,
+    P::Error: From<<B::Child as Machine>::Error>,
+{
     debug_assert!(
         state.kind() == StateKind::Submachine,
-        "the operation `enter` needs the state of its submachine state"
+        "the operation `{}` needs the state of its submachine state",
+        start.operation()
     );
 
     if let Err(error) = B::entry(parent, context).await {
@@ -470,19 +518,15 @@ where
     }
 
     // The field can hold a configuration that no entry made, for example after
-    // a resume. The child enters by default or through the entry point, so the
-    // configuration is of no use.
-    B::submachine_mut(parent).discard();
-
-    let resumption = Resumption::Target(match entry_point {
-        Some(entry_point) => <B::Child as Machine>::entry_point(entry_point),
-        None => <B::Child as Machine>::initial(),
-    });
+    // a resume. `child_resumption` removes it.
+    let field = B::submachine_mut(parent);
+    let resumption = child_resumption(field, start);
     let Submachine {
         machine,
         leaf,
         history,
-    } = B::submachine_mut(parent);
+        ..
+    } = field;
 
     let result =
         <B::Child as Engine<Mode>>::enter(machine, leaf, history, resumption, B::context(context))
@@ -533,6 +577,7 @@ where
         machine,
         leaf,
         history,
+        ..
     } = B::submachine_mut(parent);
 
     // A child that fails to exit does not stay in the field, so that its
@@ -558,7 +603,6 @@ where
     B: Binding<P>,
 {
     B::submachine(parent)
-        .leaf
-        .as_ref()
+        .state()
         .is_some_and(completed_leaf::<B::Child>)
 }

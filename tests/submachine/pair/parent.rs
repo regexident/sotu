@@ -393,15 +393,20 @@ impl<C: Docked> Behavior for Parent<C> {
         context: &mut Trace,
     ) -> Result<Entered<Self>, EnterFailure<Self>> {
         match entrance {
-            Entrance::State(state @ State::DockA(_))
-            | Entrance::Restored(state @ State::DockA(_)) => {
+            Entrance::State(state @ State::DockA(_)) => {
                 blocking::enter::<DockA, _>(self, state, None, context)
             }
             Entrance::Entry(Entry::DockA(entry_point)) => {
                 blocking::enter::<DockA, _>(self, State::DockA(None), entry_point, context)
             }
-            Entrance::State(State::DockB) | Entrance::Restored(State::DockB) => {
+            Entrance::State(State::DockB) => {
                 blocking::enter::<DockB, _>(self, State::DockB, None, context)
+            }
+            Entrance::Restored(state @ State::DockA(_)) => {
+                blocking::restore::<DockA, _>(self, state, context)
+            }
+            Entrance::Restored(State::DockB) => {
+                blocking::restore::<DockB, _>(self, State::DockB, context)
             }
             Entrance::State(state @ State::Idle) | Entrance::Restored(state @ State::Idle) => {
                 Ok(Entered::State(state))

@@ -11,9 +11,9 @@ help: the trait `sotu::blocking::Behavior` is not implemented for `Door`
    |     ^^^^^^^^^^^^^^^
    = help: the trait `sotu::blocking::Behavior` is implemented for `Washer`
 note: required by a bound in `sotu::submachine::blocking::Binding::Child`
-  --> /src/submachine/blocking.rs:45:17
+  --> /src/submachine/blocking.rs:48:17
    |
-45 |     type Child: Behavior;
+48 |     type Child: Behavior;
    |                 ^^^^^^^^ required by this bound in `Binding::Child`
 
 For more information about this error, try `rustc --explain E0277`.

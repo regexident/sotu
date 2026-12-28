@@ -112,12 +112,16 @@ pub mod __private {
 
         /// The operations of the blocking engine.
         pub mod blocking {
-            pub use crate::submachine::blocking::{Binding, completed, dispatch, enter, exit};
+            pub use crate::submachine::blocking::{
+                Binding, completed, dispatch, enter, exit, restore,
+            };
         }
 
         /// The operations of the awaitable engine.
         pub mod awaitable {
-            pub use crate::submachine::awaitable::{Binding, completed, dispatch, enter, exit};
+            pub use crate::submachine::awaitable::{
+                Binding, completed, dispatch, enter, exit, restore,
+            };
         }
     }
 
