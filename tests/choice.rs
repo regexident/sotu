@@ -287,23 +287,6 @@ fn choice_in_the_top_region_exits_the_composite_state_before_its_function_runs()
     assert_eq!(machine.state(), Some(&blocking_machine::State::Idle));
 }
 
-#[test]
-fn choice_variants_convert_into_targets_and_name_the_composite_state_that_contains_them() {
-    use blocking_machine::{Choice, CompositeState, Washer};
-
-    assert_eq!(
-        [
-            <Washer as Machine>::choice_parent(&Choice::Temperature),
-            <Washer as Machine>::choice_parent(&Choice::Finish),
-        ],
-        [Some(CompositeState::Operating), None]
-    );
-    assert_eq!(
-        format!("{:?}", Target::<Washer>::from(Choice::Finish)),
-        "Target { vertex: Choice(Finish), effect: None }"
-    );
-}
-
 // MARK: Fallible choice function
 
 /// The error of the choice function of the gate.
@@ -643,6 +626,23 @@ fn plain_choice_function_in_the_top_region_of_an_awaitable_machine_leaves_and_re
     );
     assert_eq!(suspensions, 0);
     assert_eq!(machine.state(), Some(&awaitable_machine::State::Washing));
+}
+
+#[test]
+fn choice_variants_convert_into_targets_and_name_the_composite_state_that_contains_them() {
+    use awaitable_machine::{Choice, CompositeState, Washer};
+
+    assert_eq!(
+        [
+            <Washer as Machine>::choice_parent(&Choice::Temperature),
+            <Washer as Machine>::choice_parent(&Choice::Finish),
+        ],
+        [Some(CompositeState::Operating), None]
+    );
+    assert_eq!(
+        format!("{:?}", Target::<Washer>::from(Choice::Finish)),
+        "Target { vertex: Choice(Finish), effect: None }"
+    );
 }
 
 // MARK: Fallible awaitable choice function
