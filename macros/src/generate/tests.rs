@@ -3492,3 +3492,133 @@ fn continuation_of_an_awaitable_parent_is_a_plain_function() {
         "{ < Washer > :: land (exit_point) }"
     );
 }
+
+// MARK: Behaviors
+
+/// Returns the functions `entry` and `exit` of an impl of `Binding` as the
+/// attributes and the signature of each, and its body, in the order of the impl.
+fn entry_and_exit_functions(binding: &ItemImpl) -> Vec<(String, String)> {
+    binding
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ImplItem::Fn(item) if item.sig.ident == "entry" || item.sig.ident == "exit" => {
+                let attributes = item
+                    .attrs
+                    .iter()
+                    .map(|attribute| attribute.to_token_stream());
+                let signature = item.sig.to_token_stream();
+
+                Some((
+                    quote::quote!(#(#attributes)* #signature).to_string(),
+                    item.block.to_token_stream().to_string(),
+                ))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn binding_has_an_entry_and_an_exit_function_for_each_key_that_the_state_names() {
+    let file = generate_with(
+        "initial = State::Idle, error = Fault, context = log: Log<'ctx, 'data>",
+        "impl Washer {
+            #[state]
+            fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(
+                machine = door::Door, field = front, entry = lock, exit = unlock
+            )]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(machine = door::Door, field = rear, exit = release)]
+            fn unloading(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(machine = door::Door, field = side)]
+            fn draining(event: &Input) -> Outcome<Self> { Handled }
+
+            fn lock(&mut self, log: &mut Log<'ctx, 'data>) {}
+            fn unlock() -> Result<(), Fault> { Ok(()) }
+            fn release(&mut self) {}
+        }",
+    );
+
+    let result = ":: core :: result :: Result < () , Fault >";
+
+    assert_eq!(
+        entry_and_exit_functions(binding_of(&file, "Loading")),
+        [
+            (
+                format!(
+                    "fn entry (parent : & mut Washer , context : & mut Log < '_ , '_ > ,) -> {result}"
+                ),
+                "{ :: core :: result :: Result :: Ok (< Washer > :: lock (parent , context)) }"
+                    .to_owned()
+            ),
+            (
+                format!(
+                    "fn exit (_parent : & mut Washer , _context : & mut Log < '_ , '_ > ,) -> {result}"
+                ),
+                "{ :: core :: result :: Result :: Ok (< Washer > :: unlock () ?) }".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(
+        entry_and_exit_functions(binding_of(&file, "Unloading")),
+        [(
+            format!(
+                "fn exit (parent : & mut Washer , _context : & mut Log < '_ , '_ > ,) -> {result}"
+            ),
+            "{ :: core :: result :: Result :: Ok (< Washer > :: release (parent)) }".to_owned()
+        )]
+    );
+    assert_eq!(entry_and_exit_functions(binding_of(&file, "Draining")), []);
+
+    // An awaitable parent has asynchronous functions that take the lifetimes of
+    // its context.
+    let file = generate_with(
+        "initial = State::Idle",
+        "impl Washer {
+            #[state]
+            async fn idle(event: &Input) -> Outcome<Self> { Handled }
+
+            #[submachine_state(
+                machine = door::Door, field = front, entry = lock, exit = unlock
+            )]
+            fn loading(event: &Input) -> Outcome<Self> { Handled }
+
+            async fn lock(&mut self) {}
+            fn unlock(context: &mut ()) {}
+        }",
+    );
+    let binding = trait_impls(&file)
+        .into_iter()
+        .find(|(path, _)| path.contains("awaitable :: Binding"))
+        .map(|(_, item)| item)
+        .expect("the output has an awaitable binding");
+    let context =
+        "& mut < Washer as :: sotu :: __private :: Machine > :: Context < 'ctx , 'data > ,";
+    let signature = |name: &str, parent: &str, context_name: &str| {
+        format!(
+            "# [allow (clippy :: unused_async)] async fn {name} < 'ctx , 'data : 'ctx > \
+             ({parent} : & mut Washer , {context_name} : {context}) \
+             -> :: core :: result :: Result < () , :: sotu :: __private :: Never >"
+        )
+    };
+
+    assert_eq!(
+        entry_and_exit_functions(binding),
+        [
+            (
+                signature("entry", "parent", "_context"),
+                "{ :: core :: result :: Result :: Ok (< Washer > :: lock (parent) . await) }"
+                    .to_owned()
+            ),
+            (
+                signature("exit", "_parent", "context"),
+                "{ :: core :: result :: Result :: Ok (< Washer > :: unlock (context)) }".to_owned()
+            ),
+        ]
+    );
+}
