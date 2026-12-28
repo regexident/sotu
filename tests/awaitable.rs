@@ -10,46 +10,17 @@
 #![cfg(feature = "macros")]
 #![deny(warnings, missing_docs, clippy::all)]
 
-use core::future::Future;
-use core::pin::{Pin, pin};
-use core::task::{Context as TaskContext, Poll, Waker};
+#[allow(
+    dead_code,
+    reason = "each test crate uses a part of the shared support"
+)]
+mod common;
 
 use sotu::prelude::*;
 
+use common::{Pause, poll_counting};
+
 // MARK: Support
-
-/// A future that returns `Pending` a fixed number of times and then completes.
-struct Pause(usize);
-
-impl Future for Pause {
-    type Output = ();
-
-    fn poll(mut self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<()> {
-        if self.0 == 0 {
-            return Poll::Ready(());
-        }
-
-        self.0 -= 1;
-        context.waker().wake_by_ref();
-
-        Poll::Pending
-    }
-}
-
-/// Polls `future` until it completes. The result is its output and the number
-/// of polls that returned `Pending`.
-fn block_on<F: Future>(future: F) -> (F::Output, usize) {
-    let mut future = pin!(future);
-    let mut context = TaskContext::from_waker(Waker::noop());
-    let mut suspensions = 0;
-
-    loop {
-        match future.as_mut().poll(&mut context) {
-            Poll::Ready(output) => return (output, suspensions),
-            Poll::Pending => suspensions += 1,
-        }
-    }
-}
 
 /// The events of the machines.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -193,7 +164,7 @@ lamp!(
     suspending_lamp,
     async fn flash(log: &mut Log<'_, '_>) {
         log.lines.push("bright entry");
-        Pause(2).await;
+        Pause::times(2).await;
     }
 );
 
@@ -293,7 +264,7 @@ fn run_suspending_lamp() -> Vec<Observed> {
 
     let mut lines = Vec::new();
     let mut log = Log { lines: &mut lines };
-    let (mut machine, suspensions) = block_on(Lamp.state_machine().init(&mut log));
+    let (mut machine, suspensions) = poll_counting(Lamp.state_machine().init(&mut log));
     let mut observed = Vec::new();
 
     assert!(log.lines.is_empty());
@@ -301,7 +272,7 @@ fn run_suspending_lamp() -> Vec<Observed> {
 
     for signal in LAMP_SIGNALS {
         let before = log.lines.len();
-        let (result, suspensions) = block_on(machine.handle(signal, &mut log));
+        let (result, suspensions) = poll_counting(machine.handle(signal, &mut log));
 
         observed.push((
             describe(&result),
@@ -360,7 +331,7 @@ mod mixed {
         #[state(entry = idle_entry)]
         async fn idle(log: &mut Log<'_, '_>, signal: &Signal) -> Outcome<Self> {
             log.lines.push("idle handler");
-            Pause(1).await;
+            Pause::times(1).await;
 
             match signal {
                 Signal::Press => Transition(State::Busy.into()).with(Surge),
@@ -390,14 +361,14 @@ mod mixed {
 
         async fn busy_exit<'ctx, 'data: 'ctx>(log: &mut Log<'ctx, 'data>) -> Result<(), Fault> {
             log.lines.push("busy exit");
-            Pause(1).await;
+            Pause::times(1).await;
 
             Ok(())
         }
 
         async fn busy_done(log: &mut Log<'_, '_>) -> Outcome<Self> {
             log.lines.push("busy completion");
-            Pause(1).await;
+            Pause::times(1).await;
 
             Unhandled
         }
@@ -413,14 +384,14 @@ mod mixed {
             let Surge = surge;
 
             log.lines.push("effect surge");
-            Pause(1).await;
+            Pause::times(1).await;
         }
 
         async fn recover(log: &mut Log<'_, '_>, fault: &Fault) -> Target<Self> {
             let Fault::Jammed = fault;
 
             log.lines.push("recover");
-            Pause(1).await;
+            Pause::times(1).await;
 
             State::Idle.into()
         }
@@ -437,7 +408,7 @@ fn mixed_machine_awaits_each_async_function_and_calls_each_plain_function() {
 
     let mut lines = Vec::new();
     let mut log = Log { lines: &mut lines };
-    let (started, suspensions) = block_on(Mixed.state_machine().try_init(&mut log));
+    let (started, suspensions) = poll_counting(Mixed.state_machine().try_init(&mut log));
     let Ok(mut machine) = started else {
         panic!("the initial transition of the mixed machine has no function that fails");
     };
@@ -448,7 +419,7 @@ fn mixed_machine_awaits_each_async_function_and_calls_each_plain_function() {
 
     for signal in [Signal::Press, Signal::Release, Signal::Hold] {
         let before = log.lines.len();
-        let (result, suspensions) = block_on(machine.handle(signal, &mut log));
+        let (result, suspensions) = poll_counting(machine.handle(signal, &mut log));
 
         observed.push((
             describe(&result),
@@ -501,7 +472,7 @@ mod quiet {
         }
 
         pub async fn settle(&self) -> u8 {
-            Pause(1).await;
+            Pause::times(1).await;
 
             7
         }
@@ -517,6 +488,6 @@ fn async_method_that_no_key_names_leaves_the_machine_blocking() {
 
     let machine: sotu::blocking::StateMachine<Quiet> = Quiet.state_machine().init(&mut ());
 
-    assert_eq!(block_on(Quiet.settle()), (7, 1));
+    assert_eq!(poll_counting(Quiet.settle()), (7, 1));
     assert!(machine.state().is_some());
 }
