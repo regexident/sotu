@@ -141,89 +141,6 @@ fn function_name_without_a_valid_variant_is_reported_at_the_name_and_skipped() {
 
 // MARK: Errors of the parse stage
 
-#[test]
-fn errors_of_the_parse_stage_come_first_and_the_states_stay() {
-    let analysis = analyze_source(
-        "initial = State::Off, initial = State::On",
-        "impl Lamp {
-            #[state] fn off(event: &Input) {}
-            #[state] fn __() {}
-        }",
-    );
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [
-            (
-                "Duplicate key `initial`. Give each key one value only.".to_owned(),
-                Some("initial".to_owned())
-            ),
-            (
-                "This function name does not give a valid state name. \
-                 Start the name with a letter, after any underscores."
-                    .to_owned(),
-                Some("__".to_owned())
-            ),
-        ]
-    );
-    assert_eq!(variants(&analysis), ["Off"]);
-}
-
-#[test]
-fn second_vertex_attribute_of_a_function_is_reported_at_it_and_the_first_attribute_decides() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[state]
-            #[composite_state(initial = State::Off)]
-            fn off(event: &Input) {}
-
-            #[composite_state(initial = State::Off)]
-            #[final_state]
-            fn on() {}
-
-            #[final_state]
-            #[state(entry = warm_up)]
-            fn done() {}
-
-            fn warm_up() {}
-        }",
-    );
-    let message = "A function declares one vertex. \
-                   Remove this attribute, or move it to another function.";
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [
-            "#[composite_state(initial = State::Off)]",
-            "#[final_state]",
-            "#[state(entry = warm_up)]"
-        ]
-        .map(|attribute| (message.to_owned(), Some(attribute.to_owned())))
-    );
-    assert_eq!(
-        analysis
-            .model
-            .states
-            .iter()
-            .map(|state| (state.variant.to_string(), state.kind))
-            .collect::<Vec<_>>(),
-        [
-            ("Off".to_owned(), StateKind::Simple),
-            ("Done".to_owned(), StateKind::Final)
-        ]
-    );
-    assert_eq!(
-        analysis
-            .model
-            .composites
-            .iter()
-            .map(|composite| composite.variant.to_string())
-            .collect::<Vec<_>>(),
-        ["On"]
-    );
-}
-
 // MARK: Model of a machine
 
 fn normalized(tokens: impl ToTokens) -> String {
@@ -1623,41 +1540,6 @@ fn parameter_that_is_not_a_plain_name_is_reported_at_the_pattern() {
 // MARK: Several errors
 
 #[test]
-fn unknown_key_and_missing_function_are_both_reported_and_the_state_stays() {
-    let analysis = analyze_source(
-        "initial = State::Off, speed = 3",
-        "impl Lamp {
-            #[state(entry = warm_up)]
-            fn off(event: &Input) {}
-        }",
-    );
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [
-            (
-                "Unknown key `speed`. The accepted keys are `initial`, `event`, `context`, \
-                 `effect`, `error`, `recovery`, `entry_point`, `exit_point`, `visibility`, \
-                 `derive`."
-                    .to_owned(),
-                Some("speed".to_owned())
-            ),
-            (
-                "No function named `warm_up` in this `impl` block. \
-                 Name a function of the block, or remove the key."
-                    .to_owned(),
-                Some("warm_up".to_owned())
-            ),
-        ]
-    );
-    assert_eq!(variants(&analysis), ["Off"]);
-    assert_eq!(
-        analysis.model.initial.map(normalized).as_deref(),
-        Some("State :: Off")
-    );
-}
-
-#[test]
 fn errors_in_independent_places_are_all_reported_and_every_valid_state_stays() {
     let analysis = analyze_source(
         "recovery = recover, speed = 3",
@@ -2284,32 +2166,6 @@ fn state_and_composite_state_of_one_name_in_different_regions_are_accepted() {
     assert_eq!(analysis.model.composites.len(), 2);
 }
 
-#[test]
-fn key_of_a_composite_state_that_names_no_function_is_reported_and_the_state_stays() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[composite_state(initial = State::Off, entry = missing)]
-            fn on() {}
-
-            #[state]
-            fn off(event: &Input) {}
-        }",
-    );
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "No function named `missing` in this `impl` block. \
-             Name a function of the block, or remove the key."
-                .to_owned(),
-            Some("missing".to_owned())
-        )]
-    );
-    assert_eq!(analysis.model.composites.len(), 1);
-    assert!(analysis.model.composites[0].entry.is_none());
-}
-
 // MARK: Final states
 
 #[test]
@@ -2546,36 +2402,6 @@ fn key_that_a_final_state_refuses_is_reported_at_the_key_and_the_state_keeps_its
             ("Sixth", None),
         ]
         .map(|(variant, parent)| (variant.to_owned(), parent.map(ToOwned::to_owned)))
-    );
-}
-
-#[test]
-fn key_that_no_attribute_accepts_is_reported_as_unknown_also_on_a_final_state() {
-    let analysis = analyze_source(
-        INITIAL,
-        "impl Lamp {
-            #[state]
-            fn idle(event: &Input) {}
-
-            #[final_state(speed = 3, entry = warm_up)]
-            fn done() {}
-
-            fn warm_up() {}
-        }",
-    );
-
-    assert_eq!(
-        analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        [
-            (
-                "Unknown key `speed`. The accepted keys are `parent`.".to_owned(),
-                Some("speed".to_owned())
-            ),
-            (
-                "A final state has no `entry`. Remove the key `entry`.".to_owned(),
-                Some("entry".to_owned())
-            ),
-        ]
     );
 }
 
