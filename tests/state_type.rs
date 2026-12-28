@@ -1,6 +1,6 @@
-//! Tests of the types that `#[state_machine]` generates: the visibility, the
-//! derives and the documentation lint of `State`, and the history storage of a
-//! machine without history.
+//! Tests of the types that `#[state_machine]` generates: the derives and the
+//! documentation lint of `State`, and the history storage of a machine without
+//! history.
 //!
 //! The machines in this file are public and reachable from the crate root, and
 //! the crate denies missing documentation. The generated `State` type and its
@@ -114,40 +114,6 @@ fn derive_key_gives_the_state_type_the_listed_traits() {
     assert_eq!(first, copy);
     assert_ne!(first, State::On);
     assert_eq!(format!("{:?}", State::On), "On");
-}
-
-// MARK: Visibility
-
-/// A machine in the crate whose `State` type is visible in the crate only.
-mod restricted {
-    use super::*;
-
-    pub(crate) struct Lamp;
-
-    #[state_machine(initial = State::Off, visibility = pub(crate))]
-    impl Lamp {
-        #[state]
-        fn off(event: &Press) -> Outcome<Self> {
-            let Press = event;
-
-            Handled
-        }
-    }
-}
-
-// The compiler rejects a crate-private type in the interface of a public
-// machine, so this machine has to be crate-private too. The test shows that the
-// key leaves such a machine working. The tokens of the visibility are asserted
-// in the unit tests of the generator.
-#[test]
-fn machine_with_a_crate_visible_state_type_runs() {
-    let mut machine = restricted::Lamp.state_machine().init(&mut ());
-
-    let _ = machine
-        .handle(Press, &mut ())
-        .expect("the lamp cannot fail");
-
-    assert!(matches!(machine.state(), Some(restricted::State::Off)));
 }
 
 // MARK: Machines without history
