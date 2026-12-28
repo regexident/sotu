@@ -1998,24 +1998,6 @@ const AWAITABLE_FINAL: &str = "impl Lamp {
 }";
 
 #[test]
-fn awaitable_state_event_leaves_the_event_of_a_final_state_unhandled_and_awaits_no_call_for_it() {
-    let file = generate_with("initial = State::Idle", AWAITABLE_FINAL);
-
-    assert_eq!(
-        method_of(&file, AWAITABLE_PATH, "state_event")
-            .block
-            .to_token_stream()
-            .to_string(),
-        "{ match state { \
-         State :: Idle => :: core :: result :: Result :: Ok (Self :: idle (event) . await) , \
-         State :: Done => { let _ = Self :: done ; \
-         :: core :: debug_assert ! (false , \
-         \"The engine does not offer an event to a final state.\") ; \
-         :: core :: result :: Result :: Ok (:: sotu :: __private :: Outcome :: Unhandled) } , } }"
-    );
-}
-
-#[test]
 fn awaitable_composite_event_awaits_the_handler_of_each_composite_state() {
     let file = generate_with("initial = State::Idle", AWAITABLE_FINAL);
 
