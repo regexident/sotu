@@ -12,7 +12,7 @@ use super::connection_points::{gate, pier};
 use super::rig::{StateMachine, init, run, send};
 use super::states::bay::{Bay, Command, Input, State};
 use super::states::pump::{self, Step};
-use crate::signal::{Berthing, Go};
+use crate::signal::{Berthing, Go, Shut};
 
 /// Returns a bay that left `DockA` while the pump was in `Side`.
 fn left_with_the_pump_in_side() -> StateMachine<Bay> {
@@ -222,4 +222,48 @@ fn a_deep_history_restores_the_submachine_state_that_a_direct_exit_left() {
     );
     assert_eq!(machine.state(), Some(&pier::State::Slip));
     assert_eq!(machine.slip.state(), Some(&gate::State::Open));
+}
+
+// uml[verify sm.pseudo.deep-history-restores]
+// sotu[verify submachine.record]
+#[test]
+fn a_deep_history_restores_the_leaf_of_a_child_that_a_transition_of_the_parent_exited() {
+    let (mut machine, _) = init(pier::Pier::default());
+
+    run(&mut machine, pier::Input::Berthing(Berthing::Slip));
+    run(&mut machine, pier::Input::Shut(Shut));
+
+    assert_eq!(machine.slip.state(), Some(&gate::State::Shut));
+
+    let trace = run(&mut machine, pier::Input::Berthing(Berthing::Cast));
+
+    assert_eq!(
+        trace,
+        [
+            "shut.exit",
+            "slip.exit",
+            "jetty.exit",
+            "mole.exit",
+            "cast_off",
+        ]
+    );
+    assert_eq!(machine.slip.state(), None);
+
+    let trace = run(&mut machine, pier::Input::Berthing(Berthing::Mole));
+
+    // `Shut` is not the initial state of the gate, and no effect of the gate
+    // runs.
+    assert_eq!(
+        trace,
+        [
+            "landing.event",
+            "to_mole",
+            "mole.entry",
+            "jetty.entry",
+            "slip.entry",
+            "shut.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&pier::State::Slip));
+    assert_eq!(machine.slip.state(), Some(&gate::State::Shut));
 }

@@ -77,6 +77,10 @@ pub(crate) enum Order {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Go;
 
+/// Shuts a gate.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub(crate) struct Shut;
+
 /// The events of a pier that its gate does not carry.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) enum Berthing {
@@ -84,4 +88,6 @@ pub(crate) enum Berthing {
     Slip,
     /// Enters the deep history of `Mole`.
     Mole,
+    /// Leaves `Mole` for `Landing`.
+    Cast,
 }
