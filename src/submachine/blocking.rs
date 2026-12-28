@@ -18,7 +18,7 @@
 //! the child reached and returns the target of the parent that continues it.
 
 use crate::blocking::{Behavior, driver};
-use crate::planner::{Conclusion, Stepped, completed as completed_leaf};
+use crate::planner::{Conclusion, Resumption, Stepped, completed as completed_leaf};
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, report};
 use crate::{EventMap, Machine, StateKind, StateNode, Submachine, Target};
 
@@ -336,10 +336,10 @@ where
     // configuration is of no use.
     B::submachine_mut(parent).discard();
 
-    let target = match entry_point {
+    let resumption = Resumption::Target(match entry_point {
         Some(entry_point) => <B::Child as Machine>::entry_point(entry_point),
         None => <B::Child as Machine>::initial(),
-    };
+    });
     let Submachine {
         machine: child,
         leaf,
@@ -347,7 +347,7 @@ where
     } = B::submachine_mut(parent);
     let child_context = B::context(context);
 
-    let result = driver::enter_segment(child, leaf, child_history, None, target, child_context)
+    let result = driver::enter_resumption(child, leaf, child_history, resumption, child_context)
         .and_then(|conclusion| {
             driver::settle(child, leaf, child_history, conclusion, child_context)
         });

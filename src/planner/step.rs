@@ -196,7 +196,7 @@ pub(crate) fn failed<M: Machine>(recovery: Result<Recovery<M>, M::Error>) -> Ste
     }
 }
 
-/// What a segment continues with after a history.
+/// How the transition that enters a machine or restores a history continues.
 ///
 /// The deep restore of a submachine state is not a [`Target`]. A vertex for it
 /// would add code to each machine, also to a machine without submachine states.
