@@ -3153,14 +3153,17 @@ fn submachine_enter_has_an_arm_for_each_entrance_of_each_state() {
             "{entrance} :: State (State :: {variant}) => \
              {call} (self , State :: {variant} , :: core :: option :: Option :: None , context) , \
              {entrance} :: Entry (SubmachineEntry :: {variant} (entry_point)) => \
-             {call} (self , State :: {variant} , entry_point , context) ,"
+             {call} (self , State :: {variant} , entry_point , context) , \
+             {entrance} :: Restored (State :: {variant}) => \
+             {call} (self , State :: {variant} , :: core :: option :: Option :: None , context) ,"
         )
     };
 
     assert_eq!(
         body_text(behavior, "submachine_enter"),
         format!(
-            "{{ match entrance {{ {} {} {entrance} :: State (state) => \
+            "{{ match entrance {{ {} {} {entrance} :: State (state) \
+             | {entrance} :: Restored (state) => \
              :: core :: result :: Result :: Ok \
              (:: sotu :: __private :: submachine :: Entered :: State (state)) , }} }}",
             enter("Loading"),

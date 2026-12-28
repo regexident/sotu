@@ -444,13 +444,17 @@ pub enum DispatchFailure<P: Machine> {
 /// What a transition of the parent enters when it enters a submachine state.
 ///
 /// The engine gives this value to the function `submachine_enter` of the parent.
-/// The parent calls the same operation for both cases. The case decides which
+/// The parent calls the same operation for each case. The case decides which
 /// transition of the child the operation runs.
 pub enum Entrance<P: Machine> {
     /// A value of the type `State` that names the submachine state. A target
-    /// that names the state has this case, and so has a leaf that a history
-    /// restores. The child enters by default.
+    /// that names the state has this case, and so has a leaf that a shallow
+    /// history restores. The child enters by default.
     State(P::State),
+
+    /// A value of the type `State` that names the submachine state, which a
+    /// deep history restores. The child enters by default.
+    Restored(P::State),
 
     /// A value that [`Target::submachine`](crate::Target::submachine) made. It
     /// names the submachine state and, if the target has one, the entry point

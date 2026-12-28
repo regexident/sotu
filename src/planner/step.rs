@@ -196,6 +196,19 @@ pub(crate) fn failed<M: Machine>(recovery: Result<Recovery<M>, M::Error>) -> Ste
     }
 }
 
+/// What a segment continues with after a history.
+///
+/// The deep restore of a submachine state is not a [`Target`]. A vertex for it
+/// would add code to each machine, also to a machine without submachine states.
+pub enum Resumption<M: Machine> {
+    /// The segment continues with a target.
+    Target(Target<M>),
+
+    /// The segment ends at this submachine state, and the child of the state
+    /// enters at its record.
+    Child(M::State),
+}
+
 // The order of the variants changes the size of the generated code. After a
 // change of the order, run `scripts/size-report.sh` again.
 /// How a transition or a chain of completion transitions ended.

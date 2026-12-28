@@ -13,11 +13,12 @@
 //! segment inside C. [`restore`] gives the target of this segment. It is a
 //! target like each other, so the driver needs no special entry for the
 //! recorded configuration: the entry of the composite states and of the leaf
-//! is the entry of an ordinary segment.
+//! is the entry of an ordinary segment. The one exception is a submachine
+//! state that a deep history restores, because its child enters at its record.
 //!
 //! The functions call no behavior of the machine.
 
-use super::{Region, entry_path, exit_path, is_ancestor};
+use super::{Region, Resumption, entry_path, exit_path, is_ancestor};
 use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
@@ -232,9 +233,11 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 /// step records it. [`record_step`] says which steps do. A transition to the
 /// history of `composite` in any other step finds the slot empty.
 ///
-/// A recorded submachine state is a leaf like any other, and the target
-/// carries it. The entry of a submachine state ignores the configuration that
-/// the target carries, so the segment enters the child of the state by default.
+/// A recorded submachine state is a leaf like any other. For shallow history,
+/// the target carries it. The entry of a submachine state ignores the
+/// configuration that the target carries, so the segment enters the child of
+/// the state by default. For deep history, the result is
+/// [`Resumption::Child`].
 ///
 /// A composite state without history is a logic error. A debug build asserts
 /// it, and a release build runs the initial transition of `composite`. A
@@ -243,24 +246,27 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 pub(crate) fn restore<M: Machine>(
     composite: M::CompositeState,
     history: &mut M::History,
-) -> Target<M> {
+) -> Resumption<M> {
     let Some(kind) = composite.history() else {
         debug_assert!(
             false,
             "a history target needs a composite state that has history"
         );
 
-        return composite.initial();
+        return Resumption::Target(composite.initial());
     };
 
     let Some(leaf) = history.take(composite) else {
-        return default_entry::<M>(composite);
+        return Resumption::Target(default_entry::<M>(composite));
     };
 
-    match restoration::<M>(composite, kind, &leaf) {
+    let target = match restoration::<M>(composite, kind, &leaf) {
         Some(Restoration::Default) => default_entry::<M>(composite),
         Some(Restoration::Substate(substate)) => Target::composite(substate),
-        Some(Restoration::Leaf) => Target::state(leaf),
+        Some(Restoration::Leaf) => match (kind, leaf.kind()) {
+            (HistoryKind::Deep, StateKind::Submachine) => return Resumption::Child(leaf),
+            _ => Target::state(leaf),
+        },
         None => {
             debug_assert!(
                 false,
@@ -269,7 +275,9 @@ pub(crate) fn restore<M: Machine>(
 
             default_entry::<M>(composite)
         }
-    }
+    };
+
+    Resumption::Target(target)
 }
 
 /// What the segment of a restoration enters.

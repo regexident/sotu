@@ -15,9 +15,9 @@ use core::ops::ControlFlow;
 use crate::blocking::Behavior;
 use crate::child::discard_leaf;
 use crate::planner::{
-    Answerer, Conclusion, Interruption, Kind, Recovery, Region, Selection, SelectionFailure,
-    StepFailure, Stepped, boundary, choice_boundary, completion_target, entry_path, exit_path,
-    failed, finish_recovery, restore, vertex_region,
+    Answerer, Conclusion, Interruption, Kind, Recovery, Region, Resumption, Selection,
+    SelectionFailure, StepFailure, Stepped, boundary, choice_boundary, completion_target,
+    entry_path, exit_path, failed, finish_recovery, restore, vertex_region,
 };
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
 use crate::target::Vertex;
@@ -593,7 +593,9 @@ pub(crate) fn enter_segment<M: Behavior>(
     mut target: Target<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    loop {
+    // Only the entrance of a submachine state leaves the loop, so that the
+    // function has one call of `enter_submachine`, which keeps the code small.
+    let entrance = loop {
         // sotu[impl root.exit-point]
         // uml[impl sm.core.transitive-vertices]
         if matches!(target.vertex(), Vertex::Exit(_)) {
@@ -624,8 +626,12 @@ pub(crate) fn enter_segment<M: Behavior>(
             Vertex::History(composite) => {
                 enter_path(machine, boundary, Some(composite), context)?;
 
-                target = restore::<M>(composite, history);
                 boundary = Some(composite);
+
+                match restore::<M>(composite, history) {
+                    Resumption::Target(next) => target = next,
+                    Resumption::Child(state) => break Entrance::Restored(state),
+                }
 
                 continue;
             }
@@ -650,9 +656,7 @@ pub(crate) fn enter_segment<M: Behavior>(
 
                 continue;
             }
-            Vertex::Submachine(entry) => {
-                return enter_submachine(machine, leaf, boundary, Entrance::Entry(entry), context);
-            }
+            Vertex::Submachine(entry) => break Entrance::Entry(entry),
         };
 
         enter_path(machine, boundary, composite.parent(), context)?;
@@ -663,7 +667,9 @@ pub(crate) fn enter_segment<M: Behavior>(
         // uml[impl sm.pseudo.initial-pseudostate-start]
         boundary = Some(composite);
         target = composite.initial();
-    }
+    };
+
+    enter_submachine(machine, leaf, boundary, entrance, context)
 }
 
 // uml[impl sm.core.region-explicit-activation]
@@ -730,8 +736,9 @@ fn enter_state<M: Behavior>(
 /// entry of the composite states between `boundary` and the submachine state.
 ///
 /// The composite states are the ones that contain the state of
-/// [`Entrance::State`], or the ones that [`crate::Machine::submachine_parent`] gives
-/// for [`Entrance::Entry`]. [`Behavior::submachine_enter`] enters the child.
+/// [`Entrance::State`] or [`Entrance::Restored`], or the ones that
+/// [`crate::Machine::submachine_parent`] gives for [`Entrance::Entry`].
+/// [`Behavior::submachine_enter`] enters the child.
 ///
 /// The leaf of this machine is the submachine state only after the child
 /// entered. The function writes it then. It does so also if a completion
@@ -745,7 +752,7 @@ fn enter_submachine<M: Behavior>(
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
     let parent = match &entrance {
-        Entrance::State(state) => state.parent(),
+        Entrance::State(state) | Entrance::Restored(state) => state.parent(),
         Entrance::Entry(entry) => M::submachine_parent(entry),
     };
 
