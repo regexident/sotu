@@ -210,10 +210,6 @@ impl Model {
     }
 
     fn restart(&mut self, configuration: Configuration) -> Step<(), Failed> {
-        // The history is empty before the initial transition runs, so a
-        // completion transition of that step records into an empty history.
-        self.store.forget_history();
-
         let mut run = Run::new(
             &self.description,
             &self.armed,
@@ -222,7 +218,11 @@ impl Model {
             mem::take(&mut self.store),
         );
 
+        // The history is empty before the initial transition runs, so a
+        // completion transition of that step records into an empty history.
         run.abandon();
+        run.history.clear();
+        run.reset_fields();
 
         let finish = run.start();
         let trace = mem::take(&mut run.trace);

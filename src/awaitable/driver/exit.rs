@@ -54,10 +54,14 @@ pub(super) async fn exit_below<M: Behavior>(
     let Some(state) = leaf.as_ref() else {
         return Ok(());
     };
+    let active = state.parent();
 
     record_step::<M>(history, state, boundary, target);
 
-    exit_leaf(machine, leaf, boundary, context).await
+    // The data of the leaf drops before the composite states exit.
+    drop(exit_leaf(machine, leaf, context).await?);
+
+    exit_composites(machine, active, boundary, context).await
 }
 
 /// Exits every active state of the machine, innermost first.
@@ -68,19 +72,28 @@ pub(super) async fn exit_below<M: Behavior>(
 /// the leaf and each composite state that contains it, as [`exit_below`] does
 /// for a boundary that is the top region. A machine without a leaf has nothing
 /// to exit.
+///
+/// The function returns the leaf that it exited, with the data of the leaf, so
+/// that the parent can keep it as a record. If the exit behavior of a composite
+/// state fails, the leaf drops.
 pub(crate) async fn exit_all<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
     history: &mut M::History,
     context: &mut M::Context<'_, '_>,
-) -> Result<(), M::Error> {
+) -> Result<Option<M::State>, M::Error> {
     let Some(state) = leaf.as_ref() else {
-        return Ok(());
+        return Ok(None);
     };
+    let active = state.parent();
 
     record_exit::<M>(history, state);
 
-    exit_leaf(machine, leaf, None, context).await
+    let exited = exit_leaf(machine, leaf, context).await?;
+
+    exit_composites(machine, active, None, context).await?;
+
+    Ok(exited)
 }
 
 // uml[impl sm.entry.state-exit-behavior]
@@ -88,22 +101,20 @@ pub(crate) async fn exit_all<M: Behavior>(
 // uml[impl sm.entry.composite-exit-order]
 // uml[impl sm.meta.final-state-no-exit-behavior]
 // uml[impl sm.entry.left-after-exit-behavior]
-// sotu[impl state.data]
-/// Exits the active leaf and then the composite states below `boundary`,
-/// innermost first, after the history recorded the leaf.
+// sotu[impl state.data+1]
+/// Runs the exit behavior of the active leaf, after the history recorded it,
+/// and then removes the leaf and returns it.
 ///
 /// The exit of a submachine state is [`Behavior::submachine_exit`], which exits
 /// the child first.
 async fn exit_leaf<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
-    boundary: Region<M>,
     context: &mut M::Context<'_, '_>,
-) -> Result<(), M::Error> {
+) -> Result<Option<M::State>, M::Error> {
     let Some(state) = leaf.as_mut() else {
-        return Ok(());
+        return Ok(None);
     };
-    let active = state.parent();
 
     match state.kind() {
         StateKind::Simple => machine.state_exit(state, context).await?,
@@ -111,8 +122,17 @@ async fn exit_leaf<M: Behavior>(
         StateKind::Final => {}
     }
 
-    *leaf = None;
+    Ok(leaf.take())
+}
 
+/// Exits the composite states from the region `active` up to `boundary`,
+/// innermost first.
+async fn exit_composites<M: Behavior>(
+    machine: &mut M,
+    active: Region<M>,
+    boundary: Region<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<(), M::Error> {
     for composite in exit_path::<M>(active, boundary) {
         machine.composite_exit(composite, context).await?;
     }

@@ -78,7 +78,7 @@ fn event_type(model: &Model) -> TokenStream {
         .map_or_else(|| quote!(()), |ty| quote!(#ty))
 }
 
-// sotu[related state.data]
+// sotu[related state.data+1]
 /// Generates the `State` type with one variant for each state.
 ///
 /// The type allows missing documentation, because the user cannot write a

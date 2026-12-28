@@ -737,7 +737,7 @@ async fn enter_path<M: Behavior>(
 // uml[impl sm.entry.state-entry-behavior]
 // uml[impl sm.meta.final-state-no-entry-behavior]
 // uml[impl sm.entry.membership-before-behaviors]
-// sotu[impl state.data]
+// sotu[impl state.data+1]
 /// Makes `state` the active leaf after the entry of the composite states
 /// between `boundary` and `state`.
 ///

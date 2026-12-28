@@ -327,6 +327,8 @@ where
     enter_child::<B, P>(parent, state, Start::Initial(entry_point), context)
 }
 
+// sotu[impl submachine.record]
+// uml[impl sm.entry.deep-history-entry]
 /// Restores the child of a submachine state from its record.
 ///
 /// The function runs the entry behavior of the submachine state. It then
@@ -420,16 +422,19 @@ where
 
 // uml[impl sm.sub.submachine-exit]
 // uml[impl sm.entry.exit-point-exit-behavior]
+// sotu[impl submachine.record]
 /// Exits the child of a submachine state.
 ///
 /// The function exits the active states of the child, innermost first. It then
 /// runs the exit behavior of the submachine state. The field keeps its data. The
 /// composite states of the child that have history record the leaf that was
-/// active.
+/// active. The field keeps this leaf, with its state-local data, as the record
+/// that [`restore`] reads.
 ///
 /// A child that left through an exit point has no configuration. The function
 /// then exits nothing in the child and runs the exit behavior of the submachine
-/// state only.
+/// state only. It does the same for a field that holds a record already, and the
+/// field keeps the record.
 ///
 /// # Errors
 ///
@@ -442,19 +447,25 @@ where
     B: Binding<P>,
     P::Error: From<<B::Child as Machine>::Error>,
 {
-    let Submachine {
-        machine,
-        leaf,
-        history,
-        ..
-    } = B::submachine_mut(parent);
+    let field = B::submachine_mut(parent);
 
-    // A child that fails to exit does not stay in the field, so that its
-    // state-local data drops before the parent recovers.
-    if let Err(error) = driver::exit_all(machine, leaf, history, B::context(context)) {
-        B::submachine_mut(parent).discard();
+    // A record is a leaf that is not active, so the child has nothing to exit.
+    if !field.is_recorded() {
+        match driver::exit_all(
+            &mut field.machine,
+            &mut field.leaf,
+            &mut field.history,
+            B::context(context),
+        ) {
+            Ok(exited) => field.record(exited),
+            Err(error) => {
+                // A child that fails to exit does not stay in the field, so
+                // that its state-local data drops before the parent recovers.
+                field.discard();
 
-        return Err(error.into());
+                return Err(error.into());
+            }
+        }
     }
 
     B::exit(parent, context)

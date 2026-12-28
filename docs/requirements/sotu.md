@@ -148,8 +148,8 @@ A submachine's error converts into its parent's error type, and the innermost ma
 
 ### State-local data
 
-sotu[state.data]
-State-local data exists exactly while its simple state is active or recorded in a history slot.
+sotu[state.data+1]
+State-local data exists exactly while its simple state is active or recorded. A record is a history slot or the record of a submachine. A leaf that a transition exits before a choice selects the end of the transition keeps its data until the transition enters its next leaf or ends.
 
 ### Distinct names of the states of a region
 
@@ -180,6 +180,12 @@ UML 2.5.1 leaves open when a composite state with history records its leaf. Thes
 sotu[submachine.field+2]
 Each submachine state names its own field of the parent. The field holds the submachine for the parent's whole life: its data, and its configuration and history while they exist.
 Source: OMG UML 2.5.1, 14.2.3.4.7 (NOTE), p. 311.
+
+### Record of a submachine
+
+sotu[submachine.record]
+A submachine records its leaf, with the state-local data of the leaf, when it stops being active through an exit: when its parent exits the submachine state, and when a transition of the submachine ends at an exit point. A deep history of the parent that restores the submachine state enters the submachine at the recorded leaf, in the same way as a deep history entry of a composite state. Each other entry of the submachine state, and a reset, drop the record.
+Source: OMG UML 2.5.1, 14.2.3.4.7, p. 311, and 14.2.3.4.5, p. 310.
 
 ### Encapsulation of a submachine
 

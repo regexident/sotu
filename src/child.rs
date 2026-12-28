@@ -187,6 +187,18 @@ impl<C: Machine> Submachine<C> {
         }
     }
 
+    /// Returns `true` if the field holds a record.
+    pub(crate) fn is_recorded(&self) -> bool {
+        self.recorded
+    }
+
+    /// Keeps `leaf`, which an exit removed from the machine, as the record.
+    /// The field holds no record if `leaf` is `None`.
+    pub(crate) fn record(&mut self, leaf: Option<C::State>) {
+        self.recorded = leaf.is_some();
+        self.leaf = leaf;
+    }
+
     /// Removes the record and returns it. If the field holds no record, the
     /// function discards the configuration and returns `None`.
     pub(crate) fn take_record(&mut self) -> Option<C::State> {

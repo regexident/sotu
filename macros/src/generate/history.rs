@@ -184,7 +184,7 @@ pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
     })
 }
 
-// sotu[related state.data]
+// sotu[related state.data+1]
 /// Generates the impl of `HistoryStore` for `History`, or `None` if no
 /// composite state declares history.
 ///

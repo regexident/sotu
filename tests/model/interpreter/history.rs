@@ -197,6 +197,7 @@ impl Run<'_> {
 
         match (kind, leaf_vertex.kind) {
             (HistoryKind::Shallow, _) if !is_direct => Target::vertex(direct.name),
+            (HistoryKind::Deep, VertexKind::Submachine) => Target::vertex(leaf.name).restored(),
             (HistoryKind::Deep, VertexKind::Final) => {
                 let Some(inner) = leaf_vertex.parent else {
                     panic!("the final state `{}` has no composite state", leaf.name);

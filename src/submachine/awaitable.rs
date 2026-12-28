@@ -181,13 +181,14 @@ pub trait Engine<Mode>: Machine {
         context: &mut Self::Context<'_, '_>,
     ) -> Result<Conclusion<Self>, Interruption<Self::Error>>;
 
-    /// Exits every active state of the machine, innermost first.
+    /// Exits every active state of the machine, innermost first, and returns
+    /// the leaf that it exited.
     async fn exit(
         machine: &mut Self,
         leaf: &mut Option<Self::State>,
         history: &mut Self::History,
         context: &mut Self::Context<'_, '_>,
-    ) -> Result<(), Self::Error>;
+    ) -> Result<Option<Self::State>, Self::Error>;
 }
 
 // sotu[impl submachine.modes]
@@ -219,7 +220,7 @@ impl<C: blocking::Behavior> Engine<Blocking> for C {
         leaf: &mut Option<Self::State>,
         history: &mut Self::History,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<Option<Self::State>, Self::Error> {
         blocking::driver::exit_all(machine, leaf, history, context)
     }
 }
@@ -253,7 +254,7 @@ impl<C: Behavior> Engine<Awaitable> for C {
         leaf: &mut Option<Self::State>,
         history: &mut Self::History,
         context: &mut Self::Context<'ctx, 'data>,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<Option<Self::State>, Self::Error> {
         driver::exit_all(machine, leaf, history, context).await
     }
 }
@@ -465,6 +466,8 @@ where
     enter_child::<B, P, Mode>(parent, state, Start::Initial(entry_point), context).await
 }
 
+// sotu[impl submachine.record]
+// uml[impl sm.entry.deep-history-entry]
 /// Restores the child of a submachine state from its record.
 ///
 /// The operation is [`restore`](crate::submachine::blocking::restore) of a
@@ -546,17 +549,20 @@ where
 
 // uml[impl sm.sub.submachine-exit]
 // uml[impl sm.entry.exit-point-exit-behavior]
+// sotu[impl submachine.record]
 /// Exits the child of a submachine state.
 ///
 /// The operation is [`exit`](crate::submachine::blocking::exit) of a parent that
 /// can suspend, and it has the same errors. The function exits the active states
 /// of the child, innermost first. It then runs the exit behavior of the
 /// submachine state. The field keeps its data. The composite states of the child
-/// that have history record the leaf that was active.
+/// that have history record the leaf that was active. The field keeps this leaf,
+/// with its state-local data, as the record that [`restore`] reads.
 ///
 /// A child that left through an exit point has no configuration. The function
 /// then exits nothing in the child and runs the exit behavior of the submachine
-/// state only.
+/// state only. It does the same for a field that holds a record already, and the
+/// field keeps the record.
 ///
 /// # Errors
 ///
@@ -573,21 +579,28 @@ where
     B::Child: Engine<Mode>,
     P::Error: From<<B::Child as Machine>::Error>,
 {
-    let Submachine {
-        machine,
-        leaf,
-        history,
-        ..
-    } = B::submachine_mut(parent);
+    let field = B::submachine_mut(parent);
 
-    // A child that fails to exit does not stay in the field, so that its
-    // state-local data drops before the parent recovers.
-    if let Err(error) =
-        <B::Child as Engine<Mode>>::exit(machine, leaf, history, B::context(context)).await
-    {
-        B::submachine_mut(parent).discard();
+    // A record is a leaf that is not active, so the child has nothing to exit.
+    if !field.is_recorded() {
+        let exited = <B::Child as Engine<Mode>>::exit(
+            &mut field.machine,
+            &mut field.leaf,
+            &mut field.history,
+            B::context(context),
+        )
+        .await;
 
-        return Err(error.into());
+        match exited {
+            Ok(exited) => field.record(exited),
+            Err(error) => {
+                // A child that fails to exit does not stay in the field, so
+                // that its state-local data drops before the parent recovers.
+                field.discard();
+
+                return Err(error.into());
+            }
+        }
     }
 
     B::exit(parent, context).await
