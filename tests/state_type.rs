@@ -1,5 +1,6 @@
-//! Tests of the generated `State` type: its visibility, its derives and its
-//! documentation lint.
+//! Tests of the types that `#[state_machine]` generates: the visibility, the
+//! derives and the documentation lint of `State`, and the history storage of a
+//! machine without history.
 //!
 //! The machines in this file are public and reachable from the crate root, and
 //! the crate denies missing documentation. The generated `State` type and its
@@ -147,4 +148,84 @@ fn machine_with_a_crate_visible_state_type_runs() {
         .expect("the lamp cannot fail");
 
     assert!(matches!(machine.state(), Some(restricted::State::Off)));
+}
+
+// MARK: Machines without history
+
+/// A token without `Clone`, `Copy`, `Debug` or `Default`.
+pub struct Token(u8);
+
+/// A machine without history whose state data is not `Clone`.
+mod without_history {
+    use super::*;
+
+    pub enum Input {
+        Hold,
+        Count,
+        Leave,
+    }
+
+    pub struct Plain;
+
+    #[state_machine(initial = State::Idle, event = Input)]
+    impl Plain {
+        #[state]
+        fn idle(event: &Input) -> Outcome<Self> {
+            match event {
+                Input::Hold => Transition(State::Holding { token: Token(3) }.into()),
+                _ => Unhandled,
+            }
+        }
+
+        #[composite_state(initial = State::Holding { token: Token(1) })]
+        fn outer(event: &Input) -> Outcome<Self> {
+            match event {
+                Input::Leave => Transition(State::Idle.into()),
+                _ => Unhandled,
+            }
+        }
+
+        #[state(parent = outer)]
+        fn holding(event: &Input, token: &mut Token) -> Outcome<Self> {
+            match event {
+                Input::Count => {
+                    token.0 += 1;
+
+                    Handled
+                }
+                _ => Unhandled,
+            }
+        }
+    }
+}
+
+/// Requires `M` to declare no history storage.
+fn requires_no_history<M: sotu::Machine<History = ()>>() {}
+
+#[test]
+fn machine_without_history_needs_no_clone_for_its_data_and_has_no_storage() {
+    use without_history::{Input, Plain, State};
+
+    requires_no_history::<Plain>();
+
+    let mut context = ();
+    let mut machine = Plain.state_machine().init(&mut context);
+
+    assert!(matches!(
+        machine.handle(Input::Hold, &mut context),
+        Ok(Response::Transitioned)
+    ));
+    assert!(matches!(
+        machine.handle(Input::Count, &mut context),
+        Ok(Response::Consumed)
+    ));
+    assert!(matches!(
+        machine.state(),
+        Some(State::Holding { token: Token(4) })
+    ));
+    assert!(matches!(
+        machine.handle(Input::Leave, &mut context),
+        Ok(Response::Transitioned)
+    ));
+    assert!(matches!(machine.state(), Some(State::Idle)));
 }
