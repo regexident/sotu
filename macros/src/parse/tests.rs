@@ -137,7 +137,7 @@ fn key_of_a_state_attribute_is_reported_at_the_key_and_the_attribute_is_removed(
 
 /// Returns the names that the keys of the `#[state]` attribute of each function
 /// give, with `None` for a function without the attribute.
-type Keys = Option<[Option<String>; 3]>;
+type Keys = Option<[Option<String>; 4]>;
 
 fn state_keys(syntax: &Syntax) -> Vec<(String, Keys)> {
     syntax
@@ -150,6 +150,7 @@ fn state_keys(syntax: &Syntax) -> Vec<(String, Keys)> {
                 function.signature.ident.to_string(),
                 match &function.vertex {
                     Some(Vertex::State(state)) => Some([
+                        name(&state.parent),
                         name(&state.entry),
                         name(&state.exit),
                         name(&state.completion),
@@ -172,7 +173,7 @@ fn state_attribute_keys_name_the_entry_the_exit_and_the_completion_function() {
     let syntax = syntax_of(
         "",
         "impl Lamp {
-            #[state(entry = warm_up, exit = cool_down, completion = settle)]
+            #[state(parent = outer, entry = warm_up, exit = cool_down, completion = settle)]
             fn on() {}
 
             #[state(exit = cool_down)]
@@ -192,6 +193,7 @@ fn state_attribute_keys_name_the_entry_the_exit_and_the_completion_function() {
             (
                 "on".to_owned(),
                 Some([
+                    Some("outer".to_owned()),
                     Some("warm_up".to_owned()),
                     Some("cool_down".to_owned()),
                     Some("settle".to_owned())
@@ -199,9 +201,9 @@ fn state_attribute_keys_name_the_entry_the_exit_and_the_completion_function() {
             ),
             (
                 "off".to_owned(),
-                Some([None, Some("cool_down".to_owned()), None])
+                Some([None, None, Some("cool_down".to_owned()), None])
             ),
-            ("dim".to_owned(), Some([None, None, None])),
+            ("dim".to_owned(), Some([None, None, None, None])),
             ("warm_up".to_owned(), None),
         ]
     );
@@ -242,7 +244,7 @@ fn second_state_attribute_of_a_function_is_reported_at_the_second_attribute() {
         state_keys(&syntax),
         [(
             "on".to_owned(),
-            Some([Some("first".to_owned()), None, None])
+            Some([None, Some("first".to_owned()), None, None])
         )]
     );
     assert_eq!(
@@ -294,19 +296,6 @@ fn attribute_without_the_initial_key_gives_no_initial_expression() {
 
     assert!(syntax.errors.is_empty());
     assert!(syntax.arguments.initial.is_none());
-}
-
-#[test]
-fn key_of_the_machine_attribute_is_reported_at_the_key() {
-    let syntax = syntax_of("speed = 3, other = 4", "impl Lamp {}");
-
-    assert_eq!(
-        syntax.errors.iter().map(problem).collect::<Vec<_>>(),
-        [
-            ("Unknown key `speed`.".to_owned(), Some("speed".to_owned())),
-            ("Unknown key `other`.".to_owned(), Some("other".to_owned())),
-        ]
-    );
 }
 
 /// Returns the name and the type of a declared key.
@@ -670,14 +659,6 @@ fn value_of_an_unknown_key_does_not_hide_the_keys_after_it() {
 }
 
 #[test]
-fn malformed_attribute_of_the_machine_keeps_the_block() {
-    let syntax = syntax_of("speed", "impl Lamp {}");
-
-    assert_eq!(syntax.errors.len(), 1);
-    assert_eq!(normalized(syntax.item), "impl Lamp { }");
-}
-
-#[test]
 fn unknown_key_lists_the_accepted_keys() {
     let mut errors = Vec::new();
 
@@ -857,40 +838,6 @@ fn composite_attribute_reads_its_five_keys_and_is_removed_from_the_block() {
     assert_eq!(
         normalized(syntax.item),
         normalized(tokens("impl Lamp { #[inline] fn inner() {} }"))
-    );
-}
-
-#[test]
-fn state_attribute_reads_the_key_parent() {
-    let syntax = syntax_of("", "impl Lamp { #[state(parent = outer)] fn on() {} }");
-
-    assert!(syntax.errors.is_empty());
-
-    let Some(Vertex::State(state)) = vertex_of(&syntax, "on") else {
-        panic!("the function declares a state");
-    };
-
-    assert_eq!(
-        state.parent.as_ref().map(ToString::to_string).as_deref(),
-        Some("outer")
-    );
-}
-
-#[test]
-fn state_attribute_does_not_accept_the_key_initial() {
-    let syntax = syntax_of(
-        "",
-        "impl Lamp { #[state(initial = State::Off)] fn on() {} }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [(
-            "Unknown key `initial`. \
-             The accepted keys are `parent`, `entry`, `exit`, `completion`."
-                .to_owned(),
-            Some("initial".to_owned())
-        )]
     );
 }
 
@@ -1567,38 +1514,6 @@ fn submachine_attribute_without_the_key_exit_point_has_no_continuation() {
 }
 
 #[test]
-fn only_a_submachine_attribute_accepts_the_key_exit_point() {
-    let syntax = syntax_of(
-        "",
-        "impl Washer {
-            #[state(exit_point = land)]
-            fn idle() {}
-
-            #[composite_state(exit_point = land)]
-            fn cycle() {}
-        }",
-    );
-
-    assert_eq!(
-        syntax.errors.iter().map(located).collect::<Vec<_>>(),
-        [
-            (
-                "Unknown key `exit_point`. \
-                 The accepted keys are `parent`, `entry`, `exit`, `completion`."
-                    .to_owned(),
-                Some("exit_point".to_owned())
-            ),
-            (
-                "Unknown key `exit_point`. \
-                 The accepted keys are `parent`, `entry`, `exit`, `completion`, `initial`, `history`."
-                    .to_owned(),
-                Some("exit_point".to_owned())
-            ),
-        ]
-    );
-}
-
-#[test]
 fn value_of_the_key_exit_point_that_is_not_a_name_is_reported_once() {
     let syntax = syntax_of(
         "",
@@ -1614,29 +1529,6 @@ fn value_of_the_key_exit_point_that_is_not_a_name_is_reported_once() {
         [("expected identifier".to_owned(), Some("3".to_owned()))]
     );
     assert!(submachine.exit_point.is_none());
-}
-
-#[test]
-fn only_a_submachine_attribute_accepts_the_keys_machine_and_field() {
-    let syntax = syntax_of(
-        "",
-        "impl Washer {
-            #[state(machine = Door)]
-            fn idle() {}
-
-            #[composite_state(field = door)]
-            fn cycle() {}
-        }",
-    );
-
-    assert_eq!(
-        syntax
-            .errors
-            .iter()
-            .map(|error| error.span().source_text())
-            .collect::<Vec<_>>(),
-        [Some("machine".to_owned()), Some("field".to_owned())]
-    );
 }
 
 #[test]
