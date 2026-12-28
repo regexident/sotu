@@ -695,6 +695,28 @@ pub(crate) async fn enter_segment<M: Behavior>(
     enter_submachine(machine, leaf, boundary, entrance, context).await
 }
 
+/// Runs the transition from the top region of a child that `resumption` names.
+///
+/// A child that is a submachine state at its record is entered directly. The
+/// composite states that contain it are entered first, and no other segment
+/// runs.
+pub(crate) async fn enter_resumption<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    resumption: Resumption<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
+    match resumption {
+        Resumption::Target(target) => {
+            enter_segment(machine, leaf, history, None, target, context).await
+        }
+        Resumption::Child(state) => {
+            enter_submachine(machine, leaf, None, Entrance::Restored(state), context).await
+        }
+    }
+}
+
 // uml[impl sm.core.region-explicit-activation]
 // uml[impl sm.entry.composite-explicit-entry]
 /// Enters the composite states between `boundary` and the region `target`,
