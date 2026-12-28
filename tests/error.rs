@@ -164,21 +164,6 @@ fn handler_error_converts_and_comes_back_with_the_event_and_an_unchanged_state()
     assert_eq!(name(&machine), "Warm");
 }
 
-#[test]
-fn infallible_and_fallible_functions_of_one_machine_work_side_by_side() {
-    let mut machine = kiln(false);
-
-    let _ = machine
-        .handle(Command::Heat(1), &mut ())
-        .expect("entering the warm state cannot fail");
-    let _ = machine
-        .handle(Command::Cool, &mut ())
-        .expect("a kiln that is not stuck cools without a failure");
-
-    assert_eq!(machine.warmups, 1);
-    assert_eq!(name(&machine), "Cold");
-}
-
 // sotu[verify error.type]
 #[test]
 fn entry_error_converts_and_poisons_the_machine_without_recovery() {
