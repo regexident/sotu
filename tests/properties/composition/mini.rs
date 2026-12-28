@@ -137,6 +137,12 @@ macro_rules! mini {
                 $($asynchronous)? fn complete_bite(log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::completion("Bite")))?;
 
+                    // A restore also enters this state, and the parent has no
+                    // continuation for an exit point there.
+                    if log.event.kind != M_RELAY {
+                        return Ok(Unhandled);
+                    }
+
                     Ok(match log.event.bits {
                         bits if bits & GUARD_B != 0 => {
                             Transition(Target::exit(MiniExit::Bye).with(Effect::Quit))

@@ -2,9 +2,9 @@
 
 use super::{
     CLUSTER, G_BAIL, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_PICK, G_QUIT, G_REACH, G_STEP, G_STOP,
-    GO_ALPHA, GO_BETA, GO_DELTA, GO_GAMMA, HOME, M_END, M_LEAVE, M_NEXT, M_NOTE, M_PICK, M_RELAY,
-    N_BACK, N_NOTE, N_QUIT, N_STEP, PING, RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA,
-    VIA_GAMMA, gadget_kinds, mini_kinds, nest_kinds,
+    GO_ALPHA, GO_BETA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, HOME, M_END, M_LEAVE, M_NEXT,
+    M_NOTE, M_PICK, M_RELAY, N_BACK, N_NOTE, N_QUIT, N_STEP, PING, RECALL, REOPEN, SETTLE,
+    VIA_ALPHA, VIA_BETA, VIA_DELTA, VIA_GAMMA, gadget_kinds, mini_kinds, nest_kinds,
 };
 use crate::answers::{go, go_plain, recall, with_bit};
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
@@ -217,9 +217,18 @@ pub fn mini() -> Description {
             Vertex::simple("Bite")
                 .with_entry()
                 .with_exit()
+                // A restore also enters `Bite`, and the parent has no
+                // continuation for an exit point there. The rules therefore
+                // apply only to the event that goes to `Bite`.
                 .with_completion([
-                    Rule::if_met(with_bit(GUARD_B), leave("Bye", "Quit")),
-                    Rule::if_met(with_bit(GUARD_A), go("Select", "Taken")),
+                    Rule::if_met(
+                        Condition::of_kind(M_RELAY).with_bits_set(GUARD_B),
+                        leave("Bye", "Quit"),
+                    ),
+                    Rule::if_met(
+                        Condition::of_kind(M_RELAY).with_bits_set(GUARD_A),
+                        go("Select", "Taken"),
+                    ),
                 ])
                 .on(Rule::on_kind(M_NEXT, go("Over", "Taken"))),
         )
@@ -258,6 +267,13 @@ pub fn description(recovers: bool) -> Description {
     let idle = through(idle, VIA_GAMMA, "Gamma", GAMMA_POINTS);
     let idle = idle.on(Rule::on_kind(GO_DELTA, go("Delta", "Taken")));
     let idle = through(idle, VIA_DELTA, "Delta", DELTA_POINTS);
+    let idle = idle
+        .on(Rule::on_kind(GO_EPSILON, go("Epsilon", "Taken")))
+        .on(Rule::on_kind(GO_ZETA, go("Zeta", "Taken")))
+        .on(Rule::on_kind(REOPEN, recall("Depot")))
+        .on(Rule::on_kind(G_NOTE, recall("Depot")))
+        .on(Rule::on_kind(M_NOTE, recall("Depot")))
+        .on(Rule::on_kind(N_NOTE, recall("Depot")));
     let group = Vertex::composite("Group", Target::vertex("Held").with_effect("GroupInitial"))
         .with_history(HistoryKind::Shallow, None)
         .with_entry()
@@ -339,6 +355,52 @@ pub fn description(recovers: bool) -> Description {
                 .on(Rule::on_kind(N_NOTE, Answer::Handled))
                 .replying(Reply::to("Out", Target::vertex("DeltaOut")))
                 .replying(Reply::to("Chain", Target::vertex("DeltaChain"))),
+        )
+        .with(
+            Vertex::composite(
+                "Depot",
+                Target::vertex("Epsilon").with_effect("DepotInitial"),
+            )
+            .with_history(HistoryKind::Deep, None)
+            .with_entry()
+            .with_exit()
+            .on(Rule::on_kind(HOME, go("Idle", "Left")))
+            .on(Rule::on_kind(CLUSTER, go("Idle", "Left")))
+            .on(Rule::on_kind(PING, go("Idle", "Left")))
+            .on(Rule::on_kind(GO_EPSILON, go("Epsilon", "Taken")))
+            .on(Rule::on_kind(GO_ZETA, go("Zeta", "Taken"))),
+        )
+        .with(
+            Vertex::submachine("Epsilon", gadget(), gadget_kinds())
+                .inside("Depot")
+                .with_entry()
+                .with_exit()
+                .replying(Reply::to(
+                    "Done",
+                    Target::vertex("Idle").with_effect("Continued"),
+                ))
+                .replying(Reply::to(
+                    "Failed",
+                    Target::history("Depot").with_effect("Continued"),
+                ))
+                .replying(Reply::to(
+                    "Picked",
+                    Target::vertex("Idle").with_effect("Continued"),
+                )),
+        )
+        .with(
+            Vertex::submachine("Zeta", nest(), nest_kinds())
+                .inside("Depot")
+                .with_entry()
+                .with_exit()
+                .replying(Reply::to(
+                    "Out",
+                    Target::vertex("Idle").with_effect("Continued"),
+                ))
+                .replying(Reply::to(
+                    "Chain",
+                    Target::vertex("Idle").with_effect("Continued"),
+                )),
         )
         .with(Vertex::choice(
             "AlphaDone",
