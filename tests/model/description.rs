@@ -72,6 +72,10 @@ pub struct Target {
     /// `Vertex` of a submachine state has one. Without it, the segment enters
     /// the child by default.
     pub entry_point: Option<Name>,
+
+    /// Set in the target that a deep history makes for a recorded submachine
+    /// state. The segment then enters the child of the state at its record.
+    pub restored: bool,
 }
 
 impl Target {
@@ -102,7 +106,16 @@ impl Target {
             effect: None,
             data: None,
             entry_point: None,
+            restored: false,
         }
+    }
+
+    /// Returns this target as one that restores the submachine state that it
+    /// names.
+    pub const fn restored(mut self) -> Self {
+        self.restored = true;
+
+        self
     }
 
     /// Returns this target with the entry point `name` of the child of the

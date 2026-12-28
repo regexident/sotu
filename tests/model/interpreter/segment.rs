@@ -2,7 +2,7 @@
 
 use super::super::description::{Data, Destination, Name, Target};
 use super::super::observation::{Active, Call, CallKind, Termination};
-use super::super::vertex::VertexKind;
+use super::super::vertex::{Description, VertexKind};
 use super::run::{Reached, Role, Run};
 
 impl Run<'_> {
@@ -107,20 +107,48 @@ impl Run<'_> {
         let description = self.description;
 
         while self.active.len() > depth {
-            let index = self.active.len() - 1;
-            let vertex = description.vertex(self.active[index].name);
-
-            if vertex.kind == VertexKind::Submachine {
-                self.exit_child(vertex.name)?;
-            }
-
-            if vertex.exit {
-                let call = self.call_at(CallKind::Exit, index);
-
-                self.record(call)?;
-            }
-
+            self.exit_leaf(description)?;
             self.drop_leaf();
+        }
+
+        Ok(())
+    }
+
+    /// Exits every active state and returns the leaf, which the parent of this
+    /// machine keeps as a record. The data of the leaf stays alive while the
+    /// composite states exit. If one of them fails to exit, the data drops.
+    pub(super) fn exit_into_record(&mut self) -> Result<Option<Active>, Call> {
+        if self.active.is_empty() {
+            return Ok(None);
+        }
+
+        self.exit_leaf(self.description)?;
+
+        let leaf = self.active.pop();
+
+        if let Err(error) = self.exit_down_to(0) {
+            self.drop_data(leaf);
+
+            return Err(error);
+        }
+
+        Ok(leaf)
+    }
+
+    /// Runs the exit behaviors of the leaf, which stays in the configuration.
+    /// A submachine state exits its child first.
+    fn exit_leaf(&mut self, description: &Description) -> Result<(), Call> {
+        let index = self.active.len() - 1;
+        let vertex = description.vertex(self.active[index].name);
+
+        if vertex.kind == VertexKind::Submachine {
+            self.exit_child(vertex.name)?;
+        }
+
+        if vertex.exit {
+            let call = self.call_at(CallKind::Exit, index);
+
+            self.record(call)?;
         }
 
         Ok(())
@@ -178,11 +206,19 @@ impl Run<'_> {
             if vertex.entry {
                 let call = self.call_at(CallKind::Entry, self.active.len() - 1);
 
-                self.record(call)?;
+                if let Err(error) = self.record(call) {
+                    // A submachine state that fails to enter drops the record
+                    // of its child at once.
+                    if vertex.kind == VertexKind::Submachine {
+                        self.discard_child(vertex.name);
+                    }
+
+                    return Err(error);
+                }
             }
 
             if vertex.kind == VertexKind::Submachine {
-                return self.enter_child(vertex.name, target.entry_point);
+                return self.enter_child(vertex.name, target.entry_point, target.restored);
             }
 
             if is_target && vertex.kind == VertexKind::Composite && !history {
@@ -232,24 +268,33 @@ impl Run<'_> {
     }
 
     /// Removes the leaf from the configuration and records the drop of its
-    /// data. The child of a submachine state that is still active drops first.
+    /// data.
     fn drop_leaf(&mut self) {
-        let Some(active) = self.active.pop() else {
-            return;
-        };
+        let leaf = self.active.pop();
 
-        if let Some(inside) = self.inside.take() {
-            self.drop_configuration(*inside);
-        }
+        self.drop_data(leaf);
+    }
 
-        if let Some(value) = active.data {
-            self.trace.push(Call::dropped(active.name, value));
+    /// Records the drop of the data of `state`, if it has data.
+    pub(super) fn drop_data(&mut self, state: Option<Active>) {
+        if let Some(Active {
+            name,
+            data: Some(value),
+        }) = state
+        {
+            self.trace.push(Call::dropped(name, value));
         }
     }
 
     /// Drops the whole configuration, innermost first, without exit behaviors.
+    /// The child of a submachine state that is the leaf drops first, with its
+    /// configuration or its record.
     pub(super) fn abandon(&mut self) {
-        while !self.active.is_empty() {
+        while let Some(leaf) = self.active.last() {
+            if self.description.vertex(leaf.name).kind == VertexKind::Submachine {
+                self.discard_child(leaf.name);
+            }
+
             self.drop_leaf();
         }
     }

@@ -49,7 +49,7 @@ fn counter_value(machine: &StateMachine<Ledger>) -> Option<u32> {
     }
 }
 
-// sotu[verify state.data]
+// sotu[verify state.data+1]
 #[test]
 fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_sees_it() {
     let (mut machine, log) = idle(0);
@@ -75,7 +75,7 @@ fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_see
     assert_eq!(counter_value(&machine), Some(7));
 }
 
-// sotu[verify state.data]
+// sotu[verify state.data+1]
 // sotu[verify history.record]
 #[test]
 fn the_record_holds_the_data_as_it_was_before_the_exit_behavior() {
@@ -92,7 +92,7 @@ fn the_record_holds_the_data_as_it_was_before_the_exit_behavior() {
     assert_eq!(counter_value(&machine), Some(5));
 }
 
-// sotu[verify state.data]
+// sotu[verify state.data+1]
 #[test]
 fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_choice_function_runs() {
     let (mut machine, log) = idle(0);
@@ -121,7 +121,7 @@ fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_choice_function_run
     assert_eq!(counter_value(&machine), Some(5));
 }
 
-// sotu[verify state.data]
+// sotu[verify state.data+1]
 #[test]
 fn reset_drops_the_data_of_the_record_and_the_next_history_target_enters_by_default() {
     let (mut machine, log) = idle(0);

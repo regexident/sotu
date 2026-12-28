@@ -10,8 +10,8 @@
 
 use std::mem;
 
-use super::super::description::{Destination, Event, Name};
-use super::super::observation::{Call, Configuration, Failure, Response, Termination};
+use super::super::description::{Data, Destination, Event, Name, Target};
+use super::super::observation::{Active, Call, Configuration, Failure, Response, Termination};
 use super::super::vertex::VertexKind;
 use super::run::{Answered, Finish, Reached, Role, Run};
 
@@ -200,7 +200,9 @@ impl<'model> Run<'model> {
 
     /// Enters the child of the submachine state `name`: its initial transition
     /// or, if `entry_point` names one, the transition of that entry point, and
-    /// the completion events that follow it.
+    /// the completion events that follow it. If `restored` is set, the child
+    /// enters at its record, or by its initial transition if it has none. Each
+    /// other entry drops the record.
     ///
     /// A failure of the child is a failure of the transition of the parent, and
     /// the child does not recover. The child drops what it entered.
@@ -208,11 +210,21 @@ impl<'model> Run<'model> {
         &mut self,
         name: Name,
         entry_point: Option<Name>,
+        restored: bool,
     ) -> Result<Reached, Call> {
+        let record = match restored {
+            true => self.records.remove(name),
+            false => {
+                self.discard_child(name);
+
+                None
+            }
+        };
         let mut child = self.child_run(name, Role::Driven);
-        let finish = match entry_point {
-            None => child.start(),
-            Some(entry_point) => child.start_through(entry_point),
+        let finish = match (record, entry_point) {
+            (Some(record), _) => child.start_at_record(record),
+            (None, None) => child.start(),
+            (None, Some(entry_point)) => child.start_through(entry_point),
         };
 
         self.take_child(name, child);
@@ -228,9 +240,38 @@ impl<'model> Run<'model> {
         }
     }
 
+    /// Enters this machine, which is a child, at `record`, as a deep history
+    /// restores it.
+    ///
+    /// A final state is not restored: in the top region the initial transition
+    /// runs, and in a composite state that composite state is entered by
+    /// default. A submachine state restores its own child. A failure of a
+    /// composite state on the way to the record drops the data of the record.
+    fn start_at_record(&mut self, record: Active) -> Finish {
+        let vertex = self.description.vertex(record.name);
+        let target = match (vertex.kind, vertex.parent) {
+            (VertexKind::Final, Some(composite)) => Target::vertex(composite),
+            (VertexKind::Final, None) => self.description.initial,
+            (VertexKind::Submachine, _) => Target::vertex(record.name).restored(),
+            _ => match record.data {
+                Some(value) => Target::vertex(record.name).with_data(Data::Fixed(value)),
+                None => Target::vertex(record.name),
+            },
+        };
+        let reached = self.segment(0, &target);
+
+        if let Err(failed) = &reached
+            && failed.name != record.name
+        {
+            self.drop_data(Some(record));
+        }
+
+        self.settle(reached)
+    }
+
     /// Exits the child of the submachine state `name`: the history of the child
-    /// records its leaf, and then every state of the child exits, innermost
-    /// first.
+    /// records its leaf, then every state of the child exits, innermost first,
+    /// and the leaf becomes the record of the child.
     ///
     /// A failing exit behavior is a failure of the transition of the parent.
     /// The child drops its remaining states at once, because the parent does not
@@ -240,28 +281,56 @@ impl<'model> Run<'model> {
 
         child.record_all();
 
-        let result = child.exit_down_to(0);
+        let exited = child.exit_into_record();
 
-        if result.is_err() {
+        if exited.is_err() {
             child.abandon();
         }
 
         self.take_child(name, child);
 
-        result
+        match exited? {
+            Some(leaf) => self.records.insert(name, leaf),
+            None => self.records.remove(name),
+        };
+
+        Ok(())
     }
 
-    /// Drops the data of the states of `configuration` without exit behaviors:
-    /// the child first, and each configuration from the leaf outward.
-    pub(super) fn drop_configuration(&mut self, configuration: Configuration) {
-        if let Some(inside) = configuration.inside {
-            self.drop_configuration(*inside);
-        }
+    /// Drops the record or the configuration of the child of the submachine
+    /// state `name` without exit behaviors.
+    pub(super) fn discard_child(&mut self, name: Name) {
+        let record = self.records.remove(name);
 
-        for active in configuration.active.iter().rev() {
-            if let Some(value) = active.data {
-                self.trace.push(Call::dropped(active.name, value));
+        self.drop_data(record);
+
+        if self.inside.is_some() {
+            let mut child = self.child_run(name, Role::Driven);
+
+            child.abandon();
+            self.take_child(name, child);
+        }
+    }
+
+    /// Drops the record and the history of each child, as the reset of the
+    /// submachine fields does: the fields in the order of their states, and
+    /// each field before the fields of its child. The machine must have no
+    /// configuration.
+    pub(super) fn reset_fields(&mut self) {
+        let description = self.description;
+
+        for vertex in &description.vertices {
+            if vertex.child.is_none() {
+                continue;
             }
+
+            self.discard_child(vertex.name);
+
+            let mut child = self.child_run(vertex.name, Role::Driven);
+
+            child.history.clear();
+            child.reset_fields();
+            self.take_child(vertex.name, child);
         }
     }
 }

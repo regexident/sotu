@@ -38,13 +38,19 @@ pub(super) struct Store {
     /// The store of the child of each submachine state, by the name of the
     /// state.
     pub(super) children: BTreeMap<Name, Store>,
+
+    /// The record of the child of each submachine state, by the name of the
+    /// state: the leaf that the child had when its parent exited it.
+    pub(super) records: BTreeMap<Name, Active>,
 }
 
 impl Store {
-    /// Removes the history of this machine and of every child. The counters
-    /// stay, because they are data of the machines.
+    /// Removes the history and the records of this machine and of every child,
+    /// without an entry in a trace. The counters stay, because they are data of
+    /// the machines.
     pub(super) fn forget_history(&mut self) {
         self.history.clear();
+        self.records.clear();
 
         for child in self.children.values_mut() {
             child.forget_history();
@@ -135,6 +141,9 @@ pub(super) struct Run<'model> {
     /// The stores of the children of the submachine states.
     pub(super) children: BTreeMap<Name, Store>,
 
+    /// The records of the children of the submachine states.
+    pub(super) records: BTreeMap<Name, Active>,
+
     pub(super) ended: Option<Termination>,
     pub(super) poisoned: bool,
 
@@ -165,6 +174,7 @@ impl<'model> Run<'model> {
             counter: store.counter,
             history: store.history,
             children: store.children,
+            records: store.records,
             ended: None,
             poisoned: false,
             completed: false,
@@ -194,6 +204,7 @@ impl<'model> Run<'model> {
             counter: self.counter,
             history: mem::take(&mut self.history),
             children: mem::take(&mut self.children),
+            records: mem::take(&mut self.records),
         }
     }
 
@@ -392,6 +403,13 @@ impl<'model> Run<'model> {
         self.settle(reached)
     }
 
+    /// Runs the transition to `target` in place of the initial transition.
+    pub(super) fn start_at_target(&mut self, target: &Target) -> Finish {
+        let reached = self.segment(0, target);
+
+        self.settle(reached)
+    }
+
     /// Runs the transition of the entry point `entry_point` in place of the
     /// initial transition. The validation of the description makes sure that
     /// the machine has the entry point.
@@ -399,8 +417,6 @@ impl<'model> Run<'model> {
         let Some(target) = self.description.entry_point(entry_point).copied() else {
             panic!("the machine has no entry point `{entry_point}`");
         };
-        let reached = self.segment(0, &target);
-
-        self.settle(reached)
+        self.start_at_target(&target)
     }
 }
