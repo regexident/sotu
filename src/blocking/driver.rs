@@ -24,7 +24,7 @@ use crate::target::Vertex;
 use crate::{CompositeNode, Outcome, StateKind, StateNode, Target};
 
 pub(crate) use self::exit::exit_all;
-use self::exit::{exit_below, exit_submachine};
+use self::exit::{exit_below, exit_for_continuation};
 
 // sotu[impl vp.selection]
 // sotu[impl error.selection]
@@ -428,15 +428,7 @@ pub(crate) fn step<M: Behavior>(
 /// If the child left through an exit point, the child finished its transition
 /// already, and it has no configuration. The function runs the transition from
 /// the submachine state to the target that the continuation of this machine
-/// returned. The transition is external, so it records history, exits the
-/// submachine state and the composite states below the boundary, runs the
-/// effect, and enters the target, as [`execute`] says.
-///
-/// A target that is the terminate pseudostate is the exception. The function
-/// runs [`Behavior::submachine_exit`] and removes the leaf. It then runs the
-/// effect of the target and returns [`Conclusion::Terminated`]. The composite
-/// states of this machine stay as they are, and the history records nothing. A
-/// debug build and a release build run this branch in the same way.
+/// returned, with the exits that [`exit_for_continuation`] says.
 fn offer<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -447,7 +439,6 @@ fn offer<M: Behavior>(
     let Some(state) = leaf.as_ref() else {
         return ControlFlow::Continue(event);
     };
-    let region = state.parent();
 
     match machine.submachine_dispatch(state, event, context) {
         Ok(Dispatched::Unhandled(event)) => ControlFlow::Continue(event),
@@ -461,30 +452,13 @@ fn offer<M: Behavior>(
 
             ControlFlow::Break(conclude(machine, leaf, history, result, context))
         }
-        // uml[impl sm.entry.exit-point-behavior-sequence]
         Ok(Dispatched::Exited { target }) => {
-            let result = match target.vertex() {
-                // sotu[impl submachine.exit-terminate]
-                // The submachine state exits, and the composite states that
-                // contain it stay as they are, because the machine ends.
-                Vertex::Terminate => exit_submachine(machine, leaf, context)
-                    .map_err(Interruption::Execution)
-                    .and_then(|()| {
-                        *leaf = None;
-
-                        enter_segment(machine, leaf, history, None, target, context)
-                    }),
-                _ => execute(
-                    machine,
-                    leaf,
-                    history,
-                    Answerer::Leaf(region),
-                    Kind::External,
-                    target,
-                    context,
-                ),
-            }
-            .and_then(|conclusion| settle(machine, leaf, history, conclusion, context));
+            let result = exit_for_continuation(machine, leaf, history, &target, context)
+                .map_err(Interruption::Execution)
+                .and_then(|boundary| {
+                    enter_segment(machine, leaf, history, boundary, target, context)
+                })
+                .and_then(|conclusion| settle(machine, leaf, history, conclusion, context));
 
             ControlFlow::Break(conclude(machine, leaf, history, result, context))
         }
