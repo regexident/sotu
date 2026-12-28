@@ -7,10 +7,10 @@ use std::vec::Vec;
 use super::{StateMachine, Uninitialized};
 use super::{init, started};
 use crate::machine::{
-    Answer, Call, Composite, Destination, Effect, Event, ExitPoint, Fault, Node, Rig, RigError,
+    Answer, Call, Composite, Destination, Effect, Event, ExitPoint, Fault, Node, Quiet, Rig,
     Scenario, State, ToDeep, ToExit, ToOuter,
 };
-use sotu::{Failed, Failure, Never, Rejection, Response, Target, Termination};
+use sotu::{Failed, Failure, Never, Rejection, Response, Termination};
 
 const IDLE: Node = Node::State(State::Idle);
 const DEEP: Node = Node::State(State::Deep);
@@ -179,19 +179,6 @@ fn try_reset_ends_a_machine_again_at_an_exit_point() {
     );
     assert_eq!(machine.state(), None);
     assert!(!machine.is_poisoned());
-}
-
-/// The initial leaf is `Idle`, whose completion function answers `Unhandled`.
-struct Quiet;
-
-impl Scenario for Quiet {
-    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
-        Target::state(State::Idle)
-    }
-
-    fn completion(node: Node) -> Option<Answer> {
-        (node == IDLE).then_some(Answer::Unhandled)
-    }
 }
 
 // sotu[verify lifecycle.reset]

@@ -3,17 +3,12 @@
 use std::vec;
 
 use super::started;
-use crate::machine::{Answer, Call, Composite, Destination, Node, State, ToDeep};
+use crate::machine::{Answer, Call, Composite, Node, State, ToDeep, to};
 use sotu::Response;
 
 const DEEP: Node = Node::State(State::Deep);
 const INNER: Node = Node::Composite(Composite::Inner);
 const OUTER: Node = Node::Composite(Composite::Outer);
-
-/// The answer of a state that transitions to the leaf `state`.
-const fn to(state: State) -> Answer {
-    Answer::Transition(Destination::State(state), None)
-}
 
 // MARK: Order of the handlers
 

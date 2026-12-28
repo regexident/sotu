@@ -2,7 +2,7 @@
 
 use sotu::blocking::{InitFailure, StateMachine, Uninitialized};
 
-use start::{init, started};
+use start::{init, started, started_failing};
 
 mod rig;
 

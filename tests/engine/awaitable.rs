@@ -42,7 +42,7 @@ macro_rules! paced {
             mod start;
 
             use driven::{InitFailure, StateMachine, Uninitialized};
-            use start::{init, started};
+            use start::{init, started, started_failing};
 
             #[path = "choice.rs"]
             mod choice;
