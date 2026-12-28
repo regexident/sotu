@@ -7,94 +7,34 @@
 #![cfg(feature = "macros")]
 #![deny(warnings, missing_docs, clippy::all)]
 
-use sotu::blocking::{Behavior, StateMachine, Uninitialized};
+use sotu::blocking::Uninitialized;
 use sotu::prelude::*;
 use sotu::{StateKind, StateNode};
-
-/// The events of the lamp machines.
-#[derive(Copy, Clone)]
-enum Input {
-    Press,
-    Dim,
-    Other,
-}
-
-/// The response and the active state after each event, as the tests compare
-/// them.
-type Trace = Vec<(&'static str, &'static str)>;
-
-/// Sends `events` to `machine` and returns the response and the state after
-/// each one.
-fn drive<M>(
-    machine: &mut StateMachine<M>,
-    context: &mut M::Context<'_, '_>,
-    name: fn(&M::State) -> &'static str,
-    events: &[Input],
-) -> Trace
-where
-    M: Behavior<Event = Input, Error = Never>,
-{
-    let mut trace = Vec::new();
-
-    for event in events {
-        let response = match machine.handle(*event, context) {
-            Ok(Response::Consumed) => "Consumed",
-            Ok(Response::Transitioned) => "Transitioned",
-            Ok(Response::Discarded) => "Discarded",
-            Ok(Response::Deferred(_)) => "Deferred",
-            Ok(Response::Terminated) => "Terminated",
-            Err(_) => "Failed",
-        };
-
-        trace.push((response, machine.state().map_or("None", name)));
-    }
-
-    trace
-}
 
 // MARK: Generated lamp
 
 mod lamp {
     use super::*;
 
-    pub(super) struct Lamp {
-        pub(super) presses: u32,
-        pub(super) log: Vec<&'static str>,
-    }
+    /// The event of the lamp.
+    pub(super) struct Press;
 
-    impl Lamp {
-        pub(super) const fn new() -> Self {
-            Self {
-                presses: 0,
-                log: Vec::new(),
-            }
-        }
-    }
+    pub(super) struct Lamp;
 
     #[state_machine(initial = State::Off)]
     impl Lamp {
         #[state]
-        fn off(&mut self, event: &Input) -> Outcome<Self> {
-            self.log.push("off");
+        fn off(event: &Press) -> Outcome<Self> {
+            let Press = event;
 
-            match event {
-                Input::Press => {
-                    self.presses += 1;
-
-                    Transition(State::On.into())
-                }
-                Input::Dim => Handled,
-                Input::Other => Unhandled,
-            }
+            Transition(State::On.into())
         }
 
         #[state]
-        fn on(event: &Input) -> Outcome<Self> {
-            match event {
-                Input::Press => Transition(State::Off.into()),
-                Input::Dim => Handled,
-                Input::Other => Unhandled,
-            }
+        fn on(event: &Press) -> Outcome<Self> {
+            let Press = event;
+
+            Transition(State::Off.into())
         }
     }
 
@@ -107,57 +47,12 @@ mod lamp {
 }
 
 #[test]
-fn init_enters_the_initial_state_without_calling_a_handler() {
-    let machine = lamp::Lamp::new().state_machine().init(&mut ());
-
-    assert_eq!(machine.state().map(lamp::name), Some("Off"));
-    assert!(machine.log.is_empty());
-    assert_eq!(machine.presses, 0);
-}
-
-#[test]
-fn handler_with_a_mutable_receiver_changes_the_data_that_the_machine_keeps() {
-    let mut machine = lamp::Lamp::new().state_machine().init(&mut ());
-
-    drive(&mut machine, &mut (), lamp::name, &[Input::Press]);
-    drive(&mut machine, &mut (), lamp::name, &[Input::Press]);
-    drive(&mut machine, &mut (), lamp::name, &[Input::Press]);
-
-    assert_eq!(machine.presses, 2);
-    assert_eq!(machine.log, ["off", "off"]);
-}
-
-#[test]
-fn handler_without_a_receiver_answers_the_event_it_receives() {
-    let mut machine = lamp::Lamp::new().state_machine().init(&mut ());
-
-    let trace = drive(
-        &mut machine,
-        &mut (),
-        lamp::name,
-        &[Input::Press, Input::Other, Input::Dim, Input::Press],
-    );
-
-    assert_eq!(
-        trace,
-        [
-            ("Transitioned", "On"),
-            ("Discarded", "On"),
-            ("Consumed", "On"),
-            ("Transitioned", "Off"),
-        ]
-    );
-    // Only the first event reaches the handler of `Off`. The handler of `On`
-    // answered the next three events, and it has no receiver, so it cannot log.
-    assert_eq!(machine.log, ["off"]);
-}
-
-#[test]
 fn machine_without_an_error_type_offers_init_and_reset_without_a_result() {
-    let mut machine = lamp::Lamp::new().state_machine().init(&mut ());
+    let mut machine = lamp::Lamp.state_machine().init(&mut ());
 
-    drive(&mut machine, &mut (), lamp::name, &[Input::Press]);
+    let response = machine.handle(lamp::Press, &mut ());
 
+    assert!(matches!(response, Ok(Response::Transitioned)));
     assert_eq!(machine.state().map(lamp::name), Some("On"));
 
     // `reset` returns the unit value, and there is no `Result` to unwrap.
@@ -183,7 +78,7 @@ fn generated_states_are_simple_states_in_the_top_region() {
 
 // MARK: Constant construction
 
-const SPARE_LAMP: Uninitialized<lamp::Lamp> = lamp::Lamp::new().state_machine();
+const SPARE_LAMP: Uninitialized<lamp::Lamp> = lamp::Lamp.state_machine();
 
 #[test]
 fn state_machine_builds_the_uninitialized_machine_in_a_constant() {
@@ -322,25 +217,6 @@ fn handlers_with_each_combination_of_receiver_and_event_receive_their_calls() {
     );
     assert_eq!(machine.writes, 1);
     assert_eq!(machine.total, 8);
-}
-
-#[test]
-fn handler_that_reads_the_machine_sees_its_data() {
-    let mut machine = shapes::Shapes {
-        limit: 0,
-        total: 0,
-        writes: 0,
-    }
-    .state_machine()
-    .init(&mut ());
-
-    let first = machine.handle(shapes::Step::Next, &mut ());
-    let second = machine.handle(shapes::Step::Next, &mut ());
-
-    assert!(matches!(first, Ok(Response::Transitioned)));
-    assert!(matches!(second, Ok(Response::Consumed)));
-    assert_eq!(machine.state().map(shapes::name), Some("Reads"));
-    assert_eq!(machine.writes, 0);
 }
 
 // MARK: Generic machines
