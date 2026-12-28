@@ -2464,7 +2464,7 @@ fn history_type(file: &File) -> String {
 
 #[test]
 fn machine_without_history_has_no_history_items_and_no_clone_derive() {
-    for source in [FLAT, HIERARCHY] {
+    for source in [FLAT, HIERARCHY, SUBMACHINE] {
         let file = generate_with("initial = State::Idle", source);
 
         assert!(struct_named(&file, "History").is_none());
@@ -3095,26 +3095,6 @@ fn function_with_the_suffix_via_of_a_raw_function_name_has_no_prefix() {
             .collect::<Vec<_>>(),
         ["r#type", "type_via"]
     );
-}
-
-#[test]
-fn history_of_a_machine_with_submachine_states_and_no_composite_history_is_the_unit_type() {
-    let file = generate_with("initial = State::Idle", SUBMACHINE);
-
-    assert!(struct_named(&file, "History").is_none());
-    assert_eq!(history_type(&file), "()");
-    assert!(
-        trait_impls(&file)
-            .iter()
-            .all(|(path, _)| !path.contains("HistoryStore"))
-    );
-}
-
-#[test]
-fn history_of_a_submachine_state_does_not_make_the_state_type_derive_clone() {
-    let file = generate_with("initial = State::Idle", SUBMACHINE);
-
-    assert_eq!(state_attributes(&file).0, Vec::<String>::new());
 }
 
 #[test]
