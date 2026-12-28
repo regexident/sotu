@@ -3,14 +3,15 @@
 //! A pier runs a gate in its submachine state `Slip`, which is inside `Jetty`.
 //! `Jetty` is inside `Mole`, and `Mole` records deep history. The continuation
 //! of `Slip` maps the exit point `Out` of the gate to `Landing`, which is
-//! outside both composite states.
+//! outside both composite states. A transition of `Mole` to `Landing` leaves
+//! `Slip` while the gate is active.
 //!
 //! ```plain
 //! Pier                                   Gate
 //!   Landing                                Open (initial)
 //!   Mole (deep history)                      Go: exit point Out
-//!     Post (initial)
-//!     Jetty
+//!     Post (initial)                         Shut: to Shut
+//!     Jetty                                Shut
 //!       Pontoon (initial)
 //!       Slip: submachine state of Gate
 //! ```
@@ -24,12 +25,13 @@ macro_rules! pier {
         pub(crate) mod gate {
             use sotu::prelude::*;
 
-            use crate::signal::{Go, Trace};
+            use crate::signal::{Go, Shut, Trace};
 
             /// The events of a gate.
             #[derive(Eq, PartialEq, Debug, Event)]
             pub(crate) enum Input {
                 Go(Go),
+                Shut(Shut),
             }
 
             /// The exit points of a gate.
@@ -58,7 +60,21 @@ macro_rules! pier {
 
                     match event {
                         Input::Go(_) => Transition(Target::exit(Exit::Out).with("gate.go")),
+                        Input::Shut(_) => Transition(Target::state(State::Shut).with("gate.shut")),
                     }
+                }
+
+                #[state(entry = shut_entry, exit = shut_exit)]
+                fn shut() -> Outcome<Self> {
+                    Unhandled
+                }
+
+                fn shut_entry(trace: &mut Trace) {
+                    trace.push("shut.entry");
+                }
+
+                fn shut_exit(trace: &mut Trace) {
+                    trace.push("shut.exit");
                 }
 
                 fn open_entry(trace: &mut Trace) {
@@ -82,7 +98,7 @@ macro_rules! pier {
             use sotu::prelude::*;
 
             use super::gate::{self, Gate};
-            use crate::signal::{Berthing, Go, Trace};
+            use crate::signal::{Berthing, Go, Shut, Trace};
 
             /// The events of the pier: its own orders and the events of the
             /// gate.
@@ -90,6 +106,7 @@ macro_rules! pier {
             pub(crate) enum Input {
                 Berthing(Berthing),
                 Go(Go),
+                Shut(Shut),
             }
 
             /// A pier that owns the gate of its submachine state.
@@ -128,8 +145,13 @@ macro_rules! pier {
                     entry = mole_entry,
                     exit = mole_exit,
                 )]
-                fn mole() -> Outcome<Self> {
-                    Unhandled
+                fn mole(event: &Input) -> Outcome<Self> {
+                    match event {
+                        Input::Berthing(Berthing::Cast) => {
+                            Transition(Target::state(State::Landing).with("cast_off"))
+                        }
+                        _ => Unhandled,
+                    }
                 }
 
                 #[state(parent = mole, entry = post_entry)]
