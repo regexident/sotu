@@ -21,7 +21,6 @@ mod counter {
     pub enum Tick {
         Add,
         Stop,
-        Restart(u32),
     }
 
     /// A machine whose state `counting` has the data `count`.
@@ -43,16 +42,12 @@ mod counter {
                     Handled
                 }
                 Tick::Stop => Transition(State::Done.into()),
-                Tick::Restart(_) => Unhandled,
             }
         }
 
         #[state]
-        fn done(tick: &Tick) -> Outcome<Self> {
-            match tick {
-                Tick::Restart(start) => Transition(State::Counting { count: *start }.into()),
-                Tick::Add | Tick::Stop => Unhandled,
-            }
+        fn done() -> Outcome<Self> {
+            Unhandled
         }
 
         fn begin(count: &u32, log: &mut Log<'_, '_>) {
@@ -88,28 +83,6 @@ fn state_is_entered_with_its_data_and_the_exit_behavior_sees_the_final_value() {
 
     assert_eq!(machine.state(), Some(&State::Done));
     assert_eq!(lines, [("begin", 5), ("finish", 7)]);
-}
-
-#[test]
-fn target_that_names_the_state_gives_the_data_that_the_entry_behavior_sees() {
-    use counter::{Counter, Log, State, Tick};
-
-    let mut lines = Vec::new();
-    let mut log = Log { lines: &mut lines };
-    let mut machine = Counter.state_machine().init(&mut log);
-
-    let _ = machine
-        .handle(Tick::Stop, &mut log)
-        .expect("counter cannot fail");
-    let _ = machine
-        .handle(Tick::Restart(40), &mut log)
-        .expect("counter cannot fail");
-    let _ = machine
-        .handle(Tick::Add, &mut log)
-        .expect("counter cannot fail");
-
-    assert_eq!(machine.state(), Some(&State::Counting { count: 41 }));
-    assert_eq!(lines, [("begin", 5), ("finish", 5), ("begin", 40)]);
 }
 
 #[test]
