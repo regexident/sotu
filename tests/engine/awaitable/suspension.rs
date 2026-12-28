@@ -14,8 +14,9 @@ use std::vec::Vec;
 use sotu::awaitable::Uninitialized;
 use sotu::{Never, Response};
 
-use super::pending::{poll_counting, set_suspensions};
+use super::pending::set_suspensions;
 use super::{deep_to_beside, started_in_deep};
+use crate::common::poll_counting;
 use crate::machine::{Answer, Call, Composite, Destination, Effect, Node, Rig, State, ToDeep};
 
 const BESIDE: Node = Node::State(State::Beside);

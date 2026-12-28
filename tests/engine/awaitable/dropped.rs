@@ -7,9 +7,6 @@
 //! is suspended when the future drops is therefore the last entry of the trace,
 //! and the engine calls no behavior after it.
 
-use core::future::Future;
-use core::pin::pin;
-use core::task::{Context, Poll, Waker};
 use std::vec;
 use std::vec::Vec;
 
@@ -17,10 +14,10 @@ use sotu::Never;
 use sotu::awaitable::{StateMachine, Uninitialized};
 
 use super::pending::set_suspensions;
+use crate::common::{assert_poisoned, drop_after};
 use crate::machine::chain::{Leaf, Log, Probe, nested};
 use crate::machine::{
-    Answer, Call, Composite, Destination, Effect, Node, Rig, RigError, Scenario, State, ToDeep,
-    take_records,
+    Answer, Call, Composite, Destination, Effect, Node, Rig, State, ToDeep, take_records,
 };
 
 type Machine = StateMachine<Rig<ToDeep, Never>>;
@@ -51,24 +48,6 @@ fn started_in_shallow() -> (Machine, Vec<Call>) {
     let machine = Uninitialized::new(Rig::new()).resume(State::Shallow);
 
     (machine, Vec::new())
-}
-
-/// Polls `future` `polls` times, asserts that each poll returns `Pending`, and
-/// drops the future.
-fn drop_after<F: Future>(future: F, polls: usize) {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-
-    for _ in 0..polls {
-        assert!(matches!(future.as_mut().poll(&mut context), Poll::Pending));
-    }
-}
-
-/// Asserts that `machine` has no configuration and did not end.
-fn assert_poisoned<S: Scenario, E: RigError>(machine: &StateMachine<Rig<S, E>>) {
-    assert!(machine.is_poisoned());
-    assert_eq!(machine.state(), None);
-    assert!(machine.termination().is_none());
 }
 
 // MARK: Dropped `handle`
