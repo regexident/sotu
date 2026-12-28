@@ -15,10 +15,10 @@ use sotu::prelude::*;
 
 use super::description::description;
 use super::{
-    CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_DELTA, GO_GAMMA,
-    GadgetEntry, GadgetExit, HOME, KINDS, MiniExit, N_NOTE, NestEntry, NestExit, PING, RECALL,
-    SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA, VIA_GAMMA, alpha_entry, beta_entry, delta_entry,
-    gamma_entry,
+    CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_DELTA, GO_EPSILON,
+    GO_GAMMA, GO_ZETA, GadgetEntry, GadgetExit, HOME, KINDS, M_NOTE, MiniExit, N_NOTE, NestEntry,
+    NestExit, PING, RECALL, REOPEN, SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA, VIA_GAMMA, alpha_entry,
+    beta_entry, delta_entry, gamma_entry,
 };
 use crate::harness::{
     Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, awaitable_log, blocking_log,
@@ -87,6 +87,8 @@ macro_rules! composition {
                 beta: sotu::Submachine<Gadget>,
                 gamma: sotu::Submachine<Mini>,
                 delta: sotu::Submachine<Nest>,
+                epsilon: sotu::Submachine<Gadget>,
+                zeta: sotu::Submachine<Nest>,
             }
 
             #[state_machine(
@@ -130,6 +132,11 @@ macro_rules! composition {
                             Target::history(CompositeState::Group).with(Effect::Taken),
                         ),
                         PING => Handled,
+                        GO_EPSILON => Transition(State::epsilon().with(Effect::Taken)),
+                        GO_ZETA => Transition(State::zeta().with(Effect::Taken)),
+                        REOPEN | G_NOTE | M_NOTE | N_NOTE => Transition(
+                            Target::history(CompositeState::Depot).with(Effect::Taken),
+                        ),
                         _ => Unhandled,
                     })
                 }
@@ -266,6 +273,99 @@ macro_rules! composition {
                         N_NOTE => Handled,
                         _ => Unhandled,
                     })
+                }
+
+                #[composite_state(
+                    initial = Target::from(State::Epsilon).with(Effect::DepotInitial),
+                    entry = enter_depot,
+                    exit = leave_depot,
+                    history = deep,
+                )]
+                $($asynchronous)? fn depot(
+                    input: &Input,
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.composite(Call::event("Depot")))?;
+
+                    Ok(match input.kind {
+                        HOME | CLUSTER | PING => {
+                            Transition(Target::from(State::Idle).with(Effect::Left))
+                        }
+                        GO_EPSILON => Transition(State::epsilon().with(Effect::Taken)),
+                        GO_ZETA => Transition(State::zeta().with(Effect::Taken)),
+                        _ => Unhandled,
+                    })
+                }
+
+                #[submachine_state(
+                    machine = Gadget,
+                    field = epsilon,
+                    parent = depot,
+                    entry = enter_epsilon,
+                    exit = leave_epsilon,
+                    exit_point = land_epsilon,
+                )]
+                $($asynchronous)? fn epsilon(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::event("Epsilon")))?;
+
+                    Ok(Unhandled)
+                }
+
+                #[submachine_state(
+                    machine = Nest,
+                    field = zeta,
+                    parent = depot,
+                    entry = enter_zeta,
+                    exit = leave_zeta,
+                    exit_point = land_zeta,
+                )]
+                $($asynchronous)? fn zeta(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::event("Zeta")))?;
+
+                    Ok(Unhandled)
+                }
+
+                $($asynchronous)? fn enter_depot(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.composite(Call::entry("Depot")))
+                }
+
+                $($asynchronous)? fn leave_depot(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.composite(Call::exit("Depot")))
+                }
+
+                $($asynchronous)? fn enter_epsilon(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::entry("Epsilon")))
+                }
+
+                $($asynchronous)? fn leave_epsilon(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::exit("Epsilon")))
+                }
+
+                $($asynchronous)? fn enter_zeta(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::entry("Zeta")))
+                }
+
+                $($asynchronous)? fn leave_zeta(log: &mut Log) -> Result<(), Fault> {
+                    $log_call!(log.simple(Call::exit("Zeta")))
+                }
+
+                fn land_epsilon(point: GadgetExit) -> Target<Self> {
+                    match point {
+                        GadgetExit::Done | GadgetExit::Picked => {
+                            Target::from(State::Idle).with(Effect::Continued)
+                        }
+                        GadgetExit::Failed => {
+                            Target::history(CompositeState::Depot).with(Effect::Continued)
+                        }
+                    }
+                }
+
+                fn land_zeta(point: NestExit) -> Target<Self> {
+                    match point {
+                        NestExit::Out | NestExit::Chain => {
+                            Target::from(State::Idle).with(Effect::Continued)
+                        }
+                    }
                 }
 
                 $($asynchronous)? fn enter_idle(log: &mut Log) -> Result<(), Fault> {
@@ -482,6 +582,8 @@ macro_rules! composition {
                         beta: sotu::Submachine::new(Gadget),
                         gamma: sotu::Submachine::new(Mini),
                         delta: sotu::Submachine::default(),
+                        epsilon: sotu::Submachine::new(Gadget),
+                        zeta: sotu::Submachine::default(),
                     }
                 }
 
@@ -497,6 +599,8 @@ macro_rules! composition {
                         State::Beta => ("Beta", None),
                         State::Gamma => ("Gamma", None),
                         State::Delta => ("Delta", None),
+                        State::Epsilon => ("Epsilon", None),
+                        State::Zeta => ("Zeta", None),
                     }
                 }
 
@@ -529,6 +633,16 @@ macro_rules! composition {
                             description,
                             "Delta",
                             nest::configuration(&self.delta, child_leaf(&self.delta)),
+                        ),
+                        State::Epsilon => nested(
+                            description,
+                            "Epsilon",
+                            gadget::configuration(child_leaf(&self.epsilon)),
+                        ),
+                        State::Zeta => nested(
+                            description,
+                            "Zeta",
+                            nest::configuration(&self.zeta, child_leaf(&self.zeta)),
                         ),
                         State::Idle | State::Held => {
                             let (leaf, data) = Self::leaf(state);
@@ -566,6 +680,20 @@ macro_rules! composition {
                             self.delta = sotu::Submachine::resume(nest, state);
 
                             State::Delta
+                        }
+                        ("Epsilon", Some(inside)) => {
+                            self.epsilon =
+                                sotu::Submachine::resume(Gadget, gadget::resumed(inside));
+
+                            State::Epsilon
+                        }
+                        ("Zeta", Some(inside)) => {
+                            let mut nest = Nest::default();
+                            let state = nest::resumed(&mut nest, inside);
+
+                            self.zeta = sotu::Submachine::resume(nest, state);
+
+                            State::Zeta
                         }
                         (name, _) => Self::state(name, leaf.data),
                     }

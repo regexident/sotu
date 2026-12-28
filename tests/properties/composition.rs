@@ -1,4 +1,4 @@
-//! The `composition` fixture: a parent machine with four submachine states
+//! The `composition` fixture: a parent machine with six submachine states
 //! that run three child types.
 //!
 //! ```plain
@@ -10,9 +10,9 @@
 //!   Beta: submachine state of Gadget       Rest
 //!   Gamma: submachine state of Mini        Finished (final)
 //!   Delta: submachine state of Nest
-//!                                        Mini (child, no recovery)
-//!                                          Bit
-//!                                          Bite
+//!   Depot (deep history)                 Mini (child, no recovery)
+//!     Epsilon: submachine of Gadget        Bit
+//!     Zeta: submachine of Nest             Bite
 //!                                          Byte
 //!                                          Over (final)
 //!
@@ -21,10 +21,21 @@
 //!                                          Bay: submachine state of Mini
 //! ```
 //!
-//! `Alpha` and `Beta` run two instances of `Gadget`. Each instance has its own
-//! data and its own history. `Gamma` runs a `Mini`. Every state except the
-//! final states has an entry and an exit behavior, and a submachine state has
-//! them too.
+//! `Alpha`, `Beta` and `Epsilon` run three instances of `Gadget`. Each instance
+//! has its own data and its own history. `Gamma` runs a `Mini`. Every state
+//! except the final states has an entry and an exit behavior, and a submachine
+//! state has them too.
+//!
+//! `Depot` has deep history, so a transition to its history restores `Epsilon`
+//! or `Zeta` at the record of its child. `Zeta` runs a `Nest`, so this restore
+//! can go through two submachine states. The events `GO_EPSILON`, `GO_ZETA`
+//! and `REOPEN` enter the states of `Depot`. A continuation of `Epsilon` can
+//! target the history of `Depot`.
+//!
+//! A restore needs an exit of `Depot` and a later transition to its history, so
+//! the fixture makes both frequent in a random sequence. `Idle` also goes to the
+//! history for `G_NOTE`, `M_NOTE` and `N_NOTE`, and `Depot` also goes to `Idle`
+//! for `CLUSTER` and `PING`.
 //!
 //! The parent answers the kinds below `GADGET`, a `Gadget` answers the kinds
 //! from `GADGET` to `MINI`, and a `Mini` answers the kinds from `MINI` on. The
@@ -113,6 +124,7 @@ pub enum Effect {
     Picked,
     Continued,
     NestStart,
+    DepotInitial,
 }
 
 impl Effect {
@@ -134,6 +146,7 @@ impl Effect {
             Self::Picked => "Picked",
             Self::Continued => "Continued",
             Self::NestStart => "NestStart",
+            Self::DepotInitial => "DepotInitial",
         }
     }
 }
@@ -288,11 +301,18 @@ pub const GO_DELTA: u32 = 11;
 /// `Idle` goes to `Delta` through an entry point of its `Nest`. The guard bits
 /// `GUARD_C` and `GUARD_D` select the entry point.
 pub const VIA_DELTA: u32 = 12;
+/// `Idle` and `Depot` go to `Epsilon`.
+pub const GO_EPSILON: u32 = 13;
+/// `Idle` and `Depot` go to `Zeta`.
+pub const GO_ZETA: u32 = 14;
+/// `Idle` goes to the history of `Depot`. It does the same for `G_NOTE`,
+/// `M_NOTE` and `N_NOTE`.
+pub const REOPEN: u32 = 15;
 
 // MARK: Event kinds of Gadget
 
 /// The first kind that a `Gadget` answers.
-pub const GADGET: u32 = 13;
+pub const GADGET: u32 = 16;
 /// `Leaf` handles the event. `Alpha` handles it if the child does not.
 pub const G_NOTE: u32 = GADGET;
 /// `Leaf` goes to `Side`, `Side` goes to `Leaf`, and `Rest` goes to `Region`.
