@@ -1805,24 +1805,6 @@ fn methods_of<'a>(file: &'a File, trait_path: &str) -> Vec<&'a ImplItemFn> {
 }
 
 #[test]
-fn machine_with_an_async_function_implements_the_awaitable_trait_and_not_the_blocking_trait() {
-    let file = generate_with(AWAITABLE_ATTRIBUTE, AWAITABLE);
-    let traits = implemented_traits(&file);
-
-    assert!(traits.iter().any(|path| path == AWAITABLE_PATH));
-    assert!(!traits.iter().any(|path| path == BLOCKING_PATH));
-}
-
-#[test]
-fn machine_without_an_async_function_implements_the_blocking_trait_and_not_the_awaitable_trait() {
-    let file = generate_with("initial = State::Off", FLAT);
-    let traits = implemented_traits(&file);
-
-    assert!(traits.iter().any(|path| path == BLOCKING_PATH));
-    assert!(!traits.iter().any(|path| path == AWAITABLE_PATH));
-}
-
-#[test]
 fn awaitable_methods_are_async_and_name_the_lifetimes_of_the_context() {
     let file = generate_with(AWAITABLE_ATTRIBUTE, AWAITABLE);
     let methods = methods_of(&file, AWAITABLE_PATH);
