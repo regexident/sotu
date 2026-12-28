@@ -336,6 +336,10 @@ where
     // configuration is of no use.
     B::submachine_mut(parent).discard();
 
+    let target = match entry_point {
+        Some(entry_point) => <B::Child as Machine>::entry_point(entry_point),
+        None => <B::Child as Machine>::initial(),
+    };
     let Submachine {
         machine: child,
         leaf,
@@ -343,7 +347,7 @@ where
     } = B::submachine_mut(parent);
     let child_context = B::context(context);
 
-    let result = driver::initialize(child, leaf, child_history, entry_point, child_context)
+    let result = driver::enter_segment(child, leaf, child_history, None, target, child_context)
         .and_then(|conclusion| {
             driver::settle(child, leaf, child_history, conclusion, child_context)
         });

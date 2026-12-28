@@ -629,27 +629,20 @@ impl<M: Behavior> StateMachine<M> {
         // a dropped future leaves the machine poisoned.
         let mut leaf = None;
         let mut guard = Unfinished::new(&mut self.machine);
-        let result = match driver::initialize(
-            &mut *guard,
-            &mut leaf,
-            &mut self.history,
-            None,
-            context,
-        )
-        .await
-        {
-            Ok(conclusion) => {
-                driver::settle(
-                    &mut *guard,
-                    &mut leaf,
-                    &mut self.history,
-                    conclusion,
-                    context,
-                )
-                .await
-            }
-            Err(interruption) => Err(interruption),
-        };
+        let result =
+            match driver::initialize(&mut *guard, &mut leaf, &mut self.history, context).await {
+                Ok(conclusion) => {
+                    driver::settle(
+                        &mut *guard,
+                        &mut leaf,
+                        &mut self.history,
+                        conclusion,
+                        context,
+                    )
+                    .await
+                }
+                Err(interruption) => Err(interruption),
+            };
 
         guard.finish();
 
