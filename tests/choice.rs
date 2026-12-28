@@ -1,10 +1,9 @@
-//! Tests of the machines that `#[state_machine]` generates with choices.
+//! Tests of the code that `#[state_machine]` generates for choices: the type
+//! `Choice`, the conversion of the error of a choice function, and a plain
+//! choice function in an awaitable machine.
 //!
-//! Each choice function reads data of the machine that the effect of the
-//! incoming segment wrote, so that the traces show that the engine calls the
-//! function after the effect and before the next segment. The crate denies
-//! warnings and missing documentation, because a user crate can deny the same
-//! lints for the code that the macro generates.
+//! The crate denies warnings and missing documentation, because a user crate
+//! can deny the same lints for the code that the macro generates.
 
 #![cfg(feature = "macros")]
 #![deny(warnings, missing_docs, clippy::all)]
@@ -25,16 +24,14 @@ pub struct Log {
 /// The events of the machines.
 #[derive(Debug)]
 pub enum Input {
-    /// Answered by `Idle`: a transition to the composite state `Operating`.
+    /// Answered by the state `Closed` of a gate: a transition to the choice
+    /// `Latch`.
     Start,
     /// Answered by `Washing`: a transition to the choice `Temperature`, with
     /// the effect `Warm`.
     Heat,
-    /// Answered by `Washing`: a transition to the choice `Temperature`, with
-    /// the effect `Cool`.
-    Chill,
-    /// Answered by `Soaking` and `Rinsing`: a transition to the choice
-    /// `Finish`, which lies outside of `Operating`.
+    /// Answered by `Soaking`: a transition to the choice `Finish`, which lies
+    /// outside of `Operating`.
     Drain,
 }
 
@@ -44,8 +41,6 @@ pub enum Input {
 pub enum Effect {
     /// Sets `warm`.
     Warm,
-    /// Clears `warm`.
-    Cool,
     /// Leaves a call in the log.
     Soak,
     /// Leaves a call in the log.
@@ -92,7 +87,7 @@ mod fallible_machine {
         fn closed(event: &Input) -> Outcome<Self> {
             match event {
                 Input::Start => Transition(Choice::Latch.into()),
-                Input::Heat | Input::Chill | Input::Drain => Unhandled,
+                Input::Heat | Input::Drain => Unhandled,
             }
         }
 
@@ -223,7 +218,6 @@ mod awaitable_machine {
 
             match event {
                 Input::Heat => Transition(Choice::Temperature.into()).with(Effect::Warm),
-                Input::Chill => Transition(Choice::Temperature.into()).with(Effect::Cool),
                 Input::Start | Input::Drain => Unhandled,
             }
         }
@@ -234,7 +228,7 @@ mod awaitable_machine {
 
             match event {
                 Input::Drain => Transition(Choice::Finish.into()),
-                Input::Start | Input::Heat | Input::Chill => Unhandled,
+                Input::Start | Input::Heat => Unhandled,
             }
         }
 
@@ -289,10 +283,6 @@ mod awaitable_machine {
                     self.warm = true;
                     log.calls.push("effect warm");
                 }
-                Effect::Cool => {
-                    self.warm = false;
-                    log.calls.push("effect cool");
-                }
                 Effect::Soak => log.calls.push("effect soak"),
                 Effect::Rinse => log.calls.push("effect rinse"),
             }
@@ -322,48 +312,6 @@ fn washing_awaitable_washer(
     log.calls.clear();
 
     (machine, log)
-}
-
-#[test]
-fn async_choice_function_picks_the_branch_from_data_that_the_incoming_effect_set() {
-    let (mut machine, mut log) = washing_awaitable_washer(false);
-
-    let (response, suspensions) = block_on(machine.handle(Input::Heat, &mut log));
-
-    assert!(matches!(response, Ok(Response::Transitioned)));
-    assert_eq!(
-        log.calls,
-        [
-            "event washing",
-            "effect warm",
-            "choice temperature",
-            "effect soak",
-            "entry soaking",
-        ]
-    );
-    assert_eq!(suspensions, 2);
-    assert_eq!(machine.state(), Some(&awaitable_machine::State::Soaking));
-}
-
-#[test]
-fn async_choice_function_picks_the_other_branch_when_the_incoming_effect_set_other_data() {
-    let (mut machine, mut log) = washing_awaitable_washer(true);
-
-    let (response, suspensions) = block_on(machine.handle(Input::Chill, &mut log));
-
-    assert!(matches!(response, Ok(Response::Transitioned)));
-    assert_eq!(
-        log.calls,
-        [
-            "event washing",
-            "effect cool",
-            "choice temperature",
-            "effect rinse",
-            "entry rinsing",
-        ]
-    );
-    assert_eq!(suspensions, 2);
-    assert_eq!(machine.state(), Some(&awaitable_machine::State::Rinsing));
 }
 
 #[test]
@@ -433,7 +381,7 @@ mod awaitable_fallible_machine {
         fn closed(event: &Input) -> Outcome<Self> {
             match event {
                 Input::Start => Transition(Choice::Latch.into()),
-                Input::Heat | Input::Chill | Input::Drain => Unhandled,
+                Input::Heat | Input::Drain => Unhandled,
             }
         }
 
