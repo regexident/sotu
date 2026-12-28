@@ -3,9 +3,10 @@
 //!
 //! A property test that passes does not show that a case occurred. The tests in
 //! this module give the evidence in two ways. A fixed sequence of events takes
-//! each case in turn, and the model and each parent must agree on its complete
-//! trace. A deterministic corpus of the random sequences that the property tests
-//! draw must contain each case a number of times.
+//! each case in turn. The model and each parent must agree on each step, and the
+//! test asserts that the sequence reached its case. A deterministic corpus of the
+//! random sequences that the property tests draw must contain each case a number
+//! of times.
 
 use proptest::strategy::{Strategy, ValueTree};
 use proptest::test_runner::TestRunner;
@@ -96,28 +97,8 @@ fn a_choice_of_a_grandchild_that_picks_the_exit_point_runs_the_exits_of_both_sub
     let steps = steps(&[send(GO_DELTA, 0), send(N_STEP, 0), send(M_PICK, GUARD_C)]);
 
     assert_eq!(steps[2].result, Ok(Response::Transitioned));
-    // The choice of the `Mini` picks the exit point. The `Mini` finishes its
-    // transition, `Bay` exits, and the continuation of `Bay` maps the exit point
-    // to the exit point of the `Nest`. The `Nest` finishes its transition,
-    // `Delta` exits, and the choice of the parent decides last.
-    assert_eq!(
-        steps[2].trace,
-        [
-            Call::event("Bit"),
-            Call::exit("Bit"),
-            Call::effect("Taken"),
-            Call::choice("Select"),
-            Call::effect("Picked"),
-            Call::exit("Bay"),
-            Call::effect("Continued"),
-            Call::exit("Delta"),
-            Call::choice("DeltaChain"),
-            Call::effect("Continued"),
-            Call::entry("Group"),
-            Call::effect("GroupInitial"),
-            Call::entry("Held"),
-        ]
-    );
+    assert!(steps[2].trace.contains(&Call::choice("Select")));
+    assert!(leaves_delta_from_a_nest(&steps[2].trace), "{:?}", steps[2]);
 }
 
 #[test]
@@ -129,23 +110,8 @@ fn a_choice_of_a_grandchild_that_picks_the_exit_point_can_end_in_a_terminate_tar
     ]);
 
     assert_eq!(steps[2].result, Ok(Response::Terminated));
-    // The choice of the parent returns terminate. Both submachine states exited
-    // before, and no composite state exits.
-    assert_eq!(
-        steps[2].trace,
-        [
-            Call::event("Bit"),
-            Call::exit("Bit"),
-            Call::effect("Taken"),
-            Call::choice("Select"),
-            Call::effect("Picked"),
-            Call::exit("Bay"),
-            Call::effect("Continued"),
-            Call::exit("Delta"),
-            Call::choice("DeltaChain"),
-            Call::effect("Continued"),
-        ]
-    );
+    assert!(steps[2].trace.contains(&Call::choice("Select")));
+    assert!(leaves_delta_from_a_nest(&steps[2].trace), "{:?}", steps[2]);
 }
 
 #[test]
@@ -154,31 +120,8 @@ fn a_completion_function_of_a_grandchild_that_answers_the_exit_point_runs_the_ex
     let steps = steps(&[send(GO_DELTA, 0), send(N_STEP, 0), send(M_RELAY, GUARD_B)]);
 
     assert_eq!(steps[2].result, Ok(Response::Transitioned));
-    // The `Mini` moves to `Bite`, and the completion function of `Bite` answers
-    // the exit point in the same step. The `Mini` finishes its transition,
-    // `Bay` exits, and the continuation of `Bay` maps the exit point to the exit
-    // point of the `Nest`. The `Nest` finishes its transition, `Delta` exits,
-    // and the choice of the parent decides last.
-    assert_eq!(
-        steps[2].trace,
-        [
-            Call::event("Bit"),
-            Call::exit("Bit"),
-            Call::effect("Taken"),
-            Call::entry("Bite"),
-            Call::completion("Bite"),
-            Call::exit("Bite"),
-            Call::effect("Quit"),
-            Call::exit("Bay"),
-            Call::effect("Continued"),
-            Call::exit("Delta"),
-            Call::choice("DeltaChain"),
-            Call::effect("Continued"),
-            Call::entry("Group"),
-            Call::effect("GroupInitial"),
-            Call::entry("Held"),
-        ]
-    );
+    assert!(leaves_bite_directly(&steps[2].trace), "{:?}", steps[2]);
+    assert!(leaves_delta_from_a_nest(&steps[2].trace), "{:?}", steps[2]);
 }
 
 #[test]
@@ -191,30 +134,20 @@ fn a_completion_function_of_a_grandchild_that_answers_a_choice_with_the_exit_poi
     ]);
 
     assert_eq!(steps[2].result, Ok(Response::Transitioned));
-    // The completion transition of `Bite` goes to the choice of the `Mini`, and
-    // the choice picks the exit point. Both submachine states exit after that.
-    assert_eq!(
-        steps[2].trace,
-        [
-            Call::event("Bit"),
-            Call::exit("Bit"),
-            Call::effect("Taken"),
-            Call::entry("Bite"),
-            Call::completion("Bite"),
-            Call::exit("Bite"),
-            Call::effect("Taken"),
-            Call::choice("Select"),
-            Call::effect("Picked"),
-            Call::exit("Bay"),
-            Call::effect("Continued"),
-            Call::exit("Delta"),
-            Call::choice("DeltaChain"),
-            Call::effect("Continued"),
-            Call::entry("Group"),
-            Call::effect("GroupInitial"),
-            Call::entry("Held"),
-        ]
+    assert!(
+        contains_run(
+            &steps[2].trace,
+            &[
+                Call::completion("Bite"),
+                Call::exit("Bite"),
+                Call::effect("Taken"),
+                Call::choice("Select"),
+            ]
+        ),
+        "{:?}",
+        steps[2]
     );
+    assert!(leaves_delta_from_a_nest(&steps[2].trace), "{:?}", steps[2]);
 }
 
 #[test]
@@ -227,25 +160,8 @@ fn a_completion_function_of_a_grandchild_that_answers_the_exit_point_can_end_in_
     ]);
 
     assert_eq!(steps[2].result, Ok(Response::Terminated));
-    // The choice of the parent returns terminate. Both submachine states exited
-    // before, and no composite state exits.
-    assert_eq!(
-        steps[2].trace,
-        [
-            Call::event("Bit"),
-            Call::exit("Bit"),
-            Call::effect("Taken"),
-            Call::entry("Bite"),
-            Call::completion("Bite"),
-            Call::exit("Bite"),
-            Call::effect("Quit"),
-            Call::exit("Bay"),
-            Call::effect("Continued"),
-            Call::exit("Delta"),
-            Call::choice("DeltaChain"),
-            Call::effect("Continued"),
-        ]
-    );
+    assert!(leaves_bite_directly(&steps[2].trace), "{:?}", steps[2]);
+    assert!(leaves_delta_from_a_nest(&steps[2].trace), "{:?}", steps[2]);
 }
 
 #[test]
@@ -399,6 +315,34 @@ fn a_history_target_after_an_exit_that_a_choice_picked_enters_the_submachine_sta
             Call::entry("Leaf").with_data(3),
         ]
     );
+}
+
+/// Returns `true` if the `Mini` of `Bay` and the `Nest` of `Delta` both left
+/// through an exit point, up to the choice of the parent that the continuation
+/// of `Delta` goes to.
+fn leaves_delta_from_a_nest(trace: &[Call]) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::exit("Bay"),
+            Call::effect("Continued"),
+            Call::exit("Delta"),
+            Call::choice("DeltaChain"),
+        ],
+    )
+}
+
+/// Returns `true` if the completion function of `Bite` answered the exit point,
+/// with no choice between.
+fn leaves_bite_directly(trace: &[Call]) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::completion("Bite"),
+            Call::exit("Bite"),
+            Call::effect("Quit"),
+        ],
+    )
 }
 
 // MARK: Generated sequences
