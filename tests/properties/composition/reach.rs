@@ -14,12 +14,13 @@ use proptest_state_machine::{ReferenceStateMachine, StateMachineTest};
 
 use super::description::description;
 use super::{
-    AwaitableGenerated, AwaitableGeneratedRecovering, G_BAIL, G_PICK, G_QUIT, GO_ALPHA, GO_DELTA,
-    Generated, GeneratedRecovering, M_PICK, M_RELAY, N_STEP, RECALL,
+    AwaitableGenerated, AwaitableGeneratedRecovering, G_BAIL, G_FINISH, G_PICK, G_QUIT, G_STEP,
+    GO_ALPHA, GO_DELTA, GO_EPSILON, GO_ZETA, Generated, GeneratedRecovering, HOME, M_NEXT, M_PICK,
+    M_RELAY, N_STEP, RECALL, REOPEN,
 };
 use crate::awaitable::AwaitableSubject;
 use crate::drive::Drive;
-use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input};
+use crate::harness::{FAIL_EXIT, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input};
 use crate::model::{Call, Description, Destination, Event, Failure, Response, Step};
 use crate::reference::{Expected, Last, Move, Reference};
 use crate::subject::{Fixture, Run, Subject};
@@ -317,6 +318,155 @@ fn a_history_target_after_an_exit_that_a_choice_picked_enters_the_submachine_sta
     );
 }
 
+/// Returns the calls of the step that goes from `Idle` to the history of
+/// `Depot`, up to the calls that restore the record of the submachine state.
+fn reopening() -> Vec<Call> {
+    vec![
+        Call::event("Idle"),
+        Call::exit("Idle"),
+        Call::effect("Taken"),
+        Call::entry("Depot"),
+    ]
+}
+
+/// Returns the calls of `reopening` followed by `restored`.
+fn reopened(restored: &[Call]) -> Vec<Call> {
+    let mut calls = reopening();
+
+    calls.extend_from_slice(restored);
+
+    calls
+}
+
+#[test]
+fn a_deep_history_restores_the_child_at_the_leaf_that_it_had_when_the_parent_exited_it() {
+    let steps = steps(&[
+        send(GO_EPSILON, 0),
+        send(G_STEP, 0),
+        send(G_STEP, GUARD_B),
+        send(HOME, 0),
+        send(REOPEN, 0),
+    ]);
+
+    // The exit of `Epsilon` keeps the data of the leaf, so the data does not
+    // drop.
+    assert!(!steps[3].trace.contains(&Call::dropped("Leaf", GUARD_B)));
+    assert!(restores_leaf(&steps[4].trace, GUARD_B), "{:?}", steps[4]);
+}
+
+#[test]
+fn a_deep_history_restores_the_records_of_two_nested_submachine_states() {
+    let steps = steps(&[
+        send(GO_ZETA, 0),
+        send(N_STEP, 0),
+        send(M_NEXT, 0),
+        send(HOME, 0),
+        send(REOPEN, 0),
+    ]);
+
+    assert_eq!(
+        steps[4].trace,
+        reopened(&[Call::entry("Zeta"), Call::entry("Bay"), Call::entry("Byte")])
+    );
+}
+
+#[test]
+fn a_record_that_is_a_final_state_in_the_top_region_of_the_child_restores_by_default() {
+    let steps = steps(&[
+        send(GO_EPSILON, 0),
+        send(G_FINISH, 0),
+        send(HOME, 0),
+        send(REOPEN, 0),
+    ]);
+
+    assert!(enters_epsilon_by_default(&steps[3].trace), "{:?}", steps[3]);
+}
+
+#[test]
+fn a_record_that_is_a_final_state_in_a_composite_state_restores_that_composite_state_by_default() {
+    let steps = steps(&[
+        send(GO_EPSILON, 0),
+        send(G_STEP, 0),
+        send(G_FINISH, 0),
+        send(HOME, 0),
+        send(REOPEN, 0),
+    ]);
+
+    // The initial transition of the child does not run, because `Region` is on
+    // the way to the record.
+    assert!(restores_a_final_record(&steps[4].trace), "{:?}", steps[4]);
+}
+
+#[test]
+fn a_record_that_is_a_final_state_of_a_grandchild_restores_the_grandchild_by_default() {
+    let steps = steps(&[
+        send(GO_ZETA, 0),
+        send(N_STEP, 0),
+        send(M_NEXT, 0),
+        send(M_NEXT, 0),
+        send(HOME, 0),
+        send(REOPEN, 0),
+    ]);
+
+    assert_eq!(
+        steps[5].trace,
+        reopened(&[
+            Call::entry("Zeta"),
+            Call::entry("Bay"),
+            Call::effect("MiniStart"),
+            Call::entry("Bit"),
+        ])
+    );
+}
+
+#[test]
+fn a_shallow_history_enters_alpha_by_default_and_drops_its_record() {
+    let steps = steps(&[
+        send(GO_ALPHA, 0),
+        send(G_STEP, 0),
+        send(G_STEP, GUARD_B),
+        send(HOME, 0),
+        send(RECALL, 0),
+    ]);
+
+    let mut expected = alpha_by_default();
+    let after_alpha = expected
+        .iter()
+        .position(|call| *call == Call::entry("Alpha"))
+        .map(|position| position + 1)
+        .unwrap_or_else(|| panic!("the step enters `Alpha`"));
+
+    expected.insert(after_alpha, Call::dropped("Leaf", GUARD_B));
+
+    assert_eq!(steps[4].trace, expected);
+}
+
+#[test]
+fn a_record_that_a_recovery_discarded_restores_by_default() {
+    let moves = [
+        send(GO_EPSILON, 0),
+        send(G_STEP, 0),
+        send(HOME, 0),
+        send(GO_EPSILON, 0),
+        send(HOME, FAIL_EXIT),
+        send(REOPEN, 0),
+    ];
+    let steps = replay::<Subject<GeneratedRecovering>>(&moves);
+
+    assert_eq!(
+        replay::<AwaitableSubject<AwaitableGeneratedRecovering>>(&moves),
+        steps
+    );
+    assert_eq!(
+        steps[4].result,
+        Err(Failure::Execution {
+            error: Call::exit("Leaf").with_data(3),
+            recovered: true,
+        })
+    );
+    assert!(enters_epsilon_by_default(&steps[5].trace), "{:?}", steps[5]);
+}
+
 /// Returns `true` if the `Mini` of `Bay` and the `Nest` of `Delta` both left
 /// through an exit point, up to the choice of the parent that the continuation
 /// of `Delta` goes to.
@@ -345,6 +495,32 @@ fn leaves_bite_directly(trace: &[Call]) -> bool {
     )
 }
 
+/// Returns `true` if `trace` restores `Epsilon` with a child that has `Leaf`
+/// with `value` as its record.
+fn restores_leaf(trace: &[Call], value: u32) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::entry("Epsilon"),
+            Call::entry("Region"),
+            Call::entry("Leaf").with_data(value),
+        ],
+    )
+}
+
+/// Returns `true` if `trace` enters `Epsilon` and runs the initial transition of
+/// its child.
+fn enters_epsilon_by_default(trace: &[Call]) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::entry("Epsilon"),
+            Call::effect("GadgetStart"),
+            Call::entry("Region"),
+        ],
+    )
+}
+
 // MARK: Generated sequences
 
 /// The number of random sequences of the corpus. The runner is deterministic,
@@ -361,6 +537,57 @@ struct Reached {
     completion_exit_nested: usize,
     completion_exit_direct: usize,
     history_restored: usize,
+    restored_leaf: usize,
+    restored_nested: usize,
+    restored_final: usize,
+}
+
+/// Returns `true` if `trace` restores a child of `Epsilon` at a leaf that its
+/// default entry does not give. The default entry runs the effect
+/// `GadgetStart` between `Epsilon` and `Region`, so each of these runs shows a
+/// restore.
+fn restores_a_leaf(trace: &[Call]) -> bool {
+    let epsilon = Call::entry("Epsilon");
+    let region = Call::entry("Region");
+
+    contains_run(trace, &[epsilon, region, Call::entry("Side")])
+        || contains_run(trace, &[epsilon, Call::entry("Rest")])
+        || trace.windows(3).any(|window| {
+            window[0] == epsilon
+                && window[1] == region
+                && window[2].name == "Leaf"
+                && window[2].data != Some(3)
+        })
+}
+
+/// Returns `true` if `trace` restores a `Nest` and then its `Mini` at a leaf.
+fn restores_nested(trace: &[Call]) -> bool {
+    ["Bit", "Byte", "Bite"].into_iter().any(|leaf| {
+        contains_run(
+            trace,
+            &[Call::entry("Zeta"), Call::entry("Bay"), Call::entry(leaf)],
+        )
+    })
+}
+
+/// Returns `true` if `trace` restores a child whose record is a final state
+/// below the top region, or a grandchild whose record is a final state.
+fn restores_a_final_record(trace: &[Call]) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::entry("Epsilon"),
+            Call::entry("Region"),
+            Call::effect("RegionInitial"),
+        ],
+    ) || contains_run(
+        trace,
+        &[
+            Call::entry("Zeta"),
+            Call::entry("Bay"),
+            Call::effect("MiniStart"),
+        ],
+    )
 }
 
 /// Returns the position of `call` in `trace`.
@@ -473,6 +700,18 @@ impl Reached {
             {
                 self.history_restored += 1;
             }
+
+            if restores_a_leaf(trace) {
+                self.restored_leaf += 1;
+            }
+
+            if restores_nested(trace) {
+                self.restored_nested += 1;
+            }
+
+            if restores_a_final_record(trace) {
+                self.restored_final += 1;
+            }
         }
     }
 }
@@ -499,4 +738,7 @@ fn the_random_sequences_of_the_property_tests_reach_each_exit_case() {
     assert!(reached.completion_exit_nested >= 5, "{reached:?}");
     assert!(reached.completion_exit_direct >= 5, "{reached:?}");
     assert!(reached.history_restored >= 5, "{reached:?}");
+    assert!(reached.restored_leaf >= 5, "{reached:?}");
+    assert!(reached.restored_nested >= 5, "{reached:?}");
+    assert!(reached.restored_final >= 5, "{reached:?}");
 }
