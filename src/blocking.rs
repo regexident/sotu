@@ -341,10 +341,12 @@
 //! and the module [`submachine`](crate::submachine) describes the results.
 //!
 //! A target that names a submachine state enters the child by default, also if
-//! a history restores the state. A target that
+//! a shallow history restores the state. A deep history that restores the state
+//! enters the child at its record, which is the leaf that the child had when
+//! the parent exited it. A target that
 //! [`Target::submachine`](crate::Target::submachine) made enters the child by
-//! default or through an entry point of the child. The engine gives both to
-//! [`Behavior::submachine_enter`], as the two cases of
+//! default or through an entry point of the child. The engine gives each of
+//! these to [`Behavior::submachine_enter`], as a case of
 //! [`Entrance`](crate::submachine::Entrance). A machine that has
 //! no submachine state does not implement this function. A debug build asserts
 //! if such a machine has a target of this kind. A release build ends the
