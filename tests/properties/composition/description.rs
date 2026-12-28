@@ -6,6 +6,7 @@ use super::{
     N_BACK, N_NOTE, N_QUIT, N_STEP, PING, RECALL, SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA,
     VIA_GAMMA, gadget_kinds, mini_kinds, nest_kinds,
 };
+use crate::answers::{go, go_plain, recall, with_bit};
 use crate::harness::{GUARD_A, GUARD_B, GUARD_C, GUARD_D};
 use crate::model::{
     Answer, Branch, Condition, Data, Description, HistoryKind, Name, Reply, Rule, Target, Vertex,
@@ -15,23 +16,6 @@ use crate::model::{
 /// effect `effect`.
 fn leave(exit_point: Name, effect: Name) -> Answer {
     Answer::Transition(Target::exit(exit_point).with_effect(effect))
-}
-
-/// Returns the condition that holds if the event has the guard bit `bit`.
-fn with_bit(bit: u32) -> Condition {
-    Condition::ANY.with_bits_set(bit)
-}
-
-fn go(name: &'static str, effect: &'static str) -> Answer {
-    Answer::Transition(Target::vertex(name).with_effect(effect))
-}
-
-fn go_plain(name: &'static str) -> Answer {
-    Answer::Transition(Target::vertex(name))
-}
-
-fn recall(name: &'static str) -> Answer {
-    Answer::Transition(Target::history(name).with_effect("Taken"))
 }
 
 fn stop() -> Answer {
