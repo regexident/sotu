@@ -78,10 +78,16 @@ fn state_attributes(file: &File) -> (Vec<String>, String) {
 }
 
 #[test]
-fn state_type_is_public_without_derives_by_default() {
-    let file = generate_source("impl Lamp { #[state] fn off() {} }");
+fn state_type_is_public_without_derives_by_default_or_with_an_empty_derive_list() {
+    for attribute in ["", "derive()"] {
+        let file = generate_with(attribute, "impl Lamp { #[state] fn off() {} }");
 
-    assert_eq!(state_attributes(&file), (vec![], "pub".to_owned()));
+        assert_eq!(
+            state_attributes(&file),
+            (vec![], "pub".to_owned()),
+            "{attribute}"
+        );
+    }
 }
 
 #[test]
@@ -98,13 +104,6 @@ fn state_type_has_the_visibility_and_the_derives_of_the_keys_in_their_order() {
             "pub (crate)".to_owned()
         )
     );
-}
-
-#[test]
-fn state_type_with_an_empty_derive_list_has_no_derive_attribute() {
-    let file = generate_with("derive()", "impl Lamp { #[state] fn off() {} }");
-
-    assert_eq!(state_attributes(&file), (vec![], "pub".to_owned()));
 }
 
 #[test]
