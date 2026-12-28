@@ -211,7 +211,9 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// the direct substate that contains the leaf. If this substate is a composite
 /// state, the machine enters it by default. Deep history restores the leaf and
 /// enters each composite state on the way to it without its initial
-/// transition.
+/// transition. If the leaf is a submachine state, deep history also restores
+/// the child of the state at the leaf that the child had when the machine
+/// exited the state. Shallow history enters the child by default.
 ///
 /// The machine enters the default history target of the composite state in
 /// two cases. The first case is that no step made a copy. The second case is
@@ -310,6 +312,11 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// `State::loading_via(child::Entry::Ajar)`. The machine runs the
 /// entry behavior of the submachine state first. Then it runs the entry point
 /// function of the child and the transition that the function returns.
+///
+/// When the machine exits the submachine state, the field keeps the leaf of the
+/// child, with its data, as a record. A deep history that restores the state
+/// enters the child at this leaf. Each other entry of the state drops the
+/// record.
 ///
 /// The field holds the history of the child. It lasts as long as the parent
 /// lives, until `init`, `try_init`, `reset` or `try_reset` of the parent
