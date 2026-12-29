@@ -11,6 +11,7 @@
 //! reaches them from outside the crate.
 
 use super::{Region, common_region, local_boundary, vertex_region};
+use crate::submachine::Entrance;
 use crate::target::Vertex;
 use crate::{CompositeNode, Failed, Machine, Outcome, StateKind, StateNode, Target, Termination};
 
@@ -207,6 +208,21 @@ pub enum Resumption<M: Machine> {
     /// The segment ends at this submachine state, and the child of the state
     /// enters at its record.
     Child(M::State),
+}
+
+/// Where the walk of a segment ends.
+pub(crate) enum WalkEnd<M: Machine> {
+    /// The segment ends at this simple or final state.
+    State(M::State),
+
+    /// The segment ends at a submachine state.
+    Submachine(Entrance<M>),
+
+    /// The segment leaves the machine through this exit point.
+    Exit(M::ExitPoint),
+
+    /// The segment ends at the terminate pseudostate.
+    Terminate,
 }
 
 // The order of the variants changes the size of the generated code. After a
