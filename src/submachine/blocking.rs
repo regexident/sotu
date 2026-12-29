@@ -19,7 +19,7 @@
 //! the child reached and returns the target of the parent that continues it.
 
 use crate::blocking::{Behavior, driver};
-use crate::planner::{Conclusion, Stepped, completed as completed_leaf};
+use crate::planner::completed as completed_leaf;
 use crate::submachine::{
     DispatchFailure, Dispatched, EnterFailure, Entered, Start, child_resumption, report,
 };
@@ -223,35 +223,16 @@ where
         Err(event) => return Ok(Dispatched::Unhandled(event)),
     };
 
+    let field = B::submachine_mut(parent);
     let Submachine {
         machine,
         leaf,
         history,
         ..
-    } = B::submachine_mut(parent);
+    } = &mut *field;
     let stepped = driver::step(machine, leaf, history, event, B::context(context));
 
-    // The child ran the whole transition, so it has no configuration. The
-    // continuation maps the exit point, and the parent runs the rest.
-    if let Ok(Stepped::Concluded(Conclusion::Exited(exit_point))) = stepped {
-        return Ok(Dispatched::Exited {
-            target: B::exit_point(exit_point),
-        });
-    }
-
-    let reported = report::dispatched::<P, B::Child>(stepped, embed::<B, P>);
-
-    // A child that ended or failed without a recovery keeps no configuration,
-    // and no behavior runs for what it leaves.
-    if matches!(
-        reported,
-        Ok(Dispatched::Terminated)
-            | Err(DispatchFailure::Execution(_) | DispatchFailure::Terminated(_))
-    ) {
-        B::submachine_mut(parent).discard();
-    }
-
-    reported
+    report::dispatched(field, stepped, B::exit_point, embed::<B, P>)
 }
 
 // uml[impl sm.sub.entry-via-initial]
@@ -406,29 +387,19 @@ where
         leaf,
         history: child_history,
         ..
-    } = field;
+    } = &mut *field;
     let child_context = B::context(context);
 
     let result = driver::enter_resumption(child, leaf, child_history, resumption, child_context)
         .and_then(|conclusion| {
             driver::settle(child, leaf, child_history, conclusion, child_context)
         });
-    let entered = report::entered::<P, B::Child>(result, leaf.is_some(), state, B::exit_point);
 
-    // A child that did not settle keeps no configuration.
-    if matches!(
-        entered,
-        Ok(Entered::Terminated) | Err(EnterFailure::Execution(_))
-    ) {
-        B::submachine_mut(parent).discard();
-    }
-
-    entered
+    report::entered(field, result, state, B::exit_point)
 }
 
 // uml[impl sm.sub.submachine-exit]
 // uml[impl sm.entry.exit-point-exit-behavior]
-// sotu[impl submachine.record]
 /// Exits the child of a submachine state.
 ///
 /// The function exits the active states of the child, innermost first. It then
@@ -457,21 +428,14 @@ where
 
     // A record is a leaf that is not active, so the child has nothing to exit.
     if !field.is_recorded() {
-        match driver::exit_all(
+        let exited = driver::exit_all(
             &mut field.machine,
             &mut field.leaf,
             &mut field.history,
             B::context(context),
-        ) {
-            Ok(exited) => field.record(exited),
-            Err(error) => {
-                // A child that fails to exit does not stay in the field, so
-                // that its state-local data drops before the parent recovers.
-                field.discard();
+        );
 
-                return Err(error.into());
-            }
-        }
+        report::exited(field, exited)?;
     }
 
     B::exit(parent, context)
