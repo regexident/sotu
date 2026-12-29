@@ -269,11 +269,11 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 ///   child. A blocking parent with an awaitable child is a compile-time error
 ///   at this value. A child that has exit points needs the key `exit_point`,
 ///   or the compiler reports an error at this value. The error type of the
-///   child converts into the error type of the parent with `From`. The event
-///   type of the parent carries each event type of the child. The `Event`
-///   derive of the child does this for a parent enum that has a variant, and a
-///   `Carries` impl, for each of these types. The compiler reports a parent
-///   that does not meet one of these rules at this value.
+///   child converts into the error type of the parent with `From`. Without the
+///   key `events`, the event type of the parent carries each event type of the
+///   child. The `Event` derive of the child does this for a parent enum that has
+///   a variant, and a `Carries` impl, for each of these types. The compiler
+///   reports a parent that does not meet one of these rules at this value.
 /// - `field = name`: the field of the machine that holds the child. It has the
 ///   type `Submachine<Type>`, where `Type` is the value of `machine`. Each
 ///   submachine state names its own field, also if two states have the same
@@ -286,6 +286,13 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 ///   and the exit behavior runs after the child ended.
 /// - `completion = function`: the completion function of the state. The machine
 ///   calls it when the child reaches a final state in its top region.
+/// - `events = Type`: the event map of the state, a type that implements
+///   `EventMap<ParentEvent, ChildEvent>`. Use it if the events of the child do
+///   not have the form that the events of the parent carry. The child receives
+///   only the events that the map projects. The handler of the submachine state
+///   receives each other event. Without the key, the map is `Probe`, which uses
+///   the `SubEvent` implementation of the child. The compiler reports a type of
+///   another shape at this value.
 /// - `exit_point = function`: the continuation of the state. The machine calls
 ///   it when a transition of the child goes to an exit point of the child. The
 ///   function has the form `fn(ExitPoint) -> Target<Self>`. It takes the exit
@@ -330,7 +337,7 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// into the error of the parent. The innermost machine that selected the
 /// failing transition and has a recovery function recovers.
 ///
-/// The keys `events` and `context` are not available.
+/// The key `context` is not available.
 ///
 /// The attribute has meaning only in an `impl` block that has
 /// [`state_machine`]. That attribute reads and removes it. If the block has no

@@ -3,9 +3,10 @@
 //! A submachine state runs a child machine. The key `machine` names the type of
 //! the child, and the key `field` names the field of the parent that holds the
 //! child. The parent owns one child for each submachine state, so that two
-//! submachine states of one child type use two fields. The key `exit_point`
-//! names the function that maps an exit point of the child to a target of the
-//! parent.
+//! submachine states of one child type use two fields. The key `events` names
+//! the type that converts the events between the parent and the child. The key
+//! `exit_point` names the function that maps an exit point of the child to a
+//! target of the parent.
 
 use syn::{Error, Ident, Type};
 
@@ -19,6 +20,9 @@ pub(crate) struct Submachine {
 
     /// The field of the machine that holds the child.
     pub(crate) field: Ident,
+
+    /// The type of the event map, or `None` if the state has no key `events`.
+    pub(crate) events: Option<Type>,
 
     /// The continuation of the state, or `None` if the state has no key
     /// `exit_point`.
@@ -72,6 +76,7 @@ pub(super) fn child_of(
     Some(Submachine {
         machine: attribute.machine.clone()?,
         field: attribute.field.clone()?,
+        events: attribute.events.clone(),
         continuation: None,
     })
 }

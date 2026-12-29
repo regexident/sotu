@@ -118,8 +118,8 @@ enum EntryPointSetting {}
 const ENTRY_POINT_KEYS: &[Key<EntryPointSetting>] = &[];
 
 /// The value of a key of `#[state(...)]`, `#[composite_state(...)]` or
-/// `#[submachine_state(...)]`. Each key but `initial`, `history`, `machine` and
-/// `field` names a function of the block.
+/// `#[submachine_state(...)]`. Each key but `initial`, `history`, `machine`,
+/// `field` and `events` names a function of the block.
 enum NodeSetting {
     Parent(Ident),
     Entry(Ident),
@@ -134,6 +134,9 @@ enum NodeSetting {
     Machine(Box<Type>),
     /// The field of the parent that holds the child machine.
     Field(Ident),
+    /// The type of the event map of a submachine state, boxed like the type of
+    /// the child.
+    Events(Box<Type>),
     /// The function that continues the parent when the child leaves through
     /// an exit point.
     ExitPoint(Ident),
@@ -161,8 +164,9 @@ pub(crate) struct History {
 /// The keys that `#[state(...)]` accepts.
 const STATE_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY, ENTRY_KEY, EXIT_KEY, COMPLETION_KEY];
 
-/// The keys that `#[submachine_state(...)]` accepts. The keys `machine` and
-/// `field` and `exit_point` are the ones that only a submachine state has.
+/// The keys that `#[submachine_state(...)]` accepts. The keys `machine`,
+/// `field`, `events` and `exit_point` are the ones that only a submachine
+/// state has.
 const SUBMACHINE_KEYS: &[Key<NodeSetting>] = &[
     PARENT_KEY,
     ENTRY_KEY,
@@ -175,6 +179,10 @@ const SUBMACHINE_KEYS: &[Key<NodeSetting>] = &[
     Key {
         name: "field",
         parse: |input| Ok(NodeSetting::Field(equals_then(input)?)),
+    },
+    Key {
+        name: "events",
+        parse: |input| Ok(NodeSetting::Events(Box::new(equals_then(input)?))),
     },
     Key {
         name: "exit_point",
@@ -591,6 +599,9 @@ pub(crate) struct SubmachineAttribute {
     /// The value of the key `field`, if the attribute has a valid one.
     pub(crate) field: Option<Ident>,
 
+    /// The value of the key `events`, if the attribute has a valid one.
+    pub(crate) events: Option<Type>,
+
     /// The value of the key `exit_point`, if the attribute has a valid one.
     pub(crate) exit_point: Option<Ident>,
 
@@ -699,6 +710,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
                     keys: read.keys,
                     machine: read.machine,
                     field: read.field,
+                    events: read.events,
                     exit_point: read.exit_point,
                     machine_malformed: read.machine_malformed,
                     field_malformed: read.field_malformed,
@@ -780,6 +792,10 @@ struct NodeRead {
     /// accepts the key.
     field: Option<Ident>,
 
+    /// The value of the key `events`. Only the table of a submachine state
+    /// accepts the key.
+    events: Option<Type>,
+
     /// The value of the key `exit_point`. Only the table of a submachine state
     /// accepts the key.
     exit_point: Option<Ident>,
@@ -806,6 +822,7 @@ fn read_node_keys(
         history: None,
         machine: None,
         field: None,
+        events: None,
         exit_point: None,
         machine_malformed: false,
         field_malformed: false,
@@ -829,6 +846,7 @@ fn read_node_keys(
             NodeSetting::History(history) => read.history = Some(*history),
             NodeSetting::Machine(machine) => read.machine = Some(*machine),
             NodeSetting::Field(field) => read.field = Some(field),
+            NodeSetting::Events(events) => read.events = Some(*events),
             NodeSetting::ExitPoint(function) => read.exit_point = Some(function),
         }
     }
