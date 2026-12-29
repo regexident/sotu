@@ -34,25 +34,26 @@ use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateN
 /// - The composite states that the first segment exits, which are the composite
 ///   states that contain `leaf` below `boundary`.
 /// - Every composite state with history that contains `leaf`, also those above
-///   `boundary`, if the entry that follows `target` can reach a choice. The
-///   choice function runs after the exits of the first segment, when the leaf
-///   no longer exists, so the later segments cannot record it. A composite
-///   state above `boundary` stays active in the first segment, and a segment
-///   after the choice can leave it. A composite state that the later segments
-///   do not leave records too.
+///   `boundary`, if the entry that follows `target` can end at an exit point.
+///   The exit point exits these composite states when the leaf no longer
+///   exists, so no later segment can record it. A composite state above
+///   `boundary` stays active in the first segment, and a later segment can
+///   leave it.
 /// - The composite state C if `target` is the history of C and C is
 ///   `boundary`. C stays active, and the restoration that follows in the same
 ///   step reads this record and empties the slot. It restores the leaf that was
 ///   active when the step began.
 ///
-/// The entry can reach a choice if `target` is a choice. It can also reach a
-/// choice if the initial target of a composite state is a choice, or if the
-/// default history target of a composite state is one. The function follows
-/// these targets down the hierarchy. It does not decide which choice the
-/// choice function returns, so it can record a composite state that the step
-/// does not exit. A history target of a composite state that does not contain
-/// `leaf` can restore a record of an earlier step. The function does not know
-/// this record, so it takes such a target as one that can reach a choice.
+/// The entry can end at an exit point if it ends at one, or if it can reach a
+/// choice, which can pick one. This holds if `target` is an exit point or a
+/// choice, or if the initial target or the default history target of a
+/// composite state on the way is one. The function follows these targets down
+/// the hierarchy. It does not decide which vertex the choice function returns.
+/// It therefore also records the composite states if the entry reaches a
+/// choice, and it can record a composite state that the step does not exit. A
+/// history target of a composite state that does not contain `leaf` can restore
+/// a record of an earlier step. The function does not know this record, so it
+/// takes such a target as one that can reach a choice.
 ///
 /// A composite state without history has no slot, so the function does not
 /// call the store for it. If no composite state that contains `leaf` has
@@ -69,9 +70,9 @@ pub(crate) fn record_step<M: Machine>(
         return;
     }
 
-    let limit = match reaches_choice::<M>(target, leaf) {
-        true => None,
-        false => boundary,
+    let limit = match entry_end::<M>(target, leaf) {
+        End::Choice | End::ExitPoint => None,
+        End::Other => boundary,
     };
 
     for composite in exit_path::<M>(leaf.parent(), limit) {
@@ -102,11 +103,24 @@ pub(crate) fn record_exit<M: Machine>(history: &mut M::History, leaf: &M::State)
     }
 }
 
+/// Where the entry that follows a vertex ends.
+#[derive(Clone, Copy)]
+enum End {
+    /// The entry ends at a choice, or it can reach one. The choice can then
+    /// pick each vertex, which includes an exit point.
+    Choice,
+
+    /// The entry ends at an exit point, and it reaches no choice before it.
+    ExitPoint,
+
+    /// The entry ends at a state or at the terminate pseudostate.
+    Other,
+}
+
 /// What the entry that follows a vertex does next.
 enum Entry<M: Machine> {
-    /// The entry ends. `choice` is `true` if it ends at a choice, or if it can
-    /// reach one.
-    Ends { choice: bool },
+    /// The entry ends.
+    Ends(End),
 
     /// The entry enters `composite`, and then runs `target` as a segment inside
     /// it.
@@ -116,7 +130,7 @@ enum Entry<M: Machine> {
     },
 }
 
-/// Returns `true` if the entry that follows `vertex` can reach a choice.
+/// Returns where the entry that follows `vertex` ends.
 ///
 /// The entry of a composite state runs its initial target as the next segment,
 /// and the entry of a history target runs the target that [`restore`] gives.
@@ -126,20 +140,20 @@ enum Entry<M: Machine> {
 /// composite state, is a logic error of the machine. The function takes it as a
 /// target that can reach a choice. Each step of the walk goes deeper in the
 /// hierarchy, so the walk always ends, and it needs no buffer.
-fn reaches_choice<M: Machine>(vertex: &Vertex<M>, leaf: &M::State) -> bool {
+fn entry_end<M: Machine>(vertex: &Vertex<M>, leaf: &M::State) -> End {
     let mut entry = follow::<M>(vertex, leaf);
     let mut outer: Region<M> = None;
 
     loop {
         let (composite, target) = match entry {
-            Entry::Ends { choice } => return choice,
+            Entry::Ends(end) => return end,
             Entry::Enters { composite, target } => (composite, target),
         };
 
         if outer.is_some()
             && (outer == Some(composite) || !is_ancestor::<M>(Some(composite), outer))
         {
-            return true;
+            return End::Choice;
         }
 
         outer = Some(composite);
@@ -156,10 +170,9 @@ fn reaches_choice<M: Machine>(vertex: &Vertex<M>, leaf: &M::State) -> bool {
 /// reaches a choice.
 fn follow<M: Machine>(vertex: &Vertex<M>, leaf: &M::State) -> Entry<M> {
     match vertex {
-        Vertex::Choice(_) => Entry::Ends { choice: true },
-        Vertex::State(_) | Vertex::Submachine(_) | Vertex::Exit(_) | Vertex::Terminate => {
-            Entry::Ends { choice: false }
-        }
+        Vertex::Choice(_) => Entry::Ends(End::Choice),
+        Vertex::Exit(_) => Entry::Ends(End::ExitPoint),
+        Vertex::State(_) | Vertex::Submachine(_) | Vertex::Terminate => Entry::Ends(End::Other),
         Vertex::Composite(composite) => Entry::Enters {
             composite: *composite,
             target: composite.initial(),
@@ -173,7 +186,7 @@ fn follow<M: Machine>(vertex: &Vertex<M>, leaf: &M::State) -> Entry<M> {
             };
 
             match restoration::<M>(*composite, kind, leaf) {
-                None => Entry::Ends { choice: true },
+                None => Entry::Ends(End::Choice),
                 Some(Restoration::Default) => Entry::Enters {
                     composite: *composite,
                     target: default_entry::<M>(*composite),
@@ -182,7 +195,7 @@ fn follow<M: Machine>(vertex: &Vertex<M>, leaf: &M::State) -> Entry<M> {
                     composite: *composite,
                     target: Target::composite(substate),
                 },
-                Some(Restoration::Leaf) => Entry::Ends { choice: false },
+                Some(Restoration::Leaf) => Entry::Ends(End::Other),
             }
         }
     }
