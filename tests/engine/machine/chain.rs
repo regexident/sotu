@@ -12,7 +12,7 @@ use std::boxed::Box;
 use std::rc::Rc;
 use std::vec::Vec;
 
-use sotu::{Machine, Never, StateKind, StateNode, Submachine, Target};
+use sotu::{EventMap, Machine, Never, StateKind, StateNode, Submachine, Target};
 
 /// The names of the probes in the order in which they dropped.
 pub(crate) type Log = Rc<RefCell<Vec<&'static str>>>;
@@ -60,6 +60,19 @@ impl StateNode<Level> for Leaf {
     }
 }
 
+/// The event map of a level, which gives each event to the child.
+pub(crate) struct Same;
+
+impl EventMap<(), ()> for Same {
+    fn project(event: ()) -> Result<(), ()> {
+        Ok(event)
+    }
+
+    fn embed(event: ()) {
+        event
+    }
+}
+
 /// A machine with one submachine field, whose child is a machine of the same
 /// type.
 #[derive(Default, Debug)]
@@ -67,6 +80,16 @@ pub(crate) struct Level {
     /// The child of the leaf `Leaf::Nested`, if the level has one. The box
     /// gives the recursive type a size.
     pub(crate) next: Option<Box<Submachine<Level>>>,
+
+    /// The leaf `Leaf::Nested` of the level goes to the exit point on an
+    /// event.
+    pub(crate) leaves: bool,
+}
+
+/// The exit points of a level.
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub(crate) enum ChainExit {
+    Out,
 }
 
 impl Level {
@@ -90,7 +113,7 @@ impl Machine for Level {
     type Effect = Never;
     type Error = Never;
     type EntryPoint = Never;
-    type ExitPoint = Never;
+    type ExitPoint = ChainExit;
 
     fn initial() -> Target<Self> {
         Target::state(Leaf::Idle)
@@ -138,5 +161,6 @@ pub(crate) fn nested(log: &Log, names: &[&'static str]) -> Level {
 
     Level {
         next: Some(Box::new(Submachine::resume(nested(log, rest), leaf))),
+        leaves: false,
     }
 }
