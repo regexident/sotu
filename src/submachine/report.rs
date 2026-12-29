@@ -1,26 +1,27 @@
-//! The results that the operations of a submachine state report to the parent.
+//! What the operations of a submachine state do with the values of the engine.
 //!
 //! The operations of both modes run the engine of the child, and the engine
 //! returns its own values. The functions of this module turn these values into
-//! the results of [`crate::submachine`]. They call no behavior, so they exist
-//! once for both modes.
+//! the results of [`crate::submachine`], and decide what the field of the child
+//! keeps: its leaf as the active leaf or as the record, or nothing. They run no
+//! behavior, so they exist once for both modes.
 
 use crate::planner::{Conclusion, Interruption, Recovery, StepFailure, Stepped};
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
-use crate::{Machine, Target};
+use crate::{Machine, Submachine, Target};
 
-/// Returns what a parent learns from one step of the child, apart from the
-/// conclusions that leave through an exit point.
+/// Returns what a parent learns from one step of the child, and changes `field`
+/// to match.
 ///
-/// `embed` turns an event of the child into an event of the parent. The function
-/// converts each error of the child with [`From`].
+/// `exit_point` maps an exit point that the step reached to the target that
+/// continues it. `embed` turns an event of the child into an event of the
+/// parent. The function converts each error of the child with [`From`].
 ///
-/// The operation `dispatch` maps a step that left the child through an exit
-/// point before it calls this function. A parent that gives such a step to this
-/// function has made a logic error. A debug build asserts this, and a release
-/// build ends the root machine.
+/// A child that ended, or that failed without a recovery, keeps no configuration.
 pub(crate) fn dispatched<P, C>(
+    field: &mut Submachine<C>,
     stepped: Result<Stepped<C>, StepFailure<C>>,
+    exit_point: impl FnOnce(C::ExitPoint) -> Target<P>,
     embed: impl FnOnce(C::Event) -> P::Event,
 ) -> Result<Dispatched<P>, DispatchFailure<P>>
 where
@@ -28,7 +29,7 @@ where
     C: Machine,
     P::Error: From<C::Error>,
 {
-    match stepped {
+    let reported = match stepped {
         Ok(Stepped::Discarded(event)) => Ok(Dispatched::Unhandled(embed(event))),
         Ok(Stepped::Consumed) => Ok(Dispatched::Consumed),
         Ok(Stepped::Deferred(event)) => Ok(Dispatched::Deferred(embed(event))),
@@ -36,11 +37,11 @@ where
             Conclusion::Settled => Ok(Dispatched::Transitioned),
             Conclusion::Completed => Ok(Dispatched::Completed),
             Conclusion::Terminated => Ok(Dispatched::Terminated),
-            Conclusion::Exited(_) => {
-                debug_assert!(false, "an exit point needs the continuation of the parent");
-
-                Ok(Dispatched::Terminated)
-            }
+            // The child ran the whole transition, so it has no configuration.
+            // The parent runs the rest.
+            Conclusion::Exited(reached) => Ok(Dispatched::Exited {
+                target: exit_point(reached),
+            }),
         },
         Err(StepFailure::Selection(failure)) => Err(DispatchFailure::Selection {
             error: failure.error.into(),
@@ -67,12 +68,23 @@ where
                 DispatchFailure::Execution(error.into())
             }
         }),
+    };
+
+    // No behavior runs for what such a child leaves.
+    if matches!(
+        reported,
+        Ok(Dispatched::Terminated)
+            | Err(DispatchFailure::Execution(_) | DispatchFailure::Terminated(_))
+    ) {
+        field.discard();
     }
+
+    reported
 }
 
-/// Returns what a parent learns from the entry of the child.
+/// Returns what a parent learns from the entry of the child, and changes `field`
+/// to match.
 ///
-/// `active` is `true` if the entry left a leaf in the field of the child, and
 /// `state` is the variant of the submachine state. The function converts each
 /// error of the child with [`From`].
 ///
@@ -81,11 +93,12 @@ where
 /// that the parent has no leaf for a child without a leaf. A completion failure
 /// without a leaf is an execution failure.
 ///
-/// An entry that ends at an exit point of the child leaves no leaf. `exit_point`
-/// maps the exit point to the target that continues it.
+/// An entry that ends at an exit point of the child leaves no active leaf.
+/// `exit_point` maps the exit point to the target that continues it. A child
+/// that terminated, or that failed to execute, keeps no configuration.
 pub(crate) fn entered<P, C>(
+    field: &mut Submachine<C>,
     result: Result<Conclusion<C>, Interruption<C::Error>>,
-    active: bool,
     state: P::State,
     exit_point: impl FnOnce(C::ExitPoint) -> Target<P>,
 ) -> Result<Entered<P>, EnterFailure<P>>
@@ -94,7 +107,9 @@ where
     C: Machine,
     P::Error: From<C::Error>,
 {
-    match result {
+    let active = field.leaf.is_some();
+
+    let entered = match result {
         Ok(Conclusion::Settled | Conclusion::Completed) => {
             if active {
                 Ok(Entered::State(state))
@@ -120,5 +135,39 @@ where
             EnterFailure::Execution(error.into())
         }),
         Err(Interruption::Execution(error)) => Err(EnterFailure::Execution(error.into())),
+    };
+
+    // A child that did not settle keeps no configuration.
+    if matches!(
+        entered,
+        Ok(Entered::Terminated) | Err(EnterFailure::Execution(_))
+    ) {
+        field.discard();
     }
+
+    entered
+}
+
+/// Changes `field` to match the exit of the child, and returns the error of the
+/// exit, if it failed.
+///
+/// `result` holds the leaf that the exit removed from the child. The field keeps
+/// this leaf as the record.
+// sotu[impl submachine.record]
+pub(crate) fn exited<C: Machine>(
+    field: &mut Submachine<C>,
+    result: Result<Option<C::State>, C::Error>,
+) -> Result<(), C::Error> {
+    match result {
+        Ok(leaf) => field.record(leaf),
+        Err(error) => {
+            // A child that fails to exit does not stay in the field, so that its
+            // state-local data drops before the parent recovers.
+            field.discard();
+
+            return Err(error);
+        }
+    }
+
+    Ok(())
 }

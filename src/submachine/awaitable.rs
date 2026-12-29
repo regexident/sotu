@@ -358,36 +358,17 @@ where
         Err(event) => return Ok(Dispatched::Unhandled(event)),
     };
 
+    let field = B::submachine_mut(parent);
     let Submachine {
         machine,
         leaf,
         history,
         ..
-    } = B::submachine_mut(parent);
+    } = &mut *field;
     let stepped =
         <B::Child as Engine<Mode>>::step(machine, leaf, history, event, B::context(context)).await;
 
-    // The child ran the whole transition, so it has no configuration. The
-    // continuation maps the exit point, and the parent runs the rest.
-    if let Ok(Stepped::Concluded(Conclusion::Exited(exit_point))) = stepped {
-        return Ok(Dispatched::Exited {
-            target: B::exit_point(exit_point),
-        });
-    }
-
-    let reported = report::dispatched::<P, B::Child>(stepped, embed::<B, P>);
-
-    // A child that ended or failed without a recovery keeps no configuration,
-    // and no behavior runs for what it leaves.
-    if matches!(
-        reported,
-        Ok(Dispatched::Terminated)
-            | Err(DispatchFailure::Execution(_) | DispatchFailure::Terminated(_))
-    ) {
-        B::submachine_mut(parent).discard();
-    }
-
-    reported
+    report::dispatched(field, stepped, B::exit_point, embed::<B, P>)
 }
 
 // uml[impl sm.sub.entry-via-initial]
@@ -535,27 +516,17 @@ where
         leaf,
         history,
         ..
-    } = field;
+    } = &mut *field;
 
     let result =
         <B::Child as Engine<Mode>>::enter(machine, leaf, history, resumption, B::context(context))
             .await;
-    let entered = report::entered::<P, B::Child>(result, leaf.is_some(), state, B::exit_point);
 
-    // A child that did not settle keeps no configuration.
-    if matches!(
-        entered,
-        Ok(Entered::Terminated) | Err(EnterFailure::Execution(_))
-    ) {
-        B::submachine_mut(parent).discard();
-    }
-
-    entered
+    report::entered(field, result, state, B::exit_point)
 }
 
 // uml[impl sm.sub.submachine-exit]
 // uml[impl sm.entry.exit-point-exit-behavior]
-// sotu[impl submachine.record]
 /// Exits the child of a submachine state.
 ///
 /// The operation is [`exit`](crate::submachine::blocking::exit) of a parent that
@@ -597,16 +568,7 @@ where
         )
         .await;
 
-        match exited {
-            Ok(exited) => field.record(exited),
-            Err(error) => {
-                // A child that fails to exit does not stay in the field, so
-                // that its state-local data drops before the parent recovers.
-                field.discard();
-
-                return Err(error.into());
-            }
-        }
+        report::exited(field, exited)?;
     }
 
     B::exit(parent, context).await
