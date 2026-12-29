@@ -26,6 +26,11 @@ use crate::{CompositeNode, Outcome, StateKind, StateNode, Target};
 pub(crate) use self::exit::exit_all;
 use self::exit::{exit_below, exit_for_continuation};
 
+/// How the entry of a submachine state ended: with the conclusion of the
+/// segment, or with the target of the continuation after the child left through
+/// an exit point.
+type Entry<M> = ControlFlow<Conclusion<M>, Target<M>>;
+
 // sotu[impl vp.selection]
 // sotu[impl error.selection]
 // uml[impl sm.evt.greedy-traversal]
@@ -560,7 +565,10 @@ pub(crate) fn initialize<M: Behavior>(
 /// are already exited. The segment then runs the effect and returns
 /// [`Conclusion::Exited`].
 ///
-/// A submachine state enters its child, as [`enter_submachine`] does.
+/// A submachine state enters its child, as [`enter_submachine`] does. If the
+/// child leaves through an exit point during this entry, the transition from the
+/// submachine state to the target of the continuation runs as the next segment,
+/// with the exits that [`exit_for_continuation`] says.
 pub(crate) fn enter_segment<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -652,7 +660,14 @@ pub(crate) fn enter_segment<M: Behavior>(
             Vertex::Submachine(entry) => Entrance::Entry(entry),
         };
 
-        return enter_submachine(machine, leaf, boundary, entrance, context);
+        // The continuation of the submachine state runs in this loop, so the
+        // stack does not grow if it enters a submachine state whose child
+        // leaves at once.
+        target = match enter_submachine(machine, leaf, boundary, entrance, context)? {
+            ControlFlow::Break(conclusion) => return Ok(conclusion),
+            ControlFlow::Continue(target) => target,
+        };
+        boundary = exit_for_continuation(machine, leaf, history, &target, context)?;
     }
 }
 
@@ -667,12 +682,22 @@ pub(crate) fn enter_resumption<M: Behavior>(
     resumption: Resumption<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    match resumption {
-        Resumption::Target(target) => enter_segment(machine, leaf, history, None, target, context),
+    let (boundary, target) = match resumption {
+        Resumption::Target(target) => (None, target),
         Resumption::Child(state) => {
-            enter_submachine(machine, leaf, None, Entrance::Restored(state), context)
+            let entrance = Entrance::Restored(state);
+
+            match enter_submachine(machine, leaf, None, entrance, context)? {
+                ControlFlow::Break(conclusion) => return Ok(conclusion),
+                ControlFlow::Continue(target) => (
+                    exit_for_continuation(machine, leaf, history, &target, context)?,
+                    target,
+                ),
+            }
         }
-    }
+    };
+
+    enter_segment(machine, leaf, history, boundary, target, context)
 }
 
 // uml[impl sm.core.region-explicit-activation]
@@ -736,13 +761,19 @@ fn enter_state<M: Behavior>(
 /// entered. The function writes it then. It does so also if a completion
 /// function of the child failed, because the child is active in this case. If
 /// the child ends the machine, the leaf stays as it is.
+///
+/// The function returns [`ControlFlow::Break`] with the conclusion of the
+/// segment. If the child left through an exit point while the parent entered it,
+/// the function makes the submachine state the leaf and returns
+/// [`ControlFlow::Continue`] with the target of the continuation. The caller
+/// runs that transition.
 fn enter_submachine<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
     boundary: Region<M>,
     entrance: Entrance<M>,
     context: &mut M::Context<'_, '_>,
-) -> Result<Conclusion<M>, Interruption<M::Error>> {
+) -> Result<Entry<M>, Interruption<M::Error>> {
     let parent = match &entrance {
         Entrance::State(state) | Entrance::Restored(state) => state.parent(),
         Entrance::Entry(entry) => M::submachine_parent(entry),
@@ -754,9 +785,14 @@ fn enter_submachine<M: Behavior>(
         Ok(Entered::State(state)) => {
             *leaf = Some(state);
 
-            Ok(Conclusion::Settled)
+            Ok(ControlFlow::Break(Conclusion::Settled))
         }
-        Ok(Entered::Terminated) => Ok(Conclusion::Terminated),
+        Ok(Entered::Exited { state, target }) => {
+            *leaf = Some(state);
+
+            Ok(ControlFlow::Continue(target))
+        }
+        Ok(Entered::Terminated) => Ok(ControlFlow::Break(Conclusion::Terminated)),
         Err(EnterFailure::Execution(error)) => Err(Interruption::Execution(error)),
         Err(EnterFailure::Completion { state, error }) => {
             *leaf = Some(state);

@@ -5,9 +5,9 @@
 //! the results of [`crate::submachine`]. They call no behavior, so they exist
 //! once for both modes.
 
-use crate::Machine;
 use crate::planner::{Conclusion, Interruption, Recovery, StepFailure, Stepped};
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered};
+use crate::{Machine, Target};
 
 /// Returns what a parent learns from one step of the child, apart from the
 /// conclusions that leave through an exit point.
@@ -81,13 +81,13 @@ where
 /// that the parent has no leaf for a child without a leaf. A completion failure
 /// without a leaf is an execution failure.
 ///
-/// The parent has no continuation for an entry. An entry that ends at an exit
-/// point of the child is a logic error. A debug build asserts this, and a
-/// release build reports [`Entered::Terminated`].
+/// An entry that ends at an exit point of the child leaves no leaf. `exit_point`
+/// maps the exit point to the target that continues it.
 pub(crate) fn entered<P, C>(
     result: Result<Conclusion<C>, Interruption<C::Error>>,
     active: bool,
     state: P::State,
+    exit_point: impl FnOnce(C::ExitPoint) -> Target<P>,
 ) -> Result<Entered<P>, EnterFailure<P>>
 where
     P: Machine,
@@ -105,14 +105,10 @@ where
             }
         }
         Ok(Conclusion::Terminated) => Ok(Entered::Terminated),
-        Ok(Conclusion::Exited(_)) => {
-            debug_assert!(
-                false,
-                "the entry of a submachine cannot end at an exit point of the submachine"
-            );
-
-            Ok(Entered::Terminated)
-        }
+        Ok(Conclusion::Exited(reached)) => Ok(Entered::Exited {
+            state,
+            target: exit_point(reached),
+        }),
         Err(Interruption::Completion(error)) => Err(if active {
             EnterFailure::Completion {
                 state,

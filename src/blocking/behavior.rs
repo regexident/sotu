@@ -273,7 +273,9 @@ pub trait Behavior: Machine {
     /// [`Entrance::Entry`]. The child keeps its leaf in its field. The engine
     /// makes the returned value of `State` the active leaf. It does not call
     /// [`Behavior::state_entry`] for it, because the binding holds the entry
-    /// behavior of the submachine state.
+    /// behavior of the submachine state. If the operation returns
+    /// [`Entered::Exited`], the engine also makes the state the active leaf. It
+    /// then runs the transition from that state to the target of the value.
     ///
     /// A machine without submachine states uses the default function, which
     /// the engine never calls. A debug build asserts if the engine calls it. A
