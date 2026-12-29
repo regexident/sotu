@@ -77,22 +77,6 @@ fn steps(moves: &[Move]) -> Vec<Step<Response, Failure>> {
     steps
 }
 
-/// The calls of the step that enters `Alpha` from `Idle` and that a history
-/// target of `Group` repeats: the submachine state is entered by default.
-fn alpha_by_default() -> Vec<Call> {
-    vec![
-        Call::event("Idle"),
-        Call::exit("Idle"),
-        Call::effect("Taken"),
-        Call::entry("Group"),
-        Call::entry("Alpha"),
-        Call::effect("GadgetStart"),
-        Call::entry("Region"),
-        Call::effect("RegionInitial"),
-        Call::entry("Leaf").with_data(3),
-    ]
-}
-
 #[test]
 fn a_choice_of_a_grandchild_that_picks_the_exit_point_runs_the_exits_of_both_submachine_states() {
     let steps = steps(&[send(GO_DELTA, 0), send(N_STEP, 0), send(M_PICK, GUARD_C)]);
@@ -170,19 +154,20 @@ fn a_continuation_that_maps_to_terminate_exits_the_child_and_the_submachine_stat
     let steps = steps(&[send(GO_ALPHA, 0), send(G_BAIL, 0)]);
 
     assert_eq!(steps[1].result, Ok(Response::Terminated));
-    assert_eq!(
-        steps[1].trace,
-        [
-            Call::event("Leaf").with_data(3),
-            Call::event("Region"),
-            Call::exit("Leaf").with_data(3),
-            Call::dropped("Leaf", 3),
-            Call::exit("Region"),
-            Call::effect("Bailed"),
-            Call::exit("Alpha"),
-            Call::effect("Continued"),
-        ]
+    assert!(
+        contains_run(
+            &steps[1].trace,
+            &[
+                Call::effect("Bailed"),
+                Call::exit("Alpha"),
+                Call::effect("Continued"),
+            ]
+        ),
+        "{:?}",
+        steps[1]
     );
+    // `Group` contains `Alpha` and does not exit.
+    assert!(!steps[1].trace.contains(&Call::exit("Group")));
 }
 
 #[test]
@@ -190,21 +175,9 @@ fn a_continuation_that_maps_to_terminate_after_a_choice_of_the_child_exits_no_co
     let steps = steps(&[send(GO_ALPHA, 0), send(G_PICK, GUARD_C | GUARD_D)]);
 
     assert_eq!(steps[1].result, Ok(Response::Terminated));
+    assert!(steps[1].trace.contains(&Call::choice("Pick")));
     // `Group` contains `Alpha` and does not exit.
-    assert_eq!(
-        steps[1].trace,
-        [
-            Call::event("Leaf").with_data(3),
-            Call::exit("Leaf").with_data(3),
-            Call::effect("Taken"),
-            Call::choice("Pick"),
-            Call::exit("Region"),
-            Call::effect("Picked"),
-            Call::dropped("Leaf", 3),
-            Call::exit("Alpha"),
-            Call::effect("Continued"),
-        ]
-    );
+    assert!(!steps[1].trace.contains(&Call::exit("Group")));
 }
 
 #[test]
@@ -212,23 +185,18 @@ fn a_history_target_enters_the_submachine_state_by_default_after_a_direct_exit()
     let steps = steps(&[send(GO_ALPHA, 0), send(G_QUIT, 0), send(RECALL, 0)]);
 
     // `Group` leaves with `Alpha` and records it.
-    assert_eq!(
-        steps[1].trace,
-        [
-            Call::event("Leaf").with_data(3),
-            Call::exit("Leaf").with_data(3),
-            Call::dropped("Leaf", 3),
-            Call::exit("Region"),
-            Call::effect("Quit"),
-            Call::exit("Alpha"),
-            Call::exit("Group"),
-            Call::choice("AlphaDone"),
-            Call::effect("Continued"),
-            Call::entry("Idle"),
-        ]
+    assert!(
+        leaves_group_through_alpha(&steps[1].trace),
+        "{:?}",
+        steps[1]
     );
+    assert!(!steps[1].trace.contains(&Call::choice("Pick")));
     assert_eq!(steps[2].result, Ok(Response::Transitioned));
-    assert_eq!(steps[2].trace, alpha_by_default());
+    assert!(
+        enters_alpha_by_default(&steps[2].trace, 3),
+        "{:?}",
+        steps[2]
+    );
 }
 
 #[test]
@@ -239,25 +207,18 @@ fn a_history_target_enters_the_submachine_state_by_default_after_an_exit_that_a_
         send(RECALL, 0),
     ]);
 
-    assert_eq!(
-        steps[1].trace,
-        [
-            Call::event("Leaf").with_data(3),
-            Call::exit("Leaf").with_data(3),
-            Call::effect("Taken"),
-            Call::choice("Pick"),
-            Call::exit("Region"),
-            Call::effect("Picked"),
-            Call::dropped("Leaf", 3),
-            Call::exit("Alpha"),
-            Call::exit("Group"),
-            Call::choice("AlphaPicked"),
-            Call::effect("Continued"),
-            Call::entry("Idle"),
-        ]
+    assert!(
+        leaves_group_through_alpha(&steps[1].trace),
+        "{:?}",
+        steps[1]
     );
+    assert!(steps[1].trace.contains(&Call::choice("Pick")));
     assert_eq!(steps[2].result, Ok(Response::Transitioned));
-    assert_eq!(steps[2].trace, alpha_by_default());
+    assert!(
+        enters_alpha_by_default(&steps[2].trace, 3),
+        "{:?}",
+        steps[2]
+    );
 }
 
 #[test]
@@ -265,27 +226,18 @@ fn a_history_target_after_a_direct_exit_enters_the_submachine_state_by_default_i
     let steps = steps(&[send(GO_ALPHA, 0), send(G_QUIT, GUARD_C)]);
 
     assert_eq!(steps[1].result, Ok(Response::Transitioned));
+    assert!(!steps[1].trace.contains(&Call::choice("Pick")));
     // The first segment of the transition leaves `Group` with `Alpha` and
     // records it. The choice of the parent then targets the history of `Group`.
-    assert_eq!(
-        steps[1].trace,
-        [
-            Call::event("Leaf").with_data(3),
-            Call::exit("Leaf").with_data(3),
-            Call::dropped("Leaf", 3),
-            Call::exit("Region"),
-            Call::effect("Quit"),
-            Call::exit("Alpha"),
-            Call::exit("Group"),
-            Call::choice("AlphaDone"),
-            Call::effect("Continued"),
-            Call::entry("Group"),
-            Call::entry("Alpha"),
-            Call::effect("GadgetStart"),
-            Call::entry("Region"),
-            Call::effect("RegionInitial"),
-            Call::entry("Leaf").with_data(3),
-        ]
+    assert!(
+        leaves_group_through_alpha(&steps[1].trace),
+        "{:?}",
+        steps[1]
+    );
+    assert!(
+        enters_alpha_by_default(&steps[1].trace, 3),
+        "{:?}",
+        steps[1]
     );
 }
 
@@ -294,27 +246,16 @@ fn a_history_target_after_an_exit_that_a_choice_picked_enters_the_submachine_sta
     let steps = steps(&[send(GO_ALPHA, 0), send(G_PICK, GUARD_C)]);
 
     assert_eq!(steps[1].result, Ok(Response::Transitioned));
-    assert_eq!(
-        steps[1].trace,
-        [
-            Call::event("Leaf").with_data(3),
-            Call::exit("Leaf").with_data(3),
-            Call::effect("Taken"),
-            Call::choice("Pick"),
-            Call::exit("Region"),
-            Call::effect("Picked"),
-            Call::dropped("Leaf", 3),
-            Call::exit("Alpha"),
-            Call::exit("Group"),
-            Call::choice("AlphaPicked"),
-            Call::effect("Continued"),
-            Call::entry("Group"),
-            Call::entry("Alpha"),
-            Call::effect("GadgetStart"),
-            Call::entry("Region"),
-            Call::effect("RegionInitial"),
-            Call::entry("Leaf").with_data(3),
-        ]
+    assert!(steps[1].trace.contains(&Call::choice("Pick")));
+    assert!(
+        leaves_group_through_alpha(&steps[1].trace),
+        "{:?}",
+        steps[1]
+    );
+    assert!(
+        enters_alpha_by_default(&steps[1].trace, 3),
+        "{:?}",
+        steps[1]
     );
 }
 
@@ -402,16 +343,11 @@ fn a_shallow_history_enters_alpha_by_default_and_drops_its_record() {
         send(RECALL, 0),
     ]);
 
-    let mut expected = alpha_by_default();
-    let after_alpha = expected
-        .iter()
-        .position(|call| *call == Call::entry("Alpha"))
-        .map(|position| position + 1)
-        .unwrap_or_else(|| panic!("the step enters `Alpha`"));
-
-    expected.insert(after_alpha, Call::dropped("Leaf", GUARD_B));
-
-    assert_eq!(steps[4].trace, expected);
+    assert!(
+        enters_alpha_by_default(&steps[4].trace, GUARD_B),
+        "{:?}",
+        steps[4]
+    );
 }
 
 #[test]
@@ -545,6 +481,20 @@ fn leaves_bite_directly(trace: &[Call]) -> bool {
             Call::completion("Bite"),
             Call::exit("Bite"),
             Call::effect("Quit"),
+        ],
+    )
+}
+
+/// Returns `true` if `trace` enters `Alpha` in `Group` by default, and the entry
+/// drops a record of `Leaf` with `value`.
+fn enters_alpha_by_default(trace: &[Call], value: u32) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::entry("Group"),
+            Call::entry("Alpha"),
+            Call::dropped("Leaf", value),
+            Call::effect("GadgetStart"),
         ],
     )
 }

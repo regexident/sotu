@@ -689,9 +689,17 @@ impl<M: Behavior> StateMachine<M> {
     }
 
     /// Ends the machine with `termination`. The machine has no configuration
-    /// afterwards. The function discards the child of a leaf that is a
+    /// afterwards. The function discards the child of an active leaf that is a
     /// submachine state, because the machine ends without the exit behaviors.
     fn terminate(&mut self, termination: Termination<M>) {
+        // sotu[impl submachine.record]
+        // A transition to an exit point exited each state, so the leaf in the
+        // slot is not active. The field of a submachine state holds a record,
+        // which stays.
+        if matches!(termination, Termination::Exited(_)) {
+            self.leaf = None;
+        }
+
         discard_leaf(&mut self.machine, &mut self.leaf);
         self.termination = Some(termination);
     }

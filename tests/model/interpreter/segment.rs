@@ -80,7 +80,6 @@ impl Run<'_> {
                 Role::Selecting | Role::Driven => {
                     self.leave_down_to(0, target)?;
                     self.run_effect(target)?;
-                    self.drop_held();
 
                     Ok(Reached::Left(exit_point))
                 }

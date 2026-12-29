@@ -9,7 +9,9 @@
 //!
 //! The configuration is the active leaf, which a function writes before it
 //! calls the entry behavior of the leaf and removes after it called the exit
-//! behavior of the leaf.
+//! behavior of the leaf. A transition that can end at an exit point or go on
+//! to a choice does not remove the exited leaf at this time. The leaf stays in
+//! the slot, but it is not active. See [`exit_below`].
 //!
 //! Selection finishes before execution starts. Selection calls only the
 //! handlers of the states, and it changes no configuration.
@@ -150,7 +152,8 @@ pub(crate) async fn select<M: Behavior>(
 ///
 /// An exit point belongs to no region of the machine, so its boundary is the
 /// top region. The transition then exits every active state before it runs its
-/// effect, and it returns [`Conclusion::Exited`].
+/// effect, and it returns [`Conclusion::Exited`], with the exited leaf in
+/// `leaf`.
 ///
 /// A transition to the terminate pseudostate exits no state. It runs its effect
 /// and returns [`Conclusion::Terminated`], and `leaf` stays as it was.
@@ -544,8 +547,8 @@ async fn conclude<M: Behavior>(
 /// Runs the initial compound transition of the machine.
 ///
 /// The transition starts in the top region and leaves the active leaf in
-/// `leaf`. If it ends at an exit point or at the terminate pseudostate, `leaf` is
-/// `None`.
+/// `leaf`. If it ends at the terminate pseudostate, `leaf` is `None`. If it
+/// ends at an exit point, `leaf` is as [`Conclusion::Exited`] says.
 pub(crate) async fn initialize<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -567,7 +570,7 @@ pub(crate) async fn initialize<M: Behavior>(
 /// active holds the leaf that the transition exited and keeps, as
 /// [`exit_below`] says, or `None`. No function of the machine receives it. The
 /// segment that enters the next leaf drops it before the entry behavior of that
-/// leaf. If a function
+/// leaf. A segment that reaches an exit point does not change it. If a function
 /// fails or the segment reaches terminate, a kept submachine state drops before
 /// the function returns, so that the record of its submachine stays. If the
 /// caller drops the future, the guard of the wrapper resets each submachine
@@ -607,11 +610,10 @@ pub(crate) async fn enter_segment<M: Behavior>(
                 return enter_state(machine, leaf, position, state, context).await;
             }
             WalkEnd::Submachine(entrance) => entrance,
-            WalkEnd::Exit(exit_point) => {
-                *leaf = None;
-
-                return Ok(Conclusion::Exited(exit_point));
-            }
+            // sotu[impl submachine.record]
+            // The parent of this machine keeps the leaf in `leaf` as the
+            // record.
+            WalkEnd::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
             WalkEnd::Terminate => return Ok(Conclusion::Terminated),
         };
 

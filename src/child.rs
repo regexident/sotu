@@ -21,7 +21,8 @@ use crate::{Machine, StateKind, StateNode};
 /// no active leaf.
 ///
 /// A value can also hold a record. A record is a leaf that is not active, with
-/// the data of the leaf.
+/// the data of the leaf. The parent keeps one when it exits the submachine
+/// state, and when a transition of the machine goes to an exit point.
 /// [`restore`](crate::submachine::blocking::restore) enters the machine at this
 /// leaf. [`Submachine::state`] does not return it.
 ///
@@ -236,6 +237,23 @@ impl<C: Machine> Submachine<C> {
     pub(crate) fn record(&mut self, leaf: Option<C::State>) {
         self.recorded = leaf.is_some();
         self.leaf = leaf;
+    }
+
+    /// Keeps the leaf that a transition of the machine to an exit point left
+    /// in the field as the record. The field holds no record if the transition
+    /// exited no leaf.
+    pub(crate) fn keep_as_record(&mut self) {
+        self.recorded = self.leaf.is_some();
+    }
+
+    /// Drops the leaf that a transition of the machine to an exit point left
+    /// in the field, if the field does not keep it as the record.
+    ///
+    /// The leaf is not active. The function does not discard the submachine of
+    /// a leaf that is a submachine state, because the field of that submachine
+    /// holds a record.
+    pub(crate) fn drop_exited_leaf(&mut self) {
+        self.leaf = None;
     }
 
     /// Removes the record and returns it. If the field holds no record, the

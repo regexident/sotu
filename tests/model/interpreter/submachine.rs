@@ -114,7 +114,11 @@ impl<'model> Run<'model> {
         let run = self.take_child(vertex.name, run);
         let result = match answered {
             Answered::Done(result) => result,
-            Answered::Left(exit_point) => return Some(self.leave_through(vertex.name, exit_point)),
+            Answered::Left(exit_point) => {
+                self.keep_record(vertex.name, run.held);
+
+                return Some(self.leave_through(vertex.name, exit_point));
+            }
         };
 
         let result = match result {
@@ -237,14 +241,25 @@ impl<'model> Run<'model> {
             (None, Some(entry_point)) => child.start_through(entry_point),
         };
 
-        self.take_child(name, child);
+        let child = self.take_child(name, child);
 
         match finish {
             Finish::Stable | Finish::Completed => Ok(Reached::Settled),
             Finish::Ended => Ok(self.end(Termination::Terminated)),
             Finish::Completion(error) => Ok(Reached::CompletionFailed(error)),
             Finish::Execution { error, .. } => Err(error),
-            Finish::Left(exit_point) => self.continue_after(name, exit_point),
+            Finish::Left(exit_point) => {
+                self.keep_record(name, child.held);
+                self.continue_after(name, exit_point)
+            }
+        }
+    }
+
+    /// Keeps `leaf`, which the child of the submachine state `name` exited on
+    /// its way to an exit point, as the record of that child.
+    fn keep_record(&mut self, name: Name, leaf: Option<Active>) {
+        if let Some(leaf) = leaf {
+            self.records.insert(name, leaf);
         }
     }
 
@@ -297,10 +312,11 @@ impl<'model> Run<'model> {
 
         self.take_child(name, child);
 
-        match exited? {
-            Some(leaf) => self.records.insert(name, leaf),
-            None => self.records.remove(name),
-        };
+        // A child without a state left through an exit point, and it has its
+        // record already.
+        if let Some(leaf) = exited? {
+            self.records.insert(name, leaf);
+        }
 
         Ok(())
     }

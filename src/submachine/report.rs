@@ -17,7 +17,10 @@ use crate::{Machine, Submachine, Target};
 /// continues it. `embed` turns an event of the child into an event of the
 /// parent. The function converts each error of the child with [`From`].
 ///
-/// A child that ended, or that failed without a recovery, keeps no configuration.
+/// A step that left the child through an exit point keeps the exited leaf as the
+/// record. A child that ended, or that failed without a recovery, keeps no
+/// configuration.
+// sotu[impl submachine.record]
 pub(crate) fn dispatched<P, C>(
     field: &mut Submachine<C>,
     stepped: Result<Stepped<C>, StepFailure<C>>,
@@ -39,9 +42,13 @@ where
             Conclusion::Terminated => Ok(Dispatched::Terminated),
             // The child ran the whole transition, so it has no configuration.
             // The parent runs the rest.
-            Conclusion::Exited(reached) => Ok(Dispatched::Exited {
-                target: exit_point(reached),
-            }),
+            Conclusion::Exited(reached) => {
+                field.keep_as_record();
+
+                Ok(Dispatched::Exited {
+                    target: exit_point(reached),
+                })
+            }
         },
         Err(StepFailure::Selection(failure)) => Err(DispatchFailure::Selection {
             error: failure.error.into(),
@@ -63,8 +70,11 @@ where
             // A recovery target that is an exit point leaves the child, and the
             // continuation of the parent does not map the exit point of a
             // recovery. The parent takes it as a failure that the child could
-            // not recover from.
+            // not recover from. The recovery exited each state of the child, so
+            // the leaf that the field holds is not active.
             Recovery::Ended(error, Conclusion::Exited(_)) => {
+                field.drop_exited_leaf();
+
                 DispatchFailure::Execution(error.into())
             }
         }),
@@ -94,8 +104,9 @@ where
 /// without a leaf is an execution failure.
 ///
 /// An entry that ends at an exit point of the child leaves no active leaf.
-/// `exit_point` maps the exit point to the target that continues it. A child
-/// that terminated, or that failed to execute, keeps no configuration.
+/// `exit_point` maps the exit point to the target that continues it, and the
+/// field keeps the leaf that the child exited as the record. A child that
+/// terminated, or that failed to execute, keeps no configuration.
 pub(crate) fn entered<P, C>(
     field: &mut Submachine<C>,
     result: Result<Conclusion<C>, Interruption<C::Error>>,
@@ -137,12 +148,12 @@ where
         Err(Interruption::Execution(error)) => Err(EnterFailure::Execution(error.into())),
     };
 
-    // A child that did not settle keeps no configuration.
-    if matches!(
-        entered,
-        Ok(Entered::Terminated) | Err(EnterFailure::Execution(_))
-    ) {
-        field.discard();
+    match entered {
+        // sotu[impl submachine.record]
+        Ok(Entered::Exited { .. }) => field.keep_as_record(),
+        // A child that did not settle keeps no configuration.
+        Ok(Entered::Terminated) | Err(EnterFailure::Execution(_)) => field.discard(),
+        Ok(Entered::State(_)) | Err(EnterFailure::Completion { .. }) => {}
     }
 
     entered
