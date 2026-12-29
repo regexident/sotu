@@ -292,6 +292,12 @@ where
 /// goes to the terminate pseudostate, the function returns
 /// [`Entered::Terminated`].
 ///
+/// A transition of the child, or a completion transition that follows it, can go
+/// to an exit point of the child. The child then runs that transition to its
+/// end. The function maps the exit point with [`Binding::exit_point`] and
+/// returns [`Entered::Exited`] with `state` and the target. The field then holds
+/// no configuration.
+///
 /// The data of the field stays as it was, and the history of the child is the
 /// history that earlier exits recorded.
 ///
@@ -407,7 +413,7 @@ where
         .and_then(|conclusion| {
             driver::settle(child, leaf, child_history, conclusion, child_context)
         });
-    let entered = report::entered::<P, B::Child>(result, leaf.is_some(), state);
+    let entered = report::entered::<P, B::Child>(result, leaf.is_some(), state, B::exit_point);
 
     // A child that did not settle keeps no configuration.
     if matches!(

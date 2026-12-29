@@ -84,6 +84,11 @@
 //! to its own parent in the same way. A root machine ends with
 //! [`Termination::Exited`](crate::Termination::Exited).
 //!
+//! The child can also reach an exit point while the parent enters it: by
+//! default, through an entry point or at its record. The entry behavior of the
+//! submachine state ran then, and the parent runs the same external transition.
+//! The operation returns [`Entered::Exited`] for this.
+//!
 //! # The terminate pseudostate
 //!
 //! If the continuation maps an exit point to [`Target::terminate`], the child
@@ -526,8 +531,26 @@ pub enum Entered<P: Machine> {
     /// its top region.
     State(P::State),
 
-    /// The initial transition of the child went to the terminate pseudostate.
-    /// The root machine ends.
+    /// The transition that entered the child, or a completion transition that
+    /// followed it, went to an exit point, and the continuation of the binding
+    /// mapped the exit point to a target of the parent.
+    ///
+    /// The child has exited every state and has run the effect of its
+    /// transition, so the field of the child holds no configuration. The entry
+    /// behavior of the submachine state ran, so the state is active. The parent
+    /// makes it the active leaf and runs the transition to the target with the
+    /// submachine state as source, as for [`Dispatched::Exited`].
+    Exited {
+        /// The variant of the submachine state.
+        state: P::State,
+
+        /// The target that the continuation returned.
+        target: Target<P>,
+    },
+
+    /// A transition of the child to the terminate pseudostate ran while the
+    /// parent entered it, or a continuation inside the child mapped an exit
+    /// point to it. The root machine ends.
     Terminated,
 }
 
