@@ -42,7 +42,7 @@ use crate::{CompositeNode, Machine, StateNode};
 pub(crate) use history::{record_exit, record_step, restore, restore_record};
 pub(crate) use step::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Reported, Resumption, Selection,
-    SelectionFailure, StepFailure, Stepped, boundary, choice_boundary, completed,
+    SelectionFailure, StepFailure, Stepped, WalkEnd, boundary, choice_boundary, completed,
     completion_target, continuation_boundary, failed, finish_recovery,
 };
 

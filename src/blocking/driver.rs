@@ -16,7 +16,7 @@ use crate::blocking::Behavior;
 use crate::child::discard_leaf;
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Region, Resumption, Selection,
-    SelectionFailure, StepFailure, Stepped, boundary, choice_boundary, completion_target,
+    SelectionFailure, StepFailure, Stepped, WalkEnd, boundary, choice_boundary, completion_target,
     entry_path, exit_path, failed, finish_recovery, restore, vertex_region,
 };
 use crate::submachine::{DispatchFailure, Dispatched, EnterFailure, Entered, Entrance};
@@ -537,6 +537,51 @@ pub(crate) fn initialize<M: Behavior>(
 // uml[impl sm.core.region-activation-time]
 /// Runs a segment of a transition that enters `target` from inside `boundary`.
 ///
+/// [`walk_segment`] runs the segment up to the state that it enters, or up to
+/// the vertex that ends the machine. The function then enters this state, so it
+/// is the part of the segment that changes `leaf`.
+///
+/// A submachine state enters its child, as [`enter_submachine`] does. If the
+/// child leaves through an exit point during this entry, the transition from the
+/// submachine state to the target of the continuation runs as the next segment,
+/// with the exits that [`exit_for_continuation`] says.
+pub(crate) fn enter_segment<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    mut boundary: Region<M>,
+    mut target: Target<M>,
+    context: &mut M::Context<'_, '_>,
+) -> Result<Conclusion<M>, Interruption<M::Error>> {
+    loop {
+        let (position, end) = walk_segment(machine, history, boundary, target, context)?;
+
+        // Only the entrance of a submachine state leaves the `match`, so that
+        // the function has one call of `enter_submachine`, which keeps the code
+        // small.
+        let entrance = match end {
+            WalkEnd::State(state) => {
+                return enter_state(machine, leaf, position, state, context);
+            }
+            WalkEnd::Submachine(entrance) => entrance,
+            WalkEnd::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
+            WalkEnd::Terminate => return Ok(Conclusion::Terminated),
+        };
+
+        // The continuation of the submachine state runs in this loop, so the
+        // stack does not grow if it enters a submachine state whose child
+        // leaves at once.
+        target = match enter_submachine(machine, leaf, position, entrance, context)? {
+            ControlFlow::Break(conclusion) => return Ok(conclusion),
+            ControlFlow::Continue(target) => target,
+        };
+        boundary = exit_for_continuation(machine, leaf, history, &target, context)?;
+    }
+}
+
+/// Runs a segment of a transition up to its end, and returns the end with the
+/// boundary of the last segment.
+///
 /// The segment runs the effect of `target`, enters the composite states
 /// between `boundary` and the target vertex, and resolves the vertex. A
 /// composite state starts its own initial transition as the next segment, from
@@ -562,21 +607,18 @@ pub(crate) fn initialize<M: Behavior>(
 /// states that it entered itself, innermost first. These are the composite
 /// states that contain the initial transition of a composite state that has an
 /// exit point as its target. The states that were active before the transition
-/// are already exited. The segment then runs the effect and returns
-/// [`Conclusion::Exited`].
+/// are already exited. The segment then runs the effect and ends with
+/// [`WalkEnd::Exit`].
 ///
-/// A submachine state enters its child, as [`enter_submachine`] does. If the
-/// child leaves through an exit point during this entry, the transition from the
-/// submachine state to the target of the continuation runs as the next segment,
-/// with the exits that [`exit_for_continuation`] says.
-pub(crate) fn enter_segment<M: Behavior>(
+/// The function receives no leaf, so it cannot enter the state at the end of the
+/// segment. [`enter_segment`] does this.
+fn walk_segment<M: Behavior>(
     machine: &mut M,
-    leaf: &mut Option<M::State>,
     history: &mut M::History,
     mut boundary: Region<M>,
     mut target: Target<M>,
     context: &mut M::Context<'_, '_>,
-) -> Result<Conclusion<M>, Interruption<M::Error>> {
+) -> Result<(Region<M>, WalkEnd<M>), M::Error> {
     loop {
         // sotu[impl root.exit-point]
         // uml[impl sm.core.transitive-vertices]
@@ -595,16 +637,11 @@ pub(crate) fn enter_segment<M: Behavior>(
             machine.effect(effect, context)?;
         }
 
-        // Only the entrance of a submachine state leaves the `match`, so that
-        // the function has one call of `enter_submachine`, which keeps the code
-        // small.
-        let entrance = match vertex {
+        match vertex {
             Vertex::State(state) if matches!(state.kind(), StateKind::Submachine) => {
-                Entrance::State(state)
+                return Ok((boundary, WalkEnd::Submachine(Entrance::State(state))));
             }
-            Vertex::State(state) => {
-                return enter_state(machine, leaf, boundary, state, context);
-            }
+            Vertex::State(state) => return Ok((boundary, WalkEnd::State(state))),
             Vertex::Composite(composite) => {
                 enter_path(machine, boundary, composite.parent(), context)?;
                 machine.composite_entry(composite, context)?;
@@ -633,12 +670,14 @@ pub(crate) fn enter_segment<M: Behavior>(
 
                         continue;
                     }
-                    Resumption::Child(state) => Entrance::Restored(state),
+                    Resumption::Child(state) => {
+                        return Ok((boundary, WalkEnd::Submachine(Entrance::Restored(state))));
+                    }
                 }
             }
-            Vertex::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
+            Vertex::Exit(exit_point) => return Ok((boundary, WalkEnd::Exit(exit_point))),
             // sotu[impl root.terminate]
-            Vertex::Terminate => return Ok(Conclusion::Terminated),
+            Vertex::Terminate => return Ok((boundary, WalkEnd::Terminate)),
             // uml[impl sm.pseudo.choice-dynamic-guards]
             // uml[impl sm.trans.guard-evaluation-time]
             // sotu[impl vp.branch-selection]
@@ -657,17 +696,10 @@ pub(crate) fn enter_segment<M: Behavior>(
 
                 continue;
             }
-            Vertex::Submachine(entry) => Entrance::Entry(entry),
-        };
-
-        // The continuation of the submachine state runs in this loop, so the
-        // stack does not grow if it enters a submachine state whose child
-        // leaves at once.
-        target = match enter_submachine(machine, leaf, boundary, entrance, context)? {
-            ControlFlow::Break(conclusion) => return Ok(conclusion),
-            ControlFlow::Continue(target) => target,
-        };
-        boundary = exit_for_continuation(machine, leaf, history, &target, context)?;
+            Vertex::Submachine(entry) => {
+                return Ok((boundary, WalkEnd::Submachine(Entrance::Entry(entry))));
+            }
+        }
     }
 }
 
