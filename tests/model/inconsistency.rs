@@ -42,7 +42,6 @@ pub enum Inconsistency {
     ChildMismatch(Name),
     ExitPointInChild(Name),
     DuplicateEntryPoint(Name),
-    EntryPointToExitPoint(Name),
     UnknownEntryPoint {
         user: Name,
         state: Name,
@@ -144,7 +143,7 @@ impl fmt::Display for Inconsistency {
             ),
             Self::ExitPointInChild(name) => write!(
                 formatter,
-                "the entry of the child of the submachine state `{name}`, or a recovery inside the child, can end at an exit point"
+                "a recovery inside the child of the submachine state `{name}` can end at an exit point"
             ),
             Self::RepliesOutsideSubmachine(name) => write!(
                 formatter,
@@ -164,9 +163,6 @@ impl fmt::Display for Inconsistency {
             ),
             Self::DuplicateEntryPoint(name) => {
                 write!(formatter, "two entry points have the name `{name}`")
-            }
-            Self::EntryPointToExitPoint(name) => {
-                write!(formatter, "the entry point `{name}` goes to an exit point")
             }
             Self::UnknownEntryPoint {
                 user,

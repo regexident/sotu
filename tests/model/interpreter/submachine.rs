@@ -169,6 +169,15 @@ impl<'model> Run<'model> {
     }
 
     /// Runs the transition of the submachine state `name` that continues after
+    /// the child left through the exit point `exit_point` while it handled an
+    /// event, and the completion events that follow it.
+    fn leave_through(&mut self, name: Name, exit_point: Name) -> Answered {
+        let reached = self.continue_after(name, exit_point);
+
+        Self::answered(self.settle(reached))
+    }
+
+    /// Runs the transition of the submachine state `name` that continues after
     /// the child left through the exit point `exit_point`. The child has run its
     /// part: it exited its states and ran its effect. The continuation of `name`
     /// maps the exit point to a target.
@@ -181,21 +190,18 @@ impl<'model> Run<'model> {
     ///
     /// A transition to terminate exits the submachine state and no state that
     /// contains it.
-    fn leave_through(&mut self, name: Name, exit_point: Name) -> Answered {
+    fn continue_after(&mut self, name: Name, exit_point: Name) -> Result<Reached, Call> {
         let next = self.map_exit_point(name, exit_point);
         let terminating = next.destination == Destination::Terminate;
         let depth = self.boundary_depth(name, false, &next);
 
         self.record_step(depth, &next);
 
-        let reached = if terminating {
-            self.exit_down_to(self.active.len().saturating_sub(1))
-                .and_then(|()| self.segment(depth, &next))
-        } else {
-            self.segment(depth, &next)
-        };
+        if terminating {
+            self.exit_down_to(self.active.len().saturating_sub(1))?;
+        }
 
-        Self::answered(self.settle(reached))
+        self.segment(depth, &next)
     }
 
     /// Enters the child of the submachine state `name`: its initial transition
@@ -206,6 +212,10 @@ impl<'model> Run<'model> {
     ///
     /// A failure of the child is a failure of the transition of the parent, and
     /// the child does not recover. The child drops what it entered.
+    ///
+    /// The child can leave through an exit point while it is entered. This
+    /// machine then runs the transition of the continuation as a part of the
+    /// transition that entered the child.
     pub(super) fn enter_child(
         &mut self,
         name: Name,
@@ -234,9 +244,7 @@ impl<'model> Run<'model> {
             Finish::Ended => Ok(self.end(Termination::Terminated)),
             Finish::Completion(error) => Ok(Reached::CompletionFailed(error)),
             Finish::Execution { error, .. } => Err(error),
-            Finish::Left(_) => {
-                panic!("a child that its parent enters left through an exit point")
-            }
+            Finish::Left(exit_point) => self.continue_after(name, exit_point),
         }
     }
 

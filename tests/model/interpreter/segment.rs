@@ -62,7 +62,8 @@ impl Run<'_> {
             // machine exits every state and runs the effect. A root machine
             // ends. The child of a submachine state reports the exit point, and
             // its parent runs the rest. This holds for each transition that the
-            // child runs for an event, also for a completion transition.
+            // child runs, also for a completion transition and for the
+            // transition that enters it.
             Destination::Exit(exit_point) => match self.role {
                 Role::Root => {
                     self.exit_down_to(0)?;
@@ -70,19 +71,18 @@ impl Run<'_> {
 
                     Ok(self.end(Termination::Exited(exit_point)))
                 }
-                Role::Selecting if !self.recovering => {
+                Role::Selecting if self.recovering => panic!(
+                    "the model does not define a transition to the exit point `{exit_point}` \
+                     in a recovery of a child, because the parent has no continuation to \
+                     apply there: the validation of the description rejects each \
+                     description in which a recovery of a child can reach an exit point"
+                ),
+                Role::Selecting | Role::Driven => {
                     self.exit_down_to(0)?;
                     self.run_effect(target)?;
 
                     Ok(Reached::Left(exit_point))
                 }
-                Role::Selecting | Role::Driven => panic!(
-                    "the model does not define a transition to the exit point `{exit_point}` \
-                     in the entry of a child or in a recovery, because the parent has no \
-                     continuation to apply there: the validation of the description rejects \
-                     each description in which the entry of a child or a recovery can \
-                     reach an exit point"
-                ),
             },
             Destination::Vertex(name) => {
                 self.exit_down_to(depth)?;
