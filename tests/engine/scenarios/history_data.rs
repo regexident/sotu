@@ -18,6 +18,7 @@ fn idle(exit_adds: u32) -> (StateMachine<Ledger>, Log) {
     let ledger = Ledger {
         log: Rc::clone(&log),
         exit_adds,
+        again: None,
     };
     let machine = Uninitialized::new(ledger).init(&mut ());
 
@@ -94,14 +95,14 @@ fn the_record_holds_the_data_as_it_was_before_the_exit_behavior() {
 
 // sotu[verify state.data+1]
 #[test]
-fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_choice_function_runs() {
+fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_entry_of_the_next_leaf() {
     let (mut machine, log) = idle(0);
     transition(&mut machine, Input::Start(5));
+    machine.again = Some(6);
     log.borrow_mut().clear();
 
-    // `Shelf` has history and stays active until the choice function has
-    // returned. The record made at the start of the step holds its own copy of
-    // the data, so the leaf drops right after its exit behavior.
+    // The choice can end the transition at a vertex that keeps the leaf, so
+    // the leaf keeps its data until the transition enters its next leaf.
     transition(&mut machine, Input::Through);
 
     assert_eq!(
@@ -109,12 +110,35 @@ fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_choice_function_run
         vec![
             Record::Event(5),
             Record::Exit(5),
-            Record::Dropped(5),
             Record::Choice,
+            Record::Dropped(5),
+            Record::Entry(6),
+        ]
+    );
+    assert_eq!(counter_value(&machine), Some(6));
+}
+
+// sotu[verify state.data+1]
+#[test]
+fn history_restores_the_data_of_a_leaf_that_a_choice_followed() {
+    let (mut machine, log) = idle(0);
+    transition(&mut machine, Input::Start(5));
+    log.borrow_mut().clear();
+
+    transition(&mut machine, Input::Through);
+
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            Record::Event(5),
+            Record::Exit(5),
+            Record::Choice,
+            Record::Dropped(5),
         ]
     );
     log.borrow_mut().clear();
 
+    // The record made at the start of the step holds its own copy of the data.
     transition(&mut machine, Input::Resume);
 
     assert_eq!(*log.borrow(), vec![Record::Entry(5)]);

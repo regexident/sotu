@@ -810,11 +810,11 @@ mod tests {
             [
                 Call::event("Leaf").with_data(3),
                 Call::exit("Leaf").with_data(3),
-                Call::dropped("Leaf", 3),
                 Call::effect("Taken"),
                 Call::choice("Pick"),
                 Call::exit("Region"),
                 Call::effect("Picked"),
+                Call::dropped("Leaf", 3),
                 Call::exit("Alpha"),
                 Call::exit("Group"),
                 Call::choice("AlphaPicked"),

@@ -25,7 +25,8 @@ pub(crate) enum Phase {
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Shelf;
 
-/// The choice in `Shelf`, which goes to `Idle`.
+/// The choice in `Shelf`, which goes to the target that [`Ledger::leave`]
+/// gives.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) struct Leave;
 
@@ -37,7 +38,7 @@ pub(crate) enum Input {
     Increment,
     /// Moves `Counting` to `Idle`.
     Stop,
-    /// Moves `Counting` to the choice `Leave`, which goes to `Idle`.
+    /// Moves `Counting` to the choice `Leave`.
     Through,
     /// Moves `Idle` to the history of `Shelf`.
     Resume,
@@ -64,6 +65,20 @@ pub(crate) struct Ledger {
 
     /// The value that the exit behavior of `Counting` adds to the counter.
     pub(crate) exit_adds: u32,
+
+    /// The value of the counter with which the choice `Leave` enters
+    /// `Counting` again. Without one, the choice goes to `Idle`.
+    pub(crate) again: Option<u32>,
+}
+
+impl Ledger {
+    /// Returns the target of the choice `Leave`.
+    pub(crate) fn leave(&self) -> Target<Self> {
+        match self.again {
+            Some(value) => Target::state(Phase::Counting(Counter::new(value, &self.log))),
+            None => Target::state(Phase::Idle),
+        }
+    }
 }
 
 impl Machine for Ledger {

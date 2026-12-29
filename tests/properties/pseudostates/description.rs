@@ -749,14 +749,15 @@ mod tests {
     }
 
     #[test]
-    fn recall_of_warm_restores_the_data_of_the_leaf_that_dropped_before_the_choice() {
+    fn recall_of_warm_restores_the_data_of_the_leaf_that_a_choice_followed() {
         let mut model = started();
 
         send(&mut model, ENTER, 5);
 
         // The step recorded the leaf in `Warm` and `Plant` before the exit
-        // behavior of the leaf ran. The data of the leaf drops right after this
-        // exit behavior, before the exit of `Warm` and the choice `Split`.
+        // behavior of the leaf ran. The choice `Split` comes after the exit of
+        // the leaf, so the leaf keeps its data until the entry of the next
+        // leaf.
         let left = send(&mut model, SPLIT, GUARD_D);
 
         assert_eq!(left.result, Ok(Response::Transitioned));
@@ -765,12 +766,12 @@ mod tests {
             [
                 Call::event("Heating").with_data(5),
                 Call::exit("Heating").with_data(5),
-                Call::dropped("Heating", 5),
                 Call::exit("Warm"),
                 Call::effect("Tick"),
                 Call::choice("Split"),
                 Call::exit("Plant"),
                 Call::effect("Taken"),
+                Call::dropped("Heating", 5),
                 Call::entry("Idle"),
             ]
         );

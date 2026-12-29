@@ -116,6 +116,45 @@ pub(crate) fn discard_leaf<M: Machine>(machine: &mut M, leaf: &mut Option<M::Sta
     *leaf = None;
 }
 
+// MARK: Kept leaf
+
+// A transition that can go on to a choice leaves the leaf that it exited in
+// the slot until it enters the next leaf. A submachine state in that slot has
+// exited already, so `discard_leaf` must not receive it: its field holds the
+// record of the submachine, and `discard_submachine` would drop the record. A
+// leaf of another kind can stay, because a plain drop is all that it needs. In a
+// machine without submachine states, these functions compile to nothing.
+
+/// Drops the kept leaf in `leaf` if it is a submachine state, without a call of
+/// a function of the machine.
+///
+/// The leaf in `leaf` must not be active.
+pub(crate) fn drop_kept_submachine<M: Machine>(leaf: &mut Option<M::State>) {
+    if leaf
+        .as_ref()
+        .is_some_and(|state| state.kind() == StateKind::Submachine)
+    {
+        *leaf = None;
+    }
+}
+
+/// Returns `result` of a function that ran while `leaf` held no active leaf.
+///
+/// If the result is an error, the function first drops a kept submachine state,
+/// so that the recovery does not discard its submachine. `result` is the first
+/// parameter, so that a caller does not borrow `leaf` while it awaits the
+/// function.
+pub(crate) fn abandon_kept<M: Machine, T, E>(
+    result: Result<T, E>,
+    leaf: &mut Option<M::State>,
+) -> Result<T, E> {
+    if result.is_err() {
+        drop_kept_submachine::<M>(leaf);
+    }
+
+    result
+}
+
 impl<C: Machine> Submachine<C> {
     /// Returns a submachine that holds `machine`, has no active leaf, and has
     /// an empty history.

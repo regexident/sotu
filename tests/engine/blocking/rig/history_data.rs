@@ -71,6 +71,6 @@ impl Behavior for Ledger {
     fn choice(&mut self, _choice: Leave, _context: &mut ()) -> Result<Target<Self>, Never> {
         self.log.borrow_mut().push(Record::Choice);
 
-        Ok(Target::state(Phase::Idle))
+        Ok(self.leave())
     }
 }

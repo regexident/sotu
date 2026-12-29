@@ -92,6 +92,21 @@ impl Run<'_> {
         }
     }
 
+    /// Returns `true` if the machine keeps the leaf that a transition to
+    /// `target` exits until the transition ends.
+    ///
+    /// It does so if the machine has a choice and the entry that follows the
+    /// target reaches one.
+    pub(super) fn keeps_leaf(&self, target: &Target) -> bool {
+        let has_choice = self
+            .description
+            .vertices
+            .iter()
+            .any(|vertex| vertex.kind == VertexKind::Choice);
+
+        has_choice && self.entry_end(target, &self.active) == End::Choice
+    }
+
     /// Returns where the entry that follows `target` ends.
     ///
     /// The entry of a composite state runs its initial transition. The entry
