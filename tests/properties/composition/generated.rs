@@ -475,6 +475,8 @@ macro_rules! composition {
 
                     Ok(if bits & GUARD_A != 0 {
                         Target::from(State::Held).with(Effect::Continued)
+                    } else if bits & (GUARD_B | GUARD_D) == GUARD_B | GUARD_D {
+                        State::alpha_via(GadgetEntry::Abort).with(Effect::Continued)
                     } else if bits & GUARD_B != 0 {
                         State::alpha().with(Effect::Continued)
                     } else if bits & GUARD_C != 0 {

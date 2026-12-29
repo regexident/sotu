@@ -262,6 +262,8 @@ macro_rules! gadget {
                         }
                         GadgetEntry::Parked => Target::from(State::Rest).with(Effect::Entered),
                         GadgetEntry::Done => Target::from(State::Finished).with(Effect::Entered),
+                        GadgetEntry::Leave => Target::exit(GadgetExit::Done).with(Effect::Quit),
+                        GadgetEntry::Abort => Target::exit(GadgetExit::Failed).with(Effect::Bailed),
                     }
                 }
             }
