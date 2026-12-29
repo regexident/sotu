@@ -110,7 +110,8 @@ pub(super) enum Role {
 
     /// The machine is the child of a submachine state, and a transition of the
     /// parent enters or exits it. A failure is a failure of the transition of
-    /// the parent, so the child never recovers.
+    /// the parent, so the child never recovers. The entry can end at an exit
+    /// point.
     Driven,
 }
 

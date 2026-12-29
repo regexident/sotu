@@ -46,9 +46,7 @@ impl Description {
         Ok(())
     }
 
-    /// Checks that the entry points have distinct names and that none of them
-    /// goes to an exit point. The model defines no exit point for the entry of
-    /// a child, because the parent has no continuation to apply at that moment.
+    /// Checks that the entry points have distinct names.
     fn check_entry_points(&self) -> Result<(), Inconsistency> {
         for (index, (name, target)) in self.entry_points.iter().enumerate() {
             let repeated = self.entry_points[..index]
@@ -60,10 +58,6 @@ impl Description {
             }
 
             self.check_target("an entry point", target)?;
-
-            if matches!(target.destination, Destination::Exit(_)) {
-                return Err(Inconsistency::EntryPointToExitPoint(name));
-            }
         }
 
         Ok(())
@@ -222,18 +216,13 @@ impl Description {
     }
 
     /// Checks that the child of a submachine state is a description that the
-    /// model can execute, and that it leaves through an exit point only in a
-    /// transition that the child runs for an event: a transition that a handler
-    /// selects, a choice, a completion function, and the continuation of one of
-    /// its own submachine states.
+    /// model can execute, and that no recovery inside it can leave through an
+    /// exit point.
     ///
-    /// The model does not define an exit point in the entry of the child, which
-    /// the parent runs without a continuation to apply, nor in its recovery.
-    /// The entry of the child is its initial transition or an entry point, with
-    /// the choices and the completion transitions that follow it. The check
-    /// refuses the descriptions where one of these can end at an exit point,
-    /// and the initial transitions and default history targets of composite
-    /// states that name one.
+    /// The model does not define an exit point in the recovery of a child,
+    /// because the parent has no continuation to apply at that moment. The
+    /// recovery starts at the recovery target, with the choices and the
+    /// completion transitions that follow it.
     fn check_child(&self, vertex: &Vertex) -> Result<(), Inconsistency> {
         let Some(child) = &vertex.child else {
             return Err(Inconsistency::ChildMismatch(vertex.name));
@@ -241,13 +230,7 @@ impl Description {
 
         child.description.validate()?;
 
-        let leaves_in_entry = child
-            .description
-            .unselected_targets()
-            .any(|target| matches!(target.destination, Destination::Exit(_)))
-            || child.description.entry_reaches_exit_point();
-
-        if leaves_in_entry {
+        if child.description.recovery_reaches_exit_point() {
             return Err(Inconsistency::ExitPointInChild(vertex.name));
         }
 
@@ -305,9 +288,9 @@ impl Description {
             })
     }
 
-    /// Returns the targets that no handler, choice, completion function or
-    /// continuation selects: the initial target, the recovery target, and the
-    /// initial targets and the default history targets of the composite states.
+    /// Returns the targets of the initial transition, of the recovery function,
+    /// and of the initial transitions and the default history targets of the
+    /// composite states.
     fn unselected_targets(&self) -> impl Iterator<Item = &Target> {
         let vertices = self.vertices.iter().flat_map(|vertex| {
             let default = vertex
@@ -323,19 +306,15 @@ impl Description {
             .chain(vertices)
     }
 
-    /// Returns `true` if the entry of the machine as a child, or its recovery,
-    /// can end at an exit point.
+    /// Returns `true` if a recovery of the machine as a child can end at an exit
+    /// point.
     ///
-    /// The entry and the recovery start at the initial target, an entry point or
-    /// the recovery target. A submachine state of the machine whose child
-    /// recovers into a final state of its top region completes during the
-    /// recovery of that child, so its completion transition goes on in the same
-    /// way.
-    fn entry_reaches_exit_point(&self) -> bool {
-        let entry = std::iter::once(&self.initial)
-            .chain(self.recovery.as_ref())
-            .chain(self.entry_points.iter().map(|(_, target)| target))
-            .collect();
+    /// The recovery starts at the recovery target. A submachine state of the
+    /// machine whose child recovers into a final state of its top region
+    /// completes during the recovery of that child, so its completion transition
+    /// goes on in the same way.
+    fn recovery_reaches_exit_point(&self) -> bool {
+        let recovery = self.recovery.iter().collect();
         let recovering_child = self
             .vertices
             .iter()
@@ -348,7 +327,17 @@ impl Description {
             .flat_map(Vertex::completion_targets)
             .collect();
 
-        self.reaches_exit_point(entry) || self.reaches_exit_point(recovering_child)
+        self.reaches_exit_point(recovery) || self.reaches_exit_point(recovering_child)
+    }
+
+    /// Returns `true` if the entry of the machine as a child, by default or
+    /// through an entry point, can end at an exit point.
+    fn entry_reaches_exit_point(&self) -> bool {
+        let entry = std::iter::once(&self.initial)
+            .chain(self.entry_points.iter().map(|(_, target)| target))
+            .collect();
+
+        self.reaches_exit_point(entry)
     }
 
     /// Returns `true` if a transition to one of the `targets` can end at an exit
@@ -407,6 +396,17 @@ impl Description {
                     (VertexKind::Simple | VertexKind::Submachine, _) => Some(vertex),
                     (VertexKind::Final | VertexKind::Composite | VertexKind::Choice, _) => None,
                 };
+
+                // The continuation runs in the same transition if the child of
+                // the submachine state can leave while it is entered.
+                let child_leaves = vertex
+                    .child
+                    .as_ref()
+                    .is_some_and(|child| child.description.entry_reaches_exit_point());
+
+                if child_leaves {
+                    pending.extend(vertex.replies.iter().map(|reply| &reply.target));
+                }
 
                 pending.extend(vertex.initial.iter());
                 pending.extend(vertex.branches.iter().map(|branch| &branch.target));
