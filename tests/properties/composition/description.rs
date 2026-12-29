@@ -323,23 +323,28 @@ pub fn description(recovers: bool) -> Description {
                 .replying(Reply::to("Picked", Target::vertex("AlphaPicked"))),
         )
         .with(
-            Vertex::submachine("Beta", gadget(), gadget_kinds())
-                .with_entry()
-                .with_exit()
-                .with_completion([Rule::if_met(
-                    Condition::ANY.with_bits_set(GUARD_B),
-                    go("Idle", "Completed"),
-                )])
-                .on(Rule::if_met(
-                    Condition::of_kind(G_NOTE).with_bits_set(GUARD_A),
-                    Answer::Handled,
-                ))
-                .on(Rule::on_kind(HOME, go("Idle", "Left")))
-                .on(Rule::on_kind(CLUSTER, go("Group", "Taken")))
-                .on(Rule::on_kind(G_REACH, recall("Group")))
-                .replying(Reply::to("Done", Target::vertex("BetaDone")))
-                .replying(Reply::to("Failed", Target::vertex("BetaFailed")))
-                .replying(Reply::to("Picked", Target::vertex("BetaDone"))),
+            // The event map of `Beta` declines `G_NOTE`.
+            Vertex::submachine(
+                "Beta",
+                gadget(),
+                gadget_kinds().filter(|&kind| kind != G_NOTE),
+            )
+            .with_entry()
+            .with_exit()
+            .with_completion([Rule::if_met(
+                Condition::ANY.with_bits_set(GUARD_B),
+                go("Idle", "Completed"),
+            )])
+            .on(Rule::if_met(
+                Condition::of_kind(G_NOTE).with_bits_set(GUARD_A),
+                Answer::Handled,
+            ))
+            .on(Rule::on_kind(HOME, go("Idle", "Left")))
+            .on(Rule::on_kind(CLUSTER, go("Group", "Taken")))
+            .on(Rule::on_kind(G_REACH, recall("Group")))
+            .replying(Reply::to("Done", Target::vertex("BetaDone")))
+            .replying(Reply::to("Failed", Target::vertex("BetaFailed")))
+            .replying(Reply::to("Picked", Target::vertex("BetaDone"))),
         )
         .with(
             Vertex::submachine("Gamma", mini(), mini_kinds())

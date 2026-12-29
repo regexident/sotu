@@ -15,10 +15,10 @@ use sotu::prelude::*;
 
 use super::description::description;
 use super::{
-    CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_DELTA, GO_EPSILON,
-    GO_GAMMA, GO_ZETA, GadgetEntry, GadgetExit, HOME, KINDS, M_NOTE, MiniExit, N_NOTE, NestEntry,
-    NestExit, PING, RECALL, REOPEN, SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA, VIA_GAMMA, alpha_entry,
-    beta_entry, delta_entry, gamma_entry,
+    BetaMap, CLUSTER, Effect, G_CLASH, G_HOLD, G_NOTE, G_REACH, GO_ALPHA, GO_BETA, GO_DELTA,
+    GO_EPSILON, GO_GAMMA, GO_ZETA, GadgetEntry, GadgetExit, HOME, KINDS, M_NOTE, MiniExit, N_NOTE,
+    NestEntry, NestExit, PING, RECALL, REOPEN, SETTLE, VIA_ALPHA, VIA_BETA, VIA_DELTA, VIA_GAMMA,
+    alpha_entry, beta_entry, delta_entry, gamma_entry,
 };
 use crate::harness::{
     Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, Log, awaitable_log, blocking_log,
@@ -208,6 +208,7 @@ macro_rules! composition {
                 #[submachine_state(
                     machine = Gadget,
                     field = beta,
+                    events = BetaMap,
                     entry = enter_beta,
                     exit = leave_beta,
                     completion = complete_beta,
