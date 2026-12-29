@@ -123,10 +123,7 @@ pub fn gadget() -> Description {
                 .on(Rule::on_kind(G_PICK, go("Pick", "Taken")))
                 .on(Rule::on_kind(G_CHUTE, go("Chute", "Taken"))),
         )
-        .with(Vertex::composite(
-            "Chute",
-            Target::exit("Done").with_effect("Quit"),
-        ))
+        .with(Vertex::composite("Chute", Target::exit("Done").with_effect("Quit")).inside("Region"))
         .with(
             Vertex::simple("Side")
                 .inside("Region")
