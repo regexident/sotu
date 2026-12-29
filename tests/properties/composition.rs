@@ -40,11 +40,12 @@
 //! The parent answers the kinds below `GADGET`, a `Gadget` answers the kinds
 //! from `GADGET` to `MINI`, and a `Mini` answers the kinds from `MINI` on. The
 //! event map of a submachine state passes an event to the child only if the
-//! kind of the event is one of the kinds of the child. The handler of a
-//! submachine state and the handler of `Group` answer the events that the
-//! child does not handle. Some of these events have the kind of the child, so a
-//! test sees the order of the offers: the child first, then the handler of the
-//! submachine state, then `Group`.
+//! kind of the event is one of the kinds of the child. `Beta` names the map
+//! `BetaMap`, which also declines `G_NOTE`. The handler of a submachine state
+//! and the handler of `Group` answer the events that the child does not handle.
+//! Some of these events have the kind of the child, so a test sees the order of
+//! the offers: the child first, then the handler of the submachine state, then
+//! `Group`.
 //!
 //! `Gadget` recovers from a failure of a transition that it selected itself.
 //! `Mini` has no recovery function, so such a failure reaches the parent. The
@@ -105,7 +106,7 @@ pub(crate) use generated::blocking::recovering::Parent as GeneratedRecovering;
 
 use std::ops::Range;
 
-use sotu::SubEvent;
+use sotu::{EventMap, SubEvent};
 
 use crate::harness::{GUARD_C, GUARD_D, Input};
 use crate::model::Name;
@@ -457,6 +458,25 @@ impl SubEvent<Input> for NestInput {
 
     fn embed(self) -> Input {
         self.0
+    }
+}
+
+/// The event map of `Beta`. It differs from the `SubEvent` implementation of
+/// `GadgetInput` in one kind: it declines `G_NOTE`, which a `Gadget` answers.
+/// The handler of `Beta` thus receives an event of this kind first. The child
+/// events of the map are the events that it projects.
+pub struct BetaMap;
+
+impl EventMap<Input, GadgetInput> for BetaMap {
+    fn project(event: Input) -> Result<GadgetInput, Input> {
+        match event.kind {
+            G_NOTE => Err(event),
+            _ => GadgetInput::project(event),
+        }
+    }
+
+    fn embed(event: GadgetInput) -> Input {
+        event.embed()
     }
 }
 
