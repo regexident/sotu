@@ -98,6 +98,6 @@ impl Behavior for Ledger {
 
         self.log.borrow_mut().push(Record::Choice);
 
-        Ok(Target::state(Phase::Idle))
+        Ok(self.leave())
     }
 }

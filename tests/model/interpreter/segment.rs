@@ -66,7 +66,7 @@ impl Run<'_> {
             // transition that enters it.
             Destination::Exit(exit_point) => match self.role {
                 Role::Root => {
-                    self.exit_down_to(0)?;
+                    self.leave_down_to(0, target)?;
                     self.run_effect(target)?;
 
                     Ok(self.end(Termination::Exited(exit_point)))
@@ -78,25 +78,50 @@ impl Run<'_> {
                      description in which a recovery of a child can reach an exit point"
                 ),
                 Role::Selecting | Role::Driven => {
-                    self.exit_down_to(0)?;
+                    self.leave_down_to(0, target)?;
                     self.run_effect(target)?;
+                    self.drop_held();
 
                     Ok(Reached::Left(exit_point))
                 }
             },
             Destination::Vertex(name) => {
-                self.exit_down_to(depth)?;
+                self.leave_down_to(depth, target)?;
                 self.run_effect(target)?;
 
                 self.enter(name, depth, target, false)
             }
             Destination::History(name) => {
-                self.exit_down_to(depth)?;
+                self.leave_down_to(depth, target)?;
                 self.run_effect(target)?;
 
                 self.enter(name, depth, target, true)
             }
         }
+    }
+
+    /// Exits the active states below `depth` for a segment to `target`. If the
+    /// segment exits the leaf and the machine keeps it, the leaf moves to
+    /// `held` and its data stays alive.
+    fn leave_down_to(&mut self, depth: usize, target: &Target) -> Result<(), Call> {
+        let exits_leaf = self.active.len() > depth
+            && self.active.last().is_some_and(|leaf| {
+                self.description.vertex(leaf.name).kind != VertexKind::Composite
+            });
+
+        if exits_leaf && self.keeps_leaf(target) {
+            self.exit_leaf(self.description)?;
+            self.held = self.active.pop();
+        }
+
+        self.exit_down_to(depth)
+    }
+
+    /// Drops the data of the leaf that the transition keeps, if it keeps one.
+    pub(super) fn drop_held(&mut self) {
+        let held = self.held.take();
+
+        self.drop_data(held);
     }
 
     /// Exits the active states below `depth`, innermost first. A state that
@@ -198,6 +223,11 @@ impl Run<'_> {
                 _ => None,
             };
 
+            // The next leaf drops the kept one before its entry behavior.
+            if vertex.kind != VertexKind::Composite {
+                self.drop_held();
+            }
+
             self.active.push(Active {
                 name: vertex.name,
                 data: value,
@@ -288,8 +318,11 @@ impl Run<'_> {
 
     /// Drops the whole configuration, innermost first, without exit behaviors.
     /// The child of a submachine state that is the leaf drops first, with its
-    /// configuration or its record.
+    /// configuration or its record. A leaf that the transition keeps drops
+    /// with the configuration, as its innermost part.
     pub(super) fn abandon(&mut self) {
+        self.drop_held();
+
         while let Some(leaf) = self.active.last() {
             if self.description.vertex(leaf.name).kind == VertexKind::Submachine {
                 self.discard_child(leaf.name);

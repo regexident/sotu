@@ -13,7 +13,7 @@ mod exit;
 use core::ops::ControlFlow;
 
 use crate::blocking::Behavior;
-use crate::child::discard_leaf;
+use crate::child::{abandon_kept, discard_leaf, drop_kept_submachine};
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Region, Resumption, Selection,
     SelectionFailure, StepFailure, Stepped, WalkEnd, boundary, choice_boundary, completion_target,
@@ -541,6 +541,15 @@ pub(crate) fn initialize<M: Behavior>(
 /// the vertex that ends the machine. The function then enters this state, so it
 /// is the part of the segment that changes `leaf`.
 ///
+/// The caller gives a `leaf` that is not active, except for a direct transition
+/// to the terminate pseudostate, which exits no state. A `leaf` that is not
+/// active holds the leaf that the transition exited and keeps, as
+/// [`exit_below`] says, or `None`. No function of the machine receives it. The
+/// segment that enters the next leaf drops it before the entry behavior of that
+/// leaf. If a function
+/// fails or the segment reaches terminate, a kept submachine state drops before
+/// the function returns, so that the record of its submachine stays.
+///
 /// A submachine state enters its child, as [`enter_submachine`] does. If the
 /// child leaves through an exit point during this entry, the transition from the
 /// submachine state to the target of the continuation runs as the next segment,
@@ -553,8 +562,19 @@ pub(crate) fn enter_segment<M: Behavior>(
     mut target: Target<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
+    // A direct transition to terminate exits no state, so its leaf is active.
+    let direct_terminate = matches!(target.vertex(), Vertex::Terminate);
+
     loop {
-        let (position, end) = walk_segment(machine, history, boundary, target, context)?;
+        let walked = walk_segment(machine, history, boundary, target, context);
+
+        // The walk receives no leaf, so this is the one place that drops a kept
+        // submachine state for it.
+        if !direct_terminate && matches!(walked, Err(_) | Ok((_, WalkEnd::Terminate))) {
+            drop_kept_submachine::<M>(leaf);
+        }
+
+        let (position, end) = walked?;
 
         // Only the entrance of a submachine state leaves the `match`, so that
         // the function has one call of `enter_submachine`, which keeps the code
@@ -564,7 +584,11 @@ pub(crate) fn enter_segment<M: Behavior>(
                 return enter_state(machine, leaf, position, state, context);
             }
             WalkEnd::Submachine(entrance) => entrance,
-            WalkEnd::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
+            WalkEnd::Exit(exit_point) => {
+                *leaf = None;
+
+                return Ok(Conclusion::Exited(exit_point));
+            }
             WalkEnd::Terminate => return Ok(Conclusion::Terminated),
         };
 
@@ -770,8 +794,9 @@ fn enter_state<M: Behavior>(
     state: M::State,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    enter_path(machine, boundary, state.parent(), context)?;
+    abandon_kept::<M, _, _>(enter_path(machine, boundary, state.parent(), context), leaf)?;
 
+    // The assignment drops a leaf that the transition kept.
     let state = leaf.insert(state);
 
     if state.kind() == StateKind::Simple {
@@ -811,7 +836,10 @@ fn enter_submachine<M: Behavior>(
         Entrance::Entry(entry) => M::submachine_parent(entry),
     };
 
-    enter_path(machine, boundary, parent, context)?;
+    abandon_kept::<M, _, _>(enter_path(machine, boundary, parent, context), leaf)?;
+
+    // A leaf that the transition kept drops before the entry behavior.
+    *leaf = None;
 
     match machine.submachine_enter(entrance, context) {
         Ok(Entered::State(state)) => {

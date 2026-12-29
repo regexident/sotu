@@ -145,6 +145,11 @@ pub(super) struct Run<'model> {
     /// The records of the children of the submachine states.
     pub(super) records: BTreeMap<Name, Active>,
 
+    /// The leaf that the running transition exited and keeps until it ends. A
+    /// run that left through an exit point as a child hands it to its parent,
+    /// which keeps it as the record.
+    pub(super) held: Option<Active>,
+
     pub(super) ended: Option<Termination>,
     pub(super) poisoned: bool,
 
@@ -176,6 +181,7 @@ impl<'model> Run<'model> {
             history: store.history,
             children: store.children,
             records: store.records,
+            held: None,
             ended: None,
             poisoned: false,
             completed: false,

@@ -196,11 +196,11 @@ fn a_continuation_that_maps_to_terminate_after_a_choice_of_the_child_exits_no_co
         [
             Call::event("Leaf").with_data(3),
             Call::exit("Leaf").with_data(3),
-            Call::dropped("Leaf", 3),
             Call::effect("Taken"),
             Call::choice("Pick"),
             Call::exit("Region"),
             Call::effect("Picked"),
+            Call::dropped("Leaf", 3),
             Call::exit("Alpha"),
             Call::effect("Continued"),
         ]
@@ -244,11 +244,11 @@ fn a_history_target_enters_the_submachine_state_by_default_after_an_exit_that_a_
         [
             Call::event("Leaf").with_data(3),
             Call::exit("Leaf").with_data(3),
-            Call::dropped("Leaf", 3),
             Call::effect("Taken"),
             Call::choice("Pick"),
             Call::exit("Region"),
             Call::effect("Picked"),
+            Call::dropped("Leaf", 3),
             Call::exit("Alpha"),
             Call::exit("Group"),
             Call::choice("AlphaPicked"),
@@ -299,11 +299,11 @@ fn a_history_target_after_an_exit_that_a_choice_picked_enters_the_submachine_sta
         [
             Call::event("Leaf").with_data(3),
             Call::exit("Leaf").with_data(3),
-            Call::dropped("Leaf", 3),
             Call::effect("Taken"),
             Call::choice("Pick"),
             Call::exit("Region"),
             Call::effect("Picked"),
+            Call::dropped("Leaf", 3),
             Call::exit("Alpha"),
             Call::exit("Group"),
             Call::choice("AlphaPicked"),

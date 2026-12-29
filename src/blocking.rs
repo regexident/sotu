@@ -238,6 +238,14 @@
 //! that it reads. Neither a debug build nor a release build returns from the
 //! step.
 //!
+//! The state-local data of a leaf that a transition exits drops right after the
+//! exit behavior of the leaf, before the effect. A transition that can go on to
+//! a choice keeps the leaf until it ends. The data then drops when the
+//! transition enters its next leaf, before the entry behavior of that leaf, or
+//! when the transition ends without one. No function receives a
+//! kept leaf. A history target of a composite state that does not contain the
+//! leaf counts as one that can go on to a choice, as "History" says.
+//!
 //! # History
 //!
 //! A composite state with history has one slot in the history store. The slot

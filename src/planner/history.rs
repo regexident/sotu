@@ -103,6 +103,19 @@ pub(crate) fn record_exit<M: Machine>(history: &mut M::History, leaf: &M::State)
     }
 }
 
+// sotu[impl state.data+1]
+/// Returns `true` if a transition to `target` that exits `leaf` keeps the leaf
+/// until the transition ends.
+///
+/// It does so if the entry that follows `target` can reach a choice.
+/// [`record_step`] says when an entry can reach a choice.
+pub(crate) fn keeps_leaf<M: Machine>(target: &Vertex<M>, leaf: &M::State) -> bool {
+    // The option of an uninhabited type has no size. A machine without choices
+    // therefore contains no walk, and a history target of another composite
+    // state keeps no leaf in it.
+    size_of::<Option<M::Choice>>() != 0 && matches!(entry_end::<M>(target, leaf), End::Choice)
+}
+
 /// Where the entry that follows a vertex ends.
 #[derive(Clone, Copy)]
 enum End {
