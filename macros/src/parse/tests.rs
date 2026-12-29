@@ -1340,7 +1340,7 @@ fn choice_attribute_with_a_value_is_reported_and_the_function_keeps_its_vertex()
 // MARK: Submachine states
 
 #[test]
-fn submachine_attribute_reads_its_seven_keys_and_is_removed_from_the_block() {
+fn submachine_attribute_reads_its_eight_keys_and_is_removed_from_the_block() {
     let syntax = syntax_of(
         "",
         "impl Washer {
@@ -1352,6 +1352,7 @@ fn submachine_attribute_reads_its_seven_keys_and_is_removed_from_the_block() {
                 machine = door::Door<Plain>,
                 field = door,
                 events = door::Map<Plain>,
+                context = door_log,
             )]
             #[inline]
             fn loading() {}
@@ -1372,6 +1373,7 @@ fn submachine_attribute_reads_its_seven_keys_and_is_removed_from_the_block() {
             name(&submachine.keys.exit),
             name(&submachine.keys.completion),
             name(&submachine.field),
+            name(&submachine.context),
         ],
         [
             Some("cycle".to_owned()),
@@ -1379,6 +1381,7 @@ fn submachine_attribute_reads_its_seven_keys_and_is_removed_from_the_block() {
             Some("unlock".to_owned()),
             Some("done".to_owned()),
             Some("door".to_owned()),
+            Some("door_log".to_owned()),
         ]
     );
     assert_eq!(
@@ -1424,7 +1427,7 @@ fn unknown_key_of_a_submachine_attribute_lists_the_accepted_keys_with_the_keys_o
         [(
             "Unknown key `initial`. The accepted keys are \
              `parent`, `entry`, `exit`, `completion`, `machine`, `field`, `events`, \
-             `exit_point`."
+             `context`, `exit_point`."
                 .to_owned(),
             Some("initial".to_owned())
         )]

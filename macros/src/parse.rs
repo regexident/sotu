@@ -137,6 +137,8 @@ enum NodeSetting {
     /// The type of the event map of a submachine state, boxed like the type of
     /// the child.
     Events(Box<Type>),
+    /// The function that gives the context of the child.
+    Context(Ident),
     /// The function that continues the parent when the child leaves through
     /// an exit point.
     ExitPoint(Ident),
@@ -165,8 +167,8 @@ pub(crate) struct History {
 const STATE_KEYS: &[Key<NodeSetting>] = &[PARENT_KEY, ENTRY_KEY, EXIT_KEY, COMPLETION_KEY];
 
 /// The keys that `#[submachine_state(...)]` accepts. The keys `machine`,
-/// `field`, `events` and `exit_point` are the ones that only a submachine
-/// state has.
+/// `field`, `events`, `context` and `exit_point` are the ones that only a
+/// submachine state has.
 const SUBMACHINE_KEYS: &[Key<NodeSetting>] = &[
     PARENT_KEY,
     ENTRY_KEY,
@@ -183,6 +185,10 @@ const SUBMACHINE_KEYS: &[Key<NodeSetting>] = &[
     Key {
         name: "events",
         parse: |input| Ok(NodeSetting::Events(Box::new(equals_then(input)?))),
+    },
+    Key {
+        name: "context",
+        parse: |input| Ok(NodeSetting::Context(equals_then(input)?)),
     },
     Key {
         name: "exit_point",
@@ -602,6 +608,9 @@ pub(crate) struct SubmachineAttribute {
     /// The value of the key `events`, if the attribute has a valid one.
     pub(crate) events: Option<Type>,
 
+    /// The value of the key `context`, if the attribute has a valid one.
+    pub(crate) context: Option<Ident>,
+
     /// The value of the key `exit_point`, if the attribute has a valid one.
     pub(crate) exit_point: Option<Ident>,
 
@@ -711,6 +720,7 @@ pub(crate) fn parse(attribute: TokenStream, item: TokenStream) -> Parsed {
                     machine: read.machine,
                     field: read.field,
                     events: read.events,
+                    context: read.context,
                     exit_point: read.exit_point,
                     machine_malformed: read.machine_malformed,
                     field_malformed: read.field_malformed,
@@ -796,6 +806,10 @@ struct NodeRead {
     /// accepts the key.
     events: Option<Type>,
 
+    /// The value of the key `context`. Only the table of a submachine state
+    /// accepts the key.
+    context: Option<Ident>,
+
     /// The value of the key `exit_point`. Only the table of a submachine state
     /// accepts the key.
     exit_point: Option<Ident>,
@@ -823,6 +837,7 @@ fn read_node_keys(
         machine: None,
         field: None,
         events: None,
+        context: None,
         exit_point: None,
         machine_malformed: false,
         field_malformed: false,
@@ -847,6 +862,7 @@ fn read_node_keys(
             NodeSetting::Machine(machine) => read.machine = Some(*machine),
             NodeSetting::Field(field) => read.field = Some(field),
             NodeSetting::Events(events) => read.events = Some(*events),
+            NodeSetting::Context(function) => read.context = Some(function),
             NodeSetting::ExitPoint(function) => read.exit_point = Some(function),
         }
     }

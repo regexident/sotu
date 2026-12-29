@@ -73,8 +73,11 @@ pub trait Binding<P: Behavior> {
     // sotu[related submachine.context]
     /// Returns the context that the child receives for one operation.
     ///
-    /// The child receives the context of the parent, so the context types of
-    /// the two machines are the same type.
+    /// The context is the context of the parent, or a part of it that the
+    /// function borrows, so the two machines can have different context types.
+    /// A generated binding returns the context of the parent, or calls the
+    /// function that the key `context` of the attribute `submachine_state`
+    /// names.
     fn context<'a, 'ctx, 'data: 'ctx>(
         context: &'a mut P::Context<'ctx, 'data>,
     ) -> &'a mut <Self::Child as Machine>::Context<'ctx, 'data>;

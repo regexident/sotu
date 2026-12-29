@@ -293,6 +293,24 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 ///   receives each other event. Without the key, the map is `Probe`, which uses
 ///   the `SubEvent` implementation of the child. The compiler reports a type of
 ///   another shape at this value.
+/// - `context = function`: the function that gives the child its context. It
+///   borrows the context of the child from the context of the parent. It takes
+///   the context of the parent as `&mut` and returns the context of the child
+///   as `&mut`. It has no receiver and no event, it cannot fail and it is not
+///   an `async fn`. It does not change the mode of the machine. Without the
+///   key, the child receives the context of the parent, so that the two context
+///   types are the same type. The compiler reports a function of another shape
+///   at this value. A context type with lifetimes needs a function that names
+///   them:
+///
+///   ```text
+///   fn motor_context<'a, 'ctx, 'data: 'ctx>(
+///       context: &'a mut Parts<'ctx, 'data>,
+///   ) -> &'a mut motor::Context<'ctx, 'data> {
+///       &mut context.motor
+///   }
+///   ```
+///
 /// - `exit_point = function`: the continuation of the state. The machine calls
 ///   it when a transition of the child goes to an exit point of the child. The
 ///   function has the form `fn(ExitPoint) -> Target<Self>`. It takes the exit
@@ -336,8 +354,6 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// A machine can fail while it runs a child. The error of the child converts
 /// into the error of the parent. The innermost machine that selected the
 /// failing transition and has a recovery function recovers.
-///
-/// The key `context` is not available.
 ///
 /// The attribute has meaning only in an `impl` block that has
 /// [`state_machine`]. That attribute reads and removes it. If the block has no

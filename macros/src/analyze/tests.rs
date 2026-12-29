@@ -623,12 +623,15 @@ fn key_that_names_no_function_of_the_block_is_reported_at_the_value() {
         "impl Lamp {
             #[state(entry = warm_up, exit = cool_down, completion = settle)]
             fn on(event: &Input) {}
+
+            #[submachine_state(machine = door::Door, field = door, context = door_log)]
+            fn loading(event: &Input) {}
         }",
     );
 
     assert_eq!(
         analysis.errors.iter().map(located).collect::<Vec<_>>(),
-        ["warm_up", "cool_down", "settle"].map(|name| (
+        ["warm_up", "cool_down", "settle", "door_log"].map(|name| (
             format!(
                 "No function named `{name}` in this `impl` block. \
                  Name a function of the block, or remove the key."
@@ -636,7 +639,7 @@ fn key_that_names_no_function_of_the_block_is_reported_at_the_value() {
             Some(name.to_owned())
         ))
     );
-    assert_eq!(variants(&analysis), ["On"]);
+    assert_eq!(variants(&analysis), ["On", "Loading"]);
     assert!(call_of(&analysis, "On", |state| &state.entry).is_none());
     assert!(call_of(&analysis, "On", |state| &state.handler).is_some());
 }
@@ -3181,17 +3184,23 @@ fn submachine_state_function_that_is_async_makes_the_machine_awaitable() {
 }
 
 #[test]
-fn function_of_the_key_exit_point_that_is_plain_keeps_the_machine_blocking() {
+fn functions_of_the_keys_exit_point_and_context_do_not_make_the_machine_awaitable() {
     let analysis = analyze_source(
         INITIAL,
         "impl Washer {
             #[state]
             fn idle(event: &Input) {}
 
-            #[submachine_state(machine = door::Door, field = door, exit_point = land)]
+            #[submachine_state(
+                machine = door::Door,
+                field = door,
+                exit_point = land,
+                context = door_log,
+            )]
             fn loading(event: &Input) {}
 
             fn land(point: Exit) -> Target<Self> {}
+            async fn door_log(context: &mut Log) -> &mut Log {}
             async fn unused(&self) {}
         }",
     );

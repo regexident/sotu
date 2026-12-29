@@ -64,10 +64,12 @@
 //! converts into with [`From`]. The operations convert the errors of the child
 //! at the boundary, at every level of nesting.
 //!
-//! A generated binding names the map with the key `events` of the attribute
-//! `submachine_state`. Without the key, the map is [`Probe`](crate::Probe).
-//!
-//! The child receives the context of the parent.
+//! The function `Binding::context` of the binding gives the child its context
+//! for each operation. It returns the context of the parent, or a context that
+//! it borrows from the context of the parent. A generated binding names the map
+//! and the function with the keys `events` and `context` of the attribute
+//! `submachine_state`. Without the keys, the map is [`Probe`](crate::Probe) and
+//! the child receives the context of the parent.
 //!
 //! # Exit points
 //!
