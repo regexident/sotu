@@ -1,9 +1,9 @@
 //! The description of the `composition` fixture for the model.
 
 use super::{
-    CLUSTER, G_BAIL, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_PICK, G_QUIT, G_REACH, G_STEP, G_STOP,
-    GO_ALPHA, GO_BETA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, HOME, M_END, M_LEAVE, M_NEXT,
-    M_NOTE, M_PICK, M_RELAY, N_BACK, N_NOTE, N_QUIT, N_STEP, PING, RECALL, REOPEN, SETTLE,
+    CLUSTER, G_BAIL, G_CHUTE, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_PICK, G_QUIT, G_REACH, G_STEP,
+    G_STOP, GO_ALPHA, GO_BETA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, HOME, M_END, M_LEAVE,
+    M_NEXT, M_NOTE, M_PICK, M_RELAY, N_BACK, N_NOTE, N_QUIT, N_STEP, PING, RECALL, REOPEN, SETTLE,
     VIA_ALPHA, VIA_BETA, VIA_DELTA, VIA_GAMMA, gadget_kinds, mini_kinds, nest_kinds,
 };
 use crate::answers::{go, go_plain, recall, with_bit};
@@ -120,8 +120,13 @@ pub fn gadget() -> Description {
                 .on(Rule::on_kind(G_STEP, go("Side", "Taken")))
                 .on(Rule::on_kind(G_FINISH, go("Finished", "Taken")))
                 .on(Rule::on_kind(G_QUIT, leave("Done", "Quit")))
-                .on(Rule::on_kind(G_PICK, go("Pick", "Taken"))),
+                .on(Rule::on_kind(G_PICK, go("Pick", "Taken")))
+                .on(Rule::on_kind(G_CHUTE, go("Chute", "Taken"))),
         )
+        .with(Vertex::composite(
+            "Chute",
+            Target::exit("Done").with_effect("Quit"),
+        ))
         .with(
             Vertex::simple("Side")
                 .inside("Region")
