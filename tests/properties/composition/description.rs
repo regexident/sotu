@@ -24,7 +24,7 @@ fn stop() -> Answer {
 
 /// The entry points of `Alpha` for the guard bits `GUARD_C` and `GUARD_D`: both,
 /// `GUARD_C` only, `GUARD_D` only, and none.
-const ALPHA_POINTS: [Name; 4] = ["Initial", "Region", "Recall", "Inside"];
+const ALPHA_POINTS: [Name; 4] = ["Leave", "Region", "Recall", "Inside"];
 
 /// The entry points of `Beta` for the same four cases.
 const BETA_POINTS: [Name; 4] = ["Initial", "Parked", "Done", "Inside"];
@@ -77,6 +77,8 @@ pub fn gadget() -> Description {
         .with_entry_point("Recall", Target::history("Region").with_effect("Entered"))
         .with_entry_point("Parked", Target::vertex("Rest").with_effect("Entered"))
         .with_entry_point("Done", Target::vertex("Finished").with_effect("Entered"))
+        .with_entry_point("Leave", Target::exit("Done").with_effect("Quit"))
+        .with_entry_point("Abort", Target::exit("Failed").with_effect("Bailed"))
         .with(
             Vertex::composite(
                 "Region",
@@ -406,6 +408,12 @@ pub fn description(recovers: bool) -> Description {
             [
                 Branch::to(Target::vertex("Held").with_effect("Continued"))
                     .if_met(with_bit(GUARD_A)),
+                Branch::to(
+                    Target::vertex("Alpha")
+                        .via("Abort")
+                        .with_effect("Continued"),
+                )
+                .if_met(with_bit(GUARD_B | GUARD_D)),
                 Branch::to(Target::vertex("Alpha").with_effect("Continued"))
                     .if_met(with_bit(GUARD_B)),
                 Branch::to(Target::history("Group").with_effect("Continued"))

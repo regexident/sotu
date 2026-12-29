@@ -64,6 +64,12 @@
 //! terminate. The choices of the parent for `Alpha` can target the history of
 //! `Group`, which contains `Alpha`.
 //!
+//! An entry point of a `Gadget` can also go to an exit point, so that the child
+//! leaves during its entry. `VIA_ALPHA` with `GUARD_C` and `GUARD_D` selects
+//! the one that goes to `Done`. With `GUARD_B` also, the choice of the parent
+//! enters `Alpha` again through the one that goes to `Failed`, and the
+//! continuation of `Alpha` then ends the machine.
+//!
 //! `Delta` runs a `Nest`, and the `Nest` runs a `Mini` in its submachine state
 //! `Bay`. The continuation of `Bay` maps the exit point `Bye` of the `Mini` to
 //! the exit point `Chain` of the `Nest`. The continuation of `Delta` maps
@@ -200,6 +206,10 @@ pub enum GadgetEntry {
     Parked,
     /// `Finished`, which completes the submachine state.
     Done,
+    /// The exit point `Done`, so the child leaves during its entry.
+    Leave,
+    /// The exit point `Failed`, so the child leaves during its entry.
+    Abort,
 }
 
 /// The entry points of a `Nest`.
@@ -230,7 +240,7 @@ pub enum MiniEntry {
 /// `GUARD_D` of `bits` select.
 pub fn alpha_entry(bits: u32) -> GadgetEntry {
     match (bits & GUARD_C != 0, bits & GUARD_D != 0) {
-        (true, true) => GadgetEntry::Initial,
+        (true, true) => GadgetEntry::Leave,
         (true, false) => GadgetEntry::Region,
         (false, true) => GadgetEntry::Recall,
         (false, false) => GadgetEntry::Inside,

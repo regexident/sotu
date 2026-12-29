@@ -16,11 +16,11 @@ use super::description::description;
 use super::{
     AwaitableGenerated, AwaitableGeneratedRecovering, G_BAIL, G_FINISH, G_PICK, G_QUIT, G_STEP,
     GO_ALPHA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated, GeneratedRecovering, HOME,
-    M_NEXT, M_PICK, M_RELAY, N_STEP, RECALL, REOPEN, VIA_GAMMA,
+    M_NEXT, M_PICK, M_RELAY, N_STEP, RECALL, REOPEN, VIA_ALPHA, VIA_GAMMA,
 };
 use crate::awaitable::AwaitableSubject;
 use crate::drive::Drive;
-use crate::harness::{FAIL_EXIT, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input};
+use crate::harness::{FAIL_CHOICE, FAIL_EXIT, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input};
 use crate::model::{Call, Description, Destination, Event, Failure, Response, Step};
 use crate::reference::{Expected, Last, Move, Reference};
 use crate::subject::{Fixture, Run, Subject};
@@ -476,6 +476,51 @@ fn a_grandchild_can_leave_while_its_parent_enters_it() {
     assert!(leaves_in_a_nest(&steps[1].trace), "{:?}", steps[1]);
 }
 
+#[test]
+fn a_continuation_can_enter_the_same_submachine_state_again_and_then_terminate() {
+    let steps = steps(&[send(VIA_ALPHA, GUARD_B | GUARD_C | GUARD_D)]);
+
+    // The choice is outside `Group`, so the first continuation exits `Group`.
+    // The second one is terminate: `Group` contains `Alpha`, and the machine
+    // does not exit it.
+    assert_eq!(steps[0].result, Ok(Response::Terminated));
+    assert!(leaves_alpha_twice(&steps[0].trace), "{:?}", steps[0]);
+}
+
+#[test]
+fn a_failure_after_an_entry_that_leaves_is_a_failure_of_the_parent() {
+    let moves = [send(GO_GAMMA, GUARD_A | GUARD_B | FAIL_CHOICE)];
+    let steps = replay::<Subject<GeneratedRecovering>>(&moves);
+
+    assert_eq!(
+        replay::<AwaitableSubject<AwaitableGeneratedRecovering>>(&moves),
+        steps
+    );
+    assert_eq!(
+        steps[0].result,
+        Err(Failure::Execution {
+            error: Call::choice("GammaBye"),
+            recovered: true,
+        })
+    );
+    assert!(leaves_by_default_entry(&steps[0].trace), "{:?}", steps[0]);
+
+    // The parents without a recovery function report the same failure.
+    let steps = replay::<Subject<Generated>>(&moves);
+
+    assert_eq!(
+        replay::<AwaitableSubject<AwaitableGenerated>>(&moves),
+        steps
+    );
+    assert_eq!(
+        steps[0].result,
+        Err(Failure::Execution {
+            error: Call::choice("GammaBye"),
+            recovered: false,
+        })
+    );
+}
+
 /// Returns `true` if the `Mini` of `Bay` and the `Nest` of `Delta` both left
 /// through an exit point, up to the choice of the parent that the continuation
 /// of `Delta` goes to.
@@ -526,6 +571,25 @@ fn enters_epsilon_by_default(trace: &[Call]) -> bool {
             Call::entry("Epsilon"),
             Call::effect("GadgetStart"),
             Call::entry("Region"),
+        ],
+    )
+}
+
+/// Returns `true` if `Alpha` left during its entry, the choice of the parent
+/// entered it again, and it left during this entry too.
+fn leaves_alpha_twice(trace: &[Call]) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::effect("Quit"),
+            Call::exit("Alpha"),
+            Call::exit("Group"),
+            Call::choice("AlphaDone"),
+            Call::effect("Continued"),
+            Call::entry("Group"),
+            Call::entry("Alpha"),
+            Call::effect("Bailed"),
+            Call::exit("Alpha"),
         ],
     )
 }
@@ -613,6 +677,8 @@ struct Reached {
     left_by_entry_point: usize,
     left_by_restore: usize,
     left_in_a_nest: usize,
+    left_twice_and_terminated: usize,
+    failed_after_leaving: usize,
 }
 
 /// Returns `true` if `trace` restores a `Nest` and then its `Mini` at a leaf
@@ -734,11 +800,19 @@ impl Reached {
                 continue;
             };
 
+            let trace = &handled.trace;
+
             if handled.result.is_err() {
+                if leaves_by_default_entry(trace)
+                    || leaves_by_entry_point(trace)
+                    || leaves_by_restore(trace)
+                {
+                    self.failed_after_leaving += 1;
+                }
+
                 continue;
             }
 
-            let trace = &handled.trace;
             let terminated = handled.result == Ok(Response::Terminated);
             let left = trace.contains(&Call::exit("Alpha"));
 
@@ -812,6 +886,10 @@ impl Reached {
             if leaves_in_a_nest(trace) {
                 self.left_in_a_nest += 1;
             }
+
+            if terminated && leaves_alpha_twice(trace) {
+                self.left_twice_and_terminated += 1;
+            }
         }
     }
 }
@@ -845,4 +923,6 @@ fn the_random_sequences_of_the_property_tests_reach_each_exit_case() {
     assert!(reached.left_by_entry_point >= 5, "{reached:?}");
     assert!(reached.left_by_restore >= 5, "{reached:?}");
     assert!(reached.left_in_a_nest >= 5, "{reached:?}");
+    assert!(reached.left_twice_and_terminated >= 5, "{reached:?}");
+    assert!(reached.failed_after_leaving >= 5, "{reached:?}");
 }
