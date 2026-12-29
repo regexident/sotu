@@ -580,6 +580,8 @@ pub(crate) async fn initialize<M: Behavior>(
 /// exit point as its target. The states that were active before the transition
 /// are already exited. The segment then runs the effect and returns
 /// [`Conclusion::Exited`].
+///
+/// A submachine state enters its child, as [`enter_submachine`] does.
 pub(crate) async fn enter_segment<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -588,9 +590,7 @@ pub(crate) async fn enter_segment<M: Behavior>(
     mut target: Target<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    // Only the entrance of a submachine state leaves the loop, so that the
-    // function has one call of `enter_submachine`, which keeps the code small.
-    let entrance = loop {
+    loop {
         // sotu[impl root.exit-point]
         // uml[impl sm.core.transitive-vertices]
         if matches!(target.vertex(), Vertex::Exit(_)) {
@@ -608,11 +608,28 @@ pub(crate) async fn enter_segment<M: Behavior>(
             machine.effect(effect, context).await?;
         }
 
-        let composite = match vertex {
+        // Only the entrance of a submachine state leaves the `match`, so that
+        // the function has one call of `enter_submachine`, which keeps the code
+        // small.
+        let entrance = match vertex {
+            Vertex::State(state) if matches!(state.kind(), StateKind::Submachine) => {
+                Entrance::State(state)
+            }
             Vertex::State(state) => {
                 return enter_state(machine, leaf, boundary, state, context).await;
             }
-            Vertex::Composite(composite) => composite,
+            Vertex::Composite(composite) => {
+                enter_path(machine, boundary, composite.parent(), context).await?;
+                machine.composite_entry(composite, context).await?;
+
+                // uml[impl sm.entry.composite-default-entry]
+                // uml[impl sm.core.region-default-activation]
+                // uml[impl sm.pseudo.initial-pseudostate-start]
+                boundary = Some(composite);
+                target = composite.initial();
+
+                continue;
+            }
             // A history target enters its composite state and then runs the
             // segment that `restore` gives from inside it. A transition from
             // inside the composite state has the composite state as its
@@ -624,11 +641,13 @@ pub(crate) async fn enter_segment<M: Behavior>(
                 boundary = Some(composite);
 
                 match restore::<M>(composite, history) {
-                    Resumption::Target(next) => target = next,
-                    Resumption::Child(state) => break Entrance::Restored(state),
-                }
+                    Resumption::Target(next) => {
+                        target = next;
 
-                continue;
+                        continue;
+                    }
+                    Resumption::Child(state) => Entrance::Restored(state),
+                }
             }
             Vertex::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
             // sotu[impl root.terminate]
@@ -651,27 +670,17 @@ pub(crate) async fn enter_segment<M: Behavior>(
 
                 continue;
             }
-            Vertex::Submachine(entry) => break Entrance::Entry(entry),
+            Vertex::Submachine(entry) => Entrance::Entry(entry),
         };
 
-        enter_path(machine, boundary, composite.parent(), context).await?;
-        machine.composite_entry(composite, context).await?;
-
-        // uml[impl sm.entry.composite-default-entry]
-        // uml[impl sm.core.region-default-activation]
-        // uml[impl sm.pseudo.initial-pseudostate-start]
-        boundary = Some(composite);
-        target = composite.initial();
-    };
-
-    enter_submachine(machine, leaf, boundary, entrance, context).await
+        return enter_submachine(machine, leaf, boundary, entrance, context).await;
+    }
 }
 
 /// Runs the transition from the top region of a child that `resumption` names.
 ///
 /// A child that is a submachine state at its record is entered directly. The
-/// composite states that contain it are entered first, and no other segment
-/// runs.
+/// composite states that contain it are entered first.
 pub(crate) async fn enter_resumption<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -718,8 +727,8 @@ async fn enter_path<M: Behavior>(
 ///
 /// A final state has no behavior, so its entry runs no function.
 ///
-/// A submachine state enters its child by default, as [`enter_submachine`]
-/// does.
+/// The caller does not call the function for a submachine state.
+/// [`enter_submachine`] enters one.
 async fn enter_state<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -727,26 +736,15 @@ async fn enter_state<M: Behavior>(
     state: M::State,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    match state.kind() {
-        StateKind::Simple => {
-            enter_path(machine, boundary, state.parent(), context).await?;
+    enter_path(machine, boundary, state.parent(), context).await?;
 
-            let state = leaf.insert(state);
+    let state = leaf.insert(state);
 
-            machine.state_entry(state, context).await?;
-
-            Ok(Conclusion::Settled)
-        }
-        StateKind::Final => {
-            enter_path(machine, boundary, state.parent(), context).await?;
-            *leaf = Some(state);
-
-            Ok(Conclusion::Settled)
-        }
-        StateKind::Submachine => {
-            enter_submachine(machine, leaf, boundary, Entrance::State(state), context).await
-        }
+    if state.kind() == StateKind::Simple {
+        machine.state_entry(state, context).await?;
     }
+
+    Ok(Conclusion::Settled)
 }
 
 /// Makes the submachine state that `entrance` names the active leaf after the
