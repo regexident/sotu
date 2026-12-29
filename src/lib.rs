@@ -29,17 +29,27 @@
 //! state in the type `State` of the parent is a unit variant. To read the
 //! state of the child, call [`Submachine::state`] on the field.
 //!
+//! When the parent exits the submachine state, or when a transition of the
+//! child goes to an exit point, the field keeps the leaf of the child, with its
+//! data, as a record. A deep history of the parent that restores the submachine
+//! state enters the child at this leaf. Each other entry of the state drops the
+//! record.
+//!
 //! A child that has exit points needs a continuation. The continuation is a
 //! function without receiver that maps an exit point of the child to a target
 //! of the parent. It cannot fail and it reads no state. To decide at run time,
 //! map the exit point to a choice. If the continuation maps an exit point to
 //! the terminate pseudostate, the child and the submachine state exit, and the
-//! machine ends without further exit behaviors.
+//! machine ends without further exit behaviors. The child can also reach an
+//! exit point while the parent enters it, and the continuation applies in the
+//! same way.
 //!
 //! If a machine drops its configuration without exit behaviors, it discards the
 //! active child with [`Machine::discard_submachine`]. A reset clears each
-//! submachine field with [`Machine::reset_submachines`]. The module
-//! [`submachine`] has an example.
+//! submachine field with [`Machine::reset_submachines`]. [`Submachine::discard`]
+//! drops the configuration or the record of the child and keeps its history.
+//! [`Submachine::reset`] drops the configuration, the record and the history.
+//! The module [`submachine`] has an example.
 
 // sotu[impl platform.no-std]
 #![no_std]

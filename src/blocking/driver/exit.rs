@@ -1,7 +1,9 @@
 //! The functions that exit the active states of a machine.
 //!
-//! A transition and the exit of a submachine state use these functions. Each
-//! function removes the leaf after the exit behavior of the leaf returned.
+//! A transition and the exit of a submachine state use these functions. They
+//! remove the leaf after the exit behavior of the leaf returned. If the
+//! transition can end at an exit point or go on to a choice, the leaf stays in
+//! the slot, but it is not active. See [`exit_below`].
 
 use crate::blocking::Behavior;
 use crate::child::abandon_kept;

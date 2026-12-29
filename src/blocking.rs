@@ -239,12 +239,16 @@
 //! step.
 //!
 //! The state-local data of a leaf that a transition exits drops right after the
-//! exit behavior of the leaf, before the effect. A transition that can go on to
-//! a choice keeps the leaf until it ends. The data then drops when the
-//! transition enters its next leaf, before the entry behavior of that leaf, or
-//! when the transition ends without one. No function receives a
-//! kept leaf. A history target of a composite state that does not contain the
-//! leaf counts as one that can go on to a choice, as "History" says.
+//! exit behavior of the leaf, before the effect. A transition that can end at an
+//! exit point is different, because a submachine keeps the leaf as its record
+//! there. Such a transition has an exit point as its target, or it reaches one
+//! through an initial target or a default history target, or it can go on to a
+//! choice. It keeps the leaf until it ends, also in a machine that is not a
+//! submachine. The data then drops when the transition enters its next leaf,
+//! before the entry behavior of that leaf, or when the transition ends without
+//! one. No function receives a kept leaf. A history target of a composite state
+//! that does not contain the leaf counts as one that can go on to a choice, as
+//! "History" says.
 //!
 //! # History
 //!
