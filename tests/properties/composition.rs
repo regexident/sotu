@@ -348,11 +348,14 @@ pub const G_BAIL: u32 = GADGET + 8;
 /// are set, the choice goes to the exit point `Failed`. If only `GUARD_C` is
 /// set, it goes to the exit point `Picked`, and otherwise to `Side`.
 pub const G_PICK: u32 = GADGET + 9;
+/// `Leaf` goes to the composite state `Chute`, whose initial transition goes to
+/// the exit point `Done`.
+pub const G_CHUTE: u32 = GADGET + 10;
 
 // MARK: Event kinds of Mini
 
 /// The first kind that a `Mini` answers.
-pub const MINI: u32 = GADGET + 10;
+pub const MINI: u32 = GADGET + 11;
 /// `Bit` handles the event.
 pub const M_NOTE: u32 = MINI;
 /// `Bit` goes to `Byte`, and `Byte` goes to `Over`.

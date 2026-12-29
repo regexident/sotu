@@ -17,8 +17,8 @@ use sotu::prelude::*;
 
 use super::description::gadget as description;
 use super::{
-    Effect, G_BAIL, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_PICK, G_QUIT, G_REACH, G_STEP, G_STOP,
-    GadgetEntry, GadgetExit, GadgetInput,
+    Effect, G_BAIL, G_CHUTE, G_CLASH, G_FINISH, G_HOLD, G_NOTE, G_PICK, G_QUIT, G_REACH, G_STEP,
+    G_STOP, GadgetEntry, GadgetExit, GadgetInput,
 };
 use crate::harness::{
     Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Log, Slot, awaitable_log, awaitable_run,
@@ -103,8 +103,18 @@ macro_rules! gadget {
                         G_FINISH => Transition(Target::from(State::Finished).with(Effect::Taken)),
                         G_QUIT => Transition(Target::exit(GadgetExit::Done).with(Effect::Quit)),
                         G_PICK => Transition(Target::from(Choice::Pick).with(Effect::Taken)),
+                        G_CHUTE => {
+                            Transition(Target::from(CompositeState::Chute).with(Effect::Taken))
+                        }
                         _ => Unhandled,
                     })
+                }
+
+                #[composite_state(
+                    initial = Target::exit(GadgetExit::Done).with(Effect::Quit),
+                )]
+                $($asynchronous)? fn chute() -> Outcome<Self> {
+                    Unhandled
                 }
 
                 #[state(parent = region, entry = enter_side, exit = leave_side)]
