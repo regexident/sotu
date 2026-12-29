@@ -255,11 +255,13 @@
 //!
 //! - A transition exits the composite state. This holds for each kind of
 //!   transition.
-//! - A transition goes to a choice, or to a target whose entry can reach a
-//!   choice. Each composite state with history that contains the leaf records
-//!   it, also a composite state that the segment after the choice does not
-//!   leave. The choice function runs after the exit of the leaf, so the engine
-//!   makes these records first.
+//! - A transition can end at an exit point. Its target is an exit point or a
+//!   choice, or the entry of its target can reach one of them. A choice can
+//!   pick an exit point. Each composite state with history that contains the
+//!   leaf records it, also a composite state that the first segment does not
+//!   leave. The exit point exits these composite states when the leaf no longer
+//!   exists, so the engine makes these records first. A composite state also
+//!   records the leaf if the choice picks a target that does not leave it.
 //! - A transition goes to the history of the composite state that is its
 //!   boundary. The composite state stays active, and it records the leaf. The
 //!   restoration that follows reads this record.
@@ -267,9 +269,10 @@
 //! The entry of a composite state runs its initial transition, and the entry of
 //! a history target runs the default history target, the initial transition or
 //! the recorded leaf. The initial transition and the default history target can
-//! go to a choice. The engine follows these targets before the transition exits
-//! a state. It cannot know which target the choice function returns, so it can
-//! record a composite state that the transition does not leave.
+//! go to an exit point or to a choice. The engine follows these targets before
+//! the transition exits a state. It cannot know which target the choice
+//! function returns, so it can record a composite state that the transition
+//! does not leave.
 //!
 //! The engine knows the record that a history target reads only if the
 //! composite state of the target contains the leaf. A history target of another

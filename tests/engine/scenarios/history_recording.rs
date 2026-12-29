@@ -10,9 +10,10 @@ use std::vec::Vec;
 use super::Uninitialized;
 use super::history::{ShallowHistory, go, leave, moved, started_at};
 use crate::machine::{
-    Call, Composite, Destination, Fault, Node, Rig, State, ToBeside, take_records,
+    Call, Composite, Destination, ExitPoint, Fault, Node, Rig, RigError, Scenario, State, ToBeside,
+    take_records,
 };
-use sotu::{Failure, Response, Termination};
+use sotu::{Failure, Response, Target, Termination};
 
 const BESIDE: Node = Node::State(State::Beside);
 const SHALLOW: Node = Node::State(State::Shallow);
@@ -97,6 +98,51 @@ fn a_transition_records_only_in_the_composite_states_that_it_exits() {
 
     moved(&mut machine, leave(SHALLOW), &mut trace);
 
+    assert_eq!(take_records(), vec![(Composite::Outer, State::Shallow)]);
+}
+
+/// A scenario with the initial leaf `Idle` and shallow history. The initial
+/// transition of `Inner` goes to the exit point.
+struct InnerInitialExits;
+
+impl Scenario for InnerInitialExits {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn composite_initial<E: RigError>(composite: Composite) -> Option<Target<Rig<Self, E>>> {
+        match composite {
+            Composite::Inner => Some(Target::exit(ExitPoint::Leave)),
+            _ => None,
+        }
+    }
+}
+
+// sotu[verify history.record]
+#[test]
+fn an_exit_point_that_an_initial_transition_reaches_records_the_leaf_in_a_composite_state_that_it_exits()
+ {
+    let (mut machine, mut trace) = started_at::<InnerInitialExits>(State::Shallow);
+    drop(take_records());
+
+    let response = machine.handle(
+        go(SHALLOW, Destination::Composite(Composite::Inner)),
+        &mut trace,
+    );
+
+    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
+    // `Outer` is above the boundary of the transition. Only the exit point
+    // exits it, when the leaf is gone.
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Shallow),
+            Call::StateExit(State::Shallow),
+            Call::CompositeEntry(Composite::Inner),
+            Call::CompositeExit(Composite::Inner),
+            Call::CompositeExit(Composite::Outer),
+        ]
+    );
     assert_eq!(take_records(), vec![(Composite::Outer, State::Shallow)]);
 }
 

@@ -11,6 +11,19 @@ use super::super::observation::{Active, Call};
 use super::super::vertex::{HistoryKind, VertexKind};
 use super::run::{Reached, Run};
 
+/// Where the entry that follows a target ends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum End {
+    /// The entry reaches a choice, or it can reach one.
+    Choice,
+
+    /// The entry ends at an exit point.
+    ExitPoint,
+
+    /// The entry ends at a state or at the terminate pseudostate.
+    Other,
+}
+
 impl Run<'_> {
     /// Records the active states, from the outermost down to the leaf, in each
     /// composite state with history that the step records. The records are made
@@ -22,16 +35,16 @@ impl Run<'_> {
     ///
     /// - the composite states that the first segment exits, which are the
     ///   active composite states from `depth` on
-    /// - every active composite state, if the entry that follows the target
-    ///   reaches a choice, because the function of the choice runs when the
-    ///   leaf has exited and the later segments cannot record it
+    /// - every active composite state, if the entry that follows the target can
+    ///   end at an exit point, because an exit point or a choice then leaves
+    ///   composite states when the leaf has exited and can no longer be
+    ///   recorded
     /// - the composite state of a history target, if it is the last composite
     ///   state that stays active, because the restoration that follows in the
     ///   same step reads the record
     ///
-    /// The entry reaches a choice if the target is a choice, or if an initial
-    /// target or a default history target on the way is one. A transition to
-    /// terminate exits no composite state of this machine and records nothing.
+    /// A transition to terminate exits no composite state of this machine and
+    /// records nothing.
     pub(super) fn record_step(&mut self, depth: usize, target: &Target) {
         if target.destination == Destination::Terminate {
             return;
@@ -41,9 +54,9 @@ impl Run<'_> {
         let Some(composites) = departed.len().checked_sub(1).map(|leaf| &departed[..leaf]) else {
             return;
         };
-        let from = match self.reaches_choice(target, &departed) {
-            true => 0,
-            false => depth,
+        let from = match self.entry_end(target, &departed) {
+            End::Choice | End::ExitPoint => 0,
+            End::Other => depth,
         };
 
         for composite in composites.iter().skip(from) {
@@ -79,7 +92,7 @@ impl Run<'_> {
         }
     }
 
-    /// Returns `true` if the entry that follows `target` reaches a choice.
+    /// Returns where the entry that follows `target` ends.
     ///
     /// The entry of a composite state runs its initial transition. The entry
     /// of a history target runs the target of the restoration. If the active
@@ -92,16 +105,17 @@ impl Run<'_> {
     /// The validation of the description makes each initial target and each
     /// default history target lie properly inside its composite state. Each
     /// step of the walk goes deeper, so the walk ends.
-    fn reaches_choice(&self, target: &Target, departed: &[Active]) -> bool {
+    fn entry_end(&self, target: &Target, departed: &[Active]) -> End {
         let mut target = *target;
 
         loop {
             let name = match target.destination {
-                Destination::Exit(_) | Destination::Terminate => return false,
+                Destination::Exit(_) => return End::ExitPoint,
+                Destination::Terminate => return End::Other,
                 Destination::Vertex(name) => name,
                 Destination::History(name) => {
                     if !departed.iter().any(|active| active.name == name) {
-                        return true;
+                        return End::Choice;
                     }
 
                     target = self.recorded_target(name, departed);
@@ -112,11 +126,13 @@ impl Run<'_> {
             let vertex = self.description.vertex(name);
 
             match vertex.kind {
-                VertexKind::Choice => return true,
+                VertexKind::Choice => return End::Choice,
                 // The child of a submachine state has its own choices and its
                 // own history, and no choice of it runs in a segment of this
                 // machine.
-                VertexKind::Simple | VertexKind::Final | VertexKind::Submachine => return false,
+                VertexKind::Simple | VertexKind::Final | VertexKind::Submachine => {
+                    return End::Other;
+                }
                 VertexKind::Composite => {
                     let Some(initial) = vertex.initial else {
                         panic!("the composite state `{name}` has no initial transition");
@@ -134,9 +150,9 @@ impl Run<'_> {
     /// The restoration removes the record. A second restoration finds no
     /// record and takes the default target of the composite state, unless a
     /// step records it in the meantime. A step records it if the step exits it,
-    /// if the entry that follows the target of the step reaches a choice while
-    /// it is active, or if the step goes to a history target that has it as its
-    /// boundary.
+    /// if the entry that follows the target of the step can end at an exit
+    /// point while it is active, or if the step goes to a history target that
+    /// has it as its boundary.
     pub(super) fn restore(&mut self, composite: Name) -> Result<Reached, Call> {
         let target = match self.history.remove(composite) {
             Some(record) => self.recorded_target(composite, &record),
