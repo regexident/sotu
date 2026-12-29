@@ -237,7 +237,8 @@ pub enum Conclusion<M: Machine> {
     /// A transition left the machine through an exit point. The machine
     /// exited every state and ran the effect of the transition. A parent of a
     /// submachine reads the exit point from this value and maps it to a
-    /// target.
+    /// target. The leaf is the leaf that the transition exited, or `None` if it
+    /// exited none. That leaf is not active.
     Exited(M::ExitPoint),
 
     /// A transition went to the terminate pseudostate. The machine ran no exit

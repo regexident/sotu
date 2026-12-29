@@ -313,10 +313,10 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// entry behavior of the submachine state first. Then it runs the entry point
 /// function of the child and the transition that the function returns.
 ///
-/// When the machine exits the submachine state, the field keeps the leaf of the
-/// child, with its data, as a record. A deep history that restores the state
-/// enters the child at this leaf. Each other entry of the state drops the
-/// record.
+/// When the machine exits the submachine state, or when a transition of the
+/// child goes to an exit point, the field keeps the leaf of the child, with its
+/// data, as a record. A deep history that restores the state enters the child
+/// at this leaf. Each other entry of the state drops the record.
 ///
 /// The field holds the history of the child. It lasts as long as the parent
 /// lives, until `init`, `try_init`, `reset` or `try_reset` of the parent

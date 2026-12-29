@@ -31,10 +31,12 @@
 //!   the child is not active. The configuration exists while the submachine
 //!   state is active.
 //! - The field can also hold a record, which is the leaf that the child had
-//!   when it stopped being active. The record has the storage of the leaf of
-//!   the configuration. A deep history restore of the parent enters the child
-//!   at the record with the operation `restore`. Each other entry of the
-//!   submachine state, a discard and a reset drop it.
+//!   when it stopped being active through an exit: the parent exited the
+//!   submachine state, or a transition of the child went to an exit point. The
+//!   record has the storage of the leaf of the configuration. A deep history
+//!   restore of the parent enters the child at the record with the operation
+//!   `restore`. Each other entry of the submachine state, a discard and a reset
+//!   drop it.
 //! - The variant of the submachine state in the type `State` of the parent is a
 //!   unit variant. The parent reads the configuration of the child from the
 //!   field, with [`Submachine::state`](crate::Submachine::state).
@@ -69,12 +71,12 @@
 //! A transition of the child can go to an exit point of the child. The child
 //! runs this transition to its end with its ordinary step: it exits its active
 //! states, innermost first, and runs the effect. The child then has no
-//! configuration. The binding of the submachine state supplies a continuation.
-//! The continuation is a function that maps the exit point to a target of the
-//! parent. It reads no state and cannot fail, in the same way as
-//! [`Machine::entry_point`]. A parent that needs a decision at run time maps the
-//! exit point to a choice. The parent runs the choice after the child and the
-//! submachine state exited.
+//! configuration, and its field holds the exited leaf as the record. The
+//! binding of the submachine state supplies a continuation. The continuation is
+//! a function that maps the exit point to a target of the parent. It reads no
+//! state and cannot fail, in the same way as [`Machine::entry_point`]. A parent
+//! that needs a decision at run time maps the exit point to a choice. The parent
+//! runs the choice after the child and the submachine state exited.
 //!
 //! The parent then runs an ordinary external transition from the submachine
 //! state to the target. The transition records history, runs the exit behavior
@@ -442,8 +444,9 @@ pub enum Dispatched<P: Machine> {
     /// The child ran a transition to an exit point to its end, and the
     /// continuation of the binding mapped the exit point to a target of the
     /// parent. The child has exited every state and has run the effect of its
-    /// transition, so the field of the child holds no configuration. The parent
-    /// runs the transition to the target with the submachine state as source.
+    /// transition, so the field of the child holds no configuration. It holds
+    /// the exited leaf as the record. The parent runs the transition to the
+    /// target with the submachine state as source.
     Exited {
         /// The target that the continuation returned.
         target: Target<P>,
@@ -536,10 +539,11 @@ pub enum Entered<P: Machine> {
     /// mapped the exit point to a target of the parent.
     ///
     /// The child has exited every state and has run the effect of its
-    /// transition, so the field of the child holds no configuration. The entry
-    /// behavior of the submachine state ran, so the state is active. The parent
-    /// makes it the active leaf and runs the transition to the target with the
-    /// submachine state as source, as for [`Dispatched::Exited`].
+    /// transition, so the field of the child holds no configuration. It holds
+    /// the leaf that the child exited, if it entered one, as the record. The
+    /// entry behavior of the submachine state ran, so the state is active. The
+    /// parent makes it the active leaf and runs the transition to the target
+    /// with the submachine state as source, as for [`Dispatched::Exited`].
     Exited {
         /// The variant of the submachine state.
         state: P::State,

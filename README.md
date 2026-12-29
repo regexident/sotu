@@ -4,7 +4,7 @@
 
 A submachine state runs a child machine. The child is a machine in its own right, and it never sees its parent. The parent keeps the child in a field of the type `Submachine<C>`. The field holds the data, the configuration and the history of the child. The variant of the submachine state in the `State` type of the parent is a unit variant. To read the state of the child, call `state()` on the field.
 
-When the parent exits the submachine state, the field keeps the leaf of the child, with its data, as a record. A deep history of the parent that restores the submachine state enters the child at this leaf. Each other entry of the state drops the record.
+When the parent exits the submachine state, or when a transition of the child goes to an exit point, the field keeps the leaf of the child, with its data, as a record. A deep history of the parent that restores the submachine state enters the child at this leaf. Each other entry of the state drops the record.
 
 A child that has exit points needs a continuation. The continuation is a function without receiver that maps an exit point of the child to a target of the parent. It cannot fail and it reads no state. To decide at run time, map the exit point to a choice. If the continuation maps an exit point to the terminate pseudostate, the child and the submachine state exit, and the machine ends without further exit behaviors. The child can also reach an exit point while the parent enters it, and the continuation applies in the same way.
 
