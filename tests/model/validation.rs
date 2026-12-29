@@ -280,7 +280,7 @@ impl Description {
     }
 
     /// Returns the names of the exit points that the description names.
-    fn exit_points(&self) -> impl Iterator<Item = Name> {
+    pub(super) fn exit_points(&self) -> impl Iterator<Item = Name> {
         self.targets()
             .filter_map(|target| match target.destination {
                 Destination::Exit(name) => Some(name),

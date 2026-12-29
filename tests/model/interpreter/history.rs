@@ -11,19 +11,6 @@ use super::super::observation::{Active, Call};
 use super::super::vertex::{HistoryKind, VertexKind};
 use super::run::{Reached, Run};
 
-/// Where the entry that follows a target ends.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum End {
-    /// The entry reaches a choice, or it can reach one.
-    Choice,
-
-    /// The entry ends at an exit point.
-    ExitPoint,
-
-    /// The entry ends at a state or at the terminate pseudostate.
-    Other,
-}
-
 impl Run<'_> {
     /// Records the active states, from the outermost down to the leaf, in each
     /// composite state with history that the step records. The records are made
@@ -54,9 +41,9 @@ impl Run<'_> {
         let Some(composites) = departed.len().checked_sub(1).map(|leaf| &departed[..leaf]) else {
             return;
         };
-        let from = match self.entry_end(target, &departed) {
-            End::Choice | End::ExitPoint => 0,
-            End::Other => depth,
+        let from = match self.can_end_at_exit_point(target, &departed) {
+            true => 0,
+            false => depth,
         };
 
         for composite in composites.iter().skip(from) {
@@ -95,19 +82,22 @@ impl Run<'_> {
     /// Returns `true` if the machine keeps the leaf that a transition to
     /// `target` exits until the transition ends.
     ///
-    /// It does so if the machine has a choice and the entry that follows the
-    /// target reaches one.
+    /// It does so if the entry that follows the target can end at an exit
+    /// point. A machine without exit points and without choices keeps no leaf,
+    /// also for a history target whose record the description does not tell.
     pub(super) fn keeps_leaf(&self, target: &Target) -> bool {
         let has_choice = self
             .description
             .vertices
             .iter()
             .any(|vertex| vertex.kind == VertexKind::Choice);
+        let has_exit_point = self.description.exit_points().next().is_some();
 
-        has_choice && self.entry_end(target, &self.active) == End::Choice
+        (has_choice || has_exit_point) && self.can_end_at_exit_point(target, &self.active)
     }
 
-    /// Returns where the entry that follows `target` ends.
+    /// Returns `true` if the entry that follows `target` can end at an exit
+    /// point: it ends at one, or it reaches a choice, which can pick one.
     ///
     /// The entry of a composite state runs its initial transition. The entry
     /// of a history target runs the target of the restoration. If the active
@@ -120,17 +110,17 @@ impl Run<'_> {
     /// The validation of the description makes each initial target and each
     /// default history target lie properly inside its composite state. Each
     /// step of the walk goes deeper, so the walk ends.
-    fn entry_end(&self, target: &Target, departed: &[Active]) -> End {
+    fn can_end_at_exit_point(&self, target: &Target, departed: &[Active]) -> bool {
         let mut target = *target;
 
         loop {
             let name = match target.destination {
-                Destination::Exit(_) => return End::ExitPoint,
-                Destination::Terminate => return End::Other,
+                Destination::Exit(_) => return true,
+                Destination::Terminate => return false,
                 Destination::Vertex(name) => name,
                 Destination::History(name) => {
                     if !departed.iter().any(|active| active.name == name) {
-                        return End::Choice;
+                        return true;
                     }
 
                     target = self.recorded_target(name, departed);
@@ -141,12 +131,12 @@ impl Run<'_> {
             let vertex = self.description.vertex(name);
 
             match vertex.kind {
-                VertexKind::Choice => return End::Choice,
+                VertexKind::Choice => return true,
                 // The child of a submachine state has its own choices and its
                 // own history, and no choice of it runs in a segment of this
                 // machine.
                 VertexKind::Simple | VertexKind::Final | VertexKind::Submachine => {
-                    return End::Other;
+                    return false;
                 }
                 VertexKind::Composite => {
                     let Some(initial) = vertex.initial else {

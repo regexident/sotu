@@ -277,7 +277,8 @@ where
 /// to an exit point of the child. The child then runs that transition to its
 /// end. The function maps the exit point with [`Binding::exit_point`] and
 /// returns [`Entered::Exited`] with `state` and the target. The field then holds
-/// no configuration.
+/// no configuration. It holds the leaf that the child exited, if it entered
+/// one, as the record.
 ///
 /// The data of the field stays as it was, and the history of the child is the
 /// history that earlier exits recorded.
@@ -408,10 +409,10 @@ where
 /// active. The field keeps this leaf, with its state-local data, as the record
 /// that [`restore`] reads.
 ///
-/// A child that left through an exit point has no configuration. The function
-/// then exits nothing in the child and runs the exit behavior of the submachine
-/// state only. It does the same for a field that holds a record already, and the
-/// field keeps the record.
+/// A field that holds a record already has no configuration, for example after
+/// the child left through an exit point. The function then exits nothing in the
+/// child and runs the exit behavior of the submachine state only, and the field
+/// keeps the record. It does the same for a field without a leaf.
 ///
 /// # Errors
 ///

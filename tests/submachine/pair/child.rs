@@ -192,7 +192,7 @@ impl Behavior for Child {
         context: &mut Trace,
     ) -> Result<Outcome<Self>, Fault> {
         // The engine selects no transition from a final state.
-        if *state == State::Done {
+        if matches!(state, State::Done) {
             return Ok(Unhandled);
         }
 
