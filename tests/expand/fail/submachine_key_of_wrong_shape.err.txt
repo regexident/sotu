@@ -1,0 +1,33 @@
+error[E0277]: the trait bound `NotAMap: EventMap<Input, door::Input>` is not satisfied
+  --> /tests/expand/fail/submachine_key_of_wrong_shape.rs:53:69
+   |
+53 |     #[submachine_state(machine = door::Door, field = door, events = NotAMap, context = count)]
+   |                                                                     ^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `EventMap<Input, door::Input>` is not implemented for `NotAMap`
+  --> /tests/expand/fail/submachine_key_of_wrong_shape.rs:32:1
+   |
+32 | struct NotAMap;
+   | ^^^^^^^^^^^^^^
+   = help: the trait `EventMap<P, C>` is implemented for `Probe`
+note: required by a bound in `sotu::submachine::blocking::Binding::Events`
+  --> /src/submachine/blocking.rs:56:18
+   |
+56 |     type Events: EventMap<P::Event, <Self::Child as Machine>::Event>;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Binding::Events`
+
+error[E0308]: mismatched types
+  --> /tests/expand/fail/submachine_key_of_wrong_shape.rs:53:88
+   |
+39 | #[state_machine(initial = State::Idle, event = event: Input, context = u32)]
+   | ---------------------------------------------------------------------------- expected `&'a mut ()` because of return type
+...
+53 |     #[submachine_state(machine = door::Door, field = door, events = NotAMap, context = count)]
+   |                                                                                        ^^^^^ expected `&mut ()`, found `&mut u32`
+   |
+   = note: expected mutable reference `&'a mut ()`
+              found mutable reference `&mut u32`
+
+Some errors have detailed explanations: E0277, E0308.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `<CRATE>` (bin "<BIN>") due to 2 previous errors
