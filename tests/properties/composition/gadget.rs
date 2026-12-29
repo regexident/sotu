@@ -111,6 +111,7 @@ macro_rules! gadget {
                 }
 
                 #[composite_state(
+                    parent = region,
                     initial = Target::exit(GadgetExit::Done).with(Effect::Quit),
                 )]
                 $($asynchronous)? fn chute() -> Outcome<Self> {

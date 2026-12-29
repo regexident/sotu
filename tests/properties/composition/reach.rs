@@ -14,9 +14,9 @@ use proptest_state_machine::{ReferenceStateMachine, StateMachineTest};
 
 use super::description::description;
 use super::{
-    AwaitableGenerated, AwaitableGeneratedRecovering, G_BAIL, G_FINISH, G_PICK, G_QUIT, G_STEP,
-    GO_ALPHA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated, GeneratedRecovering, HOME,
-    M_NEXT, M_PICK, M_RELAY, N_STEP, RECALL, REOPEN, VIA_ALPHA, VIA_GAMMA,
+    AwaitableGenerated, AwaitableGeneratedRecovering, G_BAIL, G_CHUTE, G_FINISH, G_PICK, G_QUIT,
+    G_STEP, GO_ALPHA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated, GeneratedRecovering,
+    HOME, M_NEXT, M_PICK, M_RELAY, N_STEP, RECALL, REOPEN, VIA_ALPHA, VIA_GAMMA,
 };
 use crate::awaitable::AwaitableSubject;
 use crate::drive::Drive;
@@ -178,6 +178,26 @@ fn a_continuation_that_maps_to_terminate_after_a_choice_of_the_child_exits_no_co
     assert!(steps[1].trace.contains(&Call::choice("Pick")));
     // `Group` contains `Alpha` and does not exit.
     assert!(!steps[1].trace.contains(&Call::exit("Group")));
+}
+
+#[test]
+fn a_deep_history_restores_the_child_after_the_initial_transition_of_a_composite_state_left() {
+    let steps = steps(&[
+        send(GO_EPSILON, 0),
+        send(G_STEP, 0),
+        send(G_STEP, GUARD_B),
+        send(G_CHUTE, 0),
+        send(REOPEN, 0),
+    ]);
+
+    assert!(
+        leaves_through_chute(&steps[3].trace, "Epsilon"),
+        "{:?}",
+        steps[3]
+    );
+    // The child keeps `Leaf` as its record, so the data does not drop.
+    assert!(!steps[3].trace.contains(&Call::dropped("Leaf", GUARD_B)));
+    assert!(restores_leaf(&steps[4].trace, GUARD_B), "{:?}", steps[4]);
 }
 
 #[test]
@@ -374,6 +394,145 @@ fn a_record_that_a_recovery_discarded_restores_by_default() {
         })
     );
     assert!(enters_epsilon_by_default(&steps[5].trace), "{:?}", steps[5]);
+}
+
+#[test]
+fn a_deep_history_restores_the_child_at_the_leaf_that_it_left_for_an_exit_point() {
+    let steps = steps(&[
+        send(GO_EPSILON, 0),
+        send(G_STEP, 0),
+        send(G_STEP, GUARD_B),
+        send(G_QUIT, 0),
+        send(REOPEN, 0),
+    ]);
+
+    assert!(
+        contains_run(
+            &steps[3].trace,
+            &[Call::effect("Quit"), Call::exit("Epsilon")]
+        ),
+        "{:?}",
+        steps[3]
+    );
+    // The exit of the child keeps the data of the leaf, so the data does not
+    // drop.
+    assert!(!steps[3].trace.contains(&Call::dropped("Leaf", GUARD_B)));
+    assert!(restores_leaf(&steps[4].trace, GUARD_B), "{:?}", steps[4]);
+}
+
+#[test]
+fn a_continuation_to_the_deep_history_restores_the_leaf_that_the_child_left_in_the_same_step() {
+    let steps = steps(&[send(GO_EPSILON, 0), send(G_STEP, 0), send(G_QUIT, 0)]);
+
+    assert!(
+        contains_run(
+            &steps[2].trace,
+            &[
+                Call::effect("Continued"),
+                Call::entry("Epsilon"),
+                Call::entry("Region"),
+                Call::entry("Side"),
+            ]
+        ),
+        "{:?}",
+        steps[2]
+    );
+}
+
+#[test]
+fn a_deep_history_restores_the_leaf_of_an_exit_that_a_choice_picked() {
+    let steps = steps(&[
+        send(GO_EPSILON, 0),
+        send(G_STEP, 0),
+        send(G_STEP, GUARD_B),
+        send(G_PICK, GUARD_C),
+        send(REOPEN, 0),
+    ]);
+
+    assert!(steps[3].trace.contains(&Call::choice("Pick")));
+    assert!(!steps[3].trace.contains(&Call::dropped("Leaf", GUARD_B)));
+    assert!(restores_leaf(&steps[4].trace, GUARD_B), "{:?}", steps[4]);
+}
+
+#[test]
+fn a_deep_history_restores_the_leaf_of_an_exit_that_a_completion_transition_picked() {
+    let steps = steps(&[
+        send(GO_ZETA, 0),
+        send(N_STEP, 0),
+        send(M_NEXT, GUARD_A | GUARD_D),
+        send(REOPEN, 0),
+    ]);
+
+    assert!(
+        contains_run(
+            &steps[2].trace,
+            &[
+                Call::completion("Byte"),
+                Call::exit("Byte"),
+                Call::effect("Bailed"),
+            ]
+        ),
+        "{:?}",
+        steps[2]
+    );
+    assert!(
+        restores_a_later_leaf_of_the_mini(&steps[3].trace),
+        "{:?}",
+        steps[3]
+    );
+}
+
+#[test]
+fn a_deep_history_restores_the_leaf_that_a_child_left_while_its_parent_entered_it() {
+    let steps = steps(&[
+        send(GO_ZETA, 0),
+        send(N_STEP, GUARD_A | GUARD_B),
+        send(REOPEN, 0),
+    ]);
+
+    assert!(leaves_by_default_entry(&steps[1].trace), "{:?}", steps[1]);
+    // A restore runs no effect of the initial transition of the `Mini`.
+    assert!(
+        contains_run(
+            &steps[2].trace,
+            &[Call::entry("Zeta"), Call::entry("Bay"), Call::entry("Bit")]
+        ),
+        "{:?}",
+        steps[2]
+    );
+}
+
+#[test]
+fn a_history_restores_the_leaf_that_left_for_an_exit_point_in_an_initial_transition() {
+    let steps = steps(&[
+        send(GO_ALPHA, 0),
+        send(G_STEP, 0),
+        send(G_STEP, GUARD_B),
+        send(G_CHUTE, GUARD_A),
+        send(VIA_ALPHA, GUARD_D),
+    ]);
+
+    assert!(
+        leaves_through_chute(&steps[3].trace, "Alpha"),
+        "{:?}",
+        steps[3]
+    );
+    // `Chute` is in `Region`, so the transition exits `Region` only at the exit
+    // point, when the leaf is gone. The history of `Region` holds the leaf
+    // nevertheless, and the entry point `Recall` runs no initial transition of
+    // `Region`.
+    assert!(
+        contains_run(
+            &steps[4].trace,
+            &[
+                Call::effect("Entered"),
+                Call::entry("Region"),
+                Call::entry("Leaf").with_data(GUARD_B),
+            ]
+        ),
+        "{:?}",
+        steps[4]
+    );
 }
 
 // MARK: Exit points during the entry of a child
@@ -629,6 +788,116 @@ struct Reached {
     left_in_a_nest: usize,
     left_twice_and_terminated: usize,
     failed_after_leaving: usize,
+    restored_after_direct_exit: usize,
+    restored_after_choice_exit: usize,
+    restored_after_completion_exit: usize,
+    recalled_after_chute: usize,
+}
+
+/// How the children of `Depot` last left their submachine states, as far as a
+/// sequence shows it.
+#[derive(Default)]
+struct Departures {
+    /// How the `Gadget` of `Epsilon` left through an exit point, or `None` if
+    /// its parent exited it.
+    gadget: Option<Departure>,
+
+    /// Set if a completion transition of the `Mini` in the `Nest` of `Zeta`
+    /// left through an exit point from a leaf that is not its initial leaf.
+    mini_completed: bool,
+
+    /// Set if the `Gadget` of `Alpha` left through the exit point that the
+    /// initial transition of `Chute` goes to, and no step has entered or exited
+    /// a `Region` since. The history of `Region` then holds the record of this
+    /// transition.
+    chute: bool,
+}
+
+/// The transition of a child that went to an exit point.
+#[derive(Copy, Clone)]
+enum Departure {
+    Direct,
+    Choice,
+}
+
+impl Departures {
+    /// Counts in `reached` the restores in `trace` of a child that left through
+    /// an exit point, and notes how the children left in `trace`.
+    fn count(&mut self, reached: &mut Reached, trace: &[Call]) {
+        // A step can leave `Epsilon` and then restore it, so the note comes
+        // before the count.
+        if trace.contains(&Call::exit("Epsilon")) {
+            let picked = trace.contains(&Call::effect("Picked"));
+            let direct =
+                trace.contains(&Call::effect("Quit")) || trace.contains(&Call::effect("Bailed"));
+
+            self.gadget = match (picked, direct) {
+                (true, _) => Some(Departure::Choice),
+                (false, true) => Some(Departure::Direct),
+                (false, false) => None,
+            };
+        }
+
+        if self.chute && recalls_a_leaf_of_alpha(trace) {
+            reached.recalled_after_chute += 1;
+        }
+
+        if leaves_through_chute(trace, "Alpha") {
+            self.chute = true;
+        } else if trace.contains(&Call::entry("Region")) || trace.contains(&Call::exit("Region")) {
+            self.chute = false;
+        }
+
+        if restores_a_leaf(trace) {
+            match self.gadget {
+                Some(Departure::Direct) => reached.restored_after_direct_exit += 1,
+                Some(Departure::Choice) => reached.restored_after_choice_exit += 1,
+                None => {}
+            }
+        }
+
+        // A step can restore `Zeta` and then leave it, so the count comes
+        // before the note.
+        if self.mini_completed && restores_a_later_leaf_of_the_mini(trace) {
+            reached.restored_after_completion_exit += 1;
+        }
+
+        if trace.contains(&Call::exit("Zeta")) {
+            self.mini_completed = ["Byte", "Bite"].into_iter().any(|leaf| {
+                position(trace, Call::completion(leaf)).is_some_and(|completed| {
+                    position(trace, Call::exit("Bay")).is_some_and(|exited| completed < exited)
+                })
+            });
+        }
+    }
+}
+
+/// Returns `true` if the `Gadget` of the submachine state `state` went from
+/// `Leaf` to `Chute` in `trace`. A direct exit runs no effect before the exit of `Region`, and a
+/// choice runs between the effect and this exit.
+fn leaves_through_chute(trace: &[Call], state: &'static str) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::effect("Taken"),
+            Call::exit("Region"),
+            Call::effect("Quit"),
+            Call::exit(state),
+        ],
+    )
+}
+
+/// Returns `true` if `trace` enters `Alpha` and then restores the history of its
+/// `Region`. A restore runs no initial transition of `Region`. The data 7 is
+/// left out, because the entry point `Inside` enters `Leaf` with it.
+fn recalls_a_leaf_of_alpha(trace: &[Call]) -> bool {
+    trace.contains(&Call::entry("Alpha"))
+        && trace.windows(3).any(|window| {
+            window[0] == Call::effect("Entered")
+                && window[1] == Call::entry("Region")
+                && window[2].name == "Leaf"
+                && window[2].data != Some(7)
+        })
 }
 
 /// Returns `true` if `trace` restores a `Nest` and then its `Mini` at a leaf
@@ -742,6 +1011,7 @@ impl Reached {
     /// Counts the cases that the sequence `moves` reaches, from `expected`.
     fn count(&mut self, mut expected: Expected, moves: &[Move]) {
         let description = description(false);
+        let mut departures = Departures::default();
 
         for step in moves {
             expected = Reference::<Generated>::apply(expected, step);
@@ -760,8 +1030,13 @@ impl Reached {
                     self.failed_after_leaving += 1;
                 }
 
+                // A failed step can drop a record.
+                departures = Departures::default();
+
                 continue;
             }
+
+            departures.count(self, trace);
 
             let terminated = handled.result == Ok(Response::Terminated);
             let left = trace.contains(&Call::exit("Alpha"));
@@ -875,4 +1150,12 @@ fn the_random_sequences_of_the_property_tests_reach_each_exit_case() {
     assert!(reached.left_in_a_nest >= 5, "{reached:?}");
     assert!(reached.left_twice_and_terminated >= 5, "{reached:?}");
     assert!(reached.failed_after_leaving >= 5, "{reached:?}");
+    assert!(reached.restored_after_direct_exit >= 5, "{reached:?}");
+    assert!(reached.restored_after_choice_exit >= 5, "{reached:?}");
+    // This case is rare, because it needs a completion transition of the
+    // `Mini` under two guard bits and then a restore of the `Nest`.
+    assert!(reached.restored_after_completion_exit >= 1, "{reached:?}");
+    // This case is rare too, because no step between the exit and the entry
+    // point of `Alpha` can enter or exit a `Region`.
+    assert!(reached.recalled_after_chute >= 1, "{reached:?}");
 }
