@@ -37,9 +37,9 @@ use syn::spanned::Spanned;
 
 use super::{
     Argument, answer_with, call_in, context_type, error_type, event_type, mode, parameter,
-    parent_body, state_path,
+    parameter_at, parent_body, state_path,
 };
-use crate::analyze::{Mode, Model, State, Submachine};
+use crate::analyze::{Mode, Model, Projection, State, Submachine};
 
 /// A submachine state that has a child.
 pub(super) struct Bound<'model> {
@@ -399,8 +399,7 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
         || quote_spanned!(span=> ::sotu::__private::Probe),
         |events| quote!(#events),
     );
-    let child_context = child_type_with(bound.child, "Context", quote!(<'ctx, 'data>));
-    let parent_context = quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>);
+    let context = context_function(model, bound);
     let behaviors = behavior_functions(model, bound);
     let continuation = continuation_functions(model, bound);
 
@@ -421,11 +420,7 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
                 &mut parent.#field
             }
 
-            fn context<'a, 'ctx, 'data: 'ctx>(
-                context: &'a mut #parent_context,
-            ) -> &'a mut #child_context {
-                context
-            }
+            #context
 
             #continuation
 
@@ -461,6 +456,49 @@ fn binding_where(model: &Model, bound: &Bound<'_>) -> TokenStream {
     }
 
     quote!(where #(#existing,)* #without)
+}
+
+// sotu[impl submachine.context]
+/// Generates the function `context` of `Binding` for a submachine state.
+///
+/// Without the key `context`, the child receives the context of the parent, so
+/// that the two context types are the same. With the key, the function is one
+/// call of the function of the user, which borrows the context of the child from
+/// the context of the parent. The call has the place of the value of the key, so
+/// that the compiler reports a function of another shape there. A function that
+/// the analysis did not find has a body that never returns, which the analysis
+/// reports as an error.
+fn context_function(model: &Model, bound: &Bound<'_>) -> TokenStream {
+    let self_type = &model.item.self_ty;
+    let child_context = child_type_with(bound.child, "Context", quote!(<'ctx, 'data>));
+    let (name, body) = match &bound.child.context {
+        None => {
+            let name = parameter("context", true);
+            let body = quote!(#name);
+
+            (name, body)
+        }
+        Some(Projection {
+            function: Some(function),
+        }) => {
+            let span = function.span();
+            let argument = parameter_at("context", true, span);
+
+            (
+                parameter("context", true),
+                quote_spanned!(span=> <#self_type>::#function(#argument)),
+            )
+        }
+        Some(Projection { function: None }) => (parameter("context", false), quote!(loop {})),
+    };
+
+    quote! {
+        fn context<'a, 'ctx, 'data: 'ctx>(
+            #name: &'a mut <#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>,
+        ) -> &'a mut #child_context {
+            #body
+        }
+    }
 }
 
 /// Returns the type of the context in the signature of a function of a binding.

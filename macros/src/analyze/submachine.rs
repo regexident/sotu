@@ -5,6 +5,7 @@
 //! child. The parent owns one child for each submachine state, so that two
 //! submachine states of one child type use two fields. The key `events` names
 //! the type that converts the events between the parent and the child. The key
+//! `context` names the function that gives the child its context. The key
 //! `exit_point` names the function that maps an exit point of the child to a
 //! target of the parent.
 
@@ -24,9 +25,24 @@ pub(crate) struct Submachine {
     /// The type of the event map, or `None` if the state has no key `events`.
     pub(crate) events: Option<Type>,
 
+    /// The projection of the context, or `None` if the state has no key
+    /// `context`.
+    pub(crate) context: Option<Projection>,
+
     /// The continuation of the state, or `None` if the state has no key
     /// `exit_point`.
     pub(crate) continuation: Option<Continuation>,
+}
+
+/// The function that the key `context` of a submachine state names.
+///
+/// The analysis does not check the signature. The compiler reports a function
+/// of another shape at the call in the generated code.
+pub(crate) struct Projection {
+    /// The name of the function, with the place of the value of the key, or
+    /// `None` if the key names no function of the block. The analysis has
+    /// reported the mistake.
+    pub(crate) function: Option<Ident>,
 }
 
 /// The function that the key `exit_point` of a submachine state names.
@@ -42,8 +58,8 @@ pub(crate) struct Continuation {
 ///
 /// A value that is not valid is a mistake that the parse stage reported, and
 /// the check does not report the key again as missing. The result is `None` if
-/// one of the keys is absent or not valid. The result has no continuation,
-/// which the caller sets after it analyzes the function.
+/// one of the keys is absent or not valid. The result has no projection and no
+/// continuation. The caller sets them after it finds their functions.
 pub(super) fn child_of(
     attribute: &SubmachineAttribute,
     errors: &mut Vec<Error>,
@@ -77,6 +93,7 @@ pub(super) fn child_of(
         machine: attribute.machine.clone()?,
         field: attribute.field.clone()?,
         events: attribute.events.clone(),
+        context: None,
         continuation: None,
     })
 }

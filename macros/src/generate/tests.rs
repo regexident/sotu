@@ -3194,9 +3194,18 @@ fn submachine_enter_has_no_fallback_arm_if_every_state_is_a_submachine_state() {
 // MARK: Fields
 
 #[test]
-fn binding_names_the_field_and_the_event_map_of_its_state() {
-    // Only `unloading` has the key `events`.
-    let source = SUBMACHINE.replace("field = rear)]", "field = rear, events = door::Map)]");
+fn binding_names_the_field_the_event_map_and_the_context_of_its_state() {
+    // Only `unloading` has the keys `events` and `context`.
+    let source = SUBMACHINE
+        .replace(
+            "field = rear)]",
+            "field = rear, events = door::Map, context = rear_context)]",
+        )
+        .replace(
+            "fn unloading(event: &Input) -> Outcome<Self> { Handled }",
+            "fn unloading(event: &Input) -> Outcome<Self> { Handled }
+             fn rear_context(context: &mut Log) -> &mut Log { context }",
+        );
     let file = generate_with("initial = State::Idle", &source);
     let binding = binding_of(&file, "Loading");
     let signature = |name: &str| {
@@ -3246,6 +3255,11 @@ fn binding_names_the_field_and_the_event_map_of_its_state() {
 
     assert_eq!(events("Loading"), ":: sotu :: __private :: Probe");
     assert_eq!(events("Unloading"), "door :: Map");
+    assert_eq!(body_text(binding, "context"), "{ context }");
+    assert_eq!(
+        body_text(binding_of(&file, "Unloading"), "context"),
+        "{ < Washer > :: rear_context (context) }"
+    );
 }
 
 #[test]
@@ -3464,24 +3478,32 @@ fn bound_of_the_exit_points_keeps_the_predicates_of_the_block() {
 }
 
 #[test]
-fn continuation_that_the_analysis_rejected_never_returns() {
+fn functions_of_a_binding_that_the_analysis_rejected_never_return() {
     let file = generate_with(
         "initial = State::Idle",
         "impl Washer {
             #[state]
             fn idle(event: &Input) -> Outcome<Self> { Handled }
 
-            #[submachine_state(machine = door::Door, field = front, exit_point = land)]
+            #[submachine_state(
+                machine = door::Door,
+                field = front,
+                context = absent,
+                exit_point = land,
+            )]
             fn loading(event: &Input) -> Outcome<Self> { Handled }
 
             fn land(&self, point: door::Exit) -> Target<Self> { Target::terminate() }
         }",
     );
 
-    assert_eq!(
-        body_text(binding_of(&file, "Loading"), "exit_point"),
-        "{ loop { } }"
-    );
+    for function in ["exit_point", "context"] {
+        assert_eq!(
+            body_text(binding_of(&file, "Loading"), function),
+            "{ loop { } }",
+            "{function}"
+        );
+    }
 }
 
 #[test]

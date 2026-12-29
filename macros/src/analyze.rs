@@ -28,7 +28,7 @@ mod submachine;
 use call::{Role, analyze_call, analyze_continuation};
 pub(crate) use entry_point::EntryPoint;
 use entry_point::analyze_entry_point;
-pub(crate) use submachine::{Continuation, Submachine};
+pub(crate) use submachine::{Continuation, Projection, Submachine};
 
 // MARK: Model
 
@@ -457,8 +457,12 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
             // data of the state is the configuration of its child.
             Vertex::Submachine(attribute) => {
                 let mut submachine = submachine::child_of(attribute, &mut errors);
-                // The function of the key is analyzed also if the child is
+                // The functions of the keys are analyzed also if the child is
                 // missing, so that the analysis reports each mistake at once.
+                let projection = attribute.context.as_ref().map(|name| Projection {
+                    function: find_function(&functions, Some(name), &mut errors)
+                        .map(|_| name.clone()),
+                });
                 let continuation = attribute.exit_point.as_ref().map(|name| Continuation {
                     call: find_function(&functions, Some(name), &mut errors).and_then(|named| {
                         analyze_continuation(&named.signature, &names, &mut errors)
@@ -466,6 +470,7 @@ pub(crate) fn analyze(syntax: Syntax) -> Analysis {
                 });
 
                 if let Some(child) = &mut submachine {
+                    child.context = projection;
                     child.continuation = continuation;
                 }
 
