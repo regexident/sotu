@@ -3194,8 +3194,10 @@ fn submachine_enter_has_no_fallback_arm_if_every_state_is_a_submachine_state() {
 // MARK: Fields
 
 #[test]
-fn binding_returns_the_field_of_its_state_as_a_submachine() {
-    let file = generate_with("initial = State::Idle", SUBMACHINE);
+fn binding_names_the_field_and_the_event_map_of_its_state() {
+    // Only `unloading` has the key `events`.
+    let source = SUBMACHINE.replace("field = rear)]", "field = rear, events = door::Map)]");
+    let file = generate_with("initial = State::Idle", &source);
     let binding = binding_of(&file, "Loading");
     let signature = |name: &str| {
         binding
@@ -3228,6 +3230,22 @@ fn binding_returns_the_field_of_its_state_as_a_submachine() {
         body_text(binding_of(&file, "Unloading"), "submachine_mut"),
         "{ & mut parent . rear }"
     );
+
+    let events = |variant: &str| {
+        binding_of(&file, variant)
+            .items
+            .iter()
+            .find_map(|item| match item {
+                ImplItem::Type(item) if item.ident == "Events" => {
+                    Some(item.ty.to_token_stream().to_string())
+                }
+                _ => None,
+            })
+            .expect("the binding has the type `Events`")
+    };
+
+    assert_eq!(events("Loading"), ":: sotu :: __private :: Probe");
+    assert_eq!(events("Unloading"), "door :: Map");
 }
 
 #[test]

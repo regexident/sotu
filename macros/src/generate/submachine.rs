@@ -26,8 +26,8 @@
 //! The tokens that name the child have the place of the value of the key
 //! `machine`, so that the compiler reports a child that does not fit the parent
 //! at this value. A child that has the wrong mode, a child whose events the
-//! parent does not carry and a child whose error the parent cannot convert are
-//! these cases.
+//! parent does not carry, in a state without the key `events`, and a child
+//! whose error the parent cannot convert are these cases.
 
 use proc_macro2::{Span, TokenStream};
 use quote::{quote, quote_spanned};
@@ -378,10 +378,10 @@ pub(super) fn bindings(model: &Model) -> TokenStream {
 /// `field` names, so that each submachine state owns its child for the whole
 /// life of the parent, also if two states have the same child type. The field
 /// holds the data, the configuration and the history of the child. The type
-/// `Events` is the map that reads the events of the parent, and the child needs
-/// a parent that carries its events.
-/// The child has to be a machine of the mode of the parent or, in an awaitable
-/// parent, a blocking machine. The `Binding` of the mode requires it.
+/// `Events` is the map that reads the events of the parent: the type of the key
+/// `events`, or `Probe`, which needs a parent that carries the events of the
+/// child. The child has to be a machine of the mode of the parent or, in an
+/// awaitable parent, a blocking machine. The `Binding` of the mode requires it.
 ///
 /// The functions `entry` and `exit` call the functions that the keys `entry`
 /// and `exit` name. A state without these keys keeps the default functions.
@@ -395,9 +395,12 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
     let (impl_generics, _, _) = model.item.generics.split_for_impl();
     let where_clause = binding_where(model, bound);
     let submachine = quote_spanned!(span=> ::sotu::__private::Submachine<#machine>);
+    let events = bound.child.events.as_ref().map_or_else(
+        || quote_spanned!(span=> ::sotu::__private::Probe),
+        |events| quote!(#events),
+    );
     let child_context = child_type_with(bound.child, "Context", quote!(<'ctx, 'data>));
     let parent_context = quote!(<#self_type as ::sotu::__private::Machine>::Context<'ctx, 'data>);
-    let probe = quote_spanned!(span=> ::sotu::__private::Probe);
     let behaviors = behavior_functions(model, bound);
     let continuation = continuation_functions(model, bound);
 
@@ -408,7 +411,7 @@ fn binding(model: &Model, bound: &Bound<'_>) -> TokenStream {
         #[automatically_derived]
         impl #impl_generics #path<#self_type> for #name #where_clause {
             type Child = #machine;
-            type Events = #probe;
+            type Events = #events;
 
             fn submachine(parent: &#self_type) -> &#submachine {
                 &parent.#field
