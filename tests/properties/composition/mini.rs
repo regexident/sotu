@@ -18,7 +18,8 @@ use super::{
     Effect, M_END, M_LEAVE, M_NEXT, M_NOTE, M_PICK, M_RELAY, MiniEntry, MiniExit, MiniInput,
 };
 use crate::harness::{
-    Fault, GUARD_A, GUARD_B, GUARD_C, Log, awaitable_log, awaitable_run, blocking_log, blocking_run,
+    Fault, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Log, awaitable_log, awaitable_run, blocking_log,
+    blocking_run,
 };
 use crate::model::{Call, Configuration};
 use crate::subject::configuration_of;
@@ -59,7 +60,7 @@ macro_rules! mini {
                 derive(Clone, Debug),
             )]
             impl Mini {
-                #[state(entry = enter_bit, exit = leave_bit)]
+                #[state(entry = enter_bit, exit = leave_bit, completion = complete_bit)]
                 $($asynchronous)? fn bit(
                     input: &MiniInput,
                     log: &mut Log,
@@ -90,7 +91,7 @@ macro_rules! mini {
                     })
                 }
 
-                #[state(entry = enter_byte, exit = leave_byte)]
+                #[state(entry = enter_byte, exit = leave_byte, completion = complete_byte)]
                 $($asynchronous)? fn byte(
                     input: &MiniInput,
                     log: &mut Log,
@@ -126,6 +127,28 @@ macro_rules! mini {
                     $log_call!(log.simple(Call::exit("Bit")))
                 }
 
+                $($asynchronous)? fn complete_bit(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::completion("Bit")))?;
+
+                    let guards = GUARD_A | GUARD_B;
+
+                    Ok(match log.event.bits & guards == guards {
+                        true => Transition(Target::exit(MiniExit::Bye).with(Effect::Quit)),
+                        false => Unhandled,
+                    })
+                }
+
+                $($asynchronous)? fn complete_byte(log: &mut Log) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::completion("Byte")))?;
+
+                    let guards = GUARD_A | GUARD_D;
+
+                    Ok(match log.event.bits & guards == guards {
+                        true => Transition(Target::exit(MiniExit::Bye).with(Effect::Bailed)),
+                        false => Unhandled,
+                    })
+                }
+
                 $($asynchronous)? fn enter_bite(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.simple(Call::entry("Bite")))
                 }
@@ -136,12 +159,6 @@ macro_rules! mini {
 
                 $($asynchronous)? fn complete_bite(log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::completion("Bite")))?;
-
-                    // A restore also enters this state, and the parent has no
-                    // continuation for an exit point there.
-                    if log.event.kind != M_RELAY {
-                        return Ok(Unhandled);
-                    }
 
                     Ok(match log.event.bits {
                         bits if bits & GUARD_B != 0 => {
@@ -231,7 +248,14 @@ macro_rules! mini {
                     let mut machine = result
                         .unwrap_or_else(|failure| panic!("the start failed: {:?}", failure.error));
 
-                    assert_eq!(log.finish(), [Call::effect("MiniStart"), Call::entry("Bit")]);
+                    assert_eq!(
+                        log.finish(),
+                        [
+                            Call::effect("MiniStart"),
+                            Call::entry("Bit"),
+                            Call::completion("Bit"),
+                        ]
+                    );
                     assert_eq!(pending, $start_pending);
 
                     let (response, _) = $run!(machine.handle(event(M_NEXT, 0), &mut log));
@@ -253,6 +277,7 @@ macro_rules! mini {
                             Call::exit("Bit"),
                             Call::effect("Taken"),
                             Call::entry("Byte"),
+                            Call::completion("Byte"),
                             Call::event("Byte"),
                             Call::exit("Byte"),
                             Call::effect("Taken"),
@@ -277,7 +302,7 @@ macro_rules! mini {
     };
 }
 
-// A blocking call cannot suspend. The start of the child calls two functions.
+// A blocking call cannot suspend. The start of the child calls three functions.
 mini!(blocking, [], blocking_log, blocking_run, 0, 0);
 
-mini!(awaitable, [async], awaitable_log, awaitable_run, 1, 2);
+mini!(awaitable, [async], awaitable_log, awaitable_run, 1, 3);

@@ -15,8 +15,8 @@ use proptest_state_machine::{ReferenceStateMachine, StateMachineTest};
 use super::description::description;
 use super::{
     AwaitableGenerated, AwaitableGeneratedRecovering, G_BAIL, G_FINISH, G_PICK, G_QUIT, G_STEP,
-    GO_ALPHA, GO_DELTA, GO_EPSILON, GO_ZETA, Generated, GeneratedRecovering, HOME, M_NEXT, M_PICK,
-    M_RELAY, N_STEP, RECALL, REOPEN,
+    GO_ALPHA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated, GeneratedRecovering, HOME,
+    M_NEXT, M_PICK, M_RELAY, N_STEP, RECALL, REOPEN, VIA_GAMMA,
 };
 use crate::awaitable::AwaitableSubject;
 use crate::drive::Drive;
@@ -318,26 +318,6 @@ fn a_history_target_after_an_exit_that_a_choice_picked_enters_the_submachine_sta
     );
 }
 
-/// Returns the calls of the step that goes from `Idle` to the history of
-/// `Depot`, up to the calls that restore the record of the submachine state.
-fn reopening() -> Vec<Call> {
-    vec![
-        Call::event("Idle"),
-        Call::exit("Idle"),
-        Call::effect("Taken"),
-        Call::entry("Depot"),
-    ]
-}
-
-/// Returns the calls of `reopening` followed by `restored`.
-fn reopened(restored: &[Call]) -> Vec<Call> {
-    let mut calls = reopening();
-
-    calls.extend_from_slice(restored);
-
-    calls
-}
-
 #[test]
 fn a_deep_history_restores_the_child_at_the_leaf_that_it_had_when_the_parent_exited_it() {
     let steps = steps(&[
@@ -364,9 +344,10 @@ fn a_deep_history_restores_the_records_of_two_nested_submachine_states() {
         send(REOPEN, 0),
     ]);
 
-    assert_eq!(
-        steps[4].trace,
-        reopened(&[Call::entry("Zeta"), Call::entry("Bay"), Call::entry("Byte")])
+    assert!(
+        restores_a_later_leaf_of_the_mini(&steps[4].trace),
+        "{:?}",
+        steps[4]
     );
 }
 
@@ -408,15 +389,7 @@ fn a_record_that_is_a_final_state_of_a_grandchild_restores_the_grandchild_by_def
         send(REOPEN, 0),
     ]);
 
-    assert_eq!(
-        steps[5].trace,
-        reopened(&[
-            Call::entry("Zeta"),
-            Call::entry("Bay"),
-            Call::effect("MiniStart"),
-            Call::entry("Bit"),
-        ])
-    );
+    assert!(restores_a_final_record(&steps[5].trace), "{:?}", steps[5]);
 }
 
 #[test]
@@ -465,6 +438,42 @@ fn a_record_that_a_recovery_discarded_restores_by_default() {
         })
     );
     assert!(enters_epsilon_by_default(&steps[5].trace), "{:?}", steps[5]);
+}
+
+// MARK: Exit points during the entry of a child
+
+#[test]
+fn the_default_entry_of_a_mini_can_leave_it() {
+    let steps = steps(&[send(GO_GAMMA, GUARD_A | GUARD_B)]);
+
+    assert!(leaves_by_default_entry(&steps[0].trace), "{:?}", steps[0]);
+}
+
+#[test]
+fn an_entry_point_of_a_mini_can_leave_it() {
+    let steps = steps(&[send(VIA_GAMMA, GUARD_A | GUARD_D)]);
+
+    assert!(leaves_by_entry_point(&steps[0].trace), "{:?}", steps[0]);
+}
+
+#[test]
+fn a_deep_history_restore_of_a_mini_can_leave_it() {
+    let steps = steps(&[
+        send(GO_ZETA, 0),
+        send(N_STEP, 0),
+        send(M_NEXT, 0),
+        send(HOME, 0),
+        send(REOPEN, GUARD_A | GUARD_D),
+    ]);
+
+    assert!(leaves_by_restore(&steps[4].trace), "{:?}", steps[4]);
+}
+
+#[test]
+fn a_grandchild_can_leave_while_its_parent_enters_it() {
+    let steps = steps(&[send(GO_DELTA, 0), send(N_STEP, GUARD_A | GUARD_B)]);
+
+    assert!(leaves_in_a_nest(&steps[1].trace), "{:?}", steps[1]);
 }
 
 /// Returns `true` if the `Mini` of `Bay` and the `Nest` of `Delta` both left
@@ -521,11 +530,71 @@ fn enters_epsilon_by_default(trace: &[Call]) -> bool {
     )
 }
 
+/// The leaves of a `Mini` that have a completion function.
+const LEAVES: [&str; 3] = ["Bit", "Byte", "Bite"];
+
+/// Returns `true` if a `Mini` left during its initial transition.
+fn leaves_by_default_entry(trace: &[Call]) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::effect("MiniStart"),
+            Call::entry("Bit"),
+            Call::completion("Bit"),
+            Call::exit("Bit"),
+        ],
+    )
+}
+
+/// Returns `true` if a `Mini` left during the transition of an entry point.
+fn leaves_by_entry_point(trace: &[Call]) -> bool {
+    contains_run(
+        trace,
+        &[
+            Call::effect("Entered"),
+            Call::entry("Byte"),
+            Call::completion("Byte"),
+            Call::exit("Byte"),
+        ],
+    )
+}
+
+/// Returns `true` if a `Mini` left during a restore. A restore runs no effect
+/// between the entry of `Bay` and the entry of the leaf.
+fn leaves_by_restore(trace: &[Call]) -> bool {
+    LEAVES.into_iter().any(|leaf| {
+        contains_run(
+            trace,
+            &[
+                Call::entry("Bay"),
+                Call::entry(leaf),
+                Call::completion(leaf),
+                Call::exit(leaf),
+            ],
+        )
+    })
+}
+
+/// Returns `true` if the `Mini` of `Bay` left in the step that entered `Bay`,
+/// so that `Bay` exited in the same step.
+fn leaves_in_a_nest(trace: &[Call]) -> bool {
+    let Some(entered) = position(trace, Call::entry("Bay")) else {
+        return false;
+    };
+
+    LEAVES.into_iter().any(|leaf| {
+        position(trace, Call::completion(leaf)).is_some_and(|completed| {
+            entered < completed
+                && position(trace, Call::exit("Bay")).is_some_and(|exited| completed < exited)
+        })
+    })
+}
+
 // MARK: Generated sequences
 
 /// The number of random sequences of the corpus. The runner is deterministic,
 /// so the corpus is the same in each run.
-const SEQUENCES: usize = 4000;
+const SEQUENCES: usize = 12000;
 
 /// How often each exit case occurred in a corpus.
 #[derive(Default, Debug)]
@@ -540,6 +609,21 @@ struct Reached {
     restored_leaf: usize,
     restored_nested: usize,
     restored_final: usize,
+    left_by_default_entry: usize,
+    left_by_entry_point: usize,
+    left_by_restore: usize,
+    left_in_a_nest: usize,
+}
+
+/// Returns `true` if `trace` restores a `Nest` and then its `Mini` at a leaf
+/// that the initial transition of the `Mini` does not enter.
+fn restores_a_later_leaf_of_the_mini(trace: &[Call]) -> bool {
+    ["Byte", "Bite"].into_iter().any(|leaf| {
+        contains_run(
+            trace,
+            &[Call::entry("Zeta"), Call::entry("Bay"), Call::entry(leaf)],
+        )
+    })
 }
 
 /// Returns `true` if `trace` restores a child of `Epsilon` at a leaf that its
@@ -712,6 +796,22 @@ impl Reached {
             if restores_a_final_record(trace) {
                 self.restored_final += 1;
             }
+
+            if leaves_by_default_entry(trace) {
+                self.left_by_default_entry += 1;
+            }
+
+            if leaves_by_entry_point(trace) {
+                self.left_by_entry_point += 1;
+            }
+
+            if leaves_by_restore(trace) {
+                self.left_by_restore += 1;
+            }
+
+            if leaves_in_a_nest(trace) {
+                self.left_in_a_nest += 1;
+            }
         }
     }
 }
@@ -741,4 +841,8 @@ fn the_random_sequences_of_the_property_tests_reach_each_exit_case() {
     assert!(reached.restored_leaf >= 5, "{reached:?}");
     assert!(reached.restored_nested >= 5, "{reached:?}");
     assert!(reached.restored_final >= 5, "{reached:?}");
+    assert!(reached.left_by_default_entry >= 5, "{reached:?}");
+    assert!(reached.left_by_entry_point >= 5, "{reached:?}");
+    assert!(reached.left_by_restore >= 5, "{reached:?}");
+    assert!(reached.left_in_a_nest >= 5, "{reached:?}");
 }

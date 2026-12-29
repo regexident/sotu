@@ -203,6 +203,10 @@ pub fn mini() -> Description {
             Vertex::simple("Bit")
                 .with_entry()
                 .with_exit()
+                .with_completion([Rule::if_met(
+                    with_bit(GUARD_A | GUARD_B),
+                    leave("Bye", "Quit"),
+                )])
                 .on(Rule::if_met(
                     Condition::of_kind(M_NOTE).with_bits_set(GUARD_A),
                     Answer::Handled,
@@ -217,18 +221,9 @@ pub fn mini() -> Description {
             Vertex::simple("Bite")
                 .with_entry()
                 .with_exit()
-                // A restore also enters `Bite`, and the parent has no
-                // continuation for an exit point there. The rules therefore
-                // apply only to the event that goes to `Bite`.
                 .with_completion([
-                    Rule::if_met(
-                        Condition::of_kind(M_RELAY).with_bits_set(GUARD_B),
-                        leave("Bye", "Quit"),
-                    ),
-                    Rule::if_met(
-                        Condition::of_kind(M_RELAY).with_bits_set(GUARD_A),
-                        go("Select", "Taken"),
-                    ),
+                    Rule::if_met(with_bit(GUARD_B), leave("Bye", "Quit")),
+                    Rule::if_met(with_bit(GUARD_A), go("Select", "Taken")),
                 ])
                 .on(Rule::on_kind(M_NEXT, go("Over", "Taken"))),
         )
@@ -236,6 +231,10 @@ pub fn mini() -> Description {
             Vertex::simple("Byte")
                 .with_entry()
                 .with_exit()
+                .with_completion([Rule::if_met(
+                    with_bit(GUARD_A | GUARD_D),
+                    leave("Bye", "Bailed"),
+                )])
                 .on(Rule::on_kind(M_NEXT, go("Over", "Taken")))
                 .on(Rule::on_kind(M_LEAVE, leave("Bye", "Bailed")))
                 .on(Rule::on_kind(M_PICK, go("Select", "Taken"))),
@@ -754,6 +753,7 @@ mod tests {
                 Call::entry("Gamma"),
                 Call::effect("MiniStart"),
                 Call::entry("Bit"),
+                Call::completion("Bit"),
             ]
         );
     }
@@ -839,6 +839,7 @@ mod tests {
                 Call::entry("Bay"),
                 Call::effect("Entered"),
                 Call::entry("Byte"),
+                Call::completion("Byte"),
             ]
         );
         assert_eq!(
