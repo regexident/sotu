@@ -73,17 +73,18 @@ pub(super) enum Reached {
 
 /// The answer of a machine to an event: its result, or the exit point that its
 /// transition reached. The machine that owns the submachine state maps the exit
-/// point and runs the rest of the transition.
+/// point and runs the rest of the transition. The exit point carries the
+/// failure from which the machine recovered, if it recovered on the way.
 pub(super) enum Answered {
     Done(Result<Response, Failure>),
-    Left(Name),
+    Left(Name, Option<Call>),
 }
 
 /// The end of the processing of one transition and of its completion events.
 pub(super) enum Finish {
     Stable,
     Ended,
-    Left(Name),
+    Left(Name, Option<Call>),
     /// A child reached a final state in its top region and stays in it. A root
     /// machine ends in this case, so the run of a root never finishes with this
     /// value.
@@ -321,7 +322,7 @@ impl<'model> Run<'model> {
     pub(super) fn dispatch(&mut self, event: Event) -> Result<Response, Failure> {
         match self.answer_event(event) {
             Answered::Done(result) => result,
-            Answered::Left(_) => {
+            Answered::Left(..) => {
                 panic!("the root machine left through the exit point of a child")
             }
         }
@@ -368,7 +369,7 @@ impl<'model> Run<'model> {
             Finish::Ended => Ok(Response::Terminated),
             Finish::Completion(error) => Err(Failure::Completion { error }),
             Finish::Execution { error, recovered } => Err(Failure::Execution { error, recovered }),
-            Finish::Left(_) => {
+            Finish::Left(..) => {
                 panic!("a transition that leaves through an exit point has no result of its own")
             }
         }
@@ -397,7 +398,7 @@ impl<'model> Run<'model> {
     /// Returns what an event that ended with `finish` answers.
     pub(super) fn answered(finish: Finish) -> Answered {
         match finish {
-            Finish::Left(exit_point) => Answered::Left(exit_point),
+            Finish::Left(exit_point, failure) => Answered::Left(exit_point, failure),
             other => Answered::Done(Self::result_of(other)),
         }
     }

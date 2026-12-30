@@ -216,23 +216,13 @@ impl Description {
     }
 
     /// Checks that the child of a submachine state is a description that the
-    /// model can execute, and that no recovery inside it can leave through an
-    /// exit point.
-    ///
-    /// The model does not define an exit point in the recovery of a child,
-    /// because the parent has no continuation to apply at that moment. The
-    /// recovery starts at the recovery target, with the choices and the
-    /// completion transitions that follow it.
+    /// model can execute, and that the replies map its exit points.
     fn check_child(&self, vertex: &Vertex) -> Result<(), Inconsistency> {
         let Some(child) = &vertex.child else {
             return Err(Inconsistency::ChildMismatch(vertex.name));
         };
 
         child.description.validate()?;
-
-        if child.description.recovery_reaches_exit_point() {
-            return Err(Inconsistency::ExitPointInChild(vertex.name));
-        }
 
         for (index, reply) in vertex.replies.iter().enumerate() {
             if !child
@@ -304,117 +294,6 @@ impl Description {
         std::iter::once(&self.initial)
             .chain(self.recovery.as_ref())
             .chain(vertices)
-    }
-
-    /// Returns `true` if a recovery of the machine as a child can end at an exit
-    /// point.
-    ///
-    /// The recovery starts at the recovery target. A submachine state of the
-    /// machine whose child recovers into a final state of its top region
-    /// completes during the recovery of that child, so its completion transition
-    /// goes on in the same way.
-    fn recovery_reaches_exit_point(&self) -> bool {
-        let recovery = self.recovery.iter().collect();
-        let recovering_child = self
-            .vertices
-            .iter()
-            .filter(|vertex| {
-                vertex
-                    .child
-                    .as_ref()
-                    .is_some_and(|child| child.description.recovery.is_some())
-            })
-            .flat_map(Vertex::completion_targets)
-            .collect();
-
-        self.reaches_exit_point(recovery) || self.reaches_exit_point(recovering_child)
-    }
-
-    /// Returns `true` if the entry of the machine as a child, by default or
-    /// through an entry point, can end at an exit point.
-    fn entry_reaches_exit_point(&self) -> bool {
-        let entry = std::iter::once(&self.initial)
-            .chain(self.entry_points.iter().map(|(_, target)| target))
-            .collect();
-
-        self.reaches_exit_point(entry)
-    }
-
-    /// Returns `true` if a transition to one of the `targets` can end at an exit
-    /// point.
-    ///
-    /// The transition enters the target, runs the initial transition of a
-    /// composite state that the target enters, runs a choice that the target
-    /// reaches, and then raises the completion event of the state that became
-    /// active. Its completion transition goes on in the same way. The function
-    /// follows each of these ways over the targets of the description without
-    /// regard to the conditions of the rules, so it can refuse a description that
-    /// never reaches an exit point at run time.
-    ///
-    /// The history of a composite state can restore any of the states inside it,
-    /// so the function takes each of these states as entered.
-    fn reaches_exit_point<'a>(&'a self, mut pending: Vec<&'a Target>) -> bool {
-        let mut visited: Vec<Name> = Vec::new();
-
-        while let Some(target) = pending.pop() {
-            let entered: Vec<&Vertex> = match target.destination {
-                Destination::Exit(_) => return true,
-                Destination::Terminate => continue,
-                Destination::Vertex(name) => vec![self.vertex(name)],
-                Destination::History(name) => {
-                    pending.extend(
-                        self.vertex(name)
-                            .history
-                            .iter()
-                            .filter_map(|history| history.default.as_ref()),
-                    );
-
-                    self.vertices
-                        .iter()
-                        .filter(|inside| {
-                            self.properly_contains(name, inside.name)
-                                && !matches!(
-                                    inside.kind,
-                                    VertexKind::Composite | VertexKind::Choice
-                                )
-                        })
-                        .collect()
-                }
-            };
-
-            for vertex in entered {
-                if visited.contains(&vertex.name) {
-                    continue;
-                }
-
-                visited.push(vertex.name);
-
-                // The state that raises the completion event: the state itself,
-                // or the composite state around a final state.
-                let completing = match (vertex.kind, vertex.parent) {
-                    (VertexKind::Final, Some(parent)) => Some(self.vertex(parent)),
-                    (VertexKind::Simple | VertexKind::Submachine, _) => Some(vertex),
-                    (VertexKind::Final | VertexKind::Composite | VertexKind::Choice, _) => None,
-                };
-
-                // The continuation runs in the same transition if the child of
-                // the submachine state can leave while it is entered.
-                let child_leaves = vertex
-                    .child
-                    .as_ref()
-                    .is_some_and(|child| child.description.entry_reaches_exit_point());
-
-                if child_leaves {
-                    pending.extend(vertex.replies.iter().map(|reply| &reply.target));
-                }
-
-                pending.extend(vertex.initial.iter());
-                pending.extend(vertex.branches.iter().map(|branch| &branch.target));
-                pending.extend(completing.into_iter().flat_map(Vertex::completion_targets));
-            }
-        }
-
-        false
     }
 
     /// Returns every target that the description names, apart from the targets
