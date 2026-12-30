@@ -371,6 +371,11 @@ pub(crate) fn recover<M: Behavior>(
 /// A transition to an exit point runs to its end, whether the machine is a root
 /// or the child of a submachine state. The conclusion [`Conclusion::Exited`]
 /// carries the exit point, and the parent maps it afterwards.
+// One function serves all machines, so it has the paths of all features. A
+// machine must not pay for a feature that it does not use. The hint lets the
+// compiler inline the function into a caller in a different codegen unit, where
+// it removes the paths that the machine cannot take and the call for each event.
+#[inline]
 pub(crate) fn step<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
