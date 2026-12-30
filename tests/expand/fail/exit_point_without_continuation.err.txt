@@ -62,12 +62,12 @@ note: required for `LoadingBinding` to implement `sotu::submachine::blocking::Bi
  51 |     fn loading(event: &Input) -> Outcome<Self> {
     |        ^^^^^^^
 note: required by a bound in `sotu::submachine::blocking::completed`
-   --> /src/submachine/blocking.rs:455:8
+   --> /src/submachine/blocking.rs:461:8
     |
-452 | pub fn completed<B, P>(parent: &P) -> bool
+458 | pub fn completed<B, P>(parent: &P) -> bool
     |        --------- required by a bound in this function
 ...
-455 |     B: Binding<P>,
+461 |     B: Binding<P>,
     |        ^^^^^^^^^^ required by this bound in `completed`
     = note: this error originates in the attribute macro `state_machine` (in Nightly builds, run with -Z macro-backtrace for more info)
 
