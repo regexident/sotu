@@ -445,13 +445,19 @@ pub(crate) fn step<M: Behavior>(
 /// reports is a failure of a handler of this machine, of a completion function
 /// of this machine, or of a transition of this machine. The last one makes this
 /// machine recover. If the child recovered, it is active in its recovery target,
-/// and the submachine state stays active. [`settle_recovered`] then raises the
-/// completion event of the submachine state.
+/// and the submachine state stays active. The function then raises the
+/// completion event of the submachine state. The recovery target of the child
+/// can be a final state of its top region, which completes the submachine
+/// state.
 ///
 /// If the child left through an exit point, the child finished its transition
 /// already, and it has no configuration. The function runs the transition from
 /// the submachine state to the target that the continuation of this machine
 /// returned, with the exits that [`exit_for_continuation`] says.
+///
+/// After a recovery of the child, the step reports the error of the child. If a
+/// behavior of this machine then fails, this machine applies [`recover`] with
+/// the error of that behavior, and the step reports this error.
 fn offer<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -463,81 +469,62 @@ fn offer<M: Behavior>(
         return ControlFlow::Continue(event);
     };
 
-    match machine.submachine_dispatch(state, event, context) {
-        Ok(Dispatched::Unhandled(event)) => ControlFlow::Continue(event),
-        Ok(Dispatched::Consumed) => ControlFlow::Break(Ok(Stepped::Consumed)),
-        Ok(Dispatched::Deferred(event)) => ControlFlow::Break(Ok(Stepped::Deferred(event))),
+    // One flow serves each case that goes on in this machine. A case with async
+    // functions of its own makes an awaitable machine without submachine states
+    // larger.
+    let (target, child_error) = match machine.submachine_dispatch(state, event, context) {
+        Ok(Dispatched::Unhandled(event)) => return ControlFlow::Continue(event),
+        Ok(Dispatched::Consumed) => return ControlFlow::Break(Ok(Stepped::Consumed)),
+        Ok(Dispatched::Deferred(event)) => {
+            return ControlFlow::Break(Ok(Stepped::Deferred(event)));
+        }
         Ok(Dispatched::Transitioned) => {
-            ControlFlow::Break(Ok(Stepped::Concluded(Conclusion::Settled)))
+            return ControlFlow::Break(Ok(Stepped::Concluded(Conclusion::Settled)));
         }
-        Ok(Dispatched::Completed) => {
-            let result = settle(machine, leaf, history, Conclusion::Settled, context);
-
-            ControlFlow::Break(conclude(machine, leaf, history, result, context))
-        }
-        Ok(Dispatched::Exited { target }) => {
-            let result = exit_for_continuation(machine, leaf, history, &target, context)
-                .map_err(Interruption::Execution)
-                .and_then(|boundary| {
-                    enter_segment(machine, leaf, history, boundary, target, context)
-                })
-                .and_then(|conclusion| settle(machine, leaf, history, conclusion, context));
-
-            ControlFlow::Break(conclude(machine, leaf, history, result, context))
-        }
+        Ok(Dispatched::Completed) => (None, None),
+        Ok(Dispatched::Exited { target }) => (Some(target), None),
         Ok(Dispatched::Terminated) => {
-            ControlFlow::Break(Ok(Stepped::Concluded(Conclusion::Terminated)))
+            return ControlFlow::Break(Ok(Stepped::Concluded(Conclusion::Terminated)));
         }
         Err(DispatchFailure::Selection { error, event }) => {
-            ControlFlow::Break(Err(StepFailure::Selection(SelectionFailure {
+            return ControlFlow::Break(Err(StepFailure::Selection(SelectionFailure {
                 error,
                 event,
-            })))
+            })));
         }
         Err(DispatchFailure::Completion(error)) => {
-            ControlFlow::Break(Err(StepFailure::Completion(error)))
+            return ControlFlow::Break(Err(StepFailure::Completion(error)));
         }
         Err(DispatchFailure::Execution(error)) => {
             let recovery = recover(machine, leaf, history, error, context);
 
-            ControlFlow::Break(Err(failed(recovery)))
+            return ControlFlow::Break(Err(failed(recovery)));
         }
-        Err(DispatchFailure::Recovered(error)) => {
-            let failure = settle_recovered(machine, leaf, history, error, context);
+        Err(DispatchFailure::Recovered(error)) => (None, Some(error)),
+        Err(DispatchFailure::Terminated(error)) => {
+            return ControlFlow::Break(Err(StepFailure::Execution(Recovery::Ended(
+                error,
+                Conclusion::Terminated,
+            ))));
+        }
+    };
 
-            ControlFlow::Break(Err(failure))
-        }
-        Err(DispatchFailure::Terminated(error)) => ControlFlow::Break(Err(StepFailure::Execution(
-            Recovery::Ended(error, Conclusion::Terminated),
-        ))),
-    }
-}
+    let result = match target {
+        Some(target) => exit_for_continuation(machine, leaf, history, &target, context)
+            .map_err(Interruption::Execution)
+            .and_then(|boundary| enter_segment(machine, leaf, history, boundary, target, context)),
+        None => Ok(Conclusion::Settled),
+    };
+    let result = result.and_then(|conclusion| settle(machine, leaf, history, conclusion, context));
 
-/// Raises the completion event of the submachine state whose child recovered,
-/// and returns the failure of the step. `error` is the failure of the child.
-///
-/// The recovery target of the child can be a final state of its top region,
-/// which completes the submachine state. If a behavior fails in the completion
-/// transition, this machine applies [`recover`] with the error of that
-/// behavior, and the step reports this error.
-// The body is not a part of `offer`. With the body in `offer` and more than one
-// codegen unit, as in the default profile of the benchmarks, the compiler makes
-// slower code for each event of a machine with a submachine state.
-fn settle_recovered<M: Behavior>(
-    machine: &mut M,
-    leaf: &mut Option<M::State>,
-    history: &mut M::History,
-    error: M::Error,
-    context: &mut M::Context<'_, '_>,
-) -> StepFailure<M> {
-    match settle(machine, leaf, history, Conclusion::Settled, context) {
-        // The completion transition is a transition of this machine, which did
-        // not recover yet. The error of the child gives way to the new one.
-        Err(Interruption::Execution(error)) => {
-            failed(recover(machine, leaf, history, error, context))
+    ControlFlow::Break(match (result, child_error) {
+        // A behavior of this machine failed. This machine did not recover yet,
+        // and the error of the child gives way to the new one.
+        (result @ Err(Interruption::Execution(_)), _) | (result, None) => {
+            conclude(machine, leaf, history, result, context)
         }
-        result => failed(finish_recovery(machine, leaf, error, result)),
-    }
+        (result, Some(error)) => Err(failed(finish_recovery(machine, leaf, error, result))),
+    })
 }
 
 /// Returns the result of a step whose transition ran as `result`.
