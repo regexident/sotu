@@ -66,10 +66,11 @@ pub(super) fn exit_below<M: Behavior>(
     let Some(state) = leaf.as_ref() else {
         return Ok(());
     };
-    let active = state.parent();
-
     record_step::<M>(history, state, boundary, target);
 
+    // The read of the region follows the record, because this order gives a
+    // machine smaller code.
+    let active = state.parent();
     let keeps = keeps_leaf::<M>(target, state);
 
     exit_leaf(machine, leaf, context)?;

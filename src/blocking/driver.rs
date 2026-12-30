@@ -384,10 +384,11 @@ pub(crate) fn step<M: Behavior>(
     context: &mut M::Context<'_, '_>,
 ) -> Result<Stepped<M>, StepFailure<M>> {
     // The check is here and not in `offer`, so that a machine without a
-    // submachine state does not contain the call.
+    // submachine state does not contain the call. The pattern gives such a
+    // machine smaller code than a comparison with `==`.
     let event = if leaf
         .as_ref()
-        .is_some_and(|state| state.kind() == StateKind::Submachine)
+        .is_some_and(|state| matches!(state.kind(), StateKind::Submachine))
     {
         match offer(machine, leaf, history, event, context) {
             ControlFlow::Continue(event) => event,
