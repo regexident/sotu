@@ -282,6 +282,7 @@ fn the_outer_machine_recovers_if_no_lower_machine_has_a_recovery_function() {
     assert_eq!(next_trace, ["resting.event"]);
 }
 
+// sotu[verify submachine.record]
 #[test]
 fn a_recovery_of_a_child_into_an_exit_point_keeps_the_record_of_its_own_child() {
     let (mut machine, _) = init(Laundry::default());

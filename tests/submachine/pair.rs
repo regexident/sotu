@@ -198,6 +198,8 @@ fn a_resumed_parent_whose_field_has_no_configuration_gives_the_event_to_its_own_
     assert_eq!(machine.state(), Some(&State::DockA(None)));
 }
 
+// sotu[verify submachine.record]
+// sotu[verify state.data+1]
 #[test]
 fn a_second_exit_of_a_child_keeps_its_record() {
     let mut parent = Parent::<Child>::default();
@@ -226,6 +228,65 @@ fn a_second_exit_of_a_child_keeps_its_record() {
     assert_eq!(trace, ["a.entry", "region.entry", "leaf.entry"]);
     assert!(matches!(
         parent.dock_a.state(),
+        Some(ChildState::Leaf(Some(_)))
+    ));
+
+    assert_eq!(parent.submachine_exit(&dock, &mut trace), Ok(()));
+    trace.clear();
+
+    // A default entry drops the record, with its data, before the initial
+    // transition of the child.
+    let entered = parent.submachine_enter(Entrance::State(State::DockA(None)), &mut trace);
+
+    assert!(matches!(entered, Ok(Entered::State(State::DockA(None)))));
+    assert_eq!(
+        trace,
+        [
+            "a.entry",
+            "leaf.dropped",
+            "child.initial",
+            "region.entry",
+            "region.initial",
+            "leaf.entry",
+        ]
+    );
+}
+
+// sotu[verify submachine.record]
+#[test]
+fn a_restored_entry_restores_each_level_of_submachines_at_its_record() {
+    let mut parent = Parent::<Parent<Child>>::default();
+    let dock = State::DockA(None);
+    let child = Submachine::resume(Child::default(), ChildState::Leaf(Some(Marker("leaf"))));
+    let mut trace = Trace::new();
+
+    parent.dock_a = Submachine::resume(
+        Parent {
+            dock_a: child,
+            ..Parent::default()
+        },
+        State::DockA(None),
+    );
+
+    assert_eq!(parent.submachine_exit(&dock, &mut trace), Ok(()));
+    trace.clear();
+
+    let entered = parent.submachine_enter(Entrance::Restored(State::DockA(None)), &mut trace);
+
+    // No initial transition of a level runs.
+    assert!(matches!(entered, Ok(Entered::State(State::DockA(None)))));
+    assert_eq!(
+        trace,
+        [
+            "a.entry",
+            "frame.entry",
+            "a.entry",
+            "region.entry",
+            "leaf.entry"
+        ]
+    );
+    assert!(matches!(
+        parent.dock_a.dock_a.state(),
         Some(ChildState::Leaf(Some(_)))
     ));
 }
