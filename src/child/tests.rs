@@ -292,6 +292,19 @@ fn discard_without_a_leaf_changes_nothing() {
     assert!(recorded::<Top>(&mut child.history));
 }
 
+#[test]
+fn discard_of_a_record_drops_that_record_alone() {
+    let (mut top, log) = active_nesting();
+
+    top.middle.keep_as_record();
+    top.keep_as_record();
+    top.discard();
+
+    assert_eq!(*log.borrow(), vec!["top"]);
+    assert!(!top.is_recorded());
+    assert!(top.middle.is_recorded());
+}
+
 // MARK: Reset
 
 #[test]
@@ -344,12 +357,17 @@ fn debug_output_shows_the_data_the_leaf_and_the_history_of_a_child() {
 
 #[test]
 fn debug_output_of_a_child_without_a_leaf_shows_no_leaf_and_an_empty_history() {
-    let child = Submachine::new(Bottom::default());
+    let new = Submachine::new(Bottom::default());
+    let mut with_record = Submachine::resume(Bottom::default(), Leaf::Idle);
 
-    assert_eq!(
-        format!("{child:?}"),
-        "Submachine { machine: Bottom { marker: 7 }, leaf: None, history: Slot { recorded: false } }"
-    );
+    with_record.keep_as_record();
+
+    for child in [new, with_record] {
+        assert_eq!(
+            format!("{child:?}"),
+            "Submachine { machine: Bottom { marker: 7 }, leaf: None, history: Slot { recorded: false } }"
+        );
+    }
 }
 
 #[test]
