@@ -61,6 +61,7 @@ macro_rules! pseudostates {
                         WARM => Transition(Target::from(CompositeState::Warm).with(Effect::Taken)),
                         HOLD => Defer,
                         END => Transition(Target::from(State::Over)),
+                        DIG => Transition(Target::from(CompositeState::Pit).with(Effect::Taken)),
                         RECALL if input.bits & GUARD_A != 0 => {
                             Transition(Target::history(CompositeState::Warm).with(Effect::Taken))
                         }
@@ -369,7 +370,7 @@ macro_rules! pseudostates {
 
                     let bits = log.event.bits;
 
-                    Ok(if bits & GUARD_A != 0 {
+                    Ok(if bits & (GUARD_A | GUARD_D) != 0 {
                         Target::from(State::Idle).with(Effect::Taken)
                     } else if bits & GUARD_B != 0 {
                         Target::from(State::Rest).with(Effect::Tick)

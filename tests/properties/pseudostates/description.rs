@@ -31,6 +31,7 @@ pub fn description() -> Description {
                 .on(Rule::on_kind(WARM, go("Warm", "Taken")))
                 .on(Rule::on_kind(HOLD, Answer::Defer))
                 .on(Rule::on_kind(END, go_plain("Over")))
+                .on(Rule::on_kind(DIG, go("Pit", "Taken")))
                 .on(Rule::if_met(
                     Condition::of_kind(RECALL).with_bits_set(GUARD_A),
                     recall("Warm"),
@@ -237,6 +238,8 @@ pub fn description() -> Description {
                 [
                     Branch::to(Target::vertex("Idle").with_effect("Taken"))
                         .if_met(with_bit(GUARD_A)),
+                    Branch::to(Target::vertex("Idle").with_effect("Taken"))
+                        .if_met(with_bit(GUARD_D)),
                     Branch::to(Target::vertex("Rest").with_effect("Tick"))
                         .if_met(with_bit(GUARD_B)),
                     Branch::to(Target::vertex("Hole").with_effect("Taken")),

@@ -25,9 +25,10 @@
 //! is different.
 //!
 //! This holds for logic errors too. A chain of choices that never ends is a
-//! logic error in both engines. In this engine, the future of the step then
-//! never completes. If no function of the chain suspends, a call of `poll` never
-//! returns.
+//! logic error in both engines, also if the chain goes through a history
+//! target. The section "History" of [`blocking`](crate::blocking) describes
+//! this case. In this engine, the future of the step then never completes. If
+//! no function of the chain suspends, a call of `poll` never returns.
 //!
 //! # Steps that take time
 //!

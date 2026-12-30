@@ -39,7 +39,9 @@
 //! The initial transition of `Pit` goes to the choice `Fork`, which can leave
 //! both `Pit` and `Plant`. A transition from `Rest` to `Pit` keeps `Plant`
 //! active in its first segment, so `Plant` records the leaf `Rest` before the
-//! choice runs.
+//! choice runs. A transition from `Idle` to `Pit` goes from outside to `Fork`.
+//! The history of `Plant` with a recorded leaf in `Pit` enters `Pit` by
+//! default, and `Fork` can then leave `Plant` before a new leaf is active.
 //!
 //! `Shed` records deep history without a default history target, and `Bin`
 //! records shallow history with the default history target `Sack`. The initial
@@ -162,5 +164,5 @@ pub const BACK: u32 = 13;
 /// `Idle` goes to `Shed`, or to `Parcel` with the payload as data if the guard
 /// bit A is set.
 pub const SHED: u32 = 14;
-/// `Rest` goes to `Pit`, and `Pit` goes to `Rest`.
+/// `Idle` and `Rest` go to `Pit`, and `Pit` goes to `Rest`.
 pub const DIG: u32 = 15;

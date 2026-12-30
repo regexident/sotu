@@ -22,7 +22,7 @@ use super::{Region, Resumption, entry_path, exit_path, is_ancestor};
 use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
-// sotu[impl history.record]
+// sotu[impl history.record+1]
 // sotu[impl state.data+1]
 /// Records `leaf` in the slot of each composite state with history that a step
 /// records.
@@ -41,7 +41,7 @@ use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateN
 ///   leave it.
 /// - The composite state C if `target` is the history of C and C is
 ///   `boundary`. C stays active, and the restoration that follows in the same
-///   step reads this record and empties the slot. It restores the leaf that was
+///   step reads this record, as [`restore`] says. It restores the leaf that was
 ///   active when the step began.
 ///
 /// The entry can end at an exit point if it ends at one, or if it can reach a
@@ -87,7 +87,7 @@ pub(crate) fn record_step<M: Machine>(
     }
 }
 
-// sotu[impl history.record]
+// sotu[impl history.record+1]
 // sotu[impl state.data+1]
 /// Records `leaf` in the slot of each composite state with history that
 /// contains it, for a step that exits every state of the machine.
@@ -220,10 +220,10 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 // uml[impl sm.entry.shallow-history-entry]
 // uml[impl sm.entry.deep-history-entry]
 // sotu[impl am.default-history]
-// sotu[impl history.record]
+// sotu[impl history.record+1]
 // sotu[impl state.data+1]
 /// Returns the target of the segment that restores the history of `composite`,
-/// and removes the record of `composite` from `history`.
+/// and takes the record of `composite` from `history`.
 ///
 /// The driver has entered `composite` when it calls the function, and it runs
 /// the returned target as a segment from inside `composite`. The target is:
@@ -242,9 +242,13 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 ///   target is its composite state instead. The segment enters it by default,
 ///   so its initial transition runs.
 ///
-/// The record leaves the slot. Nothing records in the slot again until a later
-/// step records it. [`record_step`] says which steps do. A transition to the
-/// history of `composite` in any other step finds the slot empty.
+/// The record leaves the slot. If the target is a composite state on the way to
+/// the recorded leaf, which the segment enters by default, the function records
+/// the leaf again. The initial transition of that composite state can reach a
+/// choice or an exit point that leaves `composite` before a new leaf is active,
+/// and then no later record replaces the old one. In each other case nothing
+/// records in the slot until a later step does. [`record_step`] says which
+/// steps do.
 ///
 /// A recorded submachine state is a leaf like any other. For shallow history,
 /// the target carries it, and the segment enters the child of the state by
@@ -275,7 +279,11 @@ pub(crate) fn restore<M: Machine>(
 
     let target = match restoration::<M>(composite, kind, &leaf) {
         Some(Restoration::Default) => default_entry::<M>(composite),
-        Some(Restoration::Substate(substate)) => Target::composite(substate),
+        Some(Restoration::Substate(substate)) => {
+            history.record(composite, &leaf);
+
+            Target::composite(substate)
+        }
         Some(Restoration::Leaf) => match (kind, leaf.kind()) {
             (HistoryKind::Deep, StateKind::Submachine) => return Resumption::Child(leaf),
             _ => Target::state(leaf),
