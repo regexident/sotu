@@ -119,7 +119,7 @@ fn a_transition_out_of_the_outer_submachine_state_exits_each_level_innermost_fir
 
 // MARK: Recovery at each level
 
-// sotu[verify error.submachine]
+// sotu[verify error.submachine+1]
 #[test]
 fn a_failing_entry_two_levels_down_is_a_failure_of_the_outer_machine_only() {
     let (mut machine, _) = init(Laundry::default());
@@ -160,7 +160,7 @@ fn a_failing_entry_two_levels_down_is_a_failure_of_the_outer_machine_only() {
     assert_eq!(machine.washer.door.seen, None);
 }
 
-// sotu[verify error.submachine]
+// sotu[verify error.submachine+1]
 #[test]
 fn the_innermost_of_three_machines_recovers_from_a_failure_in_its_own_transition() {
     let mut machine = laundry_in_loading(Laundry::default());
@@ -202,7 +202,7 @@ fn the_innermost_of_three_machines_recovers_from_a_failure_in_its_own_transition
     assert_eq!(next, ["loading.event"]);
 }
 
-// sotu[verify error.submachine]
+// sotu[verify error.submachine+1]
 #[test]
 fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function() {
     let (mut machine, _) = init(Laundry::default());
@@ -243,7 +243,7 @@ fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function
     assert_eq!(next_trace, ["idle.event", "washing.event", "cellar.event"]);
 }
 
-// sotu[verify error.submachine]
+// sotu[verify error.submachine+1]
 #[test]
 fn the_outer_machine_recovers_if_no_lower_machine_has_a_recovery_function() {
     let (mut machine, _) = init(Laundry::default());
@@ -282,6 +282,48 @@ fn the_outer_machine_recovers_if_no_lower_machine_has_a_recovery_function() {
     assert_eq!(next_trace, ["resting.event"]);
 }
 
+// sotu[verify error.submachine+1]
+#[test]
+fn a_continuation_after_a_recovery_goes_on_to_the_exit_point_of_a_parent_that_is_a_child() {
+    let mut machine = laundry_in_loading(Laundry::default());
+
+    machine.washer.door.recovery = door::Recovery::Leave;
+    machine.washer.door.quits = true;
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    let door_fault = Error::Washer(washer::Error::Door(door::Fault::Effect));
+
+    assert_eq!(failed.error, door_fault);
+    assert!(failed.recovered);
+    // The washer maps the exit point of the door to its own exit point, and the
+    // laundry continues. Neither of them recovers.
+    assert_eq!(
+        trace,
+        [
+            "closed.event",
+            "closed.exit",
+            "fail",
+            "door.recovery",
+            "door.out",
+            "loading.exit",
+            "unload",
+            "washing.exit",
+            "cellar.exit",
+            "land",
+            "resting.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Resting));
+    assert_eq!(machine.washer.state(), None);
+    assert_eq!(machine.washer.door.state(), None);
+    assert_eq!(machine.washer.seen, None);
+    assert_eq!(machine.seen, None);
+}
+
 // sotu[verify submachine.record]
 #[test]
 fn a_recovery_of_a_child_into_an_exit_point_keeps_the_record_of_its_own_child() {
@@ -314,7 +356,9 @@ fn a_recovery_of_a_child_into_an_exit_point_keeps_the_record_of_its_own_child() 
             "leave",
             "loading.exit",
             "unload",
-            "laundry.recovery",
+            "washing.exit",
+            "cellar.exit",
+            "land",
             "resting.entry",
         ]
     );

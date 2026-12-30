@@ -143,8 +143,8 @@ With a recovery function, a failure during execution drops the configuration wit
 
 ### Errors of a submachine
 
-sotu[error.submachine]
-A submachine's error converts into its parent's error type, and the innermost machine that selected the failing transition and has a recovery function recovers.
+sotu[error.submachine+1]
+A submachine's error converts into its parent's error type. The machine that selected the failing transition recovers. If it has no recovery function, or has already recovered in the step, the failure is a failure of the transition of its parent. If the recovery of a submachine ends at an exit point, the parent runs the continuation of the exit point and does not recover.
 
 ### State-local data
 

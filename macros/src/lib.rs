@@ -314,7 +314,9 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 ///   ```
 ///
 /// - `exit_point = function`: the continuation of the state. The machine calls
-///   it when a transition of the child goes to an exit point of the child. The
+///   it when a transition of the child goes to an exit point of the child,
+///   also if the recovery of the child ends there. The parent then does not
+///   recover, and the caller still receives the error of the child. The
 ///   function has the form `fn(ExitPoint) -> Target<Self>`. It takes the exit
 ///   point of the child by value and returns the target of the parent that
 ///   continues the transition, as the entry point function of a machine does
@@ -322,10 +324,11 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 ///   receiver, no context and no event, it does not return a `Result` or an
 ///   `Outcome`, and it is not an `async fn`. The compiler reports each other
 ///   shape at the function. A parent that must decide at run time returns a
-///   target that is a choice. The parent runs the choice after the child and the
-///   submachine state exited. If the function returns `Target::terminate()`, the
-///   child and the submachine state exit, the effect of the target runs, and the
-///   root machine ends. No other state exits.
+///   target that is a choice. The parent runs the choice after the child and
+///   the submachine state exited. If the function returns
+///   `Target::terminate()`, the child and the submachine state exit, the
+///   effect of the target runs, and the root machine ends. No other state
+///   exits.
 ///
 /// The type `State` has a unit variant with the name of the function in
 /// `PascalCase`, as in `State::Loading`. A target that names the variant enters

@@ -368,6 +368,12 @@
 //! exits the child is always a failure of the parent, also if the child has a
 //! recovery function.
 //!
+//! The recovery of a child can end at an exit point. The parent then continues
+//! as after a transition of the child to this exit point, and it does not
+//! recover. The caller still receives the error of the child. If a behavior of
+//! the continuation fails, the parent recovers, and the caller receives this
+//! later error.
+//!
 //! A child can recover into a final state of its top region, which completes
 //! the submachine state. A failure in this completion transition is a failure
 //! of the parent, and the parent recovers, because it did not recover yet.
@@ -495,8 +501,8 @@ pub enum DispatchFailure<P: Machine> {
 
     /// A behavior failed in a transition that the child selected, and the child
     /// recovered. The child is active in the recovery target of its recovery
-    /// function, and the submachine state stays active. The error is the
-    /// error of the behavior that failed first.
+    /// function, and the submachine state stays active. The error is the last
+    /// error of the child.
     ///
     /// The parent then raises the completion event of the submachine state if
     /// the child is in a final state of its top region. A behavior that fails
@@ -511,8 +517,24 @@ pub enum DispatchFailure<P: Machine> {
 
     /// A behavior failed in a transition that the child selected, and the
     /// recovery target of the child is the terminate pseudostate. The root
-    /// machine ends. The error is the error of the behavior that failed first.
+    /// machine ends. The error is the last error of the child.
     Terminated(P::Error),
+
+    /// A behavior failed in a transition that the child selected, and the
+    /// recovery of the child ended at an exit point. The continuation of the
+    /// binding mapped the exit point to `target`. The child has no active leaf.
+    ///
+    /// The field of the child holds the leaf that the recovery exited, if it
+    /// entered one, as the record. The parent runs the transition to the target
+    /// with the submachine state as source, as for [`Dispatched::Exited`], and
+    /// does not recover.
+    Exited {
+        /// The last error of the child.
+        error: P::Error,
+
+        /// The target that the continuation returned.
+        target: Target<P>,
+    },
 }
 
 /// What a transition of the parent enters when it enters a submachine state.

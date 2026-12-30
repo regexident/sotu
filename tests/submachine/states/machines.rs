@@ -146,7 +146,8 @@ macro_rules! machines {
             /// is set, `Jam` and the completion function of `Opened` go to the
             /// exit point. The effect of that transition fails if `jams` is
             /// also set. If `quits` is set, the completion function of
-            /// `Opened` goes to the exit point `Quit`.
+            /// `Opened` and the recovery target `Recovery::Leave` go to the
+            /// exit point `Quit`.
             #[derive(Default, Debug)]
             pub(crate) struct Door {
                 pub(crate) fail_entry: bool,
@@ -287,7 +288,11 @@ macro_rules! machines {
                         Recovery::Closed => State::Closed.into(),
                         Recovery::Sealed => State::Sealed.into(),
                         Recovery::Terminate => Target::terminate(),
-                        Recovery::Leave => Target::exit(Exit::Out).with("door.out"),
+                        Recovery::Leave => {
+                            let exit = if self.quits { Exit::Quit } else { Exit::Out };
+
+                            Target::exit(exit).with("door.out")
+                        }
                     }
                 }
             }

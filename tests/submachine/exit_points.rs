@@ -96,7 +96,7 @@ fn a_lid_whose_completion_function_answers_a_choice_with_an_exit_point_leaves_th
     assert_eq!(machine.front.state(), None);
 }
 
-// sotu[verify error.submachine]
+// sotu[verify error.submachine+1]
 #[test]
 fn a_failure_of_the_lid_in_its_transition_to_an_exit_point_runs_no_continuation() {
     // A handler, a completion function and a choice select the transition to the
