@@ -377,7 +377,7 @@ fn a_step_to_a_choice_records_nothing_for_a_leaf_in_the_top_region() {
 }
 
 #[test]
-fn a_vertex_that_is_no_choice_records_only_in_the_exited_composite_states() {
+fn an_entry_that_ends_in_a_state_records_only_in_the_exited_composite_states() {
     let state = Vertex::<Tree>::State(TreeState::Spare);
     let composite = Vertex::<Tree>::Composite(Inner);
 
