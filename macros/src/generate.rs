@@ -569,7 +569,7 @@ fn effect_function(model: &Model) -> TokenStream {
     }
 }
 
-// sotu[impl error.recovery]
+// sotu[impl error.recovery+1]
 /// Generates the method `recovery`, or `None` if the machine names no recovery
 /// function.
 ///

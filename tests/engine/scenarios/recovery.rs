@@ -76,7 +76,7 @@ fn run_failing_transition<S: Scenario>(
 
 // MARK: Failure of a behavior during a transition
 
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn failing_leaf_entry_leads_to_the_recovery_target_without_an_exit_of_the_composite_state() {
     let call = Call::StateEntry(State::Aux);
@@ -147,7 +147,7 @@ impl Scenario for Chaining {
     }
 }
 
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn recovery_target_raises_its_completion_event_after_its_entry_behavior() {
     let call = Call::Effect(Effect::Taken);
@@ -177,7 +177,7 @@ fn recovery_target_raises_its_completion_event_after_its_entry_behavior() {
     assert_eq!(machine.state(), Some(&State::Beside));
 }
 
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn completion_transition_of_the_recovery_target_runs_before_the_call_returns() {
     let call = Call::Effect(Effect::Taken);
@@ -213,7 +213,7 @@ fn completion_transition_of_the_recovery_target_runs_before_the_call_returns() {
 }
 
 // sotu[verify error.completion]
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn failing_completion_function_of_the_recovery_target_is_reported_in_place_of_the_error() {
     let first = Call::Effect(Effect::Taken);
@@ -241,7 +241,7 @@ fn failing_completion_function_of_the_recovery_target_is_reported_in_place_of_th
 }
 
 // sotu[verify error.completion]
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn try_init_with_failing_completion_function_of_the_recovery_target_returns_an_active_machine() {
     let first = Call::StateEntry(State::Shallow);
@@ -292,7 +292,7 @@ impl Scenario for Leaving {
     }
 }
 
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn recovery_target_terminate_ends_the_machine_without_a_further_call() {
     let call = Call::Effect(Effect::Taken);
@@ -330,7 +330,7 @@ fn recovery_target_terminate_ends_the_machine_without_a_further_call() {
     assert!(!machine.is_poisoned());
 }
 
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn recovery_target_exit_point_ends_the_machine_without_an_exit_behavior() {
     let call = Call::StateEntry(State::Aux);
@@ -403,7 +403,7 @@ fn initial_transition_with_recovery() -> Vec<Call> {
     ]
 }
 
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn try_init_with_failing_entry_returns_the_error_and_the_machine_in_the_recovery_target() {
     let call = Call::StateEntry(State::Deep);
@@ -423,7 +423,7 @@ fn try_init_with_failing_entry_returns_the_error_and_the_machine_in_the_recovery
     assert_eq!(failure.machine.recovered_from(), Some(call));
 }
 
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn try_init_with_failing_recovery_target_returns_the_poisoned_machine() {
     let first = Call::StateEntry(State::Deep);
@@ -443,7 +443,7 @@ fn try_init_with_failing_recovery_target_returns_the_poisoned_machine() {
     assert!(failure.machine.is_poisoned());
 }
 
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 // sotu[verify lifecycle.reset]
 #[test]
 fn try_reset_with_failing_entry_applies_the_recovery_function_in_the_same_way() {

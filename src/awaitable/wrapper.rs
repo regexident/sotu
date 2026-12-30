@@ -417,10 +417,11 @@ impl<M: Behavior> StateMachine<M> {
     ///   machine returns each later event in [`Failure::Rejected`]. To put it
     ///   back to work, call [`try_reset`](StateMachine::try_reset). To leave
     ///   it, drop it or call [`into_inner`](StateMachine::into_inner).
-    /// - If [`Behavior::recovery`] returns a target, the engine drops the
-    ///   configuration without an exit behavior, and enters the target from
-    ///   the top region with its effect, its entry behaviors and the
-    ///   completion events. The error is the error that the failing behavior
+    /// - The engine drops the configuration without an exit behavior before it
+    ///   calls [`Behavior::recovery`].
+    /// - If [`Behavior::recovery`] returns a target, the engine enters the
+    ///   target from the top region with its effect, its entry behaviors and
+    ///   the completion events. The error is the error that the failing behavior
     ///   returned, and `recovered` is `true`. The machine is active in the
     ///   leaf that the engine entered.
     /// - If a behavior fails while the engine enters the recovery target, the

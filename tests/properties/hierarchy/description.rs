@@ -274,8 +274,8 @@ mod tests {
             [
                 Call::event("Step").with_data(1),
                 Call::exit("Step").with_data(1),
-                Call::recovery(),
                 Call::dropped("Step", 1),
+                Call::recovery(),
                 Call::effect("Recovered"),
                 Call::entry("Run"),
                 Call::entry("Work"),

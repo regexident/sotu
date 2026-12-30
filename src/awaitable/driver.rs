@@ -326,15 +326,15 @@ pub(crate) async fn complete<M: Behavior>(
     }
 }
 
-// sotu[impl error.recovery]
+// sotu[impl error.recovery+1]
 /// Deals with the failure `error` of a behavior during a transition.
 ///
-/// The function asks [`Behavior::recovery`] for a target. Without one, the
-/// machine has no configuration and is poisoned. With one, the function drops
-/// what is left of the configuration, which drops its data and runs no exit
-/// behavior, and then enters the target from the top region. Entry behaviors
-/// and the effect of the target run as in an initial transition, and the
-/// completion events follow.
+/// The function first drops what is left of the configuration, innermost
+/// first. This drops its data and runs no exit behavior. It then asks
+/// [`Behavior::recovery`] for a target. Without one, the machine is poisoned.
+/// With one, the function enters the target from the top region. Entry
+/// behaviors and the effect of the target run as in an initial transition, and
+/// the completion events follow.
 ///
 /// The machine stays without a configuration while the target is entered. A
 /// failure of a behavior in this transition therefore leaves the machine
@@ -352,13 +352,14 @@ pub(crate) async fn recover<M: Behavior>(
     error: M::Error,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Recovery<M>, M::Error> {
-    let target = machine.recovery(&error, context).await;
-
     // sotu[impl error.execution]
     // A failed step leaves no configuration, also if the failing function was
     // the entry behavior of the new leaf. This drops the data of the leaf, and
-    // the child of a submachine state with it.
+    // the child of a submachine state with it. The drop comes first, so that
+    // the recovery function sees no leaf of the failed configuration.
     discard_leaf(machine, leaf);
+
+    let target = machine.recovery(&error, context).await;
 
     let Some(target) = target else {
         return Ok(Recovery::Poisoned(error));

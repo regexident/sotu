@@ -138,8 +138,8 @@ Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316 (run-to-completion holds "in the absen
 
 ### Recovery from a failure
 
-sotu[error.recovery]
-With a recovery function, a failure during execution drops the remaining configuration without exit behaviors and enters the target the function returns, from the top region. The caller still receives the error.
+sotu[error.recovery+1]
+With a recovery function, a failure during execution drops the configuration without exit behaviors, innermost first, before the function runs. The machine then enters the target that the function returns, from the top region. The records of history and of submachines stay. A machine recovers at most once in a step. The caller still receives an error. If more than one failure occurs in a step, the caller receives the last error, and each earlier error went to a recovery function.
 
 ### Errors of a submachine
 
