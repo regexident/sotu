@@ -16,7 +16,7 @@ use proptest::prelude::*;
 use proptest::strategy::Union;
 use proptest_state_machine::ReferenceStateMachine;
 
-use crate::harness::{Failing, Input, fails};
+use crate::harness::{FAIL_SUBMACHINE_EXIT, Failing, Input, fails};
 use crate::model::{
     Answer, Call, CallKind, Configuration, Description, Failed, Failure, Model, Name, Response,
     Step, Target, VertexKind,
@@ -217,7 +217,11 @@ fn arm_states(model: &mut Model, description: &Description, bits: u32) {
         ];
 
         for (kind, declared) in declared {
-            if declared && fails(bits, kind, composite) {
+            let submachine_exit = vertex.kind == VertexKind::Submachine
+                && kind == CallKind::Exit
+                && bits & FAIL_SUBMACHINE_EXIT != 0;
+
+            if declared && (submachine_exit || fails(bits, kind, composite)) {
                 model.arm(Call::of(kind, vertex.name));
             }
         }

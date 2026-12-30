@@ -53,6 +53,10 @@ pub trait Fixture: Machine<Event = Input, Error = Fault> + 'static {
     /// them to fail.
     const CHOICES: bool = false;
 
+    /// `true` if the fixture has submachine states, so that its events can fail
+    /// their exit behaviors alone.
+    const SUBMACHINES: bool = false;
+
     /// Returns a machine value without data.
     fn new() -> Self;
 
@@ -102,6 +106,7 @@ pub trait Fixture: Machine<Event = Input, Error = Fault> + 'static {
         Kinds {
             count: Self::KINDS,
             choices: Self::CHOICES,
+            submachines: Self::SUBMACHINES,
         }
     }
 }

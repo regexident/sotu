@@ -128,8 +128,8 @@ pub(crate) async fn exit_all<M: Behavior>(
 // uml[impl sm.meta.final-state-no-exit-behavior]
 // uml[impl sm.entry.left-after-exit-behavior]
 // sotu[impl state.data+1]
-/// Runs the exit behavior of the active leaf, after the history recorded it,
-/// without a removal of the leaf.
+/// Runs the exit behavior of the active leaf, after the history recorded it.
+/// The function removes the leaf only if the behavior fails.
 ///
 /// The exit of a submachine state is [`Behavior::submachine_exit`], which exits
 /// the child first.
@@ -142,13 +142,20 @@ async fn exit_leaf<M: Behavior>(
         return Ok(());
     };
 
-    match state.kind() {
-        StateKind::Simple => machine.state_exit(state, context).await?,
-        StateKind::Submachine => machine.submachine_exit(state, context).await?,
-        StateKind::Final => {}
+    let result = match state.kind() {
+        StateKind::Simple => machine.state_exit(state, context).await,
+        StateKind::Submachine => machine.submachine_exit(state, context).await,
+        StateKind::Final => Ok(()),
+    };
+
+    // The leaf drops at once, before the target that the step did not enter.
+    // The drop is without `discard_submachine`, so that a submachine whose
+    // child exited before the failure keeps the record of the child.
+    if result.is_err() {
+        *leaf = None;
     }
 
-    Ok(())
+    result
 }
 
 /// Exits the composite states from the region `active` up to `boundary`,

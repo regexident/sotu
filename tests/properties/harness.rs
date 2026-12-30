@@ -30,6 +30,11 @@ pub const FAIL_EFFECT: u32 = 1 << 4;
 /// Makes the choice functions fail. Only the events of a fixture with choices
 /// carry this bit.
 pub const FAIL_CHOICE: u32 = 1 << 11;
+/// Makes the exit behaviors of submachine states fail, and no other function.
+/// The exit behaviors of a child then run without a failure before the one of
+/// the submachine state fails. Only the events of a fixture with submachine
+/// states carry this bit.
+pub const FAIL_SUBMACHINE_EXIT: u32 = 1 << 12;
 /// Limits a failure to the functions of simple states.
 pub const ONLY_SIMPLE: u32 = 1 << 5;
 /// Limits a failure to the functions of composite states.
@@ -93,12 +98,14 @@ pub fn fails(bits: u32, kind: CallKind, composite: bool) -> bool {
 /// has choice functions. It is the argument of the strategy of [`Input`].
 ///
 /// Only the events for a fixture with choices can carry the bit
-/// [`FAIL_CHOICE`]. A fixture without choices draws the same events that it drew
-/// before the bit existed.
+/// [`FAIL_CHOICE`], and only the events for a fixture with submachine states the
+/// bit [`FAIL_SUBMACHINE_EXIT`]. A fixture without them draws the same events
+/// that it drew before the bits existed.
 #[derive(Default, Copy, Clone, Debug)]
 pub struct Kinds {
     pub count: u32,
     pub choices: bool,
+    pub submachines: bool,
 }
 
 /// The event of every fixture. It has the same fields as the event of the
@@ -108,7 +115,7 @@ pub struct Kinds {
 pub struct Input {
     #[strategy(0..args.count)]
     pub kind: u32,
-    #[strategy(payload(args.choices))]
+    #[strategy(payload(args.choices, args.submachines))]
     pub bits: u32,
 }
 
@@ -139,16 +146,27 @@ fn failures() -> impl Strategy<Value = u32> {
 }
 
 /// Returns the strategy of the payload of an event: the failure flags and the
-/// guard bits, and for a fixture with `choices` also the flag that fails the
-/// choice functions.
-fn payload(choices: bool) -> BoxedStrategy<u32> {
+/// guard bits, for a fixture with `choices` also the flag that fails the choice
+/// functions, and for a fixture with `submachines` also the flag that fails the
+/// exit behaviors of the submachine states.
+fn payload(choices: bool, submachines: bool) -> BoxedStrategy<u32> {
     let flags = (failures(), proptest::bits::u32::masked(GUARDS))
         .prop_map(|(failure, guards)| failure | guards);
 
-    match choices {
+    let flags = match choices {
         false => flags.boxed(),
         true => (flags, prop_oneof![7 => Just(0), 1 => Just(FAIL_CHOICE)])
             .prop_map(|(flags, choice)| flags | choice)
+            .boxed(),
+    };
+
+    match submachines {
+        false => flags,
+        true => (
+            flags,
+            prop_oneof![7 => Just(0), 1 => Just(FAIL_SUBMACHINE_EXIT)],
+        )
+            .prop_map(|(flags, exit)| flags | exit)
             .boxed(),
     }
 }
@@ -302,6 +320,16 @@ impl Log {
         result
     }
 
+    /// Like [`Log::submachine_exit`], and then suspends as often as the step
+    /// asks.
+    pub async fn submachine_exit_paused(&mut self, call: Call) -> Result<(), Fault> {
+        let result = self.submachine_exit(call);
+
+        self.pause().await;
+
+        result
+    }
+
     /// Like [`Log::note`], and then suspends as often as the step asks.
     pub async fn note_paused(&mut self, call: Call) {
         self.note(call);
@@ -322,6 +350,19 @@ impl Log {
     /// select it.
     pub fn composite(&mut self, call: Call) -> Result<(), Fault> {
         self.record(call, true)
+    }
+
+    /// Appends `call` for the exit behavior of a submachine state and fails if
+    /// the flags select it, as for a simple state or with
+    /// [`FAIL_SUBMACHINE_EXIT`].
+    pub fn submachine_exit(&mut self, call: Call) -> Result<(), Fault> {
+        if self.fail & FAIL_SUBMACHINE_EXIT == 0 {
+            return self.simple(call);
+        }
+
+        self.note(call);
+
+        Err(Fault(call))
     }
 
     /// Appends `call` for a function that cannot fail.
@@ -367,6 +408,9 @@ macro_rules! awaitable_log {
     };
     ($log:ident.composite($call:expr)) => {
         $log.composite_paused($call).await
+    };
+    ($log:ident.submachine_exit($call:expr)) => {
+        $log.submachine_exit_paused($call).await
     };
     ($log:ident.note($call:expr)) => {
         $log.note_paused($call).await
@@ -609,7 +653,8 @@ mod tests {
 
     #[proptest]
     fn input_has_a_kind_below_the_count_and_only_the_known_bits(
-        #[strategy(any_with::<Input>(Kinds { count: 5, choices: false }))] input: Input,
+        #[strategy(any_with::<Input>(Kinds { count: 5, choices: false, submachines: false }))]
+        input: Input,
     ) {
         let known = FAILURES.iter().sum::<u32>() | SCOPES | GUARDS;
 
@@ -619,7 +664,7 @@ mod tests {
 
     #[proptest]
     fn input_for_a_fixture_with_choices_may_also_carry_the_choice_flag(
-        #[strategy(any_with::<Input>(Kinds { count: 5, choices: true }))] input: Input,
+        #[strategy(any_with::<Input>(Kinds { count: 5, choices: true, submachines: false }))] input: Input,
     ) {
         let known = FAILURES.iter().sum::<u32>() | SCOPES | GUARDS | FAIL_CHOICE;
 

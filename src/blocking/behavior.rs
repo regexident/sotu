@@ -306,7 +306,9 @@ pub trait Behavior: Machine {
     /// The engine calls this function in place of [`Behavior::state_exit`] if
     /// the active leaf is a submachine state. `state` is the active leaf of the
     /// machine, and it names the submachine state. The engine removes the leaf
-    /// after this function returns.
+    /// after this function returns. If the function fails, the engine drops the
+    /// leaf without a call of [`Machine::discard_submachine`](crate::Machine::discard_submachine),
+    /// so the function must leave no active configuration in the child.
     ///
     /// The function of a submachine state calls
     /// [`exit`](crate::submachine::blocking::exit) with the binding of the
