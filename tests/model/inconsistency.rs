@@ -40,7 +40,6 @@ pub enum Inconsistency {
     BranchesOutsideChoice(Name),
     BumpWithoutEffect(Name),
     ChildMismatch(Name),
-    ExitPointInChild(Name),
     DuplicateEntryPoint(Name),
     UnknownEntryPoint {
         user: Name,
@@ -140,10 +139,6 @@ impl fmt::Display for Inconsistency {
             Self::ChildMismatch(name) => write!(
                 formatter,
                 "`{name}` is a submachine state without a child, or it has a child and is no submachine state"
-            ),
-            Self::ExitPointInChild(name) => write!(
-                formatter,
-                "a recovery inside the child of the submachine state `{name}` can end at an exit point"
             ),
             Self::RepliesOutsideSubmachine(name) => write!(
                 formatter,

@@ -23,7 +23,7 @@ impl Run<'_> {
                 Err(error) => return self.fail(error),
                 Ok(Reached::Ended) => return Finish::Ended,
                 Ok(Reached::CompletionFailed(error)) => return Finish::Completion(error),
-                Ok(Reached::Left(exit_point)) => return Finish::Left(exit_point),
+                Ok(Reached::Left(exit_point)) => return Finish::Left(exit_point, None),
                 Ok(Reached::Settled) => {}
             }
 
@@ -131,6 +131,10 @@ impl Run<'_> {
 
     /// Processes the completion events after a recovery, and returns the
     /// failure of `error` with the result of the recovery.
+    ///
+    /// A child can leave through an exit point after a recovery. The result
+    /// then carries the failure to its parent, which continues. A failure that
+    /// occurred later replaces `error`.
     pub(super) fn settle_recovery(
         &mut self,
         error: Call,
@@ -149,6 +153,7 @@ impl Run<'_> {
                 error,
                 recovered: false,
             },
+            Finish::Left(exit_point, None) => Finish::Left(exit_point, Some(error)),
             other => other,
         }
     }

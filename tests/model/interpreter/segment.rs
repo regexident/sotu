@@ -71,12 +71,6 @@ impl Run<'_> {
 
                     Ok(self.end(Termination::Exited(exit_point)))
                 }
-                Role::Selecting if self.recovering => panic!(
-                    "the model does not define a transition to the exit point `{exit_point}` \
-                     in a recovery of a child, because the parent has no continuation to \
-                     apply there: the validation of the description rejects each \
-                     description in which a recovery of a child can reach an exit point"
-                ),
                 Role::Selecting | Role::Driven => {
                     self.leave_down_to(0, target)?;
                     self.run_effect(target)?;

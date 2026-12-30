@@ -99,6 +99,10 @@ impl<'model> Run<'model> {
     /// transition of the submachine state. If the target is an exit point of
     /// this machine, this machine is itself a child, and it reports the exit
     /// point to its own parent after it ran its part.
+    ///
+    /// A child that recovers can leave through an exit point too. This machine
+    /// continues in the same way and reports the failure of the child, or a
+    /// later failure of its own.
     pub(super) fn offer_to_child(&mut self, event: Event) -> Option<Answered> {
         let description = self.description;
         let leaf = self.active.last()?;
@@ -114,10 +118,10 @@ impl<'model> Run<'model> {
         let run = self.take_child(vertex.name, run);
         let result = match answered {
             Answered::Done(result) => result,
-            Answered::Left(exit_point) => {
+            Answered::Left(exit_point, failure) => {
                 self.keep_record(vertex.name, run.held);
 
-                return Some(self.leave_through(vertex.name, exit_point));
+                return Some(self.leave_through(vertex.name, exit_point, failure));
             }
         };
 
@@ -126,7 +130,7 @@ impl<'model> Run<'model> {
             Ok(Response::Transitioned) if run.completed => {
                 let finish = self.settle(Ok(Reached::Settled));
 
-                Self::result_of(finish)
+                return Some(Self::answered(finish));
             }
             Ok(Response::Terminated) => {
                 self.end(Termination::Terminated);
@@ -144,7 +148,7 @@ impl<'model> Run<'model> {
                 // has not recovered yet.
                 let finish = self.settle_recovery(error, Ok(Reached::Settled));
 
-                Self::result_of(finish)
+                return Some(Self::answered(finish));
             }
             Err(Failure::Execution {
                 error,
@@ -162,7 +166,7 @@ impl<'model> Run<'model> {
                     None => self.fail(error),
                 };
 
-                Self::result_of(finish)
+                return Some(Self::answered(finish));
             }
             Err(failure) => Err(failure),
         };
@@ -172,11 +176,16 @@ impl<'model> Run<'model> {
 
     /// Runs the transition of the submachine state `name` that continues after
     /// the child left through the exit point `exit_point` while it handled an
-    /// event, and the completion events that follow it.
-    fn leave_through(&mut self, name: Name, exit_point: Name) -> Answered {
+    /// event, and the completion events that follow it. `failure` is the
+    /// failure from which the child recovered, if it recovered.
+    fn leave_through(&mut self, name: Name, exit_point: Name, failure: Option<Call>) -> Answered {
         let reached = self.continue_after(name, exit_point);
+        let finish = match failure {
+            Some(error) => self.settle_recovery(error, reached),
+            None => self.settle(reached),
+        };
 
-        Self::answered(self.settle(reached))
+        Self::answered(finish)
     }
 
     /// Runs the transition of the submachine state `name` that continues after
@@ -246,7 +255,9 @@ impl<'model> Run<'model> {
             Finish::Ended => Ok(self.end(Termination::Terminated)),
             Finish::Completion(error) => Ok(Reached::CompletionFailed(error)),
             Finish::Execution { error, .. } => Err(error),
-            Finish::Left(exit_point) => {
+            // A child that its parent enters does not recover, so it has no
+            // failure to report.
+            Finish::Left(exit_point, _) => {
                 self.keep_record(name, child.held);
                 self.continue_after(name, exit_point)
             }
