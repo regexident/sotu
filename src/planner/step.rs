@@ -11,6 +11,7 @@
 //! reaches them from outside the crate.
 
 use super::{Region, common_region, local_boundary, vertex_region};
+use crate::child::discard_leaf;
 use crate::submachine::Entrance;
 use crate::target::Vertex;
 use crate::{CompositeNode, Failed, Machine, Outcome, StateKind, StateNode, Target, Termination};
@@ -163,8 +164,12 @@ pub enum Recovery<M: Machine> {
 /// ran as `result`.
 ///
 /// `error` is the failure that made the machine recover. `leaf` is the leaf that
-/// the transition left. A failing function of the transition removes it.
+/// the transition left. If a behavior of the transition failed, the function
+/// drops the configuration without exit behaviors, innermost first. The
+/// transition is the one into the recovery target, or a completion transition
+/// after it.
 pub(crate) fn finish_recovery<M: Machine>(
+    machine: &mut M,
     leaf: &mut Option<M::State>,
     error: M::Error,
     result: Result<Conclusion<M>, Interruption<M::Error>>,
@@ -179,7 +184,7 @@ pub(crate) fn finish_recovery<M: Machine>(
         Ok(conclusion) => Ok(Recovery::Ended(error, conclusion)),
         Err(Interruption::Completion(error)) => Err(error),
         Err(Interruption::Execution(error)) => {
-            *leaf = None;
+            discard_leaf(machine, leaf);
 
             Ok(Recovery::Poisoned(error))
         }

@@ -327,8 +327,10 @@ pub(crate) fn complete<M: Behavior>(
 /// the completion events follow.
 ///
 /// The machine stays without a configuration while the target is entered. A
-/// failure of a behavior in this transition therefore leaves the machine
-/// poisoned, and the failure that it reports is the error of that behavior.
+/// failure of a behavior in this transition, or in a completion transition
+/// after it, drops the configuration that the transition entered, innermost
+/// first. The machine is then poisoned, and the failure that it reports is the
+/// error of that behavior.
 /// A failing completion function leaves the machine active in the leaf that
 /// the engine entered, and the function returns its error as `Err`.
 ///
@@ -358,7 +360,7 @@ pub(crate) fn recover<M: Behavior>(
     let result = enter_segment(machine, leaf, history, None, target, context)
         .and_then(|conclusion| settle(machine, leaf, history, conclusion, context));
 
-    finish_recovery(leaf, error, result)
+    finish_recovery(machine, leaf, error, result)
 }
 
 /// Handles `event` and returns when the machine is in a stable configuration
@@ -500,16 +502,34 @@ fn offer<M: Behavior>(
             ControlFlow::Break(Err(failed(recovery)))
         }
         Err(DispatchFailure::Recovered(error)) => {
-            // The recovery target of the child can be a final state of its top
-            // region, which completes the submachine state.
-            let result = settle(machine, leaf, history, Conclusion::Settled, context);
+            let failure = settle_recovered(machine, leaf, history, error, context);
 
-            ControlFlow::Break(Err(failed(finish_recovery(leaf, error, result))))
+            ControlFlow::Break(Err(failure))
         }
         Err(DispatchFailure::Terminated(error)) => ControlFlow::Break(Err(StepFailure::Execution(
             Recovery::Ended(error, Conclusion::Terminated),
         ))),
     }
+}
+
+/// Raises the completion event of the submachine state whose child recovered,
+/// and returns the failure of the step. `error` is the failure of the child.
+///
+/// The recovery target of the child can be a final state of its top region,
+/// which completes the submachine state.
+// The body is not a part of `offer`. With the body in `offer` and more than one
+// codegen unit, as in the default profile of the benchmarks, the compiler makes
+// slower code for each event of a machine with a submachine state.
+fn settle_recovered<M: Behavior>(
+    machine: &mut M,
+    leaf: &mut Option<M::State>,
+    history: &mut M::History,
+    error: M::Error,
+    context: &mut M::Context<'_, '_>,
+) -> StepFailure<M> {
+    let result = settle(machine, leaf, history, Conclusion::Settled, context);
+
+    failed(finish_recovery(machine, leaf, error, result))
 }
 
 /// Returns the result of a step whose transition ran as `result`.
