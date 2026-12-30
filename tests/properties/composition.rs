@@ -30,7 +30,8 @@
 //! or `Zeta` at the record of its child. `Zeta` runs a `Nest`, so this restore
 //! can go through two submachine states. The events `GO_EPSILON`, `GO_ZETA`
 //! and `REOPEN` enter the states of `Depot`. A continuation of `Epsilon` can
-//! target the history of `Depot`.
+//! target the history of `Depot`. It can also target a choice of the parent
+//! outside `Depot`, so `Depot` exits after `Epsilon` and before the choice.
 //!
 //! A restore needs an exit of `Depot` and a later transition to its history, so
 //! the fixture makes both frequent in a random sequence. `Idle` also goes to the
