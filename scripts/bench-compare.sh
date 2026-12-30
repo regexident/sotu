@@ -24,11 +24,18 @@
 # The step 3 runs the benchmarks of the working tree, so a scenario that the
 # revision does not have is measured and has no verdict.
 #
-# Both runs share one target directory and one criterion directory, so the
-# baseline of the worktree is where the run of the working tree reads it. The
-# directories are "$CARGO_TARGET_DIR" and "$CARGO_TARGET_DIR/criterion" when
-# CARGO_TARGET_DIR is set, and "target" and "target/criterion" of the workspace
-# otherwise. The baseline of a benchmark target has the name
+# The two runs must not share a target directory. Cargo gives the artifacts of
+# the two source trees the same names and compares only modification times, so
+# the run of the working tree would use the libraries of the revision. The
+# worktree builds into a temporary directory, so each run of the script builds
+# the revision from the start. The working tree builds into the directory
+# "bench-compare" of the target directory, which only this script uses. The
+# target directory is "$CARGO_TARGET_DIR" when CARGO_TARGET_DIR is set, and
+# "target" of the workspace otherwise.
+#
+# Both runs share the directory "criterion" of the target directory, so the run
+# of the working tree finds the baseline of the worktree. The baseline of a
+# benchmark target has the name
 # "compare-<short hash of the revision>-<target>". The targets have scenarios
 # with the same names, and criterion keeps the results of a scenario by name, so
 # each target needs a baseline of its own. A second run for the same revision
@@ -119,7 +126,6 @@ if [ -f "$root/Cargo.lock" ]; then
     cp "$root/Cargo.lock" "$scratch/worktree/Cargo.lock"
 fi
 
-export CARGO_TARGET_DIR="$target_dir"
 export CRITERION_HOME="$target_dir/criterion"
 
 for bench in "${benches[@]}"; do
@@ -130,7 +136,7 @@ for bench in "${benches[@]}"; do
 
     # The output of the baseline run is long and has no verdict, so the script
     # keeps it in a file and prints it only when the run fails.
-    if ! (cd "$scratch/worktree" && cargo bench --quiet --bench "$bench" -- --save-baseline "$baseline") >"$log" 2>&1; then
+    if ! (cd "$scratch/worktree" && CARGO_TARGET_DIR="$scratch/target" cargo bench --quiet --bench "$bench" -- --save-baseline "$baseline") >"$log" 2>&1; then
         cat "$log" >&2
         fail "The baseline run of '$bench' failed."
     fi
@@ -145,7 +151,7 @@ for bench in "${benches[@]}"; do
 
     # The option --baseline-lenient lets a scenario that the revision does not
     # have run without a verdict. The option --baseline would stop the run.
-    (cd "$root" && cargo bench --quiet --bench "$bench" -- --baseline-lenient "$baseline") 2>&1 | tee "$log"
+    (cd "$root" && CARGO_TARGET_DIR="$target_dir/bench-compare" cargo bench --quiet --bench "$bench" -- --baseline-lenient "$baseline") 2>&1 | tee "$log"
 
     # Criterion prints one "change:" line for each scenario with a baseline.
     # None means that the baseline was not found, and the run compared nothing.
