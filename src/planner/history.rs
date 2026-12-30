@@ -80,9 +80,8 @@ pub(crate) fn record_step<M: Machine>(
     }
 
     // With no limit, the loop above recorded the composite state already.
-    if limit.is_some()
-        && let Vertex::History(composite) = target
-        && boundary == Some(*composite)
+    if let Vertex::History(composite) = target
+        && limit == Some(*composite)
     {
         record_in::<M>(history, leaf, *composite);
     }
