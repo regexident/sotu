@@ -429,7 +429,7 @@ pub(crate) fn step<M: Behavior>(
     }
 }
 
-// sotu[impl error.submachine]
+// sotu[impl error.submachine+1]
 /// Offers `event` to the child of the active submachine state. The caller calls
 /// the function only if the active leaf is a submachine state.
 ///
@@ -453,7 +453,8 @@ pub(crate) fn step<M: Behavior>(
 /// If the child left through an exit point, the child finished its transition
 /// already, and it has no configuration. The function runs the transition from
 /// the submachine state to the target that the continuation of this machine
-/// returned, with the exits that [`exit_for_continuation`] says.
+/// returned, with the exits that [`exit_for_continuation`] says. The function
+/// does this also if the recovery of the child ended at the exit point.
 ///
 /// After a recovery of the child, the step reports the error of the child. If a
 /// behavior of this machine then fails, this machine applies [`recover`] with
@@ -501,6 +502,7 @@ fn offer<M: Behavior>(
             return ControlFlow::Break(Err(failed(recovery)));
         }
         Err(DispatchFailure::Recovered(error)) => (None, Some(error)),
+        Err(DispatchFailure::Exited { error, target }) => (Some(target), Some(error)),
         Err(DispatchFailure::Terminated(error)) => {
             return ControlFlow::Break(Err(StepFailure::Execution(Recovery::Ended(
                 error,

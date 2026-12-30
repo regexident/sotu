@@ -249,16 +249,6 @@ impl<C: Machine> Submachine<C> {
         self.recorded = self.leaf.is_some();
     }
 
-    /// Drops the leaf that a transition of the machine to an exit point left
-    /// in the field, if the field does not keep it as the record.
-    ///
-    /// The leaf is not active. The function does not discard the submachine of
-    /// a leaf that is a submachine state, because the field of that submachine
-    /// holds a record.
-    pub(crate) fn drop_exited_leaf(&mut self) {
-        self.leaf = None;
-    }
-
     /// Removes the record and returns it. If the field holds no record, the
     /// function discards the configuration and returns `None`.
     pub(crate) fn take_record(&mut self) -> Option<C::State> {

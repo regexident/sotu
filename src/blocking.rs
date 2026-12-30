@@ -196,6 +196,13 @@
 //! `recovered` set to `false`, because the machine is not active, and
 //! [`StateMachine::termination`] tells how it ended.
 //!
+//! An exit point of a child does not end the root machine. If the recovery of a
+//! child ends at an exit point, the parent runs the continuation of this exit
+//! point, and the recovery function of the parent does not run. The failure
+//! holds the error of the child. Its field `recovered` is `true` if the root
+//! machine is active after the continuation. If a behavior of the continuation
+//! fails, the parent recovers, and the failure holds this later error.
+//!
 //! The engine runs no exit behavior during recovery. A resource that an exit
 //! behavior would release must be released by the recovery function or by the
 //! entry behaviors of the recovery target.

@@ -98,7 +98,8 @@ pub trait Binding<P: Behavior> {
     /// target from the data of the parent.
     ///
     /// The operation [`dispatch`] calls this function when a transition of the
-    /// child goes to an exit point.
+    /// child goes to an exit point, also a transition of the recovery of the
+    /// child.
     ///
     /// The default function is for a child without exit points, which the
     /// operation never calls it for. A debug build asserts if the operation
@@ -154,7 +155,7 @@ where
 // uml[impl sm.sub.exit-point-kind]
 // uml[impl sm.sub.exit-point-inverse]
 // uml[impl sm.sub.connection-point-reference]
-// sotu[impl error.submachine]
+// sotu[impl error.submachine+1]
 /// Offers `event` to the child of a submachine state.
 ///
 /// The event map turns `event` into an event of the child. If the map does not
@@ -182,6 +183,10 @@ where
 ///   The parent runs the rest of the compound transition, as the step of the
 ///   parent says.
 ///
+/// The recovery of the child can end at an exit point too. The function then
+/// maps the exit point in the same way and returns [`DispatchFailure::Exited`]
+/// with the error of the child and the target.
+///
 /// The child runs on the configuration in its field. The leaf of the parent
 /// stays in place. A field without a configuration gives the event back as
 /// [`Dispatched::Unhandled`], so that the handler of the submachine state
@@ -200,6 +205,7 @@ where
 /// If a behavior fails in the transition that the child selected, the child
 /// applies its own [`Behavior::recovery`]. The function returns
 /// [`DispatchFailure::Recovered`] if the child entered its recovery target,
+/// [`DispatchFailure::Exited`] if the recovery ended at an exit point,
 /// [`DispatchFailure::Terminated`] if the recovery target is the terminate
 /// pseudostate, and [`DispatchFailure::Execution`] in each other case. The
 /// parent applies its own recovery after the last one. Errors are in the

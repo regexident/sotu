@@ -17,9 +17,9 @@ use crate::{Machine, Submachine, Target};
 /// continues it. `embed` turns an event of the child into an event of the
 /// parent. The function converts each error of the child with [`From`].
 ///
-/// A step that left the child through an exit point keeps the exited leaf as the
-/// record. A child that ended, or that failed without a recovery, keeps no
-/// configuration.
+/// A step that left the child through an exit point, also if the child
+/// recovered on the way, keeps the exited leaf as the record. A child that
+/// ended, or that failed without a recovery, keeps no configuration.
 // sotu[impl submachine.record]
 pub(crate) fn dispatched<P, C>(
     field: &mut Submachine<C>,
@@ -67,15 +67,13 @@ where
             Recovery::Ended(error, Conclusion::Completed | Conclusion::Settled) => {
                 DispatchFailure::Recovered(error.into())
             }
-            // A recovery target that is an exit point leaves the child, and the
-            // continuation of the parent does not map the exit point of a
-            // recovery. The parent takes it as a failure that the child could
-            // not recover from. The recovery exited each state of the child, so
-            // the leaf that the field holds is not active.
-            Recovery::Ended(error, Conclusion::Exited(_)) => {
-                field.drop_exited_leaf();
+            Recovery::Ended(error, Conclusion::Exited(reached)) => {
+                field.keep_as_record();
 
-                DispatchFailure::Execution(error.into())
+                DispatchFailure::Exited {
+                    error: error.into(),
+                    target: exit_point(reached),
+                }
             }
         }),
     };
