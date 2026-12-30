@@ -144,6 +144,10 @@
 //! To leave it, drop it, or call [`StateMachine::into_inner`] to get the data
 //! of the machine.
 //!
+//! The engine does not handle a panic of a behavior. If the caller catches the
+//! panic, the configuration of the machine is unspecified. Call
+//! [`StateMachine::try_reset`] before you use the machine again.
+//!
 //! A failure during the initial transition has the same effect. The method
 //! [`Uninitialized::try_init`] returns an [`InitFailure`] with the error and
 //! the machine. The machine is poisoned, unless [`Behavior::recovery`] names a
