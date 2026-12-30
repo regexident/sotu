@@ -17,6 +17,20 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use criterion::{criterion_group, criterion_main};
+use sotu::prelude::{Failure, Machine, Response};
+
+/// Maps the response to an event to a number that is different for each kind of
+/// response.
+fn response_code<M: Machine>(result: Result<Response<M>, Failure<M>>) -> u8 {
+    match result {
+        Ok(Response::Consumed) => 1,
+        Ok(Response::Transitioned) => 2,
+        Ok(Response::Discarded) => 3,
+        Ok(Response::Deferred(_)) => 4,
+        Ok(Response::Terminated) => 5,
+        Err(_) => 0,
+    }
+}
 
 /// Polls `future` until it completes and returns its output.
 ///
@@ -529,28 +543,28 @@ mod submachine {
     use sotu::prelude::*;
 
     use self::valve::{Turn, Valve};
-    use super::block_on;
+    use super::{block_on, response_code};
 
     /// The child machine, in a module of its own because the macro generates
     /// its `State` type in the module of the machine.
-    mod valve {
+    pub(super) mod valve {
         use sotu::prelude::*;
 
         /// Opens a shut valve and shuts an open valve.
         #[derive(Copy, Clone)]
-        pub(super) struct Turn;
+        pub(crate) struct Turn;
 
         /// The events of the valve.
         #[derive(Copy, Clone, Event)]
-        pub(super) enum Knob {
+        pub(crate) enum Knob {
             Turn(Turn),
         }
 
         /// A child machine of two states.
         #[derive(Default)]
-        pub(super) struct Valve;
+        pub(crate) struct Valve;
 
-        #[state_machine(initial = State::Shut, visibility = pub(super))]
+        #[state_machine(initial = State::Shut, visibility = pub(crate))]
         impl Valve {
             #[state]
             async fn shut(event: &Knob) -> Outcome<Self> {
@@ -634,23 +648,8 @@ mod submachine {
     ];
 
     /// The response codes that the engine returns for `EVENTS` in the state
-    /// `State::Idle`. The code is `2` for a transition, `1` for an event that a
-    /// state handled, `3` for an event that no state handled and `0` for a
-    /// failure.
+    /// `State::Idle`.
     const RESPONSES: [u8; 8] = [2, 2, 1, 2, 3, 2, 3, 3];
-
-    /// Maps the response to an event to a number that is different for each kind
-    /// of response.
-    fn response_code(result: Result<Response<Plant>, Failure<Plant>>) -> u8 {
-        match result {
-            Ok(Response::Consumed) => 1,
-            Ok(Response::Transitioned) => 2,
-            Ok(Response::Discarded) => 3,
-            Ok(Response::Deferred(_)) => 4,
-            Ok(Response::Terminated) => 5,
-            Err(_) => 0,
-        }
-    }
 
     pub(super) fn benchmark(criterion: &mut Criterion) {
         let mut machine = block_on(
@@ -685,6 +684,178 @@ mod submachine {
     }
 }
 
+// MARK: Nested Submachine
+
+mod submachine_nested {
+    use std::hint::black_box;
+
+    use criterion::Criterion;
+    use sotu::prelude::*;
+
+    use self::pump::{Pump, Switch};
+    use super::submachine::valve::{Turn, Valve};
+    use super::{block_on, response_code};
+
+    /// The middle machine, which is a child and has a child.
+    mod pump {
+        use sotu::prelude::*;
+
+        use crate::submachine::valve::{Turn, Valve};
+
+        /// The commands of the pump.
+        #[derive(Copy, Clone)]
+        pub(super) enum Switch {
+            /// Answered by `Standby`: a transition to `Pumping`, which starts
+            /// the valve.
+            Engage,
+            /// Answered by the handler of `Pumping`: a transition to
+            /// `Standby`, which ends the valve.
+            Release,
+        }
+
+        /// The events of the pump: its commands, and the event of the valve.
+        #[derive(Copy, Clone, Event)]
+        pub(super) enum Lever {
+            Switch(Switch),
+            Turn(Turn),
+        }
+
+        /// A machine with one submachine state that runs a `Valve`.
+        ///
+        /// ```plain
+        /// Standby
+        /// Pumping: submachine state of Valve
+        /// ```
+        pub(super) struct Pump {
+            pub(super) valve: sotu::Submachine<Valve>,
+        }
+
+        #[state_machine(initial = State::Standby, visibility = pub(super))]
+        impl Pump {
+            #[state]
+            async fn standby(event: &Lever) -> Outcome<Self> {
+                match event {
+                    Lever::Switch(Switch::Engage) => Transition(State::pumping()),
+                    _ => Unhandled,
+                }
+            }
+
+            #[submachine_state(machine = Valve, field = valve)]
+            async fn pumping(event: &Lever) -> Outcome<Self> {
+                match event {
+                    Lever::Switch(Switch::Release) => Transition(State::Standby.into()),
+                    _ => Unhandled,
+                }
+            }
+        }
+    }
+
+    /// The commands that the parent answers.
+    #[derive(Copy, Clone)]
+    enum Command {
+        /// Answered by `Idle`: a transition to `Running`, which starts the pump.
+        Start,
+        /// Answered by the handler of `Running`, because no child has a use for
+        /// it.
+        Ping,
+        /// Answered by the handler of `Running`: a transition to `Idle`, which
+        /// ends the pump.
+        Stop,
+    }
+
+    /// The events of the parent: its commands, and the events of the pump.
+    #[derive(Copy, Clone, Event)]
+    enum Signal {
+        Command(Command),
+        Switch(Switch),
+        Turn(Turn),
+    }
+
+    /// A machine with one submachine state that runs a `Pump`, which has a
+    /// submachine state that runs a `Valve`. The event `Switch` goes to the
+    /// pump, and the event `Turn` crosses both boundaries to the valve.
+    ///
+    /// ```plain
+    /// Idle
+    /// Running: submachine state of Pump
+    ///   Standby
+    ///   Pumping: submachine state of Valve
+    /// ```
+    struct Station {
+        pump: sotu::Submachine<Pump>,
+    }
+
+    #[state_machine(initial = State::Idle, visibility = pub(self))]
+    impl Station {
+        #[state]
+        async fn idle(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Command(Command::Start) => Transition(State::running()),
+                _ => Unhandled,
+            }
+        }
+
+        #[submachine_state(machine = Pump, field = pump)]
+        async fn running(event: &Signal) -> Outcome<Self> {
+            match event {
+                Signal::Command(Command::Ping) => Handled,
+                Signal::Command(Command::Stop) => Transition(State::Idle.into()),
+                _ => Unhandled,
+            }
+        }
+    }
+
+    const EVENTS: [Signal; 8] = [
+        Signal::Command(Command::Start),
+        Signal::Switch(Switch::Engage),
+        Signal::Turn(Turn),
+        Signal::Command(Command::Ping),
+        Signal::Turn(Turn),
+        Signal::Switch(Switch::Release),
+        Signal::Turn(Turn),
+        Signal::Command(Command::Stop),
+    ];
+
+    /// The response codes that the engine returns for `EVENTS` in the state
+    /// `State::Idle`. `Switch::Release` ends the valve, so no state handles the
+    /// `Turn` that follows it.
+    const RESPONSES: [u8; 8] = [2, 2, 2, 1, 2, 2, 3, 2];
+
+    pub(super) fn benchmark(criterion: &mut Criterion) {
+        let mut machine = block_on(
+            Station {
+                pump: sotu::Submachine::new(Pump {
+                    valve: sotu::Submachine::new(Valve),
+                }),
+            }
+            .state_machine()
+            .init(&mut ()),
+        );
+
+        // The responses must be the ones that the sequence is for, so the
+        // measured time is the time of both children and of the handler and not
+        // of a rejected event. The sequence ends in `Idle`.
+        for (event, expected) in EVENTS.into_iter().zip(RESPONSES) {
+            assert_eq!(
+                response_code(block_on(machine.handle(event, &mut ()))),
+                expected
+            );
+        }
+
+        assert!(matches!(machine.state(), Some(State::Idle)));
+
+        criterion.bench_function("submachine_nested/8_events", |bencher| {
+            bencher.iter(|| {
+                let machine = black_box(&mut machine);
+
+                for event in EVENTS {
+                    let _ = black_box(block_on(machine.handle(black_box(event), &mut ())));
+                }
+            });
+        });
+    }
+}
+
 criterion_group!(
     scenarios,
     flat::benchmark,
@@ -692,6 +863,7 @@ criterion_group!(
     completion::benchmark,
     choice::benchmark,
     history::benchmark,
-    submachine::benchmark
+    submachine::benchmark,
+    submachine_nested::benchmark
 );
 criterion_main!(scenarios);
