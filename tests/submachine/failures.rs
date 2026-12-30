@@ -76,6 +76,41 @@ fn a_child_that_recovers_into_a_final_state_completes_the_submachine_state() {
     assert_eq!(machine.seen, None);
 }
 
+// sotu[verify error.recovery+1]
+// sotu[verify error.submachine]
+#[test]
+fn a_parent_recovers_from_a_failed_completion_transition_after_its_child_recovered() {
+    let mut washer = Washer {
+        sticks: true,
+        ..Washer::default()
+    };
+    washer.door.recovery = door::Recovery::Sealed;
+    let mut machine = loading(washer);
+
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let failed = execution_failure(result);
+
+    assert_eq!(failed.error, Error::Loading);
+    assert!(failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "closed.event",
+            "closed.exit",
+            "fail",
+            "door.recovery",
+            "loading.completion",
+            "loading.exit",
+            "washer.recovery",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.door.state(), None);
+    assert_eq!(machine.seen, Some(Error::Loading));
+}
+
 #[test]
 fn a_child_that_recovers_into_terminate_ends_the_root_machine_and_reports_the_failure() {
     let mut washer = Washer::default();

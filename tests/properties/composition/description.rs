@@ -383,6 +383,10 @@ pub fn description(recovers: bool) -> Description {
                 .inside("Depot")
                 .with_entry()
                 .with_exit()
+                .with_completion([Rule::if_met(
+                    Condition::ANY.with_bits_set(GUARD_B | GUARD_C),
+                    go("Idle", "Completed"),
+                )])
                 .replying(Reply::to("Done", Target::vertex("EpsilonDone")))
                 .replying(Reply::to(
                     "Failed",

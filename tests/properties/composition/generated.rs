@@ -304,6 +304,7 @@ macro_rules! composition {
                     parent = depot,
                     entry = enter_epsilon,
                     exit = leave_epsilon,
+                    completion = complete_epsilon,
                     exit_point = land_epsilon,
                 )]
                 $($asynchronous)? fn epsilon(log: &mut Log) -> Result<Outcome<Self>, Fault> {
@@ -340,6 +341,17 @@ macro_rules! composition {
 
                 $($asynchronous)? fn leave_epsilon(log: &mut Log) -> Result<(), Fault> {
                     $log_call!(log.submachine_exit(Call::exit("Epsilon")))
+                }
+
+                $($asynchronous)? fn complete_epsilon(
+                    log: &mut Log,
+                ) -> Result<Outcome<Self>, Fault> {
+                    $log_call!(log.simple(Call::completion("Epsilon")))?;
+
+                    match log.event.bits & (GUARD_B | GUARD_C) == (GUARD_B | GUARD_C) {
+                        true => Ok(Transition(Target::from(State::Idle).with(Effect::Completed))),
+                        false => Ok(Unhandled),
+                    }
                 }
 
                 $($asynchronous)? fn enter_zeta(log: &mut Log) -> Result<(), Fault> {

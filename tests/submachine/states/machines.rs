@@ -380,6 +380,8 @@ macro_rules! machines {
             pub(crate) enum Error {
                 Door(door::Fault),
                 Hatch(hatch::Fault),
+                /// The exit behavior of `Loading` failed.
+                Loading,
             }
 
             impl From<door::Fault> for Error {
@@ -408,12 +410,14 @@ macro_rules! machines {
 
             /// A washer that owns one child for each submachine state. If
             /// `gives_up` is set, its recovery function enters `Loading` through
-            /// the entry point `Open` of the door.
+            /// the entry point `Open` of the door. If `sticks` is set, the exit
+            /// behavior of `Loading` fails.
             #[derive(Default, Debug)]
             pub(crate) struct Washer {
                 pub(crate) door: sotu::Submachine<Door>,
                 pub(crate) hatch: sotu::Submachine<Hatch>,
                 pub(crate) gives_up: bool,
+                pub(crate) sticks: bool,
                 /// The error that the recovery function received last.
                 pub(crate) seen: Option<Error>,
             }
@@ -518,8 +522,13 @@ macro_rules! machines {
                     trace.push("loading.entry");
                 }
 
-                fn loading_exit(trace: &mut Trace) {
+                fn loading_exit(&mut self, trace: &mut Trace) -> Result<(), Error> {
                     trace.push("loading.exit");
+
+                    match self.sticks {
+                        true => Err(Error::Loading),
+                        false => Ok(()),
+                    }
                 }
 
                 fn loading_completion(trace: &mut Trace) -> Outcome<Self> {
