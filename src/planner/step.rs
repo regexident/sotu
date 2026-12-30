@@ -322,7 +322,6 @@ pub(crate) fn choice_boundary<M: Machine>(position: Region<M>, target: &Target<M
     common_region::<M>(position, vertex_region::<M>(target.vertex()))
 }
 
-// uml[impl sm.entry.exit-point-behavior-sequence]
 // sotu[impl submachine.exit-terminate]
 /// Returns the boundary of the transition from the submachine state in `leaf`
 /// to `target`, after the child left through an exit point.

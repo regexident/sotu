@@ -90,6 +90,10 @@ pub(crate) fn select<M: Behavior>(
 
     loop {
         match outcome {
+            // If the guards of a state leave no valid path, its handler
+            // returns this answer. The transition is then disabled, and the
+            // offer continues.
+            // uml[impl sm.pseudo.compound-transition-disabled]
             Outcome::Unhandled => {}
             // uml[impl sm.trans.internal-kind]
             // uml[impl sm.meta.internal-self-loop]

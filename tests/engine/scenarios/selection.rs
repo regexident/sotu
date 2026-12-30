@@ -51,6 +51,7 @@ fn transition_of_the_leaf_wins_and_no_containing_handler_is_called() {
 // uml[verify sm.evt.discard-unmatched-event]
 // uml[verify sm.trans.transition-triggers]
 // uml[verify sm.trans.transition-guard]
+// uml[verify sm.pseudo.compound-transition-disabled]
 #[test]
 fn state_that_leaves_the_event_unhandled_passes_it_to_each_containing_state() {
     let (mut machine, mut trace) = started::<ToDeep>();
