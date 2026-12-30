@@ -19,7 +19,13 @@
 //! state without a third machine. The entry point `Point::Leaf` of the parent
 //! goes to `DockA` through the same entry point of its child.
 //!
-//! A root parent recovers from a failure into `Idle`.
+//! The completion transition of a parent that halts goes to the terminate
+//! pseudostate with the effect "a.halt".
+//!
+//! A root parent recovers from a failure into `Idle`. A parent below the root
+//! that gives up recovers into `DockA` through `Point::Filed` of its child. The
+//! child is then in a final state, and the completion transition of `DockA`
+//! goes to the exit point `Out`.
 
 use sotu::blocking::Behavior;
 use sotu::prelude::*;
@@ -80,6 +86,13 @@ pub struct Parent<C: Docked> {
     /// The parent is the root: it handles `Quit` and recovers from a failure,
     /// which a parent below the root leaves to it.
     pub root: bool,
+    /// The parent is below the root, and it recovers from a failure into its
+    /// exit point.
+    pub gives_up: bool,
+    /// The completion transition of `DockA` goes to the terminate pseudostate.
+    pub halts: bool,
+    /// The effect with this name fails.
+    pub failing_effect: Option<&'static str>,
 }
 
 impl<C: Docked> Machine for Parent<C> {
@@ -102,6 +115,9 @@ impl<C: Docked> Machine for Parent<C> {
     fn entry_point(entry_point: Point) -> Target<Self> {
         match entry_point {
             Point::Leaf => Target::submachine(Entry::DockA(Some(Point::Leaf))).with("parent.point"),
+            Point::Filed => {
+                Target::submachine(Entry::DockA(Some(Point::Filed))).with("parent.filed")
+            }
         }
     }
 
@@ -348,7 +364,11 @@ impl<C: Docked> Behavior for Parent<C> {
             State::DockA(_) => {
                 record(context, "a.completion");
 
-                Transition(Target::state(State::Idle).with("a.completed"))
+                match (self.halts, self.gives_up) {
+                    (true, _) => Transition(Target::terminate().with("a.halt")),
+                    (false, true) => Transition(Target::exit(Exit::Out).with("parent.give_up")),
+                    (false, false) => Transition(Target::state(State::Idle).with("a.completed")),
+                }
             }
             State::Idle | State::DockB => Unhandled,
         })
@@ -356,6 +376,10 @@ impl<C: Docked> Behavior for Parent<C> {
 
     fn effect(&mut self, effect: &'static str, context: &mut Trace) -> Result<(), Fault> {
         record(context, effect);
+
+        if self.failing_effect == Some(effect) {
+            return Err(Fault);
+        }
 
         Ok(())
     }
@@ -365,6 +389,14 @@ impl<C: Docked> Behavior for Parent<C> {
     }
 
     fn recovery(&mut self, _error: &Fault, context: &mut Trace) -> Option<Target<Self>> {
+        if self.gives_up {
+            record(context, "parent.give_up_recovery");
+
+            let entry = Entry::DockA(Some(Point::Filed));
+
+            return Some(Target::submachine(entry).with("parent.recall"));
+        }
+
         if !self.root {
             return None;
         }

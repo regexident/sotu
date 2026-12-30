@@ -9,8 +9,11 @@
 //! Done (final)
 //!
 //! entry point `Point::Leaf`: Leaf, effect "child.point"
+//! entry point `Point::Filed`: Filed (final), effect "child.filed"
 //! exit point `Exit::Out`
 //! ```
+//!
+//! A child that recovers goes to `Done`.
 //!
 //! Every behavior writes its name to the context, so a test reads the whole
 //! trace of a step. A test can give a state a marker, which writes its name
@@ -97,6 +100,8 @@ impl SubEvent<Event> for Event {
 pub enum Point {
     /// Goes to `Leaf` in `Region`.
     Leaf,
+    /// Goes to the final state `Filed`, whose marker writes `drop.record`.
+    Filed,
 }
 
 /// The exit points of the child.
@@ -109,6 +114,9 @@ pub enum Exit {
 pub enum State {
     Leaf(Option<Marker>),
     Done,
+    /// A final state with data, so that a test can see when a record of it
+    /// drops.
+    Filed(Marker),
 }
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -120,6 +128,8 @@ pub enum Composite {
 pub struct Child {
     /// The exit behavior of `Leaf` fails.
     pub fail_exit: bool,
+    /// The child recovers from a failure into the final state `Done`.
+    pub recovers: bool,
 }
 
 impl Machine for Child {
@@ -142,6 +152,7 @@ impl Machine for Child {
     fn entry_point(entry_point: Point) -> Target<Self> {
         match entry_point {
             Point::Leaf => Target::state(State::Leaf(None)).with("child.point"),
+            Point::Filed => Target::state(State::Filed(Marker("drop.record"))).with("child.filed"),
         }
     }
 
@@ -154,14 +165,14 @@ impl StateNode<Child> for State {
     fn parent(&self) -> Option<Composite> {
         match self {
             Self::Leaf(_) => Some(Composite::Region),
-            Self::Done => None,
+            Self::Done | Self::Filed(_) => None,
         }
     }
 
     fn kind(&self) -> StateKind {
         match self {
             Self::Leaf(_) => StateKind::Simple,
-            Self::Done => StateKind::Final,
+            Self::Done | Self::Filed(_) => StateKind::Final,
         }
     }
 }
@@ -192,7 +203,7 @@ impl Behavior for Child {
         context: &mut Trace,
     ) -> Result<Outcome<Self>, Fault> {
         // The engine selects no transition from a final state.
-        if matches!(state, State::Done) {
+        if matches!(state, State::Done | State::Filed(_)) {
             return Ok(Unhandled);
         }
 
@@ -258,5 +269,15 @@ impl Behavior for Child {
 
     fn choice(&mut self, choice: Never, _context: &mut Trace) -> Result<Target<Self>, Fault> {
         match choice {}
+    }
+
+    fn recovery(&mut self, _error: &Fault, context: &mut Trace) -> Option<Target<Self>> {
+        if !self.recovers {
+            return None;
+        }
+
+        record(context, "child.recovery");
+
+        Some(Target::state(State::Done))
     }
 }

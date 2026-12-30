@@ -89,6 +89,99 @@ fn a_child_that_fails_without_recovery_leaves_no_state_and_drops_innermost_first
     assert_eq!(machine.dock_a.dock_a.state(), None);
 }
 
+// sotu[verify error.recovery+1]
+#[test]
+fn a_child_that_a_failed_recovery_segment_entered_leaves_no_state_and_drops_innermost_first() {
+    let mut machine = resumed_chain();
+
+    // The child parent recovers into its dock, and the completion transition of
+    // the dock then fails.
+    machine.dock_a.gives_up = true;
+    machine.dock_a.halts = true;
+    machine.dock_a.failing_effect = Some("a.halt");
+    machine.dock_a.dock_a.fail_exit = true;
+
+    let (result, trace) = send_with_drops(&mut machine, Event::Renew);
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    assert_eq!(failed.error, Fault);
+    assert!(failed.recovered);
+    assert_eq!(
+        trace,
+        [
+            "leaf.event",
+            "leaf.exit",
+            "drop.next",
+            "drop.leaf",
+            "drop.middle",
+            "parent.give_up_recovery",
+            "parent.recall",
+            "frame.entry",
+            "a.entry",
+            "child.filed",
+            "a.completion",
+            "a.halt",
+            "drop.record",
+            "drop.top",
+            "parent.recovery",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
+    assert_eq!(machine.dock_a.dock_a.state(), None);
+}
+
+// sotu[verify error.recovery+1]
+#[test]
+fn a_child_that_recovered_leaves_no_state_if_the_completion_transition_of_its_parent_fails() {
+    let root = Parent::<Child> {
+        dock_a: Submachine::resume(
+            Child {
+                fail_exit: true,
+                recovers: true,
+            },
+            ChildState::Leaf(Some(Marker("drop.leaf"))),
+        ),
+        root: false,
+        halts: true,
+        failing_effect: Some("a.halt"),
+        ..Parent::default()
+    };
+    let mut machine = Uninitialized::new(root).resume(State::DockA(Some(Marker("drop.top"))));
+
+    let (result, mut trace): (_, Trace) = send(&mut machine, Event::Renew);
+    trace.append(&mut take_drops());
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    assert_eq!(failed.error, Fault);
+    assert!(!failed.recovered);
+    // The transition to terminate exits no state, so the child is still in the
+    // final state of its recovery when the effect fails.
+    assert_eq!(
+        trace,
+        [
+            "leaf.event",
+            "leaf.exit",
+            "drop.next",
+            "drop.leaf",
+            "child.recovery",
+            "a.completion",
+            "a.halt",
+            "drop.top",
+        ]
+    );
+    assert!(machine.is_poisoned());
+    assert_eq!(machine.state(), None);
+    assert_eq!(machine.dock_a.state(), None);
+}
+
 // sotu[verify submachine.encapsulation]
 #[test]
 fn a_termination_inside_the_nested_child_leaves_no_state_in_any_field() {
