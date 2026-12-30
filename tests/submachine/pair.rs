@@ -254,6 +254,57 @@ fn a_second_exit_of_a_child_keeps_its_record() {
 
 // sotu[verify submachine.record]
 #[test]
+fn a_child_that_leaves_through_an_exit_point_keeps_the_data_of_its_leaf_as_its_record() {
+    let child = Submachine::resume(
+        Child::default(),
+        ChildState::Leaf(Some(Marker("leaf.dropped"))),
+    );
+    let parent = Parent {
+        dock_a: child,
+        ..Parent::default()
+    };
+    let mut machine = Uninitialized::new(parent).resume(State::DockA(None));
+
+    run(&mut machine, Event::Leave);
+
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.dock_a.state(), None);
+
+    let mut trace = Trace::new();
+    let entered = machine.submachine_enter(Entrance::Restored(State::DockA(None)), &mut trace);
+
+    // The data of the record did not drop, and no initial transition runs.
+    assert!(matches!(entered, Ok(Entered::State(State::DockA(None)))));
+    assert_eq!(trace, ["a.entry", "region.entry", "leaf.entry"]);
+    assert!(matches!(
+        machine.dock_a.state(),
+        Some(ChildState::Leaf(Some(_)))
+    ));
+}
+
+#[test]
+fn a_restored_entry_of_a_child_without_a_record_runs_its_initial_transition() {
+    let mut parent = Parent::<Child>::default();
+    let mut trace = Trace::new();
+
+    let entered = parent.submachine_enter(Entrance::Restored(State::DockA(None)), &mut trace);
+
+    assert!(matches!(entered, Ok(Entered::State(State::DockA(None)))));
+    assert_eq!(
+        trace,
+        [
+            "a.entry",
+            "child.initial",
+            "region.entry",
+            "region.initial",
+            "leaf.entry"
+        ]
+    );
+    assert_eq!(parent.dock_a.state(), Some(&ChildState::Leaf(None)));
+}
+
+// sotu[verify submachine.record]
+#[test]
 fn a_restored_entry_restores_each_level_of_submachines_at_its_record() {
     let mut parent = Parent::<Parent<Child>>::default();
     let dock = State::DockA(None);
