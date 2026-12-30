@@ -13,6 +13,7 @@ use crate::planner::{
 use crate::target::Vertex;
 use crate::{StateKind, StateNode, Target};
 
+// uml[impl sm.entry.exit-point-behavior-sequence]
 /// Exits what the transition from the active submachine state to `target` exits,
 /// after the child left through an exit point, and returns the boundary of the
 /// segment that runs the transition.
