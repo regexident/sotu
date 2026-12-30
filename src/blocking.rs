@@ -233,10 +233,11 @@
 //!
 //! A chain of choices that never ends is a logic error. The chain never ends if
 //! the choice functions keep returning choices, for example if a choice
-//! function returns its own choice. The engine cannot assert this, because a
-//! choice function can return its own choice after an effect changed the data
-//! that it reads. Neither a debug build nor a release build returns from the
-//! step.
+//! function returns its own choice. A chain can also go through a history
+//! target and never end, as "History" says. The engine cannot assert this,
+//! because a choice function can return its own choice after an effect changed
+//! the data that it reads. Neither a debug build nor a release build returns
+//! from the step.
 //!
 //! The state-local data of a leaf that a transition exits drops right after the
 //! exit behavior of the leaf, before the effect. A transition that can end at an
@@ -304,8 +305,7 @@
 //!
 //! A transition to [`Target::history`](crate::Target::history) of the composite
 //! state C enters C, and the entry behavior of C runs. The engine then reads
-//! the record of C and empties the slot of C. These rules select the next
-//! target:
+//! the record of C from the slot of C. These rules select the next target:
 //!
 //! - If the slot is empty, or if the record is a final state that is directly
 //!   in C, the engine enters the default history target of C. If C has no
@@ -322,8 +322,14 @@
 //!   composite state below C, the engine enters this composite state by
 //!   default instead. Its entry behavior and its initial transition run.
 //!
-//! The slot of C stays empty until a later step records C again. A transition
-//! to the history of C in the meantime finds no record.
+//! The restore empties the slot of C. But if the engine enters a composite state
+//! below C by default to restore the record, the slot keeps the recorded leaf.
+//! A choice or an exit point can then leave C before a new leaf is active, and
+//! the history of C still gives the last configuration. Otherwise the slot
+//! stays empty until a later step records C again, and a transition to the
+//! history of C in the meantime finds no record. If a choice below such a
+//! composite state always returns the history of C, the chain of choices never
+//! ends. A chain of choices that never ends is a logic error.
 //!
 //! The history target belongs to the region of C. Two kinds of transition to it
 //! have C as their boundary: a transition from a state inside C, and a local

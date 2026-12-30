@@ -72,7 +72,7 @@ fn dropping_handle_at_each_suspension_point_poisons_the_machine() {
     }
 }
 
-// sotu[verify history.record]
+// sotu[verify history.record+1]
 #[test]
 fn dropping_handle_keeps_the_records_that_the_step_made_before_the_drop() {
     for polls in 1..=SHALLOW_TO_AUX_CALLS.len() {

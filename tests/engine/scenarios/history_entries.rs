@@ -11,7 +11,7 @@
 
 use std::vec;
 
-use super::history::{history_of, moved, started_at};
+use super::history::{history_of, leave, moved, started_at};
 use crate::machine::{
     Answer, Call, Choice, Composite, Destination, Effect, Node, Rig, RigError, Scenario, State,
     take_records,
@@ -62,7 +62,7 @@ impl<const INITIAL: bool, const DEFAULT: bool> Scenario for Entry<INITIAL, DEFAU
 }
 
 // uml[verify sm.pseudo.history-purpose]
-// sotu[verify history.record]
+// sotu[verify history.record+1]
 #[test]
 fn a_composite_state_whose_initial_target_is_a_choice_records_the_leaf_in_a_composite_state_that_stays()
  {
@@ -124,7 +124,7 @@ fn a_composite_state_whose_initial_target_is_a_choice_records_the_leaf_in_a_comp
 }
 
 // uml[verify sm.pseudo.history-purpose]
-// sotu[verify history.record]
+// sotu[verify history.record+1]
 #[test]
 fn a_history_target_whose_default_history_target_is_a_choice_records_the_leaf_in_a_composite_state_that_stays()
  {
@@ -184,7 +184,7 @@ fn a_history_target_whose_default_history_target_is_a_choice_records_the_leaf_in
     assert_eq!(machine.state(), Some(&State::Deep));
 }
 
-// sotu[verify history.record]
+// sotu[verify history.record+1]
 #[test]
 fn a_history_target_of_a_composite_state_that_does_not_contain_the_leaf_records_the_leaf() {
     let (mut machine, mut trace) = started_at::<DefaultChoice>(State::Shallow);
@@ -221,6 +221,64 @@ fn a_history_target_of_a_composite_state_that_does_not_contain_the_leaf_records_
     moved(&mut machine, history_of(Composite::Outer), &mut trace);
 
     assert_eq!(machine.state(), Some(&State::Shallow));
+}
+
+/// A scenario with shallow history for every composite state. The initial
+/// target of `Inner` is the choice `InInner`, which goes to `Idle` with the
+/// effect `Chosen`.
+struct ShallowAbove;
+
+impl Scenario for ShallowAbove {
+    fn initial<E: RigError>() -> Target<Rig<Self, E>> {
+        Target::state(State::Idle)
+    }
+
+    fn composite_initial<E: RigError>(composite: Composite) -> Option<Target<Rig<Self, E>>> {
+        (composite == Composite::Inner).then(|| Target::choice(Choice::InInner))
+    }
+
+    fn history(_composite: Composite) -> Option<HistoryKind> {
+        Some(HistoryKind::Shallow)
+    }
+
+    fn choice<E: RigError>(_choice: Choice, _performed: Option<Effect>) -> Target<Rig<Self, E>> {
+        Target::state(State::Idle).with(Effect::Chosen)
+    }
+}
+
+// uml[verify sm.pseudo.history-purpose]
+// sotu[verify history.record+1]
+#[test]
+fn a_restore_that_leaves_its_composite_state_before_a_new_leaf_keeps_the_record() {
+    let (mut machine, mut trace) = started_at::<ShallowAbove>(State::Deep);
+
+    moved(&mut machine, leave(Node::State(State::Deep)), &mut trace);
+    take_records();
+    trace.clear();
+
+    // Each restore enters `Inner` by default, and the choice leaves `Outer`.
+    // The second restore finds the record of the first exit again.
+    for _ in 0..2 {
+        moved(&mut machine, history_of(Composite::Outer), &mut trace);
+
+        assert_eq!(
+            trace,
+            vec![
+                Call::StateEvent(State::Idle),
+                Call::StateExit(State::Idle),
+                Call::Effect(Effect::Taken),
+                Call::CompositeEntry(Composite::Outer),
+                Call::CompositeEntry(Composite::Inner),
+                Call::Choice(Choice::InInner),
+                Call::CompositeExit(Composite::Inner),
+                Call::CompositeExit(Composite::Outer),
+                Call::Effect(Effect::Chosen),
+                Call::StateEntry(State::Idle),
+            ]
+        );
+        assert_eq!(take_records(), vec![(Composite::Outer, State::Deep)]);
+        trace.clear();
+    }
 }
 
 #[test]
