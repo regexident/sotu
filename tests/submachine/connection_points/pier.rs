@@ -4,7 +4,8 @@
 //! `Jetty` is inside `Mole`, and `Mole` records deep history. The continuation
 //! of `Slip` maps the exit point `Out` of the gate to `Landing`, which is
 //! outside both composite states. A transition of `Mole` to `Landing` leaves
-//! `Slip` while the gate is active.
+//! `Slip` while the gate is active. The continuation maps the exit point `Back`
+//! of the gate to the choice `Home`, which returns the deep history of `Mole`.
 //!
 //! ```plain
 //! Pier                                   Gate
@@ -12,8 +13,13 @@
 //!   Mole (deep history)                      Go: exit point Out
 //!     Post (initial)                         Shut: to Shut
 //!     Jetty                                Shut
-//!       Pontoon (initial)
-//!       Slip: submachine state of Gate
+//!       Pontoon (initial)                    Go: to the choice Turn
+//!                                            Shut: to Vent
+//!                                          Vent (composite, initial: exit
+//!                                                point Out)
+//!       Slip: submachine state of Gate     Turn: choice that goes to the exit
+//!   Home: choice that goes to the            point Back
+//!         history of Mole
 //! ```
 //!
 //! The macro `pier!` writes the machines of one combination of modes, as the
@@ -21,7 +27,7 @@
 
 macro_rules! pier {
     ($($parent:ident)?; $($child:ident)?) => {
-        /// A child with an exit point.
+        /// A child with two exit points.
         pub(crate) mod gate {
             use sotu::prelude::*;
 
@@ -38,6 +44,7 @@ macro_rules! pier {
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Exit {
                 Out,
+                Back,
             }
 
             /// A gate.
@@ -65,8 +72,31 @@ macro_rules! pier {
                 }
 
                 #[state(entry = shut_entry, exit = shut_exit)]
-                fn shut() -> Outcome<Self> {
+                $($child)? fn shut(trace: &mut Trace, event: &Input) -> Outcome<Self> {
+                    trace.push("shut.event");
+
+                    match event {
+                        Input::Go(_) => Transition(Target::from(Choice::Turn).with("gate.turn")),
+                        Input::Shut(_) => {
+                            Transition(Target::from(CompositeState::Vent).with("gate.air"))
+                        }
+                    }
+                }
+
+                #[composite_state(
+                    initial = Target::exit(Exit::Out).with("gate.vent"),
+                    entry = vent_entry,
+                    exit = vent_exit,
+                )]
+                fn vent() -> Outcome<Self> {
                     Unhandled
+                }
+
+                #[choice]
+                $($child)? fn turn(trace: &mut Trace) -> Target<Self> {
+                    trace.push("gate.choice");
+
+                    Target::exit(Exit::Back).with("gate.back")
                 }
 
                 fn shut_entry(trace: &mut Trace) {
@@ -75,6 +105,14 @@ macro_rules! pier {
 
                 fn shut_exit(trace: &mut Trace) {
                     trace.push("shut.exit");
+                }
+
+                fn vent_entry(trace: &mut Trace) {
+                    trace.push("vent.entry");
+                }
+
+                fn vent_exit(trace: &mut Trace) {
+                    trace.push("vent.exit");
                 }
 
                 fn open_entry(trace: &mut Trace) {
@@ -186,8 +224,18 @@ macro_rules! pier {
                     Unhandled
                 }
 
-                fn depart(_point: gate::Exit) -> Target<Self> {
-                    Target::state(State::Landing).with("pier.land")
+                fn depart(point: gate::Exit) -> Target<Self> {
+                    match point {
+                        gate::Exit::Out => Target::state(State::Landing).with("pier.land"),
+                        gate::Exit::Back => Target::from(Choice::Home).with("pier.back"),
+                    }
+                }
+
+                #[choice]
+                $($parent)? fn home(trace: &mut Trace) -> Target<Self> {
+                    trace.push("pier.choice");
+
+                    Target::history(CompositeState::Mole).with("pier.return")
                 }
 
                 fn mole_entry(trace: &mut Trace) {

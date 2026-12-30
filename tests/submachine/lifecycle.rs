@@ -224,6 +224,92 @@ fn a_deep_history_restores_the_submachine_state_that_a_direct_exit_left() {
     assert_eq!(machine.slip.state(), Some(&gate::State::Open));
 }
 
+// sotu[verify submachine.record]
+#[test]
+fn a_deep_history_restores_the_leaf_that_a_child_left_for_an_initial_transition_to_an_exit_point() {
+    let (mut machine, _) = init(pier::Pier::default());
+
+    run(&mut machine, pier::Input::Berthing(Berthing::Slip));
+    run(&mut machine, pier::Input::Shut(Shut));
+    let (result, trace) = send(&mut machine, pier::Input::Shut(Shut));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The gate enters `Vent`, whose initial transition goes to the exit point.
+    // The leaf `Shut` is gone before the exit point is reached.
+    assert_eq!(
+        trace,
+        [
+            "shut.event",
+            "shut.exit",
+            "gate.air",
+            "vent.entry",
+            "vent.exit",
+            "gate.vent",
+            "slip.exit",
+            "jetty.exit",
+            "mole.exit",
+            "pier.land",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&pier::State::Landing));
+    assert_eq!(machine.slip.state(), None);
+
+    let trace = run(&mut machine, pier::Input::Berthing(Berthing::Mole));
+
+    // The record of the gate is `Shut`, which the step left first.
+    assert_eq!(
+        trace,
+        [
+            "landing.event",
+            "to_mole",
+            "mole.entry",
+            "jetty.entry",
+            "slip.entry",
+            "shut.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&pier::State::Slip));
+    assert_eq!(machine.slip.state(), Some(&gate::State::Shut));
+}
+
+// sotu[verify submachine.record]
+#[test]
+fn a_history_that_a_continuation_reaches_restores_the_leaf_that_the_child_left_in_the_same_step() {
+    let (mut machine, _) = init(pier::Pier::default());
+
+    run(&mut machine, pier::Input::Berthing(Berthing::Slip));
+    run(&mut machine, pier::Input::Shut(Shut));
+    let (result, trace) = send(&mut machine, pier::Input::Go(Go));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // A choice of the gate picks the exit point, and a choice of the pier
+    // returns the deep history of `Mole`. The history holds `Slip`, and the gate
+    // resumes in `Shut`, which the same step left. No effect of an initial
+    // transition runs.
+    assert_eq!(
+        trace,
+        [
+            "shut.event",
+            "shut.exit",
+            "gate.turn",
+            "gate.choice",
+            "gate.back",
+            "slip.exit",
+            "jetty.exit",
+            "mole.exit",
+            "pier.back",
+            "pier.choice",
+            "pier.return",
+            "mole.entry",
+            "jetty.entry",
+            "slip.entry",
+            "shut.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&pier::State::Slip));
+    assert_eq!(machine.slip.state(), Some(&gate::State::Shut));
+}
+
 // uml[verify sm.pseudo.deep-history-restores]
 // sotu[verify submachine.record]
 #[test]
