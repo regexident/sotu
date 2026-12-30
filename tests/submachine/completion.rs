@@ -81,6 +81,39 @@ fn a_child_that_terminates_while_the_parent_enters_it_ends_the_root_machine() {
     }
 }
 
+#[test]
+fn a_leaf_of_a_child_that_a_deep_history_restores_runs_its_completion_function() {
+    let (mut machine, _) = init(Washer::default());
+
+    run(&mut machine, Input::Command(Command::Fill));
+    run(&mut machine, Input::Open(Open));
+    run(&mut machine, Input::Command(Command::Stop));
+    machine.door.leaves = true;
+    let (result, trace) = send(&mut machine, Input::Command(Command::Recall));
+
+    assert!(matches!(result, Ok(Response::Transitioned)), "{result:?}");
+    // The history of `Tub` restores the door at `Opened`, whose completion
+    // function goes to the exit point.
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "recall",
+            "loading.entry",
+            "opened.entry",
+            "opened.completion",
+            "opened.exit",
+            "leave",
+            "loading.exit",
+            "depart",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+    assert_eq!(machine.door.state(), None);
+}
+
 // sotu[verify error.completion]
 #[test]
 fn a_failing_completion_function_of_the_child_keeps_the_entered_leaf() {
