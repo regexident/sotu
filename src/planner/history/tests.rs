@@ -48,7 +48,7 @@
 use std::vec;
 use std::vec::Vec;
 
-use crate::planner::{Region, Resumption, record_step, restore};
+use crate::planner::{Region, Resumption, record_step, restore, restore_record};
 use crate::target::Vertex;
 use crate::{
     CompositeNode, HistoryKind, HistoryStore, Machine, Never, StateKind, StateNode, Target,
@@ -590,6 +590,11 @@ fn restored(composite: TreeComposite, records: &[(TreeComposite, TreeState)]) ->
     let mut slots = Slots(records.to_vec());
     let target = restored_target(composite, &mut slots);
 
+    entered(&target)
+}
+
+/// Returns the vertex that `target` names.
+fn entered(target: &Target<Tree>) -> Entered {
     match target.vertex() {
         Vertex::State(state) => Entered::State(state.clone()),
         Vertex::Composite(composite) => Entered::Composite(*composite),
@@ -718,4 +723,21 @@ fn a_record_of_a_leaf_outside_the_composite_state_enters_the_default_target_in_a
         restored(Dock, &[(Dock, Deep)]),
         Entered::State(TreeState::Dockside)
     );
+}
+
+// MARK: Restore the record of a child
+
+/// Returns what a child enters if it enters at the record `leaf`.
+fn restored_record(leaf: TreeState) -> Entered {
+    match restore_record::<Tree>(leaf) {
+        Resumption::Target(target) => entered(&target),
+        Resumption::Child(_) => panic!("the restoration enters a child"),
+    }
+}
+
+#[test]
+fn a_record_that_is_a_final_state_enters_its_region_by_default() {
+    assert_eq!(restored_record(TreeState::Closed), Entered::State(Idle));
+    assert_eq!(restored_record(TreeState::Stop), Entered::Composite(Outer));
+    assert_eq!(restored_record(TreeState::Done), Entered::Composite(Inner));
 }
