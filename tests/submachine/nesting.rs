@@ -281,3 +281,58 @@ fn the_outer_machine_recovers_if_no_lower_machine_has_a_recovery_function() {
     assert!(matches!(next, Ok(Response::Discarded)), "{next:?}");
     assert_eq!(next_trace, ["resting.event"]);
 }
+
+#[test]
+fn a_recovery_of_a_child_into_an_exit_point_keeps_the_record_of_its_own_child() {
+    let (mut machine, _) = init(Laundry::default());
+
+    machine.washer.gives_up = true;
+    machine.washer.door.quits = true;
+    run(&mut machine, Input::Command(Command::Drain));
+    let (result, trace) = send(&mut machine, Input::Jam(Jam));
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    assert!(failed.recovered);
+    // The washer recovers into its door, which leaves at once, so the washer
+    // leaves through its exit point. No state of the washer is active then.
+    assert_eq!(
+        trace,
+        [
+            "shut.event",
+            "shut.exit",
+            "fail",
+            "washer.recovery",
+            "loading.entry",
+            "door.open",
+            "opened.entry",
+            "opened.completion",
+            "opened.exit",
+            "leave",
+            "loading.exit",
+            "unload",
+            "laundry.recovery",
+            "resting.entry",
+        ]
+    );
+
+    machine.washer.door.quits = false;
+    run(&mut machine, Input::Command(Command::Recall));
+    let trace = run(&mut machine, Input::Command(Command::Recall));
+
+    // The history of `Tub` restores the door at `Opened`, which the door left
+    // through its exit point.
+    assert_eq!(
+        trace,
+        [
+            "idle.event",
+            "idle.exit",
+            "recall",
+            "loading.entry",
+            "opened.entry",
+        ]
+    );
+    assert_eq!(machine.washer.door.state(), Some(&door::State::Opened));
+}

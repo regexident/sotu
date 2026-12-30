@@ -5,7 +5,9 @@
 //! submachine state `Drying`. A washer runs a door in its submachine state
 //! `Loading` and a hatch in its submachine state `Draining`. A dryer runs a
 //! hatch in its submachine state `Venting` and has no recovery function. The
-//! door has an exit point, and the continuation of `Loading` maps it to `Idle`.
+//! door has two exit points. The continuation of `Loading` maps `Out` to `Idle`
+//! and `Quit` to the exit point of the washer, which the laundry maps to
+//! `Resting`.
 //!
 //! ```plain
 //! Laundry (recovery)
@@ -16,14 +18,16 @@
 //!
 //! Washer (recovery)                      Dryer (no recovery)
 //!   Idle                                   Idle
-//!   Loading: submachine state of Door      Venting: submachine state of Hatch
+//!   Tub (composite, deep history)          Venting: submachine state of Hatch
+//!     Loading: submachine state of Door
 //!   Draining: submachine state of Hatch
+//!   exit point Unloaded
 //!
 //! Door (recovery)                        Hatch (no recovery)
 //!   Closed (initial)                       Shut (initial)
 //!   Opened                                 Ajar
 //!   Sealed (final)
-//!   exit point Out
+//!   exit points Out and Quit
 //! ```
 //!
 //! Every behavior writes its name to the context, so each test compares the
@@ -76,6 +80,10 @@ macro_rules! machines {
                 /// Is answered by a submachine state with a local transition,
                 /// which is ill-formed.
                 Restart,
+                /// Enters `Loading` again after it was left: from `Resting` with
+                /// the default entry of the washer, and in the washer with the
+                /// history of `Tub`.
+                Recall,
             }
         }
 
@@ -114,10 +122,11 @@ macro_rules! machines {
                 Leave,
             }
 
-            /// The exit point of a door.
+            /// The exit points of a door.
             #[derive(Copy, Clone, Eq, PartialEq, Debug)]
             pub(crate) enum Exit {
                 Out,
+                Quit,
             }
 
             /// The entry points of a door.
@@ -127,6 +136,8 @@ macro_rules! machines {
                 Broken,
                 /// Goes to `Closed`.
                 Shut,
+                /// Goes to `Opened`.
+                Open,
             }
 
             /// A door. Its fields select what its functions do. The completion
@@ -134,7 +145,8 @@ macro_rules! machines {
             /// and it leaves the door as it is if no flag is set. If `leaves`
             /// is set, `Jam` and the completion function of `Opened` go to the
             /// exit point. The effect of that transition fails if `jams` is
-            /// also set.
+            /// also set. If `quits` is set, the completion function of
+            /// `Opened` goes to the exit point `Quit`.
             #[derive(Default, Debug)]
             pub(crate) struct Door {
                 pub(crate) fail_entry: bool,
@@ -143,6 +155,7 @@ macro_rules! machines {
                 pub(crate) halts: bool,
                 pub(crate) leaves: bool,
                 pub(crate) jams: bool,
+                pub(crate) quits: bool,
                 pub(crate) recovery: Recovery,
                 /// The error that the recovery function received last.
                 pub(crate) seen: Option<Fault>,
@@ -201,6 +214,7 @@ macro_rules! machines {
                     match entry {
                         Entry::Broken => Target::state(State::Opened).with("fail"),
                         Entry::Shut => Target::state(State::Closed).with("door.shut"),
+                        Entry::Open => Target::state(State::Opened).with("door.open"),
                     }
                 }
 
@@ -243,15 +257,16 @@ macro_rules! machines {
                 }
 
                 fn opened_completion(&self, trace: &mut Trace) -> Outcome<Self> {
-                    if !self.leaves {
+                    if !(self.leaves || self.quits) {
                         return Unhandled;
                     }
 
                     trace.push("opened.completion");
 
                     let effect = if self.jams { "fail" } else { "leave" };
+                    let exit = if self.quits { Exit::Quit } else { Exit::Out };
 
-                    Transition(Target::exit(Exit::Out).with(effect))
+                    Transition(Target::exit(exit).with(effect))
                 }
 
                 #[effect]
@@ -385,11 +400,20 @@ macro_rules! machines {
                 Load,
             }
 
-            /// A washer that owns one child for each submachine state.
+            /// The exit point of the washer.
+            #[derive(Copy, Clone, Eq, PartialEq, Debug)]
+            pub(crate) enum Exit {
+                Unloaded,
+            }
+
+            /// A washer that owns one child for each submachine state. If
+            /// `gives_up` is set, its recovery function enters `Loading` through
+            /// the entry point `Open` of the door.
             #[derive(Default, Debug)]
             pub(crate) struct Washer {
                 pub(crate) door: sotu::Submachine<Door>,
                 pub(crate) hatch: sotu::Submachine<Hatch>,
+                pub(crate) gives_up: bool,
                 /// The error that the recovery function received last.
                 pub(crate) seen: Option<Error>,
             }
@@ -402,6 +426,7 @@ macro_rules! machines {
                 error = Error,
                 recovery = recover,
                 entry_point = Entry,
+                exit_point = Exit,
                 visibility = pub(crate),
                 derive(Clone, Eq, PartialEq, Debug),
             )]
@@ -421,13 +446,22 @@ macro_rules! machines {
                         Input::Command(Command::Drain) => {
                             Transition(State::draining()).with("drain")
                         }
+                        Input::Command(Command::Recall) => {
+                            Transition(Target::history(CompositeState::Tub)).with("recall")
+                        }
                         _ => Unhandled,
                     }
+                }
+
+                #[composite_state(initial = State::loading(), history = deep)]
+                fn tub() -> Outcome<Self> {
+                    Unhandled
                 }
 
                 #[submachine_state(
                     machine = Door,
                     field = door,
+                    parent = tub,
                     entry = loading_entry,
                     exit = loading_exit,
                     completion = loading_completion,
@@ -465,8 +499,11 @@ macro_rules! machines {
                     }
                 }
 
-                fn depart(_point: door::Exit) -> Target<Self> {
-                    Target::from(State::Idle).with("depart")
+                fn depart(point: door::Exit) -> Target<Self> {
+                    match point {
+                        door::Exit::Out => Target::from(State::Idle).with("depart"),
+                        door::Exit::Quit => Target::exit(Exit::Unloaded).with("unload"),
+                    }
                 }
 
                 fn idle_entry(trace: &mut Trace) {
@@ -500,7 +537,10 @@ macro_rules! machines {
                     trace.push("washer.recovery");
                     self.seen = Some(*error);
 
-                    State::Idle.into()
+                    match self.gives_up {
+                        true => State::loading_via(door::Entry::Open).into(),
+                        false => State::Idle.into(),
+                    }
                 }
             }
         }
@@ -642,6 +682,7 @@ macro_rules! machines {
                     parent = cellar,
                     entry = washing_entry,
                     exit = washing_exit,
+                    exit_point = land,
                 )]
                 $($parent)? fn washing(trace: &mut Trace, event: &Input) -> Outcome<Self> {
                     trace.push("washing.event");
@@ -670,8 +711,15 @@ macro_rules! machines {
                         Input::Command(Command::Load) => {
                             Transition(State::washing_via(washer::Entry::Load)).with("launder")
                         }
+                        Input::Command(Command::Recall) => {
+                            Transition(State::washing()).with("rewash")
+                        }
                         _ => Unhandled,
                     }
+                }
+
+                fn land(_point: washer::Exit) -> Target<Self> {
+                    Target::from(State::Resting).with("land")
                 }
 
                 fn cellar_entry(trace: &mut Trace) {
