@@ -383,10 +383,7 @@ pub fn description(recovers: bool) -> Description {
                 .inside("Depot")
                 .with_entry()
                 .with_exit()
-                .replying(Reply::to(
-                    "Done",
-                    Target::vertex("Idle").with_effect("Continued"),
-                ))
+                .replying(Reply::to("Done", Target::vertex("EpsilonDone")))
                 .replying(Reply::to(
                     "Failed",
                     Target::history("Depot").with_effect("Continued"),
@@ -485,6 +482,10 @@ pub fn description(recovers: bool) -> Description {
                 Branch::to(Target::terminate().with_effect("Continued")).if_met(with_bit(GUARD_D)),
                 Branch::to(Target::history("Group").with_effect("Continued")),
             ],
+        ))
+        .with(Vertex::choice(
+            "EpsilonDone",
+            [Branch::to(Target::vertex("Idle").with_effect("Continued"))],
         ));
 
     match recovers {

@@ -15,12 +15,15 @@ use proptest_state_machine::{ReferenceStateMachine, StateMachineTest};
 use super::description::description;
 use super::{
     AwaitableGenerated, AwaitableGeneratedRecovering, G_BAIL, G_CHUTE, G_FINISH, G_PICK, G_QUIT,
-    G_STEP, GO_ALPHA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated, GeneratedRecovering,
-    HOME, M_NEXT, M_PICK, M_RELAY, N_STEP, RECALL, REOPEN, VIA_ALPHA, VIA_GAMMA,
+    G_STEP, G_STOP, GO_ALPHA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated,
+    GeneratedRecovering, HOME, M_NEXT, M_PICK, M_RELAY, N_STEP, RECALL, REOPEN, VIA_ALPHA,
+    VIA_GAMMA,
 };
 use crate::awaitable::AwaitableSubject;
 use crate::drive::Drive;
-use crate::harness::{FAIL_CHOICE, FAIL_EXIT, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input};
+use crate::harness::{
+    FAIL_CHOICE, FAIL_EXIT, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, ONLY_COMPOSITE,
+};
 use crate::model::{Call, Description, Destination, Event, Failure, Response, Step};
 use crate::reference::{Expected, Last, Move, Reference};
 use crate::subject::{Fixture, Run, Subject};
@@ -397,6 +400,39 @@ fn a_record_that_a_recovery_discarded_restores_by_default() {
 }
 
 #[test]
+fn a_composite_exit_that_fails_on_the_way_to_a_choice_keeps_the_record_of_the_child() {
+    // The leaf is in the top region of the child, so the first composite state
+    // that exits is `Depot`.
+    let moves = [
+        send(GO_EPSILON, 0),
+        send(G_STOP, 0),
+        send(G_QUIT, FAIL_EXIT | ONLY_COMPOSITE),
+        send(REOPEN, 0),
+    ];
+    let steps = replay::<Subject<GeneratedRecovering>>(&moves);
+
+    assert_eq!(
+        replay::<AwaitableSubject<AwaitableGeneratedRecovering>>(&moves),
+        steps
+    );
+    assert_eq!(
+        steps[2].result,
+        Err(Failure::Execution {
+            error: Call::exit("Depot"),
+            recovered: true,
+        })
+    );
+    assert!(
+        contains_run(
+            &steps[3].trace,
+            &[Call::entry("Epsilon"), Call::entry("Rest")]
+        ),
+        "{:?}",
+        steps[3]
+    );
+}
+
+#[test]
 fn a_deep_history_restores_the_child_at_the_leaf_that_it_left_for_an_exit_point() {
     let steps = steps(&[
         send(GO_EPSILON, 0),
@@ -767,7 +803,7 @@ fn leaves_in_a_nest(trace: &[Call]) -> bool {
 
 /// The number of random sequences of the corpus. The runner is deterministic,
 /// so the corpus is the same in each run.
-const SEQUENCES: usize = 12000;
+const SEQUENCES: usize = 24000;
 
 /// How often each exit case occurred in a corpus.
 #[derive(Default, Debug)]

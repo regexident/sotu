@@ -352,9 +352,8 @@ macro_rules! composition {
 
                 fn land_epsilon(point: GadgetExit) -> Target<Self> {
                     match point {
-                        GadgetExit::Done | GadgetExit::Picked => {
-                            Target::from(State::Idle).with(Effect::Continued)
-                        }
+                        GadgetExit::Done => Choice::EpsilonDone.into(),
+                        GadgetExit::Picked => Target::from(State::Idle).with(Effect::Continued),
                         GadgetExit::Failed => {
                             Target::history(CompositeState::Depot).with(Effect::Continued)
                         }
@@ -565,6 +564,13 @@ macro_rules! composition {
                         true => Target::terminate().with(Effect::Continued),
                         false => Target::history(CompositeState::Group).with(Effect::Continued),
                     })
+                }
+
+                #[choice]
+                $($asynchronous)? fn epsilon_done(log: &mut Log) -> Result<Target<Self>, Fault> {
+                    $log_call!(log.simple(Call::choice("EpsilonDone")))?;
+
+                    Ok(Target::from(State::Idle).with(Effect::Continued))
                 }
 
                 #[effect]
