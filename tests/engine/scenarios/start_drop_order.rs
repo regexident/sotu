@@ -14,7 +14,7 @@ use sotu::{Response, Termination};
 use super::Uninitialized;
 use crate::machine::chain::{ChainExit, Leaf, Level, Log, Probe, nested};
 
-// sotu[related submachine.record]
+// sotu[verify submachine.record]
 #[test]
 fn an_exit_point_of_the_root_in_a_submachine_state_keeps_the_record_of_its_field() {
     let log = Log::default();
@@ -35,7 +35,7 @@ fn an_exit_point_of_the_root_in_a_submachine_state_keeps_the_record_of_its_field
     // drops.
     assert_eq!(*log.borrow(), ["root"]);
 
-    drop(machine);
+    machine.reset(&mut ());
 
     assert_eq!(*log.borrow(), ["root", "child"]);
 }

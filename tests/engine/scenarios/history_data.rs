@@ -19,6 +19,7 @@ fn idle(exit_adds: u32) -> (StateMachine<Ledger>, Log) {
         log: Rc::clone(&log),
         exit_adds,
         again: None,
+        ends: false,
     };
     let machine = Uninitialized::new(ledger).init(&mut ());
 
@@ -116,6 +117,35 @@ fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_entry_of_the_next_l
         ]
     );
     assert_eq!(counter_value(&machine), Some(6));
+}
+
+// sotu[verify state.data+1]
+#[test]
+fn the_data_of_a_leaf_that_goes_to_a_choice_drops_at_the_end_of_a_transition_that_terminates() {
+    let (mut machine, log) = idle(0);
+    transition(&mut machine, Input::Start(5));
+    machine.again = Some(6);
+    transition(&mut machine, Input::Through);
+    machine.ends = true;
+    log.borrow_mut().clear();
+
+    // A choice that ends the machine gives no next leaf, so the data lives
+    // until the transition ends.
+
+    let response = machine.handle(Input::Through, &mut ());
+
+    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            Record::Event(6),
+            // The record of this step replaces the record of the step before.
+            Record::Dropped(5),
+            Record::Exit(6),
+            Record::Choice,
+            Record::Dropped(6),
+        ]
+    );
 }
 
 // sotu[verify state.data+1]

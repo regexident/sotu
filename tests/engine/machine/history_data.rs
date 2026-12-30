@@ -69,11 +69,18 @@ pub(crate) struct Ledger {
     /// The value of the counter with which the choice `Leave` enters
     /// `Counting` again. Without one, the choice goes to `Idle`.
     pub(crate) again: Option<u32>,
+
+    /// The choice `Leave` goes to terminate.
+    pub(crate) ends: bool,
 }
 
 impl Ledger {
     /// Returns the target of the choice `Leave`.
     pub(crate) fn leave(&self) -> Target<Self> {
+        if self.ends {
+            return Target::terminate();
+        }
+
         match self.again {
             Some(value) => Target::state(Phase::Counting(Counter::new(value, &self.log))),
             None => Target::state(Phase::Idle),
