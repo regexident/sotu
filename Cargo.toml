@@ -37,6 +37,10 @@ test-strategy = "0.4.5"
 # pin, `rust-version` and the `cargo-expand` version in the CI workflow.
 tryexpand = "0.14.0"
 
+# A machine in a crate of its own, which the tests of composition run as a
+# submachine.
+door = { path = "test-crates/door" }
+
 # Measures the run time of the engine. The default features add a plotting
 # backend and a thread pool that the text reports do not need.
 # `cargo_bench_support` lets `cargo bench` pass its arguments to the harness.
