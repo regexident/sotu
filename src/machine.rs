@@ -97,6 +97,10 @@ pub trait Machine: Sized {
     /// of `state`. A discard drops the configuration of the child and keeps its
     /// history.
     ///
+    /// There is one exception. If the `submachine_exit` function of the machine
+    /// fails, the engine drops the leaf without a call of this function, and
+    /// the field of the submachine state does not change.
+    ///
     /// A machine without submachine states uses the default function, which the
     /// engine never calls. A debug build asserts if the engine calls it. A
     /// release build does nothing.

@@ -339,7 +339,7 @@ macro_rules! composition {
                 }
 
                 $($asynchronous)? fn leave_epsilon(log: &mut Log) -> Result<(), Fault> {
-                    $log_call!(log.simple(Call::exit("Epsilon")))
+                    $log_call!(log.submachine_exit(Call::exit("Epsilon")))
                 }
 
                 $($asynchronous)? fn enter_zeta(log: &mut Log) -> Result<(), Fault> {
@@ -347,7 +347,7 @@ macro_rules! composition {
                 }
 
                 $($asynchronous)? fn leave_zeta(log: &mut Log) -> Result<(), Fault> {
-                    $log_call!(log.simple(Call::exit("Zeta")))
+                    $log_call!(log.submachine_exit(Call::exit("Zeta")))
                 }
 
                 fn land_epsilon(point: GadgetExit) -> Target<Self> {
@@ -397,7 +397,7 @@ macro_rules! composition {
                 }
 
                 $($asynchronous)? fn leave_alpha(log: &mut Log) -> Result<(), Fault> {
-                    $log_call!(log.simple(Call::exit("Alpha")))
+                    $log_call!(log.submachine_exit(Call::exit("Alpha")))
                 }
 
                 $($asynchronous)? fn enter_beta(log: &mut Log) -> Result<(), Fault> {
@@ -405,7 +405,7 @@ macro_rules! composition {
                 }
 
                 $($asynchronous)? fn leave_beta(log: &mut Log) -> Result<(), Fault> {
-                    $log_call!(log.simple(Call::exit("Beta")))
+                    $log_call!(log.submachine_exit(Call::exit("Beta")))
                 }
 
                 $($asynchronous)? fn complete_beta(log: &mut Log) -> Result<Outcome<Self>, Fault> {
@@ -422,7 +422,7 @@ macro_rules! composition {
                 }
 
                 $($asynchronous)? fn leave_gamma(log: &mut Log) -> Result<(), Fault> {
-                    $log_call!(log.simple(Call::exit("Gamma")))
+                    $log_call!(log.submachine_exit(Call::exit("Gamma")))
                 }
 
                 $($asynchronous)? fn complete_gamma(log: &mut Log) -> Result<Outcome<Self>, Fault> {
@@ -451,7 +451,7 @@ macro_rules! composition {
                 }
 
                 $($asynchronous)? fn leave_delta(log: &mut Log) -> Result<(), Fault> {
-                    $log_call!(log.simple(Call::exit("Delta")))
+                    $log_call!(log.submachine_exit(Call::exit("Delta")))
                 }
 
                 fn land_delta(point: NestExit) -> Target<Self> {
@@ -584,6 +584,7 @@ macro_rules! composition {
             impl Fixture for Parent {
                 const KINDS: u32 = KINDS;
                 const CHOICES: bool = true;
+                const SUBMACHINES: bool = true;
 
                 fn new() -> Self {
                     Self {

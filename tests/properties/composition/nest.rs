@@ -98,7 +98,7 @@ macro_rules! nest {
                 }
 
                 $($asynchronous)? fn leave_bay(log: &mut Log) -> Result<(), Fault> {
-                    $log_call!(log.simple(Call::exit("Bay")))
+                    $log_call!(log.submachine_exit(Call::exit("Bay")))
                 }
 
                 $($asynchronous)? fn complete_bay(log: &mut Log) -> Result<Outcome<Self>, Fault> {

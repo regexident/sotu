@@ -172,7 +172,15 @@ impl Run<'_> {
         if vertex.exit {
             let call = self.call_at(CallKind::Exit, index);
 
-            self.record(call)?;
+            if let Err(error) = self.record(call) {
+                // The child of a submachine state exited before and has its
+                // record, so the state leaves without a discard of the child.
+                if vertex.kind == VertexKind::Submachine {
+                    self.drop_leaf();
+                }
+
+                return Err(error);
+            }
         }
 
         Ok(())

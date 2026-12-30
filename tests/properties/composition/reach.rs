@@ -22,7 +22,8 @@ use super::{
 use crate::awaitable::AwaitableSubject;
 use crate::drive::Drive;
 use crate::harness::{
-    FAIL_CHOICE, FAIL_EXIT, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input, ONLY_COMPOSITE,
+    FAIL_CHOICE, FAIL_EXIT, FAIL_SUBMACHINE_EXIT, GUARD_A, GUARD_B, GUARD_C, GUARD_D, Input,
+    ONLY_COMPOSITE,
 };
 use crate::model::{Call, Description, Destination, Event, Failure, Response, Step};
 use crate::reference::{Expected, Last, Move, Reference};
@@ -429,6 +430,59 @@ fn a_composite_exit_that_fails_on_the_way_to_a_choice_keeps_the_record_of_the_ch
         ),
         "{:?}",
         steps[3]
+    );
+}
+
+/// Returns the calls of the step that goes from `Idle` to the history of
+/// `Depot`, up to the calls that restore the record of the submachine state.
+fn reopening() -> Vec<Call> {
+    vec![
+        Call::event("Idle"),
+        Call::exit("Idle"),
+        Call::effect("Taken"),
+        Call::entry("Depot"),
+    ]
+}
+
+/// Returns the calls of `reopening` followed by `restored`.
+fn reopened(restored: &[Call]) -> Vec<Call> {
+    let mut calls = reopening();
+
+    calls.extend_from_slice(restored);
+
+    calls
+}
+
+#[test]
+fn a_record_stays_if_the_exit_behavior_of_its_submachine_state_fails() {
+    let moves = [
+        send(GO_EPSILON, 0),
+        send(G_STEP, 0),
+        send(HOME, FAIL_SUBMACHINE_EXIT),
+        send(REOPEN, 0),
+    ];
+    let steps = replay::<Subject<GeneratedRecovering>>(&moves);
+
+    assert_eq!(
+        replay::<AwaitableSubject<AwaitableGeneratedRecovering>>(&moves),
+        steps
+    );
+    assert_eq!(
+        steps[2].result,
+        Err(Failure::Execution {
+            error: Call::exit("Epsilon"),
+            recovered: true,
+        })
+    );
+    // The child exited before the failure, so the deep history enters it at
+    // its record.
+    assert_eq!(
+        steps[3].trace,
+        reopened(&[
+            Call::entry("Epsilon"),
+            Call::entry("Region"),
+            Call::entry("Side"),
+        ])
     );
 }
 
