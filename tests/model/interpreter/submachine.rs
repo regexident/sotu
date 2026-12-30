@@ -140,10 +140,8 @@ impl<'model> Run<'model> {
             }) => {
                 // The child recovered. If it recovered into a final state of its
                 // top region, the submachine state completes. A failure of that
-                // completion poisons the machine, because the recovery of the
-                // child is the recovery of this failure.
-                self.recovering = true;
-
+                // completion is a failure of a transition of this machine, which
+                // has not recovered yet.
                 let finish = self.settle_recovery(error, Ok(Reached::Settled));
 
                 Self::result_of(finish)

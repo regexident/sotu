@@ -455,7 +455,8 @@ pub(crate) async fn step<M: Behavior>(
 /// reports is a failure of a handler of this machine, of a completion function
 /// of this machine, or of a transition of this machine. The last one makes this
 /// machine recover. If the child recovered, it is active in its recovery target,
-/// and the submachine state stays active.
+/// and the submachine state stays active. [`settle_recovered`] then raises the
+/// completion event of the submachine state.
 ///
 /// If the child left through an exit point, the child finished its transition
 /// already, and it has no configuration. The function runs the transition from
@@ -531,7 +532,9 @@ async fn offer<M: Behavior>(
 /// and returns the failure of the step. `error` is the failure of the child.
 ///
 /// The recovery target of the child can be a final state of its top region,
-/// which completes the submachine state.
+/// which completes the submachine state. If a behavior fails in the completion
+/// transition, this machine applies [`recover`] with the error of that
+/// behavior, and the step reports this error.
 // The function is separate from `offer`, as in the blocking driver.
 async fn settle_recovered<M: Behavior>(
     machine: &mut M,
@@ -540,9 +543,14 @@ async fn settle_recovered<M: Behavior>(
     error: M::Error,
     context: &mut M::Context<'_, '_>,
 ) -> StepFailure<M> {
-    let result = settle(machine, leaf, history, Conclusion::Settled, context).await;
-
-    failed(finish_recovery(machine, leaf, error, result))
+    match settle(machine, leaf, history, Conclusion::Settled, context).await {
+        // The completion transition is a transition of this machine, which did
+        // not recover yet. The error of the child gives way to the new one.
+        Err(Interruption::Execution(error)) => {
+            failed(recover(machine, leaf, history, error, context).await)
+        }
+        result => failed(finish_recovery(machine, leaf, error, result)),
+    }
 }
 
 /// Returns the result of a step whose transition ran as `result`.

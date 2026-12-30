@@ -706,6 +706,71 @@ fn a_failure_after_an_entry_that_leaves_is_a_failure_of_the_parent() {
     );
 }
 
+#[test]
+fn a_parent_recovers_if_the_completion_of_a_recovered_child_fails() {
+    let moves = [
+        send(GO_EPSILON, 0),
+        send(G_STOP, FAIL_EXIT | ONLY_COMPOSITE | GUARD_B | GUARD_C),
+    ];
+    // The exit of `Region` fails in the child, which recovers into `Rest`.
+    // `Rest` completes into the final state, so `Epsilon` completes, and the
+    // exit of `Depot` fails in the same way.
+    let child = [
+        Call::event("Leaf").with_data(3),
+        Call::event("Region"),
+        Call::exit("Leaf").with_data(3),
+        Call::dropped("Leaf", 3),
+        Call::exit("Region"),
+        Call::recovery(),
+        Call::effect("Recovered"),
+        Call::entry("Rest"),
+        Call::completion("Rest"),
+        Call::exit("Rest"),
+        Call::effect("Completed"),
+        Call::completion("Epsilon"),
+        Call::exit("Epsilon"),
+        Call::exit("Depot"),
+    ];
+    let steps = replay::<Subject<GeneratedRecovering>>(&moves);
+
+    assert_eq!(
+        replay::<AwaitableSubject<AwaitableGeneratedRecovering>>(&moves),
+        steps
+    );
+    assert_eq!(
+        steps[1].result,
+        Err(Failure::Execution {
+            error: Call::exit("Depot"),
+            recovered: true,
+        })
+    );
+
+    let mut recovered = child.to_vec();
+
+    recovered.extend([
+        Call::recovery(),
+        Call::effect("Recovered"),
+        Call::entry("Idle"),
+    ]);
+
+    assert_eq!(steps[1].trace, recovered);
+
+    let steps = replay::<Subject<Generated>>(&moves);
+
+    assert_eq!(
+        replay::<AwaitableSubject<AwaitableGenerated>>(&moves),
+        steps
+    );
+    assert_eq!(
+        steps[1].result,
+        Err(Failure::Execution {
+            error: Call::exit("Depot"),
+            recovered: false,
+        })
+    );
+    assert_eq!(steps[1].trace, child);
+}
+
 /// Returns `true` if the `Mini` of `Bay` and the `Nest` of `Delta` both left
 /// through an exit point, up to the choice of the parent that the continuation
 /// of `Delta` goes to.
@@ -882,6 +947,7 @@ struct Reached {
     restored_after_choice_exit: usize,
     restored_after_completion_exit: usize,
     recalled_after_chute: usize,
+    failed_after_child_recovery: usize,
 }
 
 /// How the children of `Depot` last left their submachine states, as far as a
@@ -1054,6 +1120,28 @@ fn position(trace: &[Call], call: Call) -> Option<usize> {
     trace.iter().position(|candidate| *candidate == call)
 }
 
+/// Returns `true` if the `Gadget` of `Epsilon` recovered in `step`, and the
+/// completion transition of `Epsilon` then failed. The step reports a call of
+/// this transition that comes after the completion function.
+fn fails_in_the_completion_of_a_recovered_child(step: &Step<Response, Failure>) -> bool {
+    let Err(Failure::Execution { error, .. }) = &step.result else {
+        return false;
+    };
+    let calls = [
+        Call::exit("Epsilon"),
+        Call::exit("Depot"),
+        Call::effect("Completed"),
+        Call::entry("Idle"),
+    ];
+    let Some(completed) = position(&step.trace, Call::completion("Epsilon")) else {
+        return false;
+    };
+
+    position(&step.trace, Call::recovery()).is_some_and(|recovered| recovered < completed)
+        && calls.contains(error)
+        && step.trace[completed..].contains(error)
+}
+
 /// Returns `true` if `trace` has `calls` in a row.
 fn contains_run(trace: &[Call], calls: &[Call]) -> bool {
     trace.windows(calls.len()).any(|window| window == calls)
@@ -1118,6 +1206,10 @@ impl Reached {
                     || leaves_by_restore(trace)
                 {
                     self.failed_after_leaving += 1;
+                }
+
+                if fails_in_the_completion_of_a_recovered_child(handled) {
+                    self.failed_after_child_recovery += 1;
                 }
 
                 // A failed step can drop a record.
@@ -1248,4 +1340,7 @@ fn the_random_sequences_of_the_property_tests_reach_each_exit_case() {
     // This case is rare too, because no step between the exit and the entry
     // point of `Alpha` can enter or exit a `Region`.
     assert!(reached.recalled_after_chute >= 1, "{reached:?}");
+    // This case is rare too, because one step must fail in the `Gadget` of
+    // `Epsilon` and again in the completion transition of `Epsilon`.
+    assert!(reached.failed_after_child_recovery >= 1, "{reached:?}");
 }

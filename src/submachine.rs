@@ -367,6 +367,10 @@
 //! failure is a failure of the parent. A failure while the parent enters or
 //! exits the child is always a failure of the parent, also if the child has a
 //! recovery function.
+//!
+//! A child can recover into a final state of its top region, which completes
+//! the submachine state. A failure in this completion transition is a failure
+//! of the parent, and the parent recovers, because it did not recover yet.
 
 pub mod awaitable;
 pub mod blocking;
@@ -493,6 +497,10 @@ pub enum DispatchFailure<P: Machine> {
     /// recovered. The child is active in the recovery target of its recovery
     /// function, and the submachine state stays active. The error is the
     /// error of the behavior that failed first.
+    ///
+    /// The parent then raises the completion event of the submachine state if
+    /// the child is in a final state of its top region. A behavior that fails
+    /// in this completion transition makes the parent recover.
     Recovered(P::Error),
 
     /// A behavior failed in a transition that the child selected, and the child

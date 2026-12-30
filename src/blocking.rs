@@ -181,6 +181,10 @@
 //! [`Behavior::recovery`] if a handler or a completion function fails, because
 //! the configuration is valid in these cases.
 //!
+//! Each machine recovers for its own failures, at most once in a step. A step
+//! can thus run more than one recovery function: a child recovers, and then a
+//! transition of its parent fails. The failure then holds the last error.
+//!
 //! The machine has no configuration while the engine enters the recovery
 //! target. A behavior that fails in this transition leaves the machine
 //! poisoned, and the failure holds the error of this behavior with `recovered`
