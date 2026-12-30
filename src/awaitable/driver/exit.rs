@@ -48,7 +48,8 @@ pub(super) async fn exit_for_continuation<M: Behavior>(
 /// If [`keeps_leaf`] says that the transition keeps the leaf, the function does
 /// not remove it. The leaf stays in `leaf` and is not active. [`enter_segment`]
 /// drops it. If the exit behavior of a composite state fails, the function drops
-/// a kept submachine state at once, so that the record of its submachine stays.
+/// the kept leaf at once. The drop discards no submachine, so the record of a
+/// submachine stays.
 ///
 /// [`enter_segment`]: super::enter_segment
 ///

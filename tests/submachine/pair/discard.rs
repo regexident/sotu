@@ -91,6 +91,49 @@ fn a_child_that_fails_without_recovery_leaves_no_state_and_drops_innermost_first
 
 // sotu[verify error.recovery+1]
 #[test]
+fn a_child_that_fails_after_a_choice_drops_the_kept_leaf_before_the_target_that_it_did_not_enter() {
+    let root = Parent::<Child> {
+        dock_a: Submachine::resume(
+            Child {
+                fail_again: true,
+                ..Child::default()
+            },
+            ChildState::Leaf(Some(Marker("drop.leaf"))),
+        ),
+        root: true,
+        ..Parent::default()
+    };
+    let mut machine = Uninitialized::new(root).resume(State::DockA(Some(Marker("drop.top"))));
+
+    let (result, mut trace): (_, Trace) = send(&mut machine, Event::Pick);
+    trace.append(&mut take_drops());
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    assert_eq!(failed.error, Fault);
+    assert!(failed.recovered);
+    // The machines have exit points, so the child keeps the leaf while the
+    // choice can still lead to one of them.
+    assert_eq!(
+        trace,
+        [
+            "leaf.event",
+            "leaf.exit",
+            "child.choice",
+            "child.again",
+            "drop.leaf",
+            "drop.next",
+            "drop.top",
+            "parent.recovery",
+            "idle.entry",
+        ]
+    );
+}
+
+// sotu[verify error.recovery+1]
+#[test]
 fn a_child_that_a_failed_recovery_segment_entered_leaves_no_state_and_drops_innermost_first() {
     let mut machine = resumed_chain();
 
@@ -143,6 +186,7 @@ fn a_child_that_recovered_leaves_no_state_if_the_completion_transition_of_its_pa
             Child {
                 fail_exit: true,
                 recovers: true,
+                ..Child::default()
             },
             ChildState::Leaf(Some(Marker("drop.leaf"))),
         ),
