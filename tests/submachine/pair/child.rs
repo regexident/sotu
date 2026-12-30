@@ -4,8 +4,9 @@
 //! initial: Region, effect "child.initial"
 //!
 //! Region (initial: Leaf, effect "region.initial")
-//!   Leaf: terminate on `Halt`, new `Leaf` on `Renew`, exit behavior that can
-//!     fail
+//!   Leaf: terminate on `Halt`, new `Leaf` on `Renew`, choice `Again` on
+//!     `Pick`, exit behavior that can fail
+//!   choice Again: new `Leaf`, effect "child.again" that can fail
 //! Done (final)
 //!
 //! entry point `Point::Leaf`: Leaf, effect "child.point"
@@ -73,6 +74,9 @@ pub enum Event {
     Leave,
     /// `Leaf` goes to the terminate pseudostate.
     Halt,
+    /// `Leaf` goes through the choice `Again` to a new `Leaf`, whose marker
+    /// writes `drop.next`.
+    Pick,
     /// `DockA` of a root parent goes to the terminate pseudostate.
     Quit,
     /// `Idle` of the parent goes to `DockA`.
@@ -94,6 +98,10 @@ impl SubEvent<Event> for Event {
         self
     }
 }
+
+/// The choice of the child.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct Again;
 
 /// The entry points of the child.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -130,12 +138,14 @@ pub struct Child {
     pub fail_exit: bool,
     /// The child recovers from a failure into the final state `Done`.
     pub recovers: bool,
+    /// The effect of the target of the choice `Again` fails.
+    pub fail_again: bool,
 }
 
 impl Machine for Child {
     type State = State;
     type CompositeState = Composite;
-    type Choice = Never;
+    type Choice = Again;
     type SubmachineEntry = Never;
     type History = ();
     type Event = Event;
@@ -156,8 +166,8 @@ impl Machine for Child {
         }
     }
 
-    fn choice_parent(choice: &Never) -> Option<Composite> {
-        match *choice {}
+    fn choice_parent(_choice: &Again) -> Option<Composite> {
+        Some(Composite::Region)
     }
 }
 
@@ -214,6 +224,7 @@ impl Behavior for Child {
             Event::Leave => Transition(Target::exit(Exit::Out).with("child.out")),
             Event::Halt => Transition(Target::terminate()),
             Event::Renew => Transition(Target::state(State::Leaf(Some(Marker("drop.next"))))),
+            Event::Pick => Transition(Target::choice(Again)),
             _ => Unhandled,
         })
     }
@@ -264,11 +275,19 @@ impl Behavior for Child {
     fn effect(&mut self, effect: &'static str, context: &mut Trace) -> Result<(), Fault> {
         record(context, effect);
 
+        if self.fail_again && effect == "child.again" {
+            return Err(Fault);
+        }
+
         Ok(())
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Trace) -> Result<Target<Self>, Fault> {
-        match choice {}
+    fn choice(&mut self, _choice: Again, context: &mut Trace) -> Result<Target<Self>, Fault> {
+        record(context, "child.choice");
+
+        let next = State::Leaf(Some(Marker("drop.next")));
+
+        Ok(Target::state(next).with("child.again"))
     }
 
     fn recovery(&mut self, _error: &Fault, context: &mut Trace) -> Option<Target<Self>> {

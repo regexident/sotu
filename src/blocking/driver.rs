@@ -582,8 +582,10 @@ pub(crate) fn initialize<M: Behavior>(
 /// [`exit_below`] says, or `None`. No function of the machine receives it. The
 /// segment that enters the next leaf drops it before the entry behavior of that
 /// leaf. A segment that reaches an exit point does not change it. If a function
-/// fails or the segment reaches terminate, a kept submachine state drops before
-/// the function returns, so that the record of its submachine stays.
+/// fails, the kept leaf drops before the function returns. If the segment
+/// reaches terminate, a kept submachine state drops before the function
+/// returns. Neither drop discards a submachine, so the record of the submachine
+/// stays.
 ///
 /// A submachine state enters its child, as [`enter_submachine`] does. If the
 /// child leaves through an exit point during this entry, the transition from the
@@ -601,15 +603,13 @@ pub(crate) fn enter_segment<M: Behavior>(
     let direct_terminate = matches!(target.vertex(), Vertex::Terminate);
 
     loop {
-        let walked = walk_segment(machine, history, boundary, target, context);
+        let (position, end) = walk_segment(machine, leaf, history, boundary, target, context)?;
 
-        // The walk receives no leaf, so this is the one place that drops a kept
-        // submachine state for it.
-        if !direct_terminate && matches!(walked, Err(_) | Ok((_, WalkEnd::Terminate))) {
+        // The walk drops the kept leaf only if a function fails, so a kept
+        // submachine state drops here if the segment reaches terminate.
+        if !direct_terminate && matches!(end, WalkEnd::Terminate) {
             drop_kept_submachine::<M>(leaf);
         }
-
-        let (position, end) = walked?;
 
         // Only the entrance of a submachine state leaves the `match`, so that
         // the function has one call of `enter_submachine`, which keeps the code
@@ -668,10 +668,13 @@ pub(crate) fn enter_segment<M: Behavior>(
 /// are already exited. The segment then runs the effect and ends with
 /// [`WalkEnd::Exit`].
 ///
-/// The function receives no leaf, so it cannot enter the state at the end of the
-/// segment. [`enter_segment`] does this.
+/// The function does not enter the state at the end of the segment.
+/// [`enter_segment`] does this. The function changes `leaf` only if a function
+/// fails. It then drops the kept leaf at once, so that the leaf drops before the
+/// target that the segment did not enter.
 fn walk_segment<M: Behavior>(
     machine: &mut M,
+    leaf: &mut Option<M::State>,
     history: &mut M::History,
     mut boundary: Region<M>,
     mut target: Target<M>,
@@ -682,7 +685,7 @@ fn walk_segment<M: Behavior>(
         // uml[impl sm.core.transitive-vertices]
         if matches!(target.vertex(), Vertex::Exit(_)) {
             for composite in exit_path::<M>(boundary, None) {
-                machine.composite_exit(composite, context)?;
+                abandon_kept::<M, _, _>(machine.composite_exit(composite, context), leaf)?;
             }
         }
 
@@ -692,7 +695,14 @@ fn walk_segment<M: Behavior>(
         // uml[impl sm.trans.effect-before-composite-entry]
         // uml[impl sm.evt.effect-at-common-ancestor]
         if let Some(effect) = effect {
-            machine.effect(effect, context)?;
+            let applied = machine.effect(effect, context);
+
+            // A direct transition to terminate exits no state, so its leaf is
+            // active.
+            match vertex {
+                Vertex::Terminate => applied?,
+                _ => abandon_kept::<M, _, _>(applied, leaf)?,
+            }
         }
 
         match vertex {
@@ -701,8 +711,11 @@ fn walk_segment<M: Behavior>(
             }
             Vertex::State(state) => return Ok((boundary, WalkEnd::State(state))),
             Vertex::Composite(composite) => {
-                enter_path(machine, boundary, composite.parent(), context)?;
-                machine.composite_entry(composite, context)?;
+                abandon_kept::<M, _, _>(
+                    enter_path(machine, boundary, composite.parent(), context),
+                    leaf,
+                )?;
+                abandon_kept::<M, _, _>(machine.composite_entry(composite, context), leaf)?;
 
                 // uml[impl sm.entry.composite-default-entry]
                 // uml[impl sm.core.region-default-activation]
@@ -718,7 +731,10 @@ fn walk_segment<M: Behavior>(
             // boundary, so the composite state stays active and runs neither
             // its exit nor its entry behavior.
             Vertex::History(composite) => {
-                enter_path(machine, boundary, Some(composite), context)?;
+                abandon_kept::<M, _, _>(
+                    enter_path(machine, boundary, Some(composite), context),
+                    leaf,
+                )?;
 
                 boundary = Some(composite);
 
@@ -742,14 +758,14 @@ fn walk_segment<M: Behavior>(
             Vertex::Choice(choice) => {
                 let position = M::choice_parent(&choice);
 
-                enter_path(machine, boundary, position, context)?;
+                abandon_kept::<M, _, _>(enter_path(machine, boundary, position, context), leaf)?;
 
-                target = machine.choice(choice, context)?;
+                target = abandon_kept::<M, _, _>(machine.choice(choice, context), leaf)?;
 
                 boundary = choice_boundary::<M>(position, &target);
 
                 for composite in exit_path::<M>(position, boundary) {
-                    machine.composite_exit(composite, context)?;
+                    abandon_kept::<M, _, _>(machine.composite_exit(composite, context), leaf)?;
                 }
 
                 continue;
