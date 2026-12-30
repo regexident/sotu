@@ -1,0 +1,16 @@
+[package]
+name = "door"
+description = "A machine that the tests of sotu use from another crate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The default features of "sotu" stay off. This crate is a development
+# dependency of "sotu", and a feature that it enables is also on in each test
+# build of "sotu". The test with `--no-default-features` then loses its purpose.
+# For this reason the macros come from their own crate.
+sotu = { path = "../..", default-features = false }
+sotu-macros = { path = "../../macros" }
