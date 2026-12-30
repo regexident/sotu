@@ -27,8 +27,11 @@
 //! This holds for logic errors too. A chain of choices that never ends is a
 //! logic error in both engines, also if the chain goes through a history
 //! target. The section "History" of [`blocking`](crate::blocking) describes
-//! this case. In this engine, the future of the step then never completes. If
-//! no function of the chain suspends, a call of `poll` never returns.
+//! this case. A deep history continuation that enters a child again without an
+//! end is also a logic error, as the section "Submachine states" of
+//! [`blocking`](crate::blocking) says. In this engine, the future of such a
+//! step never completes. If no function that the step calls suspends, a call of
+//! `poll` never returns.
 //!
 //! # Steps that take time
 //!

@@ -376,6 +376,15 @@
 //! no submachine state does not implement this function. A debug build asserts
 //! if such a machine has a target of this kind. A release build ends the
 //! machine.
+//!
+//! The continuation of a submachine state can map an exit point of the child to
+//! a deep history that restores this submachine state. The child then enters at
+//! its record. If the completion transition of this leaf goes to the same exit
+//! point each time, the step repeats these actions without an end. This is a
+//! logic error, although no choice takes part. The engine cannot assert it,
+//! because the completion function can give a different answer after a behavior
+//! changed the data that it reads. Neither a debug build nor a release build
+//! returns from the step.
 
 mod behavior;
 pub(crate) mod driver;
