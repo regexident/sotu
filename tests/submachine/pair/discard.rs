@@ -68,8 +68,9 @@ fn a_child_that_fails_without_recovery_leaves_no_state_and_drops_innermost_first
 
     assert_eq!(failed.error, Fault);
     assert!(failed.recovered);
-    // The leaf that the child did not enter drops first, and then the chain.
-    // The recovery of the root runs no exit behavior of a dock.
+    // The leaf that the child did not enter drops first, and then the chain,
+    // all before the recovery function of the root. The recovery runs no exit
+    // behavior of a dock.
     assert_eq!(
         trace,
         [
@@ -78,8 +79,8 @@ fn a_child_that_fails_without_recovery_leaves_no_state_and_drops_innermost_first
             "drop.next",
             "drop.leaf",
             "drop.middle",
-            "parent.recovery",
             "drop.top",
+            "parent.recovery",
             "idle.entry",
         ]
     );

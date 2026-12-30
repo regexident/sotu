@@ -169,10 +169,11 @@
 //! overrides it returns a target.
 //!
 //! If an exit behavior, the effect function, a choice function or an entry
-//! behavior fails, the engine calls [`Behavior::recovery`] with a reference to
-//! the error. If the function returns a target, the engine drops the rest of
-//! the configuration and runs no exit behavior. It then runs a transition from
-//! the top region to the target: the effect of the target, the entry behaviors
+//! behavior fails, the engine drops the rest of the configuration, innermost
+//! first, and runs no exit behavior. It then calls [`Behavior::recovery`] with
+//! a reference to the error, so the function finds no state of the failed
+//! configuration. If the function returns a target, the engine runs a
+//! transition from the top region to the target: the effect of the target, the entry behaviors
 //! from the outermost composite state inwards, and the completion events. The
 //! machine is then active, and [`StateMachine::handle`] returns
 //! [`Failure::Execution`] with the error that the failing behavior returned

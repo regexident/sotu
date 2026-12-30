@@ -225,12 +225,14 @@ pub trait Behavior: Machine {
     /// function if a handler or a completion function failed, because the
     /// configuration of the machine is valid in these cases.
     ///
-    /// If the function returns a target, the engine drops what is left of the
-    /// configuration and runs no exit behavior. It then runs a transition from
-    /// the top region to the target: the effect of the target, the entry
-    /// behaviors from the outermost composite state inwards, and the completion
-    /// events. The machine is then active, and the caller still receives
-    /// `error`. A function of the machine that fails during this transition
+    /// Before the engine calls this function, it drops the configuration that
+    /// is left. It drops innermost first and runs no exit behavior, also if the
+    /// function then returns `None`.
+    ///
+    /// If the function returns a target, the engine runs a transition from the
+    /// top region to the target: the effect of the target, the entry behaviors
+    /// from the outermost composite state inwards, and the completion events.
+    /// The machine is then active, and the caller still receives `error`. A function of the machine that fails during this transition
     /// poisons the machine. A completion function that fails during this
     /// transition does not poison it. A target of [`Target::terminate`] or
     /// [`Target::exit`] ends the machine.

@@ -98,8 +98,8 @@ impl Run<'_> {
 
     /// Handles the failure of a behavior during a transition.
     ///
-    /// With a recovery function, the machine calls it, drops the whole
-    /// configuration and runs a segment from the top region to its target. A
+    /// With a recovery function, the machine drops the whole configuration,
+    /// calls the function and runs a segment from the top region to its target. A
     /// failure in that segment, or a machine without the function, poisons the
     /// machine.
     ///
@@ -120,8 +120,8 @@ impl Run<'_> {
             };
         };
 
-        self.trace.push(Call::recovery());
         self.abandon();
+        self.trace.push(Call::recovery());
         self.recovering = true;
 
         let reached = self.segment(0, &target);

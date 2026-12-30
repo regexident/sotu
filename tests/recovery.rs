@@ -124,7 +124,7 @@ fn name(machine: &StateMachine<Pump>) -> &'static str {
     }
 }
 
-// sotu[verify error.recovery]
+// sotu[verify error.recovery+1]
 #[test]
 fn failing_entry_behavior_sends_the_machine_to_the_recovery_target_and_reports_the_error() {
     let mut machine = pump();
