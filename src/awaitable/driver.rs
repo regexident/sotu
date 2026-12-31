@@ -326,6 +326,7 @@ pub(crate) async fn complete<M: Behavior>(
     }
 }
 
+// sotu[impl error.extension]
 // sotu[impl error.recovery+1]
 /// Deals with the failure `error` of a behavior during a transition.
 ///

@@ -76,6 +76,7 @@ fn run_failing_transition<S: Scenario>(
 
 // MARK: Failure of a behavior during a transition
 
+// sotu[verify error.extension]
 // sotu[verify error.recovery+1]
 #[test]
 fn failing_leaf_entry_leads_to_the_recovery_target_without_an_exit_of_the_composite_state() {

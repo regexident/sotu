@@ -117,6 +117,12 @@ Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316 (run-to-completion).
 sotu[lifecycle.end]
 A run ends when the top region completes, at an exit point of the root machine, at the terminate pseudostate, when a failure poisons the machine, when an awaitable step does not finish, and when `reset` starts the next run. At its end the machine drops its leaf, innermost first, and then every record of the machine and of its submachines.
 
+### Failure semantics
+
+sotu[error.extension]
+UML 2.5.1 specifies no failure semantics. It defines run to completion in the absence of exceptions and of asynchronous destruction (`sm.evt.run-to-completion`), and it does not say what a state machine does when a behavior fails or when a step does not finish. The failures of a machine, the recovery from them and a step that does not finish are an extension of UML. The requirements of this file define the extension. The extension does not change a run in which every behavior succeeds and every step finishes.
+Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316 (run-to-completion holds "in the absence of exceptions or asynchronous destruction").
+
 ### Error type of a machine
 
 sotu[error.type]
