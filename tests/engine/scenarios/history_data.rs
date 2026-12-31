@@ -51,7 +51,7 @@ fn counter_value(machine: &StateMachine<Ledger>) -> Option<u32> {
     }
 }
 
-// sotu[verify state.data+1]
+// sotu[verify state.data+2]
 #[test]
 fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_sees_it() {
     let (mut machine, log) = idle(0);
@@ -77,7 +77,7 @@ fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_see
     assert_eq!(counter_value(&machine), Some(7));
 }
 
-// sotu[verify state.data+1]
+// sotu[verify state.data+2]
 // sotu[verify history.record+4]
 #[test]
 fn the_record_holds_the_data_as_the_exit_behavior_left_it() {
@@ -125,16 +125,16 @@ fn a_change_of_restored_data_reaches_the_record_only_at_the_next_exit() {
     assert_eq!(counter_value(&machine), Some(6));
 }
 
-// sotu[verify state.data+1]
+// sotu[verify state.data+2]
 #[test]
-fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_entry_of_the_next_leaf() {
+fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_choice_function() {
     let (mut machine, log) = idle(0);
     transition(&mut machine, Input::Start(5));
     machine.again = Some(6);
     log.borrow_mut().clear();
 
-    // The choice can end the transition at a vertex that keeps the leaf, so
-    // the leaf keeps its data until the transition enters its next leaf.
+    // The machine has no exit point, so no vertex that the choice can pick
+    // keeps the leaf.
     transition(&mut machine, Input::Through);
 
     assert_eq!(
@@ -142,15 +142,15 @@ fn the_data_of_a_leaf_that_goes_to_a_choice_drops_before_the_entry_of_the_next_l
         vec![
             Record::Event(5),
             Record::Exit(5),
-            Record::Choice,
             Record::Dropped(5),
+            Record::Choice,
             Record::Entry(6),
         ]
     );
     assert_eq!(counter_value(&machine), Some(6));
 }
 
-// sotu[verify state.data+1]
+// sotu[verify state.data+2]
 #[test]
 fn the_data_of_a_leaf_that_goes_to_a_choice_drops_at_the_end_of_a_transition_that_terminates() {
     let (mut machine, log) = idle(0);
@@ -160,8 +160,8 @@ fn the_data_of_a_leaf_that_goes_to_a_choice_drops_at_the_end_of_a_transition_tha
     machine.ends = true;
     log.borrow_mut().clear();
 
-    // A choice that ends the machine gives no next leaf, so the data lives
-    // until the transition ends. The record drops after it.
+    // The data drops at the same place if the choice ends the machine. The
+    // record drops at the end of the run.
 
     let response = machine.handle(Input::Through, &mut ());
 
@@ -173,14 +173,14 @@ fn the_data_of_a_leaf_that_goes_to_a_choice_drops_at_the_end_of_a_transition_tha
             Record::Exit(6),
             // The record of this step replaces the record of the step before.
             Record::Dropped(5),
-            Record::Choice,
             Record::Dropped(6),
+            Record::Choice,
             Record::Dropped(6),
         ]
     );
 }
 
-// sotu[verify state.data+1]
+// sotu[verify state.data+2]
 #[test]
 fn history_restores_the_data_of_a_leaf_that_a_choice_followed() {
     let (mut machine, log) = idle(0);
@@ -194,8 +194,8 @@ fn history_restores_the_data_of_a_leaf_that_a_choice_followed() {
         vec![
             Record::Event(5),
             Record::Exit(5),
-            Record::Choice,
             Record::Dropped(5),
+            Record::Choice,
         ]
     );
     log.borrow_mut().clear();
@@ -207,7 +207,7 @@ fn history_restores_the_data_of_a_leaf_that_a_choice_followed() {
     assert_eq!(counter_value(&machine), Some(5));
 }
 
-// sotu[verify state.data+1]
+// sotu[verify state.data+2]
 // sotu[verify lifecycle.end]
 #[test]
 fn reset_and_the_end_of_a_run_drop_the_data_of_the_record() {
@@ -226,9 +226,9 @@ fn reset_and_the_end_of_a_run_drop_the_data_of_the_record() {
     assert_eq!(*log.borrow(), vec![]);
     assert!(matches!(machine.state(), Some(Phase::Resting)));
 
-    // The choice ends the machine, which drops the leaf that the transition
-    // keeps and then the record. Both have the data that the exit behavior
-    // left.
+    // The leaf drops after its exit behavior, and the choice then ends the
+    // machine, which drops the record. Both have the data that the exit
+    // behavior left.
     let (mut machine, log) = idle(10);
     transition(&mut machine, Input::Start(5));
     machine.ends = true;
@@ -242,8 +242,8 @@ fn reset_and_the_end_of_a_run_drop_the_data_of_the_record() {
         vec![
             Record::Event(5),
             Record::Exit(5),
-            Record::Choice,
             Record::Dropped(15),
+            Record::Choice,
             Record::Dropped(15),
         ]
     );

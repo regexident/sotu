@@ -23,7 +23,7 @@ use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
 // sotu[impl history.record+4]
-// sotu[impl state.data+1]
+// sotu[impl state.data+2]
 /// Records `leaf` in the slot of each composite state with history that a step
 /// records.
 ///
@@ -88,7 +88,7 @@ pub(crate) fn record_step<M: Machine>(
 }
 
 // sotu[impl history.record+4]
-// sotu[impl state.data+1]
+// sotu[impl state.data+2]
 /// Records `leaf` in the slot of each composite state with history that
 /// contains it, for a step that exits every state of the machine.
 ///
@@ -102,13 +102,13 @@ pub(crate) fn record_exit<M: Machine>(history: &mut M::History, leaf: &M::State)
     }
 }
 
-// sotu[impl state.data+1]
+// sotu[impl state.data+2]
 /// Returns `true` if a transition to `target` that exits `leaf` keeps the leaf
-/// until the transition ends.
+/// until the next leaf or the end of the transition.
 ///
-/// It does so if the entry that follows `target` can end at an exit point,
-/// which needs the leaf as the record. [`record_step`] says when an entry can
-/// do this.
+/// It does so if the machine has exit points and the entry that follows
+/// `target` can end at one, because an exit point needs the leaf as the record.
+/// [`record_step`] says when an entry can do this.
 pub(crate) fn keeps_leaf<M: Machine>(
     target: &Vertex<M>,
     leaf: &M::State,
@@ -118,11 +118,11 @@ pub(crate) fn keeps_leaf<M: Machine>(
     may_keep_leaf::<M>() && can_end_at_exit_point::<M>(target, leaf, history)
 }
 
-/// Returns `true` if the machine has exit points or choices. No transition of
-/// another machine keeps a leaf.
+/// Returns `true` if the machine has exit points. No transition of another
+/// machine keeps a leaf.
 pub(crate) const fn may_keep_leaf<M: Machine>() -> bool {
     // The option of an uninhabited type has no size.
-    size_of::<Option<M::ExitPoint>>() != 0 || size_of::<Option<M::Choice>>() != 0
+    size_of::<Option<M::ExitPoint>>() != 0
 }
 
 /// What the entry that follows a vertex does next.
@@ -240,7 +240,7 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 // uml[impl sm.entry.deep-history-entry]
 // sotu[impl am.default-history]
 // sotu[impl history.record+4]
-// sotu[impl state.data+1]
+// sotu[impl state.data+2]
 /// Returns the target of the segment that restores the history of `composite`
 /// from its record in `history`.
 ///

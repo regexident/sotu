@@ -203,7 +203,7 @@ fn a_continuation_that_maps_to_terminate_after_a_choice_of_the_child_exits_no_co
 }
 
 #[test]
-fn a_choice_of_the_parent_that_terminates_drops_the_record_of_the_exited_child_first() {
+fn a_choice_of_the_parent_that_terminates_drops_the_records_of_its_fields_in_order() {
     // `Alpha` keeps a record with other data than the leaf of `Beta`.
     let steps = steps(&[
         send(GO_ALPHA, 0),
@@ -214,8 +214,8 @@ fn a_choice_of_the_parent_that_terminates_drops_the_record_of_the_exited_child_f
         send(G_BAIL, GUARD_D),
     ]);
 
-    // The transition keeps `Beta` until it ends, so the record of its child
-    // drops before the record of the field of `Alpha`.
+    // The parent has no exit point, so it does not keep `Beta`. The end of the
+    // run drops the record of the field of `Alpha` before the one of `Beta`.
     assert_eq!(steps[5].result, Ok(Response::Terminated));
     assert_eq!(
         steps[5].trace,
@@ -228,8 +228,8 @@ fn a_choice_of_the_parent_that_terminates_drops_the_record_of_the_exited_child_f
             Call::exit("Beta"),
             Call::choice("BetaFailed"),
             Call::effect("Continued"),
-            Call::dropped("Leaf", 3),
             Call::dropped("Leaf", GUARD_B),
+            Call::dropped("Leaf", 3),
         ]
     );
 }

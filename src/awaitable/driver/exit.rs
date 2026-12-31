@@ -125,7 +125,7 @@ pub(crate) async fn exit_all<M: Behavior>(
 // uml[impl sm.entry.composite-exit-order]
 // uml[impl sm.meta.final-state-no-exit-behavior]
 // uml[impl sm.entry.left-after-exit-behavior]
-// sotu[impl state.data+1]
+// sotu[impl state.data+2]
 /// Runs the exit behavior of the active leaf. The function removes the leaf
 /// only if the behavior fails.
 ///

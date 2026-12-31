@@ -199,7 +199,7 @@ fn a_resumed_parent_whose_field_has_no_configuration_gives_the_event_to_its_own_
 }
 
 // sotu[verify submachine.record+1]
-// sotu[verify state.data+1]
+// sotu[verify state.data+2]
 #[test]
 fn a_second_exit_of_a_child_keeps_its_record() {
     let mut parent = Parent::<Child>::default();

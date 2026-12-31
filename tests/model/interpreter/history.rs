@@ -75,17 +75,12 @@ impl Run<'_> {
     /// Returns `true` if the machine keeps the leaf that a transition to
     /// `target` exits until the transition ends.
     ///
-    /// It does so if the entry that follows the target can end at an exit
-    /// point. A machine without exit points and without choices keeps no leaf.
+    /// It does so if the machine has exit points and the entry that follows the
+    /// target can end at one.
     pub(super) fn keeps_leaf(&self, target: &Target) -> bool {
-        let has_choice = self
-            .description
-            .vertices
-            .iter()
-            .any(|vertex| vertex.kind == VertexKind::Choice);
         let has_exit_point = self.description.exit_points().next().is_some();
 
-        (has_choice || has_exit_point) && self.can_end_at_exit_point(target, &self.active)
+        has_exit_point && self.can_end_at_exit_point(target, &self.active)
     }
 
     /// Returns `true` if the entry that follows `target` can end at an exit

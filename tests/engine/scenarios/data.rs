@@ -45,7 +45,7 @@ fn counter_value(machine: &StateMachine<Tally>) -> Option<u32> {
 
 // MARK: Visibility of the data
 
-// sotu[verify state.data+1]
+// sotu[verify state.data+2]
 // uml[verify sm.entry.membership-before-behaviors]
 #[test]
 fn data_of_the_target_is_visible_to_the_entry_behavior_and_the_completion_function() {
@@ -63,7 +63,7 @@ fn data_of_the_target_is_visible_to_the_entry_behavior_and_the_completion_functi
 
 // MARK: Drop of the data
 
-// sotu[verify state.data+1]
+// sotu[verify state.data+2]
 // uml[verify sm.entry.left-after-exit-behavior]
 #[test]
 fn data_is_dropped_after_the_exit_behavior_and_before_the_effect() {
