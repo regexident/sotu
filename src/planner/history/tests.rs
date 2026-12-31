@@ -121,6 +121,17 @@ impl HistoryStore<Tree> for Slots {
         self.0.push((composite, state.clone()));
     }
 
+    fn get(&self, composite: TreeComposite) -> Option<&TreeState> {
+        self.0
+            .iter()
+            .find(|(recorded, _)| *recorded == composite)
+            .map(|(_, state)| state)
+    }
+
+    fn copy(&self, composite: TreeComposite) -> Option<TreeState> {
+        self.get(composite).cloned()
+    }
+
     fn take(&mut self, composite: TreeComposite) -> Option<TreeState> {
         let position = self
             .0

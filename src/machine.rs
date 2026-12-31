@@ -209,6 +209,14 @@ pub trait HistoryStore<M: Machine>: Default {
     /// A store with no slot for `composite` ignores the call.
     fn record(&mut self, composite: M::CompositeState, state: &M::State);
 
+    /// Returns the leaf that the store recorded for `composite`, or `None` if
+    /// the store holds none.
+    fn get(&self, composite: M::CompositeState) -> Option<&M::State>;
+
+    /// Returns a copy of the leaf that the store recorded for `composite`, or
+    /// `None` if the store holds none. The record stays in the store.
+    fn copy(&self, composite: M::CompositeState) -> Option<M::State>;
+
     /// Removes and returns the leaf that the store recorded for `composite`,
     /// or `None` if the store holds none.
     fn take(&mut self, composite: M::CompositeState) -> Option<M::State>;
@@ -216,6 +224,14 @@ pub trait HistoryStore<M: Machine>: Default {
 
 impl<M: Machine> HistoryStore<M> for () {
     fn record(&mut self, _composite: M::CompositeState, _state: &M::State) {}
+
+    fn get(&self, _composite: M::CompositeState) -> Option<&M::State> {
+        None
+    }
+
+    fn copy(&self, _composite: M::CompositeState) -> Option<M::State> {
+        None
+    }
 
     fn take(&mut self, _composite: M::CompositeState) -> Option<M::State> {
         None

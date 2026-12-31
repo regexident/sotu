@@ -189,10 +189,11 @@ pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
 /// composite state declares history.
 ///
 /// The method `record` stores a copy of the state in the slot of the composite
-/// state, together with the data of the state. The method `take` removes the
-/// copy from the slot and returns it. A composite state without history has no
-/// slot, so that `record` ignores it and `take` answers `None`. The arm `_` for
-/// these states is left out if every composite state has a slot, because the
+/// state, together with the data of the state. The method `get` returns a
+/// reference to this copy, and the method `copy` returns a second copy of it.
+/// The method `take` removes the copy from the slot and returns it. A composite
+/// state without history has no slot, so that `record` ignores it and the other
+/// methods answer `None`. The arm `_` for these states is left out if every composite state has a slot, because the
 /// compiler warns about an arm that no value reaches.
 pub(super) fn history_store(model: &Model) -> Option<TokenStream> {
     if !declares_history(model) {
@@ -212,6 +213,12 @@ pub(super) fn history_store(model: &Model) -> Option<TokenStream> {
             }
         }
     });
+    let gets = slots.iter().map(|(variant, field)| {
+        quote!(CompositeState::#variant => ::core::option::Option::as_ref(&self.#field))
+    });
+    let copies = slots.iter().map(|(variant, field)| {
+        quote!(CompositeState::#variant => ::core::clone::Clone::clone(&self.#field))
+    });
     let takes = slots.iter().map(|(variant, field)| {
         quote!(CompositeState::#variant => ::core::option::Option::take(&mut self.#field))
     });
@@ -227,6 +234,20 @@ pub(super) fn history_store(model: &Model) -> Option<TokenStream> {
                 match composite {
                     #(#records)*
                     #ignore
+                }
+            }
+
+            fn get(&self, composite: CompositeState) -> ::core::option::Option<&#state> {
+                match composite {
+                    #(#gets,)*
+                    #absent
+                }
+            }
+
+            fn copy(&self, composite: CompositeState) -> ::core::option::Option<#state> {
+                match composite {
+                    #(#copies,)*
+                    #absent
                 }
             }
 

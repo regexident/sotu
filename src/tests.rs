@@ -148,6 +148,20 @@ impl HistoryStore<Washer> for WasherHistory {
         }
     }
 
+    fn get(&self, composite: WasherComposite) -> Option<&WasherState> {
+        match composite {
+            WasherComposite::Active => self.active.as_ref(),
+            WasherComposite::Cycle => None,
+        }
+    }
+
+    fn copy(&self, composite: WasherComposite) -> Option<WasherState> {
+        match composite {
+            WasherComposite::Active => self.active.clone(),
+            WasherComposite::Cycle => None,
+        }
+    }
+
     fn take(&mut self, composite: WasherComposite) -> Option<WasherState> {
         match composite {
             WasherComposite::Active => self.active.take(),
