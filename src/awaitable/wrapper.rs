@@ -8,15 +8,14 @@ use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 use crate::{Machine, Outcome};
 
 /// Holds the machine and the leaf of a step while a future runs the step, and
-/// resets each submachine field if the caller drops the future before the step
-/// ends.
+/// ends the run if the caller drops the future before the step ends.
 ///
-/// The leaf of the step drops with the guard, which leaves the machine
-/// poisoned. The configuration of a child lives in a field of the machine, so
-/// it needs this guard to drop at the same time. The reset drops the leaves of
-/// a chain of children innermost first, and it also empties the history of the
-/// child. A step that ends calls [`Unfinished::finish`], which gives the leaf
-/// back and keeps the configuration and the history.
+/// The leaf moves out of the machine, so the machine has no leaf and no
+/// termination while the step runs, which is the poisoned status. A step that
+/// ends calls [`Unfinished::finish`], which gives the leaf back. A future that
+/// drops the guard ends the run in the order of [`StateMachine::end`]. The
+/// driver future drops before the guard, so the values that a suspended call
+/// owns drop first.
 struct Unfinished<'a, M: Behavior> {
     wrapper: &'a mut StateMachine<M>,
     leaf: Option<M::State>,
@@ -29,8 +28,8 @@ impl<'a, M: Behavior> Unfinished<'a, M> {
         Self { wrapper, leaf }
     }
 
-    /// Ends the guard without a reset of the submachine fields, and gives the
-    /// leaf back to the machine.
+    /// Ends the guard without the end of the run, and gives the leaf back to
+    /// the machine.
     fn finish(mut self) {
         self.wrapper.leaf = self.leaf.take();
         core::mem::forget(self);
@@ -39,7 +38,8 @@ impl<'a, M: Behavior> Unfinished<'a, M> {
 
 impl<M: Behavior> Drop for Unfinished<'_, M> {
     fn drop(&mut self) {
-        self.wrapper.machine.reset_submachines();
+        self.wrapper.leaf = self.leaf.take();
+        self.wrapper.end();
     }
 }
 
@@ -94,9 +94,8 @@ pub struct StateMachine<M: Behavior> {
     machine: M,
     leaf: Option<M::State>,
 
-    /// The leaves that the steps recorded for composite states. Reset and a
-    /// new machine start with an empty store. A dropped step keeps the records
-    /// that it made before the drop, because the store stays in the wrapper.
+    /// The leaves that the steps recorded for composite states. The store is
+    /// empty before the first step of a run and after the end of a run.
     history: M::History,
 
     /// The way in which the machine ended. The machine has no leaf if this is
@@ -354,6 +353,11 @@ impl<M: Behavior> StateMachine<M> {
     /// configuration afterwards, and [`termination`](StateMachine::termination)
     /// returns how it ended.
     ///
+    /// Each end of the machine, also a poisoned machine, ends the run. The
+    /// machine then drops its leaf, innermost first, and then every record of
+    /// the machine and of its submachines. No submachine field has a leaf, a
+    /// record or a history afterwards.
+    ///
     /// A transition to an exit point exits every active state, innermost first,
     /// and then runs the effect. The machine ends with
     /// [`Termination::Exited`] and the call returns [`Response::Terminated`].
@@ -486,7 +490,7 @@ impl<M: Behavior> StateMachine<M> {
 
         // sotu[impl lifecycle.poison]
         // The guard owns the leaf while the step runs. If the caller drops the
-        // future before the step ends, the leaf drops with the guard, and the machine
+        // future before the step ends, the guard ends the run, and the machine
         // has no leaf and no termination, which is the poisoned status. A step
         // that ends gives the leaf back, so this status exists only for a step
         // that did not finish. The leaf moves out inside the future, so a
@@ -545,26 +549,27 @@ impl<M: Behavior> StateMachine<M> {
     /// Returns `true` if the machine has no configuration and did not end.
     ///
     /// A machine has no configuration after a failed step that the machine
-    /// did not recover from, after a step whose future the caller dropped
-    /// before the step was complete. A terminated machine is not poisoned.
+    /// did not recover from, and after a step whose future the caller dropped
+    /// before the step was complete. A poisoned machine holds no record. A
+    /// terminated machine is not poisoned.
     pub fn is_poisoned(&self) -> bool {
         self.leaf.is_none() && self.termination.is_none()
     }
 
-    // sotu[impl lifecycle.reset]
+    // sotu[impl lifecycle.reset+1]
     /// Puts the machine back to work and runs its initial transition again.
     ///
     /// This function works in each status of the machine: active, terminated
-    /// and poisoned. It drops the configuration and the termination, and it
-    /// runs no exit behavior. If the active leaf is a submachine state, the
-    /// machine first drops the active chain of its children, so the data of
-    /// the leaves drops innermost first. Then it runs the initial transition in
-    /// the same way as [`Uninitialized::try_init`], including the completion
-    /// events that the transition causes. The machine has no history
-    /// afterwards. It calls [`Machine::reset_submachines`] before the initial
-    /// transition, so that each submachine field has no configuration and no
-    /// history either. The data of the machine stays as the earlier behaviors
-    /// left it.
+    /// and poisoned. It first ends the current run, if there is one, without an
+    /// exit behavior. The leaf drops, and if it is a submachine state, the
+    /// active chain of its children drops before it, innermost first. The
+    /// history of the machine drops next, and then
+    /// [`Machine::reset_submachines`] drops the leaf or record and the history
+    /// of each submachine field. The termination goes too. Then the function
+    /// runs the initial transition in the same way as
+    /// [`Uninitialized::try_init`], including the completion events that the
+    /// transition causes. The data of the machine stays as the earlier
+    /// behaviors left it.
     ///
     /// If the initial transition ends at a final state in the top region, at
     /// an exit point or at the terminate pseudostate, the machine is
@@ -601,17 +606,11 @@ impl<M: Behavior> StateMachine<M> {
 
     /// Runs the initial transition and the completion events that it causes.
     ///
-    /// The function first drops the configuration and the termination of the
-    /// machine, and it empties the history. It runs no exit behavior for the
-    /// configuration. If the leaf is a submachine state, the function drops the
-    /// active chain of the children first, so the data of the leaves drops
-    /// innermost first. It then resets each submachine field with
-    /// [`Machine::reset_submachines`], so that no child keeps a configuration
-    /// or a history from an earlier run.
+    /// The function first ends the current run with [`end`](Self::end), if
+    /// there is one, so that no leaf, no record and no child stays from an
+    /// earlier run. It also removes the termination of the machine.
     async fn start(&mut self, context: &mut M::Context<'_, '_>) -> Result<(), Failed<M::Error>> {
-        discard_leaf(&mut self.machine, &mut self.leaf);
-        self.history = M::History::default();
-        self.machine.reset_submachines();
+        self.end();
         self.termination = None;
 
         // sotu[impl lifecycle.poison]
@@ -704,10 +703,14 @@ impl<M: Behavior> StateMachine<M> {
                 error,
                 recovered: true,
             },
-            Recovery::Poisoned(error) => Failed {
-                error,
-                recovered: false,
-            },
+            Recovery::Poisoned(error) => {
+                self.end();
+
+                Failed {
+                    error,
+                    recovered: false,
+                }
+            }
             // The machine is not active, so `recovered` is `false`.
             Recovery::Ended(error, conclusion) => {
                 if let Some(termination) = conclusion.into_termination() {
@@ -723,27 +726,32 @@ impl<M: Behavior> StateMachine<M> {
     }
 
     /// Ends the machine with `termination`. The machine has no configuration
-    /// afterwards. The function discards the child of an active
-    /// leaf that is a submachine state, because the machine ends without the
-    /// exit behaviors.
+    /// and no records afterwards, because [`end`](Self::end) ends the run.
     fn terminate(&mut self, termination: Termination<M>) {
-        // sotu[impl submachine.record]
-        // A transition to an exit point exited each state, so the leaf in the
-        // slot is not active. The field of a submachine state holds a record,
-        // which stays.
-        if matches!(termination, Termination::Exited(_)) {
-            self.leaf = None;
-        }
-
-        discard_leaf(&mut self.machine, &mut self.leaf);
+        self.end();
         self.termination = Some(termination);
     }
 
-    /// Returns the data of the machine and drops the engine state.
+    // sotu[impl lifecycle.end]
+    // sotu[impl submachine.record+1]
+    /// Ends the run of the machine without a behavior.
+    ///
+    /// The leaf drops first, whether it is active or a transition keeps it. If
+    /// it is a submachine state, the leaf or the record of its child drops
+    /// before it. The history of the machine drops next, and then each
+    /// submachine field drops its leaf or record and its history.
+    fn end(&mut self) {
+        discard_leaf(&mut self.machine, &mut self.leaf);
+        self.history = M::History::default();
+        self.machine.reset_submachines();
+    }
+
+    /// Returns the data of the machine and drops the leaf and the history.
     ///
     /// This function works in each status of the machine. It runs no
     /// behavior, so it leaves a poisoned or terminated machine without a
-    /// reset.
+    /// reset. The data holds the submachine fields as they are. After the end
+    /// of a run they hold no leaf, no record and no history.
     pub fn into_inner(self) -> M {
         self.machine
     }

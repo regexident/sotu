@@ -32,7 +32,7 @@ pub(super) struct Store {
 
     /// For each composite state with history, the active states from the
     /// outermost down to the leaf at the time of its last exit. A restoration
-    /// removes the entry, and `reset` and `start_at` remove all of them.
+    /// removes the entry. The end of a run and `start_at` remove all of them.
     pub(super) history: BTreeMap<Name, Vec<Active>>,
 
     /// The store of the child of each submachine state, by the name of the

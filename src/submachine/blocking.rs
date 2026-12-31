@@ -324,7 +324,7 @@ where
     enter_child::<B, P>(parent, state, Start::Initial(entry_point), context)
 }
 
-// sotu[impl submachine.record]
+// sotu[impl submachine.record+1]
 // uml[impl sm.entry.deep-history-entry]
 /// Restores the child of a submachine state from its record.
 ///

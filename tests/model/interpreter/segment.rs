@@ -333,7 +333,20 @@ impl Run<'_> {
         }
     }
 
-    /// Ends the machine. The configuration goes away.
+    /// Drops the whole configuration without exit behaviors. A root machine
+    /// then also drops its history and every record of its submachine fields,
+    /// because its run is over. A child has no run of its own, so its history
+    /// stays.
+    pub(super) fn release(&mut self) {
+        self.abandon();
+
+        if self.role == Role::Root {
+            self.history.clear();
+            self.reset_fields();
+        }
+    }
+
+    /// Ends the machine. The configuration and the records go away.
     pub(super) fn end(&mut self, termination: Termination) -> Reached {
         // The record of the child of a kept submachine state drops first, as
         // the child of an active one does.
@@ -343,7 +356,7 @@ impl Run<'_> {
             self.discard_child(held.name);
         }
 
-        self.abandon();
+        self.release();
         self.ended = Some(termination);
 
         Reached::Ended

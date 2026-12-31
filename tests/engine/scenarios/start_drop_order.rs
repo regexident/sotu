@@ -1,6 +1,6 @@
 //! Tests of the order in which the wrapper drops the active chain of a machine
-//! when it starts the machine again, and of what stays of the chain when the
-//! machine leaves through an exit point.
+//! when it starts the machine again, and when the machine leaves through an exit
+//! point.
 //!
 //! The machine of these tests is the `Level` of [`crate::machine::chain`]. A
 //! leaf of a level holds a probe that writes its name to a log when it drops,
@@ -14,9 +14,9 @@ use sotu::{Response, Termination};
 use super::Uninitialized;
 use crate::machine::chain::{ChainExit, Leaf, Level, Log, Probe, nested};
 
-// sotu[verify submachine.record]
+// sotu[verify lifecycle.end]
 #[test]
-fn an_exit_point_of_the_root_in_a_submachine_state_keeps_the_record_of_its_field() {
+fn an_exit_point_of_the_root_in_a_submachine_state_drops_the_record_of_its_field_first() {
     let log = Log::default();
     let level = Level {
         leaves: true,
@@ -31,13 +31,9 @@ fn an_exit_point_of_the_root_in_a_submachine_state_keeps_the_record_of_its_field
         machine.termination(),
         Some(Termination::Exited(ChainExit::Out))
     ));
-    // The record of the child holds its probe, so only the leaf of the root
-    // drops.
-    assert_eq!(*log.borrow(), ["root"]);
-
-    machine.reset(&mut ());
-
-    assert_eq!(*log.borrow(), ["root", "child"]);
+    // The submachine state is the leaf of the root, so the record of its child
+    // drops before it.
+    assert_eq!(*log.borrow(), ["child", "root"]);
 }
 
 #[test]

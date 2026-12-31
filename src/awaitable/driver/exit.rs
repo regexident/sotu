@@ -35,7 +35,7 @@ pub(super) async fn exit_for_continuation<M: Behavior>(
 }
 
 // uml[impl sm.trans.external-group-transition]
-// sotu[impl history.record+1]
+// sotu[impl history.record+2]
 /// Exits the active leaf and then the composite states below `boundary`,
 /// innermost first.
 ///

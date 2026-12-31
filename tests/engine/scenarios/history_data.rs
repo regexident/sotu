@@ -78,7 +78,7 @@ fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_see
 }
 
 // sotu[verify state.data+1]
-// sotu[verify history.record+1]
+// sotu[verify history.record+2]
 #[test]
 fn the_record_holds_the_data_as_it_was_before_the_exit_behavior() {
     // The exit behavior adds 10 to the data, so the record shows whether the
@@ -130,7 +130,7 @@ fn the_data_of_a_leaf_that_goes_to_a_choice_drops_at_the_end_of_a_transition_tha
     log.borrow_mut().clear();
 
     // A choice that ends the machine gives no next leaf, so the data lives
-    // until the transition ends.
+    // until the transition ends. The record drops after it.
 
     let response = machine.handle(Input::Through, &mut ());
 
@@ -143,6 +143,7 @@ fn the_data_of_a_leaf_that_goes_to_a_choice_drops_at_the_end_of_a_transition_tha
             Record::Dropped(5),
             Record::Exit(6),
             Record::Choice,
+            Record::Dropped(6),
             Record::Dropped(6),
         ]
     );
@@ -176,8 +177,9 @@ fn history_restores_the_data_of_a_leaf_that_a_choice_followed() {
 }
 
 // sotu[verify state.data+1]
+// sotu[verify lifecycle.end]
 #[test]
-fn reset_drops_the_data_of_the_record_and_the_next_history_target_enters_by_default() {
+fn reset_and_the_end_of_a_run_drop_the_data_of_the_record() {
     let (mut machine, log) = idle(0);
     transition(&mut machine, Input::Start(5));
     transition(&mut machine, Input::Stop);
@@ -192,4 +194,25 @@ fn reset_drops_the_data_of_the_record_and_the_next_history_target_enters_by_defa
 
     assert_eq!(*log.borrow(), vec![]);
     assert!(matches!(machine.state(), Some(Phase::Resting)));
+
+    // The choice ends the machine, which drops the leaf that the transition
+    // keeps and then the record. The exit behavior adds 10 to the leaf only.
+    let (mut machine, log) = idle(10);
+    transition(&mut machine, Input::Start(5));
+    machine.ends = true;
+    log.borrow_mut().clear();
+
+    let response = machine.handle(Input::Through, &mut ());
+
+    assert!(matches!(response, Ok(Response::Terminated)), "{response:?}");
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            Record::Event(5),
+            Record::Exit(5),
+            Record::Choice,
+            Record::Dropped(15),
+            Record::Dropped(5),
+        ]
+    );
 }

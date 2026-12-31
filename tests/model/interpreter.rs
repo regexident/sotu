@@ -220,9 +220,7 @@ impl Model {
 
         // The history is empty before the initial transition runs, so a
         // completion transition of that step records into an empty history.
-        run.abandon();
-        run.history.clear();
-        run.reset_fields();
+        run.release();
 
         let finish = run.start();
         let trace = mem::take(&mut run.trace);

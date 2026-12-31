@@ -444,7 +444,7 @@ fn try_init_with_failing_recovery_target_returns_the_poisoned_machine() {
 }
 
 // sotu[verify error.recovery+1]
-// sotu[verify lifecycle.reset]
+// sotu[verify lifecycle.reset+1]
 #[test]
 fn try_reset_with_failing_entry_applies_the_recovery_function_in_the_same_way() {
     let call = Call::StateEntry(State::Deep);

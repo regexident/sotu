@@ -170,6 +170,15 @@ fn a_continuation_that_maps_to_terminate_exits_the_child_and_the_submachine_stat
         "{:?}",
         steps[1]
     );
+    // The record of the child drops when the run ends.
+    assert!(
+        contains_run(
+            &steps[1].trace,
+            &[Call::effect("Continued"), Call::dropped("Leaf", 3)]
+        ),
+        "{:?}",
+        steps[1]
+    );
     // `Group` contains `Alpha` and does not exit.
     assert!(!steps[1].trace.contains(&Call::exit("Group")));
 }
@@ -182,10 +191,19 @@ fn a_continuation_that_maps_to_terminate_after_a_choice_of_the_child_exits_no_co
     assert!(steps[1].trace.contains(&Call::choice("Pick")));
     // `Group` contains `Alpha` and does not exit.
     assert!(!steps[1].trace.contains(&Call::exit("Group")));
+    // The record of the child drops when the run ends.
+    assert!(
+        contains_run(
+            &steps[1].trace,
+            &[Call::effect("Continued"), Call::dropped("Leaf", 3)]
+        ),
+        "{:?}",
+        steps[1]
+    );
 }
 
 #[test]
-fn a_choice_of_the_parent_that_terminates_drops_the_record_of_the_exited_child() {
+fn a_choice_of_the_parent_that_terminates_drops_the_record_of_the_exited_child_first() {
     // `Alpha` keeps a record with other data than the leaf of `Beta`.
     let steps = steps(&[
         send(GO_ALPHA, 0),
@@ -196,8 +214,8 @@ fn a_choice_of_the_parent_that_terminates_drops_the_record_of_the_exited_child()
         send(G_BAIL, GUARD_D),
     ]);
 
-    // The transition keeps `Beta` until it ends, so the end of the machine
-    // drops the record of its child.
+    // The transition keeps `Beta` until it ends, so the record of its child
+    // drops before the record of the field of `Alpha`.
     assert_eq!(steps[5].result, Ok(Response::Terminated));
     assert_eq!(
         steps[5].trace,
@@ -211,6 +229,7 @@ fn a_choice_of_the_parent_that_terminates_drops_the_record_of_the_exited_child()
             Call::choice("BetaFailed"),
             Call::effect("Continued"),
             Call::dropped("Leaf", 3),
+            Call::dropped("Leaf", GUARD_B),
         ]
     );
 }

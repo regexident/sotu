@@ -599,9 +599,8 @@ pub(crate) async fn initialize<M: Behavior>(
 /// leaf. A segment that reaches an exit point or terminate does not change it.
 /// The caller then ends the machine, which drops the leaf. If a function fails,
 /// the kept leaf drops at once. This drop discards no submachine, so the record
-/// of the submachine stays. If the
-/// caller drops the future, the guard of the wrapper resets each submachine
-/// field, so no field keeps an exited leaf.
+/// of the submachine stays. If the caller drops the future, the guard of the
+/// wrapper ends the run, so no field keeps an exited leaf.
 ///
 /// A submachine state enters its child, as [`enter_submachine`] does. If the
 /// child leaves through an exit point during this entry, the transition from the
@@ -633,7 +632,7 @@ pub(crate) async fn enter_segment<M: Behavior>(
                 return enter_state(machine, leaf, position, state, context).await;
             }
             WalkEnd::Submachine(entrance) => entrance,
-            // sotu[impl submachine.record]
+            // sotu[impl submachine.record+1]
             // The parent of this machine keeps the leaf in `leaf` as the
             // record.
             WalkEnd::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
@@ -766,6 +765,9 @@ async fn walk_segment<M: Behavior>(
                     }
                 }
             }
+            // sotu[impl submachine.record+1]
+            // The parent of this machine keeps the leaf in `leaf` as the
+            // record.
             Vertex::Exit(exit_point) => return Ok((boundary, WalkEnd::Exit(exit_point))),
             // sotu[impl root.terminate]
             Vertex::Terminate => return Ok((boundary, WalkEnd::Terminate)),

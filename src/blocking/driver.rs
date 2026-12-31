@@ -612,7 +612,7 @@ pub(crate) fn enter_segment<M: Behavior>(
                 return enter_state(machine, leaf, position, state, context);
             }
             WalkEnd::Submachine(entrance) => entrance,
-            // sotu[impl submachine.record]
+            // sotu[impl submachine.record+1]
             // The parent of this machine keeps the leaf in `leaf` as the
             // record.
             WalkEnd::Exit(exit_point) => return Ok(Conclusion::Exited(exit_point)),
@@ -745,6 +745,9 @@ fn walk_segment<M: Behavior>(
                     }
                 }
             }
+            // sotu[impl submachine.record+1]
+            // The parent of this machine keeps the leaf in `leaf` as the
+            // record.
             Vertex::Exit(exit_point) => return Ok((boundary, WalkEnd::Exit(exit_point))),
             // sotu[impl root.terminate]
             Vertex::Terminate => return Ok((boundary, WalkEnd::Terminate)),
