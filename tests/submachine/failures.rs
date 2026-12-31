@@ -46,7 +46,7 @@ where
 
 // MARK: Failure in a transition of the child
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn a_child_that_recovers_into_a_final_state_completes_the_submachine_state() {
     let mut washer = Washer::default();
@@ -78,7 +78,7 @@ fn a_child_that_recovers_into_a_final_state_completes_the_submachine_state() {
 }
 
 // sotu[verify error.recovery+1]
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn a_parent_recovers_from_a_failed_completion_transition_after_its_child_recovered() {
     let mut washer = Washer {
@@ -139,7 +139,7 @@ fn a_child_that_recovers_into_terminate_ends_the_root_machine_and_reports_the_fa
     assert_eq!(machine.seen, None);
 }
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn a_child_that_recovers_from_a_failed_transition_to_its_exit_point_stays_in_the_submachine_state()
 {
@@ -224,7 +224,7 @@ fn a_child_that_recovers_from_a_failed_transition_to_its_exit_point_stays_in_the
     }
 }
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn a_recovery_target_of_the_child_that_is_an_exit_point_continues_in_the_parent() {
     let mut washer = Washer::default();
@@ -274,7 +274,7 @@ fn a_recovery_target_of_the_child_that_is_an_exit_point_continues_in_the_parent(
 
 // MARK: Failure in a transition of the parent
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn a_failing_entry_of_the_child_is_a_failure_of_the_parent_that_enters_it() {
     let mut washer = Washer::default();
@@ -304,7 +304,7 @@ fn a_failing_entry_of_the_child_is_a_failure_of_the_parent_that_enters_it() {
     assert_eq!(machine.state(), Some(&State::Idle));
 }
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn a_failing_exit_of_the_child_is_a_failure_of_the_parent_that_exits_it() {
     let mut bay = Bay::default();

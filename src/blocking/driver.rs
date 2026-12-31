@@ -429,7 +429,7 @@ pub(crate) fn step<M: Behavior>(
     }
 }
 
-// sotu[impl error.submachine+1]
+// sotu[impl error.submachine+2]
 /// Offers `event` to the child of the active submachine state. The caller calls
 /// the function only if the active leaf is a submachine state.
 ///
