@@ -3,9 +3,10 @@
 //!
 //! The outer submachine state is in a composite state. An event goes down one
 //! level at a time and comes back up if no state of a lower level handles it.
-//! The innermost machine that selected a failing transition and has a recovery
-//! function recovers. The scenarios run in each combination of modes, with the
-//! same steps and the same expected traces.
+//! The machine that selected the failing transition recovers. If it has no
+//! recovery function, or its recovery fails, the failure is a failure of the
+//! transition of its parent. The scenarios run in each combination of modes,
+//! with the same steps and the same expected traces.
 
 use sotu::{Failure, Response, Termination};
 

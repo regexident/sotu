@@ -1,8 +1,9 @@
 //! Tests of the failures that happen while a generated parent runs a generated
 //! child.
 //!
-//! The innermost machine that selected the failing transition and has a
-//! recovery function recovers. A failure while the parent enters or exits the
+//! The machine that selected the failing transition recovers. If it has no
+//! recovery function, or its recovery fails, the failure is a failure of the
+//! transition of its parent. A failure while the parent enters or exits the
 //! child is a failure of the parent, also if the child has a recovery function.
 //! The error of a child converts into the error of the parent with `From`.
 //!
