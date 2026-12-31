@@ -7,6 +7,7 @@
 //! is suspended when the future drops is therefore the last entry of the trace,
 //! and the engine calls no behavior after it.
 
+use std::rc::Rc;
 use std::vec;
 use std::vec::Vec;
 
@@ -16,6 +17,8 @@ use sotu::awaitable::{StateMachine, Uninitialized};
 use super::pending::set_suspensions;
 use crate::common::{assert_poisoned, drop_after};
 use crate::machine::chain::{Leaf, Log, Probe, nested};
+use crate::machine::counter::{self, Counter, Record};
+use crate::machine::data::{Input, Phase, Tally};
 use crate::machine::{
     Answer, Call, Composite, Destination, Effect, Node, Rig, State, ToDeep, take_emptied,
 };
@@ -100,6 +103,28 @@ fn dropping_handle_empties_the_slots_that_the_step_filled() {
             "the step dropped after {polls} polls"
         );
     }
+}
+
+// MARK: Dropped step that holds a target
+
+#[test]
+fn a_dropped_step_drops_the_target_that_it_did_not_enter_before_the_leaf() {
+    let log = counter::Log::default();
+    let tally = Tally {
+        log: Rc::clone(&log),
+    };
+    let mut machine = Uninitialized::new(tally).resume(Phase::Counting(Counter::new(3, &log)));
+
+    // The first poll ends in the handler and the second one in the exit
+    // behavior of `Counting`. The step then holds the target of the handler.
+    set_suspensions(1);
+    drop_after(machine.handle(Input::Start(5), &mut ()), 2);
+
+    assert_poisoned(&machine);
+    assert_eq!(
+        *log.borrow(),
+        [Record::Event(3), Record::Dropped(5), Record::Dropped(3)]
+    );
 }
 
 // MARK: Dropped step of a chain of submachines
