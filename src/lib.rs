@@ -32,8 +32,11 @@
 //! When the parent exits the submachine state, or when a transition of the
 //! child goes to an exit point, the field keeps the leaf of the child, with its
 //! data, as a record. A deep history of the parent that restores the submachine
-//! state enters the child at this leaf. Each other entry of the state drops the
-//! record.
+//! state enters the child at this leaf. Each other entry of the state and the
+//! end of the run drop the record. The record is lost if the entry behavior of
+//! the submachine state fails, also when a deep history restores the state. It
+//! is also lost if a behavior of the child fails during the restore, or if the
+//! parent later abandons the restored child without an exit.
 //!
 //! A child that has exit points needs a continuation. The continuation is a
 //! function without receiver that maps an exit point of the child to a target

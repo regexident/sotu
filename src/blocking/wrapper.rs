@@ -265,8 +265,9 @@ impl<M: Behavior> Uninitialized<M> {
     /// The composite states that contain `state` are active, in the same way
     /// as in a machine that entered `state` through transitions. The engine
     /// runs no initial transition, no entry behavior, no effect and no
-    /// completion event. The machine has no history, which is the history of
-    /// a machine that did not run yet.
+    /// completion event. The function starts a run with an empty history,
+    /// which is the history of a machine that did not run yet. It does not
+    /// change a submachine field.
     ///
     /// If `state` is a submachine state, its child runs in the configuration
     /// that its field holds. Give the field a configuration with
@@ -462,6 +463,10 @@ impl<M: Behavior> StateMachine<M> {
     /// - If a recovery target ends the machine, `recovered` is `false`, and
     ///   [`termination`](StateMachine::termination) tells how the machine
     ///   ended.
+    ///
+    /// If more than one behavior fails in the step, the failure holds the last
+    /// error. Each earlier error went to a recovery function, as the
+    /// [module documentation](crate::blocking) says.
     ///
     /// Returns [`Failure::Completion`], and not [`Failure::Execution`], if a
     /// completion function fails while the engine enters the recovery target.

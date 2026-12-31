@@ -97,6 +97,10 @@ impl<M: Machine> Target<M> {
     /// leaf, and when it goes to the history of `composite` while `composite`
     /// stays active. A restore does not change the record.
     ///
+    /// The record is therefore not always the state that was active most
+    /// recently. A failure that abandons `composite` runs no exit behavior and
+    /// records nothing, so the restore then gives an older leaf.
+    ///
     /// If `composite` has no history, the target is a logic error. A debug build
     /// asserts this, and a release build enters `composite` by default. The
     /// [module documentation](crate::blocking) of the engine describes the

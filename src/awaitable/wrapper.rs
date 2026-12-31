@@ -207,8 +207,9 @@ impl<M: Behavior> Uninitialized<M> {
     /// The composite states that contain `state` are active, in the same way
     /// as in a machine that entered `state` through transitions. The engine
     /// runs no initial transition, no entry behavior, no effect and no
-    /// completion event. The machine has no history, which is the history of
-    /// a machine that did not run yet.
+    /// completion event. The function starts a run with an empty history,
+    /// which is the history of a machine that did not run yet. It does not
+    /// change a submachine field.
     ///
     /// If `state` is a submachine state, its child runs in the configuration
     /// that its field holds. Give the field a configuration with
@@ -427,6 +428,10 @@ impl<M: Behavior> StateMachine<M> {
     ///   [`termination`](StateMachine::termination) tells how the machine
     ///   ended.
     ///
+    /// If more than one behavior fails in the step, the failure holds the last
+    /// error. Each earlier error went to a recovery function, as the
+    /// [module documentation](crate::blocking) says.
+    ///
     /// Returns [`Failure::Completion`], and not [`Failure::Execution`], if a
     /// completion function fails while the engine enters the recovery target.
     /// The error is the error of the completion function, and the machine is
@@ -548,10 +553,10 @@ impl<M: Behavior> StateMachine<M> {
 
     /// Returns `true` if the machine has no configuration and did not end.
     ///
-    /// A machine has no configuration after a failed step that the machine
-    /// did not recover from, and after a step whose future the caller dropped
-    /// before the step was complete. A poisoned machine holds no record. A
-    /// terminated machine is not poisoned.
+    /// A machine is poisoned after a failed step that it did not recover from.
+    /// It is also poisoned if the caller dropped the future of a step before
+    /// the step was complete. A poisoned machine holds no record. A terminated
+    /// machine is not poisoned.
     pub fn is_poisoned(&self) -> bool {
         self.leaf.is_none() && self.termination.is_none()
     }

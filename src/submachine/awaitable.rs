@@ -107,8 +107,9 @@ pub trait Binding<P: Behavior> {
     /// [`exit_point`](crate::submachine::blocking::Binding::exit_point) of the
     /// blocking binding for a parent that can suspend, and it has the same
     /// rules. It is not `async`, because it reads no state and runs no behavior.
-    /// The operation [`dispatch`] calls it when a transition of the child goes
-    /// to an exit point, also a transition of the recovery of the child.
+    /// The operations [`dispatch`], [`enter`] and [`restore`] call it when a
+    /// transition of the child goes to an exit point. In [`dispatch`], this can
+    /// also be a transition of the recovery of the child.
     ///
     /// The default function is for a child without exit points, which the
     /// operation never calls it for. A debug build asserts if the operation
@@ -475,7 +476,7 @@ where
 ///
 /// # Errors
 ///
-/// Returns the errors of [`enter`].
+/// Returns the errors of [`enter`]. The field holds no record afterwards.
 pub async fn restore<B, P, Mode>(
     parent: &mut P,
     state: P::State,
