@@ -121,6 +121,7 @@ sotu_table() {
         'state.distinct-names source' \
         'history.kind source' \
         'history.record none' \
+        'history.after-failure source' \
         'submachine.field source' \
         'submachine.record source' \
         'submachine.encapsulation none' \

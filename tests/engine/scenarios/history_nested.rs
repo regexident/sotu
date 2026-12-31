@@ -90,6 +90,7 @@ impl Scenario for Recovering {
     }
 }
 
+// sotu[verify history.after-failure]
 // sotu[verify history.record+4]
 #[test]
 fn a_restore_keeps_the_record_for_the_next_history_after_a_failure_abandons_the_composite_state() {
