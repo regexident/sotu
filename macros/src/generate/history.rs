@@ -193,8 +193,9 @@ pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
 /// reference to this copy, and the method `copy` returns a second copy of it.
 /// The copy in the slot stays until the next call of `record`. A composite
 /// state without history has no slot, so that `record` ignores it and the other
-/// methods answer `None`. The arm `_` for these states is left out if every composite state has a slot, because the
-/// compiler warns about an arm that no value reaches.
+/// methods answer `None`. The arm `_` for these states is left out if every
+/// composite state has a slot, because the compiler warns about an arm that no
+/// value reaches.
 pub(super) fn history_store(model: &Model) -> Option<TokenStream> {
     if !declares_history(model) {
         return None;
@@ -247,7 +248,6 @@ pub(super) fn history_store(model: &Model) -> Option<TokenStream> {
                     #absent
                 }
             }
-
         }
     })
 }

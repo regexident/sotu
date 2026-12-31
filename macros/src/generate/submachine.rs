@@ -198,11 +198,11 @@ pub(super) fn discard_submachine(model: &Model) -> Option<TokenStream> {
 /// nothing.
 ///
 /// The method calls `Submachine::reset` on the field of each submachine state.
-/// The engine calls it before the initial transition of a root machine. It
-/// cannot find the fields from the configuration, because a reset has to clear
-/// also the field of a submachine state that is not active. The call has the
-/// span of the field, so that the compiler reports a field that has another
-/// type than `Submachine` of the child there.
+/// The engine calls it before the initial transition of a root machine and at
+/// each end of a run. It cannot find the fields from the configuration, because
+/// a reset has to clear also the field of a submachine state that is not
+/// active. The call has the span of the field, so that the compiler reports a
+/// field that has another type than `Submachine` of the child there.
 pub(super) fn reset_submachines(model: &Model) -> Option<TokenStream> {
     let bound = bound(model);
 
