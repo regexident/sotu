@@ -239,6 +239,7 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 // uml[impl sm.entry.shallow-history-entry]
 // uml[impl sm.entry.deep-history-entry]
 // sotu[impl am.default-history]
+// sotu[impl history.after-failure]
 // sotu[impl history.record+4]
 // sotu[impl state.data+2]
 /// Returns the target of the segment that restores the history of `composite`

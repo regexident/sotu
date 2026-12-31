@@ -192,6 +192,15 @@ UML 2.5.1 leaves open when a composite state with history records its leaf. Thes
 - A transition to terminate and the completion of the top region record nothing. A configuration that a machine abandons without exit behaviors records nothing.
 - A step that fails and recovers keeps the records that it made. The end of a run empties every slot, and `resume` starts with empty slots.
 
+### History after a failure
+
+sotu[history.after-failure]
+In a run without failures, the state that was last exited and the state that was active most recently give the same history. A failure can make them differ, because a machine that abandons a configuration records nothing. A failure is an extension of UML (`error.extension`). After a failure, a history follows "last exited" (`sm.pseudo.history-purpose`):
+- A history gives the last record of the composite state, also if a different state in it was active later.
+- If there is no record, the machine enters the composite state by default history entry.
+For a history, the "most recently active" substate and the "most recent" configuration or visit in `sm.entry.shallow-history-entry`, `sm.entry.deep-history-entry`, `sm.pseudo.shallow-history-variable`, `sm.pseudo.deep-history-variable`, `sm.pseudo.shallow-history-restores` and `sm.pseudo.deep-history-restores` mean the recorded ones.
+Source: OMG UML 2.5.1, 14.2.3.4.4, p. 309.
+
 ### Field of a submachine state
 
 sotu[submachine.field+2]
