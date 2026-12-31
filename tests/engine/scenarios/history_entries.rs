@@ -186,7 +186,8 @@ fn a_history_target_whose_default_history_target_is_a_choice_records_the_leaf_in
 
 // sotu[verify history.record+4]
 #[test]
-fn a_history_target_of_a_composite_state_that_does_not_contain_the_leaf_records_the_leaf() {
+fn a_history_target_of_another_composite_state_whose_default_entry_reaches_a_choice_records_the_leaf()
+ {
     let (mut machine, mut trace) = started_at::<DefaultChoice>(State::Shallow);
 
     moved(
@@ -198,9 +199,8 @@ fn a_history_target_of_a_composite_state_that_does_not_contain_the_leaf_records_
         &mut trace,
     );
 
-    // `Inner` has no record that the step could read, and the step cannot know
-    // what an earlier step recorded, so `Outer` records the leaf before the
-    // choice leaves it.
+    // The slot of `Inner` is empty, and the default entry of `Inner` reaches
+    // the choice, so `Outer` records the leaf before the choice leaves it.
     assert_eq!(
         trace,
         vec![

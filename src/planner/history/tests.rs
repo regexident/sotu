@@ -435,15 +435,62 @@ fn a_history_target_of_the_boundary_records_nothing_in_a_composite_state_without
 fn a_history_target_of_a_composite_state_that_is_no_boundary_records_nothing_in_that_state() {
     let target = Vertex::<Tree>::History(Dock);
 
-    // `Dock` does not contain the leaf, so the step does not record it. It can
-    // restore the record of an earlier step, and the step cannot know whether
-    // the entry that follows reaches a choice. `Outer` stays active in the
-    // first segment, and a choice can leave it later, so it records the leaf.
+    // `Dock` does not contain the leaf, so the step does not record it. Its
+    // slot is empty, and its default history target is a state.
     assert_eq!(
         recorded_for(&Deep, Some(Outer), &target),
-        vec![(Inner, Deep), (Outer, Deep)]
+        vec![(Inner, Deep)]
     );
     assert_eq!(recorded_for(&Idle, None, &target), vec![]);
+}
+
+#[test]
+fn a_history_target_of_another_composite_state_records_all_only_if_its_entry_reaches_a_choice() {
+    // Each case is a history target of a composite state that does not contain
+    // the leaf, the record in its slot, and whether the entry that follows can
+    // reach a choice. `Outer` stays active in the first segment, so it records
+    // the leaf only in that case.
+    let cases = [
+        (Dock, None, false),
+        (Dock, Some(TreeState::Berth), false),
+        // A final state in the slot counts as an empty slot.
+        (Dock, Some(TreeState::Shut), false),
+        // The default history target of `Tray` is a choice.
+        (Tray, None, true),
+        (Tray, Some(TreeState::Gone), true),
+        (Tray, Some(Tab), false),
+        // The initial target of `Cache` is a choice.
+        (Cache, None, true),
+        (Cache, Some(Slot), false),
+        // Shallow history enters `Pocket` by default, and its initial target is
+        // a choice.
+        (Cache, Some(Lint), true),
+    ];
+
+    for (composite, record, reaches_choice) in cases {
+        let records: Vec<_> = record
+            .clone()
+            .map(|state| (composite, state))
+            .into_iter()
+            .collect();
+        let mut slots = Slots(records.clone(), Cell::default());
+
+        record_step::<Tree>(
+            &mut slots,
+            &TreeState::Near,
+            Some(Outer),
+            &Vertex::History(composite),
+        );
+
+        let mut expected = records;
+
+        if reaches_choice {
+            expected.push((Outer, TreeState::Near));
+        }
+
+        assert_eq!(slots.0, expected, "{composite:?} with {record:?}");
+        assert_eq!(slots.1.get(), 0, "{composite:?} copies a record");
+    }
 }
 
 // MARK: Record for an entry that reaches a choice

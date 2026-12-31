@@ -152,9 +152,14 @@ pub(crate) fn abandon_kept<M: Machine, T, E>(
 /// can keep a leaf, the function also sets `given` to `false`.
 ///
 /// A segment reaches the terminate pseudostate with a kept leaf only after a
-/// choice or a history target. While `given` is `true`, the leaf at terminate
-/// is active, because a direct transition to terminate exits no state. A
-/// machine that keeps no leaf needs no difference here.
+/// choice. The transition keeps a leaf only if its entry can end at an exit
+/// point. The entry follows initial targets, default history targets and
+/// records, and only a choice can lead it to another end. While `given` is
+/// `true`, the leaf at terminate is active, because a direct transition to
+/// terminate exits no state. After a history target without a choice, a
+/// terminate has no leaf, so the value of `given` has no effect there. The call
+/// at a history target keeps the code small. A machine that keeps no leaf needs
+/// no difference here.
 pub(crate) fn inner_target<M: Machine>(given: &mut bool, target: Target<M>) -> Target<M> {
     if may_keep_leaf::<M>() {
         *given = false;

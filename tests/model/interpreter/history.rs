@@ -76,8 +76,7 @@ impl Run<'_> {
     /// `target` exits until the transition ends.
     ///
     /// It does so if the entry that follows the target can end at an exit
-    /// point. A machine without exit points and without choices keeps no leaf,
-    /// also for a history target whose record the description does not tell.
+    /// point. A machine without exit points and without choices keeps no leaf.
     pub(super) fn keeps_leaf(&self, target: &Target) -> bool {
         let has_choice = self
             .description
@@ -94,11 +93,9 @@ impl Run<'_> {
     ///
     /// The entry of a composite state runs its initial transition. The entry
     /// of a history target runs the target of the restoration. If the active
-    /// states `departed` hold the composite state of the history target, this
-    /// target is the one that its record makes, and the record is the list
-    /// `departed`. Another composite state can hold the record of an earlier
-    /// step, and the description does not tell which, so the entry counts as
-    /// one that reaches a choice.
+    /// states `departed` hold the composite state of the history target, the
+    /// record that the restoration reads is the list `departed`. Another
+    /// composite state has the record of an earlier step, or none.
     ///
     /// The validation of the description makes each initial target and each
     /// default history target lie properly inside its composite state. Each
@@ -112,11 +109,10 @@ impl Run<'_> {
                 Destination::Terminate => return false,
                 Destination::Vertex(name) => name,
                 Destination::History(name) => {
-                    if !departed.iter().any(|active| active.name == name) {
-                        return true;
-                    }
-
-                    target = self.recorded_target(name, departed);
+                    target = match departed.iter().any(|active| active.name == name) {
+                        true => self.recorded_target(name, departed),
+                        false => self.restored_target(name),
+                    };
 
                     continue;
                 }
@@ -148,12 +144,18 @@ impl Run<'_> {
     /// The restoration reads the record and leaves it as it is. A second
     /// restoration before the next record therefore gives the same target.
     pub(super) fn restore(&mut self, composite: Name) -> Result<Reached, Call> {
-        let target = match self.history.get(&composite) {
-            Some(record) => self.recorded_target(composite, record),
-            None => self.default_target(composite),
-        };
+        let target = self.restored_target(composite);
 
         self.segment(self.active.len(), &target)
+    }
+
+    /// Returns the target that the restoration of `composite` takes with the
+    /// record that the history holds now.
+    fn restored_target(&self, composite: Name) -> Target {
+        match self.history.get(&composite) {
+            Some(record) => self.recorded_target(composite, record),
+            None => self.default_target(composite),
+        }
     }
 
     /// Returns the target that a composite state without a usable record

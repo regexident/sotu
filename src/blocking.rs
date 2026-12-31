@@ -274,9 +274,8 @@
 //! choice. It keeps the leaf until it ends, also in a machine that is not a
 //! submachine. The data then drops when the transition enters its next leaf,
 //! before the entry behavior of that leaf, or when the transition ends without
-//! one. No function receives a kept leaf. A history target of a composite state
-//! that does not contain the leaf counts as one that can go on to a choice, as
-//! "History" says.
+//! one. No function receives a kept leaf. A history target goes on as the record
+//! of its composite state says, as "History" says.
 //!
 //! # History
 //!
@@ -313,10 +312,9 @@
 //! makes the records. It cannot know which target the choice function returns,
 //! so it can record a composite state that the transition does not leave.
 //!
-//! The engine knows the record that a history target reads only if the
-//! composite state of the target contains the leaf. A history target of another
-//! composite state can read the record of an earlier transition. The engine
-//! then takes the entry as one that can reach a choice.
+//! A history target reads the record of its composite state. If this composite
+//! state contains the leaf, the record is the leaf. If it does not, the record
+//! is the one of an earlier transition, and the engine reads it from the slot.
 //!
 //! A transition to the terminate pseudostate exits no state and makes no
 //! record. The completion of the top region makes no record. The continuation
