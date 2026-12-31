@@ -151,10 +151,13 @@ pub fn gadget() -> Description {
             Vertex::simple("Rest")
                 .with_entry()
                 .with_exit()
-                .with_completion([Rule::if_met(
-                    Condition::ANY.with_bits_set(GUARD_B),
-                    go("Finished", "Completed"),
-                )])
+                .with_completion([
+                    Rule::if_met(
+                        Condition::ANY.with_bits_set(GUARD_B),
+                        go("Finished", "Completed"),
+                    ),
+                    Rule::if_met(with_bit(GUARD_A | GUARD_C), leave("Done", "Quit")),
+                ])
                 .on(Rule::on_kind(G_STEP, go("Region", "Taken")))
                 .on(Rule::on_kind(G_FINISH, go_plain("Finished")))
                 .on(Rule::on_kind(G_QUIT, leave("Done", "Quit")))
