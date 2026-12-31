@@ -11,8 +11,9 @@
 //! ```
 //!
 //! `DockA` uses the event map `Probe`, and `DockB` uses the event map `MapB`
-//! of the fixture. The continuation of each dock maps the exit point of the
-//! child to `Idle`.
+//! of the fixture. The continuation of `DockA` maps the exit point of the child
+//! to `Idle`, and the one of `DockB` to the choice `Out`, which goes to `Idle`
+//! with the effect "b.out".
 //!
 //! The parent is generic over its child, and it can be the child itself. The
 //! type `Parent<Parent<Child>>` has a submachine state inside a submachine
@@ -20,7 +21,8 @@
 //! goes to `DockA` through the same entry point of its child.
 //!
 //! The completion transition of a parent that halts goes to the terminate
-//! pseudostate with the effect "a.halt".
+//! pseudostate with the effect "a.halt". The choice `Out` of such a parent goes
+//! there with the effect "b.out".
 //!
 //! A root parent recovers from a failure into `Idle`. A parent below the root
 //! that gives up recovers into `DockA` through `Point::Filed` of its child. The
@@ -78,6 +80,12 @@ pub enum Composite {
     Frame,
 }
 
+/// The choice that continues after the child of `DockB` left.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum Choice {
+    Out,
+}
+
 /// The data of the parent. It owns one child for each submachine state.
 #[derive(Default)]
 pub struct Parent<C: Docked> {
@@ -89,7 +97,8 @@ pub struct Parent<C: Docked> {
     /// The parent is below the root, and it recovers from a failure into its
     /// exit point.
     pub gives_up: bool,
-    /// The completion transition of `DockA` goes to the terminate pseudostate.
+    /// The completion transition of `DockA` and the choice `Out` go to the
+    /// terminate pseudostate.
     pub halts: bool,
     /// The effect with this name fails.
     pub failing_effect: Option<&'static str>,
@@ -98,7 +107,7 @@ pub struct Parent<C: Docked> {
 impl<C: Docked> Machine for Parent<C> {
     type State = State;
     type CompositeState = Composite;
-    type Choice = Never;
+    type Choice = Choice;
     type SubmachineEntry = Entry;
     type History = ();
     type Event = Event;
@@ -121,8 +130,10 @@ impl<C: Docked> Machine for Parent<C> {
         }
     }
 
-    fn choice_parent(choice: &Never) -> Option<Composite> {
-        match *choice {}
+    fn choice_parent(choice: &Choice) -> Option<Composite> {
+        match choice {
+            Choice::Out => None,
+        }
     }
 
     fn submachine_parent(entry: &Entry) -> Option<Composite> {
@@ -182,13 +193,14 @@ impl<C: Docked> CompositeNode<Parent<C>> for Composite {
 // MARK: Bindings
 
 /// The event map of `DockB`, which a parent writes in place of `Probe`. The
-/// child receives `Ping` for `Poke`, and no other event.
+/// child receives `Ping` for `Poke`, `Leave` as it is, and no other event.
 struct MapB;
 
 impl EventMap<Event, Event> for MapB {
     fn project(event: Event) -> Result<Event, Event> {
         match event {
             Event::Poke => Ok(Event::Ping),
+            Event::Leave => Ok(Event::Leave),
             event => Err(event),
         }
     }
@@ -258,7 +270,7 @@ impl<C: Docked> Binding<Parent<C>> for DockB {
 
     fn exit_point(exit_point: Exit) -> Target<Parent<C>> {
         match exit_point {
-            Exit::Out => Target::state(State::Idle).with("b.out"),
+            Exit::Out => Target::choice(Choice::Out),
         }
     }
 }
@@ -384,8 +396,13 @@ impl<C: Docked> Behavior for Parent<C> {
         Ok(())
     }
 
-    fn choice(&mut self, choice: Never, _context: &mut Trace) -> Result<Target<Self>, Fault> {
-        match choice {}
+    fn choice(&mut self, choice: Choice, _context: &mut Trace) -> Result<Target<Self>, Fault> {
+        let target = match (choice, self.halts) {
+            (Choice::Out, true) => Target::terminate(),
+            (Choice::Out, false) => Target::state(State::Idle),
+        };
+
+        Ok(target.with("b.out"))
     }
 
     fn recovery(&mut self, _error: &Fault, context: &mut Trace) -> Option<Target<Self>> {

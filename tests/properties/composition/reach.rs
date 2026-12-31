@@ -15,7 +15,7 @@ use proptest_state_machine::{ReferenceStateMachine, StateMachineTest};
 use super::description::description;
 use super::{
     AwaitableGenerated, AwaitableGeneratedRecovering, G_BAIL, G_CHUTE, G_FINISH, G_PICK, G_QUIT,
-    G_STEP, G_STOP, GO_ALPHA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated,
+    G_STEP, G_STOP, GO_ALPHA, GO_BETA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated,
     GeneratedRecovering, HOME, M_NEXT, M_PICK, M_RELAY, N_STEP, RECALL, REOPEN, VIA_ALPHA,
     VIA_GAMMA,
 };
@@ -182,6 +182,37 @@ fn a_continuation_that_maps_to_terminate_after_a_choice_of_the_child_exits_no_co
     assert!(steps[1].trace.contains(&Call::choice("Pick")));
     // `Group` contains `Alpha` and does not exit.
     assert!(!steps[1].trace.contains(&Call::exit("Group")));
+}
+
+#[test]
+fn a_choice_of_the_parent_that_terminates_drops_the_record_of_the_exited_child() {
+    // `Alpha` keeps a record with other data than the leaf of `Beta`.
+    let steps = steps(&[
+        send(GO_ALPHA, 0),
+        send(G_STEP, 0),
+        send(G_STEP, GUARD_B),
+        send(HOME, 0),
+        send(GO_BETA, 0),
+        send(G_BAIL, GUARD_D),
+    ]);
+
+    // The transition keeps `Beta` until it ends, so the end of the machine
+    // drops the record of its child.
+    assert_eq!(steps[5].result, Ok(Response::Terminated));
+    assert_eq!(
+        steps[5].trace,
+        [
+            Call::event("Leaf").with_data(3),
+            Call::event("Region"),
+            Call::exit("Leaf").with_data(3),
+            Call::exit("Region"),
+            Call::effect("Bailed"),
+            Call::exit("Beta"),
+            Call::choice("BetaFailed"),
+            Call::effect("Continued"),
+            Call::dropped("Leaf", 3),
+        ]
+    );
 }
 
 #[test]

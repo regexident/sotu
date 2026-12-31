@@ -21,7 +21,7 @@ mod exit;
 use core::ops::ControlFlow;
 
 use crate::awaitable::Behavior;
-use crate::child::{abandon_kept, discard_leaf, drop_kept_submachine};
+use crate::child::{abandon_kept, discard_leaf, inner_target};
 use crate::planner::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Region, Resumption, Selection,
     SelectionFailure, StepFailure, Stepped, WalkEnd, boundary, choice_boundary, completion_target,
@@ -596,11 +596,10 @@ pub(crate) async fn initialize<M: Behavior>(
 /// active holds the leaf that the transition exited and keeps, as
 /// [`exit_below`] says, or `None`. No function of the machine receives it. The
 /// segment that enters the next leaf drops it before the entry behavior of that
-/// leaf. A segment that reaches an exit point does not change it. If a function
-/// fails, the kept leaf drops before the function returns. If the segment
-/// reaches terminate, a kept submachine state drops before the function
-/// returns. Neither drop discards a submachine, so the record of the submachine
-/// stays. If the
+/// leaf. A segment that reaches an exit point or terminate does not change it.
+/// The caller then ends the machine, which drops the leaf. If a function fails,
+/// the kept leaf drops at once. This drop discards no submachine, so the record
+/// of the submachine stays. If the
 /// caller drops the future, the guard of the wrapper resets each submachine
 /// field, so no field keeps an exited leaf.
 ///
@@ -616,18 +615,15 @@ pub(crate) async fn enter_segment<M: Behavior>(
     mut target: Target<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Conclusion<M>, Interruption<M::Error>> {
-    // A direct transition to terminate exits no state, so its leaf is active.
-    let direct_terminate = matches!(target.vertex(), Vertex::Terminate);
+    // A direct transition to terminate has an active leaf. `inner_target`
+    // clears the flag where a later terminate can have a kept leaf.
+    let mut given = true;
 
     loop {
-        let (position, end) =
-            walk_segment(machine, leaf, history, boundary, target, context).await?;
-
-        // The walk drops the kept leaf only if a function fails, so a kept
-        // submachine state drops here if the segment reaches terminate.
-        if !direct_terminate && matches!(end, WalkEnd::Terminate) {
-            drop_kept_submachine::<M>(leaf);
-        }
+        let (position, end) = walk_segment(
+            machine, leaf, history, boundary, target, &mut given, context,
+        )
+        .await?;
 
         // Only the entrance of a submachine state leaves the `match`, so that
         // the function has one call of `enter_submachine`, which keeps the code
@@ -696,6 +692,7 @@ async fn walk_segment<M: Behavior>(
     history: &mut M::History,
     mut boundary: Region<M>,
     mut target: Target<M>,
+    given: &mut bool,
     context: &mut M::Context<'_, '_>,
 ) -> Result<(Region<M>, WalkEnd<M>), M::Error> {
     loop {
@@ -716,11 +713,13 @@ async fn walk_segment<M: Behavior>(
             let applied = machine.effect(effect, context).await;
 
             // A direct transition to terminate exits no state, so its leaf is
-            // active.
-            match vertex {
-                Vertex::Terminate => applied?,
-                _ => abandon_kept::<M, _, _>(applied, leaf)?,
+            // active and the recovery discards it. Each other leaf here is one
+            // that the transition keeps.
+            if applied.is_err() && !(*given && matches!(vertex, Vertex::Terminate)) {
+                *leaf = None;
             }
+
+            applied?;
         }
 
         match vertex {
@@ -758,7 +757,7 @@ async fn walk_segment<M: Behavior>(
 
                 match restore::<M>(composite, history) {
                     Resumption::Target(next) => {
-                        target = next;
+                        target = inner_target::<M>(given, next);
 
                         continue;
                     }
@@ -781,7 +780,9 @@ async fn walk_segment<M: Behavior>(
                     leaf,
                 )?;
 
-                target = abandon_kept::<M, _, _>(machine.choice(choice, context).await, leaf)?;
+                let chosen = abandon_kept::<M, _, _>(machine.choice(choice, context).await, leaf)?;
+
+                target = inner_target::<M>(given, chosen);
 
                 boundary = choice_boundary::<M>(position, &target);
 

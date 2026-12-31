@@ -110,11 +110,16 @@ pub(crate) fn record_exit<M: Machine>(history: &mut M::History, leaf: &M::State)
 /// which needs the leaf as the record. [`record_step`] says when an entry can
 /// do this.
 pub(crate) fn keeps_leaf<M: Machine>(target: &Vertex<M>, leaf: &M::State) -> bool {
-    // The option of an uninhabited type has no size. A machine without exit
-    // points and without choices therefore contains no walk, and a history
-    // target of another composite state keeps no leaf in it.
-    (size_of::<Option<M::ExitPoint>>() != 0 || size_of::<Option<M::Choice>>() != 0)
-        && can_end_at_exit_point::<M>(target, leaf)
+    // A machine that keeps no leaf contains no walk, and a history target of
+    // another composite state keeps no leaf in it.
+    may_keep_leaf::<M>() && can_end_at_exit_point::<M>(target, leaf)
+}
+
+/// Returns `true` if the machine has exit points or choices. No transition of
+/// another machine keeps a leaf.
+pub(crate) const fn may_keep_leaf<M: Machine>() -> bool {
+    // The option of an uninhabited type has no size.
+    size_of::<Option<M::ExitPoint>>() != 0 || size_of::<Option<M::Choice>>() != 0
 }
 
 /// What the entry that follows a vertex does next.

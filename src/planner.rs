@@ -39,7 +39,9 @@ pub(crate) mod step;
 use crate::target::Vertex;
 use crate::{CompositeNode, Machine, StateNode};
 
-pub(crate) use history::{keeps_leaf, record_exit, record_step, restore, restore_record};
+pub(crate) use history::{
+    keeps_leaf, may_keep_leaf, record_exit, record_step, restore, restore_record,
+};
 pub(crate) use step::{
     Answerer, Conclusion, Interruption, Kind, Recovery, Reported, Resumption, Selection,
     SelectionFailure, StepFailure, Stepped, WalkEnd, boundary, choice_boundary, completed,

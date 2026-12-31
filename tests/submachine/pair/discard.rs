@@ -226,6 +226,50 @@ fn a_child_that_recovered_leaves_no_state_if_the_completion_transition_of_its_pa
     assert_eq!(machine.dock_a.state(), None);
 }
 
+// sotu[verify error.recovery+1]
+#[test]
+fn a_failing_effect_before_terminate_keeps_the_record_of_the_exited_child() {
+    let child = Child::default();
+    let root = Parent {
+        dock_b: Submachine::resume(child, ChildState::Leaf(Some(Marker("drop.record")))),
+        root: true,
+        halts: true,
+        failing_effect: Some("b.out"),
+        ..Parent::<Child>::default()
+    };
+    let mut machine = Uninitialized::new(root).resume(State::DockB);
+
+    let (result, mut trace): (_, Trace) = send(&mut machine, Event::Leave);
+    trace.append(&mut take_drops());
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("{result:?}");
+    };
+
+    assert_eq!(failed.error, Fault);
+    assert!(failed.recovered);
+    // The choice after `DockB` gives terminate, so the transition keeps the
+    // exited `DockB`. Its drop after the failure discards no child, so
+    // `drop.record` is not in the trace.
+    assert_eq!(
+        trace,
+        [
+            "leaf.event",
+            "leaf.exit",
+            "region.exit",
+            "child.out",
+            "b.out",
+            "parent.recovery",
+            "idle.entry",
+        ]
+    );
+    assert_eq!(machine.state(), Some(&State::Idle));
+
+    drop(machine);
+
+    assert_eq!(take_drops(), ["drop.record"]);
+}
+
 // sotu[verify submachine.encapsulation]
 #[test]
 fn a_termination_inside_the_nested_child_leaves_no_state_in_any_field() {
