@@ -200,10 +200,12 @@ pub trait Behavior: Machine {
     /// If the function returns a target, the engine runs a transition from the
     /// top region to the target: the effect of the target, the entry behaviors
     /// from the outermost composite state inwards, and the completion events.
-    /// The machine is then active, and the caller still receives `error`. A function of the machine that fails during this transition
-    /// poisons the machine. A completion function that fails during this
-    /// transition does not poison it. A target of [`Target::terminate`] or
-    /// [`Target::exit`] ends the machine.
+    /// The machine is then active, and the caller still receives an error.
+    /// This is `error`, unless a later failure in the same step replaces it. A
+    /// function of the machine that fails during this transition poisons the
+    /// machine. A completion function that fails during this transition does
+    /// not poison it. A target of [`Target::terminate`] or [`Target::exit`]
+    /// ends the machine.
     ///
     /// If the function returns `None`, the machine is poisoned. This is the
     /// default.

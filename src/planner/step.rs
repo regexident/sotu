@@ -143,10 +143,11 @@ pub enum StepFailure<M: Machine> {
 ///
 /// A completion function that fails while the machine enters the recovery
 /// target is no value of this type, because the machine stays active and the
-/// error of the completion function replaces the first error.
+/// error of the completion function replaces the error for which the machine
+/// recovered.
 pub enum Recovery<M: Machine> {
     /// The machine entered the recovery target and is active. The error is the
-    /// error of the behavior that failed first.
+    /// one for which the machine, or a child of the machine, recovered.
     Recovered(M::Error),
 
     /// The machine has no configuration. It had no recovery target, or a
@@ -155,8 +156,8 @@ pub enum Recovery<M: Machine> {
     Poisoned(M::Error),
 
     /// The recovery target ended the machine. The conclusion is never
-    /// [`Conclusion::Settled`]. The error is the error of the behavior that
-    /// failed first.
+    /// [`Conclusion::Settled`]. The error is the one for which the machine, or
+    /// a child of the machine, recovered.
     Ended(M::Error, Conclusion<M>),
 }
 

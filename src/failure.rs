@@ -6,7 +6,8 @@ use crate::{Machine, Rejection};
 /// of the machine after the failure.
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
 pub struct Failed<E> {
-    /// The error that the failing behavior returned.
+    /// The error that the failing behavior returned. If more than one behavior
+    /// fails in the step, this is the last error.
     pub error: E,
 
     /// Whether the machine recovered from the failure.

@@ -324,11 +324,13 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// - `exit_point = function`: the continuation of the state. The machine calls
 ///   it when a transition of the child goes to an exit point of the child,
 ///   also if the recovery of the child ends there. The parent then does not
-///   recover, and the caller still receives the error of the child. The
-///   function has the form `fn(ExitPoint) -> Target<Self>`. It takes the exit
-///   point of the child by value and returns the target of the parent that
-///   continues the transition, as the entry point function of a machine does
-///   for an entry point. It reads no state and cannot fail, so it has no
+///   recover, and the caller still receives the error of the child. If a
+///   behavior of the continuation fails, the parent recovers, and the caller
+///   receives this later error. The function has the form
+///   `fn(ExitPoint) -> Target<Self>`. It takes the exit point of the child by
+///   value and returns the target of the parent that continues the
+///   transition, as the entry point function of a machine does for an entry
+///   point. It reads no state and cannot fail, so it has no
 ///   receiver, no context and no event, it does not return a `Result` or an
 ///   `Outcome`, and it is not an `async fn`. The compiler reports each other
 ///   shape at the function. A parent that must decide at run time returns a

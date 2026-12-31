@@ -61,8 +61,8 @@ pub trait Binding<P: Behavior> {
     ///
     /// Each submachine state has its own field. The field lives as long as the
     /// parent. It holds the data of the child, its configuration and the
-    /// history of its composite states. The child keeps the data and the
-    /// history while its submachine state is not active.
+    /// history of its composite states. An exit of the submachine state keeps
+    /// the data. The history lasts until the run of the root machine ends.
     fn submachine(parent: &P) -> &Submachine<Self::Child>;
 
     /// Returns the field of the parent that holds the submachine, for a change.
