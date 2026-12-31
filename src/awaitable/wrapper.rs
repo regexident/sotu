@@ -7,47 +7,39 @@ use crate::{Failed, Failure, Never, Rejection, Response, Termination};
 #[cfg(doc)]
 use crate::{Machine, Outcome};
 
-/// Lends the machine to the driver while a future runs a step, and resets each
-/// submachine field if the caller drops the future before the step ends.
+/// Holds the machine and the leaf of a step while a future runs the step, and
+/// resets each submachine field if the caller drops the future before the step
+/// ends.
 ///
-/// The leaf of the machine drops with the future, which leaves the machine
+/// The leaf of the step drops with the guard, which leaves the machine
 /// poisoned. The configuration of a child lives in a field of the machine, so
 /// it needs this guard to drop at the same time. The reset drops the leaves of
 /// a chain of children innermost first, and it also empties the history of the
-/// child. A step that ends calls [`Unfinished::finish`], which keeps the
-/// configuration and the history.
+/// child. A step that ends calls [`Unfinished::finish`], which gives the leaf
+/// back and keeps the configuration and the history.
 struct Unfinished<'a, M: Behavior> {
-    machine: &'a mut M,
+    wrapper: &'a mut StateMachine<M>,
+    leaf: Option<M::State>,
 }
 
 impl<'a, M: Behavior> Unfinished<'a, M> {
-    fn new(machine: &'a mut M) -> Self {
-        Self { machine }
+    fn new(wrapper: &'a mut StateMachine<M>) -> Self {
+        let leaf = wrapper.leaf.take();
+
+        Self { wrapper, leaf }
     }
 
-    /// Ends the guard without a reset of the submachine fields.
-    fn finish(self) {
+    /// Ends the guard without a reset of the submachine fields, and gives the
+    /// leaf back to the machine.
+    fn finish(mut self) {
+        self.wrapper.leaf = self.leaf.take();
         core::mem::forget(self);
-    }
-}
-
-impl<M: Behavior> Deref for Unfinished<'_, M> {
-    type Target = M;
-
-    fn deref(&self) -> &M {
-        self.machine
-    }
-}
-
-impl<M: Behavior> DerefMut for Unfinished<'_, M> {
-    fn deref_mut(&mut self) -> &mut M {
-        self.machine
     }
 }
 
 impl<M: Behavior> Drop for Unfinished<'_, M> {
     fn drop(&mut self) {
-        self.machine.reset_submachines();
+        self.wrapper.machine.reset_submachines();
     }
 }
 
@@ -493,29 +485,33 @@ impl<M: Behavior> StateMachine<M> {
         }
 
         // sotu[impl lifecycle.poison]
-        // The future owns the leaf while the step runs. If the caller drops the
-        // future before the step ends, the leaf drops with it, and the machine
+        // The guard owns the leaf while the step runs. If the caller drops the
+        // future before the step ends, the leaf drops with the guard, and the machine
         // has no leaf and no termination, which is the poisoned status. A step
         // that ends gives the leaf back, so this status exists only for a step
         // that did not finish. The leaf moves out inside the future, so a
         // future that nobody polled leaves the machine as it was.
-        let mut leaf = self.leaf.take();
-        let mut guard = Unfinished::new(&mut self.machine);
-        let stepped =
-            driver::step::<M>(&mut guard, &mut leaf, &mut self.history, event, context).await;
+        let mut guard = Unfinished::new(self);
+        let stepped = driver::step::<M>(
+            &mut guard.wrapper.machine,
+            &mut guard.leaf,
+            &mut guard.wrapper.history,
+            event,
+            context,
+        )
+        .await;
 
         guard.finish();
 
-        // The reports below suspend nowhere, so the step ends with the leaf
-        // that they leave.
-        let result = match stepped {
+        // The reports below suspend nowhere.
+        match stepped {
             Ok(Stepped::Discarded(_)) => Ok(Response::Discarded),
             Ok(Stepped::Consumed) => Ok(Response::Consumed),
             Ok(Stepped::Deferred(event)) => Ok(Response::Deferred(event)),
             Ok(Stepped::Concluded(conclusion)) => match conclusion.into_termination() {
                 None => Ok(Response::Transitioned),
                 Some(termination) => {
-                    self.terminate(&mut leaf, termination);
+                    self.terminate(termination);
 
                     Ok(Response::Terminated)
                 }
@@ -525,14 +521,8 @@ impl<M: Behavior> StateMachine<M> {
                 event: failure.event,
             }),
             Err(StepFailure::Completion(error)) => Err(Failure::Completion { error }),
-            Err(StepFailure::Execution(recovery)) => {
-                Err(Failure::Execution(self.report(&mut leaf, recovery)))
-            }
-        };
-
-        self.leaf = leaf;
-
-        result
+            Err(StepFailure::Execution(recovery)) => Err(Failure::Execution(self.report(recovery))),
+        }
     }
 
     /// Returns the active leaf state, or `None` if the machine has no
@@ -626,31 +616,36 @@ impl<M: Behavior> StateMachine<M> {
 
         // sotu[impl lifecycle.poison]
         // The machine has no leaf and no termination until the transition ends.
-        // The leaf that the transition builds is a local value of the future, so
-        // a dropped future leaves the machine poisoned.
-        let mut leaf = None;
-        let mut guard = Unfinished::new(&mut self.machine);
-        let result =
-            match driver::initialize(&mut *guard, &mut leaf, &mut self.history, context).await {
-                Ok(conclusion) => {
-                    driver::settle(
-                        &mut *guard,
-                        &mut leaf,
-                        &mut self.history,
-                        conclusion,
-                        context,
-                    )
-                    .await
-                }
-                Err(interruption) => Err(interruption),
-            };
+        // The guard owns the leaf that the transition builds, so a dropped
+        // future leaves the machine poisoned.
+        let mut guard = Unfinished::new(self);
+        let result = match driver::initialize(
+            &mut guard.wrapper.machine,
+            &mut guard.leaf,
+            &mut guard.wrapper.history,
+            context,
+        )
+        .await
+        {
+            Ok(conclusion) => {
+                driver::settle(
+                    &mut guard.wrapper.machine,
+                    &mut guard.leaf,
+                    &mut guard.wrapper.history,
+                    conclusion,
+                    context,
+                )
+                .await
+            }
+            Err(interruption) => Err(interruption),
+        };
 
         guard.finish();
 
-        let outcome = match result {
+        match result {
             Ok(conclusion) => {
                 if let Some(termination) = conclusion.into_termination() {
-                    self.terminate(&mut leaf, termination);
+                    self.terminate(termination);
                 }
 
                 Ok(())
@@ -661,7 +656,7 @@ impl<M: Behavior> StateMachine<M> {
                 recovered: true,
             }),
             Err(Interruption::Execution(error)) => {
-                Err(match self.recover(error, &mut leaf, context).await {
+                Err(match self.recover(error, context).await {
                     Reported::Execution(failed) => failed,
                     // The machine is active in the leaf that it entered.
                     Reported::Completion(error) => Failed {
@@ -670,11 +665,7 @@ impl<M: Behavior> StateMachine<M> {
                     },
                 })
             }
-        };
-
-        self.leaf = leaf;
-
-        outcome
+        }
     }
 
     /// Deals with the failure `error` of a behavior during a transition.
@@ -685,23 +676,29 @@ impl<M: Behavior> StateMachine<M> {
     async fn recover(
         &mut self,
         error: M::Error,
-        leaf: &mut Option<M::State>,
         context: &mut M::Context<'_, '_>,
     ) -> Reported<M::Error> {
-        let mut guard = Unfinished::new(&mut self.machine);
-        let recovered = driver::recover(&mut *guard, leaf, &mut self.history, error, context).await;
+        let mut guard = Unfinished::new(self);
+        let recovered = driver::recover(
+            &mut guard.wrapper.machine,
+            &mut guard.leaf,
+            &mut guard.wrapper.history,
+            error,
+            context,
+        )
+        .await;
 
         guard.finish();
 
         match recovered {
-            Ok(recovery) => Reported::Execution(self.report(leaf, recovery)),
+            Ok(recovery) => Reported::Execution(self.report(recovery)),
             Err(error) => Reported::Completion(error),
         }
     }
 
     /// Returns the failure that a call reports after the machine tried to
     /// recover, and ends the machine if the recovery target ended it.
-    fn report(&mut self, leaf: &mut Option<M::State>, recovery: Recovery<M>) -> Failed<M::Error> {
+    fn report(&mut self, recovery: Recovery<M>) -> Failed<M::Error> {
         match recovery {
             Recovery::Recovered(error) => Failed {
                 error,
@@ -714,7 +711,7 @@ impl<M: Behavior> StateMachine<M> {
             // The machine is not active, so `recovered` is `false`.
             Recovery::Ended(error, conclusion) => {
                 if let Some(termination) = conclusion.into_termination() {
-                    self.terminate(leaf, termination);
+                    self.terminate(termination);
                 }
 
                 Failed {
@@ -725,20 +722,20 @@ impl<M: Behavior> StateMachine<M> {
         }
     }
 
-    /// Ends the machine with `termination`. The step that owns `leaf` has no
-    /// configuration afterwards. The function discards the child of an active
+    /// Ends the machine with `termination`. The machine has no configuration
+    /// afterwards. The function discards the child of an active
     /// leaf that is a submachine state, because the machine ends without the
     /// exit behaviors.
-    fn terminate(&mut self, leaf: &mut Option<M::State>, termination: Termination<M>) {
+    fn terminate(&mut self, termination: Termination<M>) {
         // sotu[impl submachine.record]
         // A transition to an exit point exited each state, so the leaf in the
         // slot is not active. The field of a submachine state holds a record,
         // which stays.
         if matches!(termination, Termination::Exited(_)) {
-            *leaf = None;
+            self.leaf = None;
         }
 
-        discard_leaf(&mut self.machine, leaf);
+        discard_leaf(&mut self.machine, &mut self.leaf);
         self.termination = Some(termination);
     }
 
