@@ -285,11 +285,11 @@
 //! history of the composite state reads the record and enters the composite
 //! state again at this leaf.
 //!
-//! A record holds the leaf that was active when the transition began. The
-//! engine makes the record before the exit behavior of the leaf runs, because
-//! the leaf does not exist after its exit. The record therefore holds the data
-//! of the leaf as it was before this exit behavior. All composite states that
-//! one transition records receive the same leaf.
+//! The engine makes a record directly after the exit behavior of the leaf, so
+//! the record holds the data of the leaf as this behavior left it. All composite
+//! states that one transition records receive the same leaf. If the exit
+//! behavior of the leaf fails, or the caller drops the step while it runs, the
+//! transition makes no record, and the slots keep what they held.
 //!
 //! The engine makes a record in these cases:
 //!
@@ -300,7 +300,7 @@
 //!   pick an exit point. Each composite state with history that contains the
 //!   leaf records it, also a composite state that the first segment does not
 //!   leave. The exit point exits these composite states when the leaf no longer
-//!   exists, so the engine makes these records first. A composite state also
+//!   exists, so the engine cannot record it then. A composite state also
 //!   records the leaf if the choice picks a target that does not leave it.
 //! - A transition goes to the history of the composite state that is its
 //!   boundary. The composite state stays active, and it records the leaf. The
@@ -309,10 +309,9 @@
 //! The entry of a composite state runs its initial transition, and the entry of
 //! a history target runs the default history target, the initial transition or
 //! the recorded leaf. The initial transition and the default history target can
-//! go to an exit point or to a choice. The engine follows these targets before
-//! the transition exits a state. It cannot know which target the choice
-//! function returns, so it can record a composite state that the transition
-//! does not leave.
+//! go to an exit point or to a choice. The engine follows these targets when it
+//! makes the records. It cannot know which target the choice function returns,
+//! so it can record a composite state that the transition does not leave.
 //!
 //! The engine knows the record that a history target reads only if the
 //! composite state of the target contains the leaf. A history target of another
@@ -361,9 +360,9 @@
 //! have C as their boundary: a transition from a state inside C, and a local
 //! transition of C. In these cases C stays active, and it runs neither its exit
 //! behavior nor its entry behavior. The transition records C with the leaf that
-//! was active when the transition began, so the restoration enters this leaf
-//! again. A transition from C itself exits C and enters it again. It restores
-//! the leaf that this exit recorded.
+//! it exits, so the restoration enters this leaf again. A transition from C
+//! itself exits C and enters it again. It restores the leaf that this exit
+//! recorded.
 //!
 //! A history target of a composite state without history is a logic error. A
 //! debug build asserts this. A release build enters the composite state by

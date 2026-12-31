@@ -35,7 +35,7 @@ pub(super) fn exit_for_continuation<M: Behavior>(
 }
 
 // uml[impl sm.trans.external-group-transition]
-// sotu[impl history.record+2]
+// sotu[impl history.record+3]
 /// Exits the active leaf and then the composite states below `boundary`,
 /// innermost first.
 ///
@@ -53,10 +53,10 @@ pub(super) fn exit_for_continuation<M: Behavior>(
 ///
 /// [`enter_segment`]: super::enter_segment
 ///
-/// Before the exit behavior of the leaf runs, the function records the leaf in
-/// the history of the composite states that [`record_step`] names. The record
-/// holds the data as it was when the transition began. A failing exit behavior
-/// does not undo the records.
+/// After the exit behavior of the leaf returned, the function records the leaf
+/// in the history of the composite states that [`record_step`] names. The
+/// record holds the data as the exit behavior left it. If the exit behavior
+/// fails, the function records nothing.
 pub(super) fn exit_below<M: Behavior>(
     machine: &mut M,
     leaf: &mut Option<M::State>,
@@ -65,17 +65,16 @@ pub(super) fn exit_below<M: Behavior>(
     target: &Vertex<M>,
     context: &mut M::Context<'_, '_>,
 ) -> Result<(), M::Error> {
+    exit_leaf(machine, leaf, context)?;
+
     let Some(state) = leaf.as_ref() else {
         return Ok(());
     };
+
     record_step::<M>(history, state, boundary, target);
 
-    // The read of the region follows the record, because this order gives a
-    // machine smaller code.
     let active = state.parent();
     let keeps = keeps_leaf::<M>(target, state);
-
-    exit_leaf(machine, leaf, context)?;
 
     // The data of a leaf that the transition does not keep drops before the
     // composite states exit.
@@ -89,11 +88,11 @@ pub(super) fn exit_below<M: Behavior>(
 /// Exits every active state of the machine, innermost first.
 ///
 /// A parent calls the function for the child of a submachine state that it
-/// leaves. The function records the leaf in the history of each composite
-/// state with history that contains it, as [`record_exit`] says, and then exits
-/// the leaf and each composite state that contains it, as [`exit_below`] does
-/// for a boundary that is the top region. A machine without a leaf has nothing
-/// to exit.
+/// leaves. The function exits the leaf and each composite state that contains
+/// it, as [`exit_below`] does for a boundary that is the top region. After the
+/// exit behavior of the leaf returned, it records the leaf in the history of
+/// each composite state with history that contains it, as [`record_exit`] says.
+/// A machine without a leaf has nothing to exit.
 ///
 /// The function returns the leaf that it exited, with the data of the leaf, so
 /// that the parent can keep it as a record. If the exit behavior of a composite
@@ -104,18 +103,16 @@ pub(crate) fn exit_all<M: Behavior>(
     history: &mut M::History,
     context: &mut M::Context<'_, '_>,
 ) -> Result<Option<M::State>, M::Error> {
-    let Some(state) = leaf.as_ref() else {
-        return Ok(None);
-    };
-    let active = state.parent();
-
-    record_exit::<M>(history, state);
-
     exit_leaf(machine, leaf, context)?;
 
     let exited = leaf.take();
+    let Some(state) = exited.as_ref() else {
+        return Ok(None);
+    };
 
-    exit_composites(machine, active, None, context)?;
+    record_exit::<M>(history, state);
+
+    exit_composites(machine, state.parent(), None, context)?;
 
     Ok(exited)
 }
@@ -126,8 +123,8 @@ pub(crate) fn exit_all<M: Behavior>(
 // uml[impl sm.meta.final-state-no-exit-behavior]
 // uml[impl sm.entry.left-after-exit-behavior]
 // sotu[impl state.data+1]
-/// Runs the exit behavior of the active leaf, after the history recorded it.
-/// The function removes the leaf only if the behavior fails.
+/// Runs the exit behavior of the active leaf. The function removes the leaf
+/// only if the behavior fails.
 ///
 /// The exit of a submachine state is [`Behavior::submachine_exit`], which exits
 /// the child first.

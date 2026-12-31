@@ -201,11 +201,12 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 ///   that the composite state contains.
 ///
 /// A composite state with history keeps a copy of a leaf, with the data of the
-/// leaf. The machine makes the copy of the leaf that was active when a step
-/// began, in these cases: the step exits the composite state, the entry that
+/// leaf. The machine makes the copy directly after the exit behavior of the
+/// leaf, in these cases: the step exits the composite state, the entry that
 /// follows the target of the step can end at an exit point or reach a choice
 /// while the composite state contains the leaf, or the step goes to the history
-/// of the composite state and the composite state stays active. A transition to
+/// of the composite state and the composite state stays active. If the exit
+/// behavior of the leaf fails, the machine makes no copy. A transition to
 /// `Target::history(CompositeState::Name)` enters the composite state and then
 /// restores the copy, and the restoration removes it. But if the restoration
 /// enters a composite state below by default, the history keeps the copy.

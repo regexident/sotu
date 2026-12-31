@@ -20,7 +20,7 @@ const SHALLOW: Node = Node::State(State::Shallow);
 const OUTER: Node = Node::Composite(Composite::Outer);
 
 // uml[verify sm.pseudo.history-purpose]
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 #[test]
 fn leaving_the_outer_composite_state_records_the_leaf_in_each_exited_slot() {
     let (mut machine, mut trace) = started_at::<ShallowHistory>(State::Beside);
@@ -50,7 +50,7 @@ fn leaving_the_outer_composite_state_records_the_leaf_in_each_exited_slot() {
     );
 }
 
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 #[test]
 fn a_composite_state_that_answers_records_the_leaf_that_was_active_before_the_step() {
     let (mut machine, mut trace) = started_at::<ShallowHistory>(State::Beside);
@@ -82,7 +82,7 @@ fn a_composite_state_that_answers_records_the_leaf_that_was_active_before_the_st
     );
 }
 
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 #[test]
 fn a_transition_records_only_in_the_composite_states_that_it_exits() {
     let (mut machine, mut trace) = started_at::<ShallowHistory>(State::Beside);
@@ -118,7 +118,7 @@ impl Scenario for InnerInitialExits {
     }
 }
 
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 #[test]
 fn an_exit_point_that_an_initial_transition_reaches_records_the_leaf_in_a_composite_state_that_it_exits()
  {
@@ -146,7 +146,7 @@ fn an_exit_point_that_an_initial_transition_reaches_records_the_leaf_in_a_compos
     assert_eq!(take_records(), vec![(Composite::Outer, State::Shallow)]);
 }
 
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 #[test]
 fn a_transition_to_terminate_exits_no_state_and_records_nothing() {
     let (mut machine, mut trace) = started_at::<ShallowHistory>(State::Beside);
@@ -162,7 +162,7 @@ fn a_transition_to_terminate_exits_no_state_and_records_nothing() {
     assert_eq!(take_records(), vec![]);
 }
 
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 #[test]
 fn a_transition_to_a_final_state_of_the_top_region_records_only_its_own_exits() {
     let (mut machine, mut trace) = started_at::<ShallowHistory>(State::Beside);
@@ -185,9 +185,9 @@ fn a_transition_to_a_final_state_of_the_top_region_records_only_its_own_exits() 
     );
 }
 
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 #[test]
-fn a_failing_exit_behavior_of_the_leaf_keeps_the_records_that_the_step_made_before_it() {
+fn a_failing_exit_behavior_of_the_leaf_makes_no_record() {
     let call = Call::StateExit(State::Beside);
     let mut trace = Vec::new();
     let Ok(mut machine) =
@@ -205,13 +205,5 @@ fn a_failing_exit_behavior_of_the_leaf_keeps_the_records_that_the_step_made_befo
     };
     assert_eq!(failed.error, Fault(call));
     assert_eq!(trace, vec![Call::StateEvent(State::Beside), call]);
-    // The records exist before the exit behavior of the leaf runs, and the
-    // failure does not undo them.
-    assert_eq!(
-        take_records(),
-        vec![
-            (Composite::Inner, State::Beside),
-            (Composite::Outer, State::Beside),
-        ]
-    );
+    assert_eq!(take_records(), vec![]);
 }

@@ -72,7 +72,7 @@ fn dropping_handle_at_each_suspension_point_poisons_the_machine() {
     }
 }
 
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 // sotu[verify lifecycle.end]
 #[test]
 fn dropping_handle_empties_the_slots_that_the_step_filled() {
@@ -83,10 +83,10 @@ fn dropping_handle_empties_the_slots_that_the_step_filled() {
         set_suspensions(1);
         drop_after(machine.handle(shallow_to_aux(), &mut trace), polls);
 
-        // The first poll ends in the handler, before the step exits a state.
-        // The record of `Outer` exists from the start of the exit of `Shallow`,
-        // so a drop in a later behavior call finds it in its slot.
-        let expected = if polls == 1 {
+        // The first poll ends in the handler and the second one in the exit
+        // behavior of `Shallow`. The step makes the record of `Outer` after
+        // this exit behavior, so only a later drop finds it in its slot.
+        let expected = if polls <= 2 {
             vec![]
         } else {
             vec![(Composite::Outer, State::Shallow)]

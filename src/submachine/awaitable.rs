@@ -541,9 +541,9 @@ where
 /// The operation is [`exit`](crate::submachine::blocking::exit) of a parent that
 /// can suspend, and it has the same errors. The function exits the active states
 /// of the child, innermost first. It then runs the exit behavior of the
-/// submachine state. The field keeps its data. The composite states of the child
-/// that have history record the leaf that was active. The field keeps this leaf,
-/// with its state-local data, as the record that [`restore`] reads.
+/// submachine state. The field keeps its data. The history of the child records
+/// the leaf after its exit behavior, unless that behavior fails. The field keeps
+/// this leaf, with its state-local data, as the record that [`restore`] reads.
 ///
 /// A field that holds a record already has no configuration, for example after
 /// the child left through an exit point. The function then exits nothing in the

@@ -1,8 +1,8 @@
 //! History: what an exit records and what a history target restores.
 //!
 //! A record is the list of the active states, from the outermost down to the
-//! leaf, at the time that the step began. The restoration reads the part
-//! of the list below the composite state and turns it into a target. This
+//! leaf, directly after the exit behavior of the leaf. The restoration reads
+//! the part of the list below the composite state and turns it into a target. This
 //! target is an ordinary one, so the segment that runs it needs no other rule
 //! for the recorded states.
 
@@ -13,9 +13,9 @@ use super::run::{Reached, Run};
 
 impl Run<'_> {
     /// Records the active states, from the outermost down to the leaf, in each
-    /// composite state with history that the step records. The records are made
-    /// before any behavior of the step runs, so they hold the data of the leaf
-    /// as it was when the step began.
+    /// composite state with history that the step records. Call it after the
+    /// exit behavior of the leaf returned without a failure, and before the
+    /// leaf leaves the list of the active states.
     ///
     /// `depth` is the number of active states that stay active during the first
     /// segment, and `target` is the target of this segment. The step records:
@@ -29,14 +29,7 @@ impl Run<'_> {
     /// - the composite state of a history target, if it is the last composite
     ///   state that stays active, because the restoration that follows in the
     ///   same step reads the record
-    ///
-    /// A transition to terminate exits no composite state of this machine and
-    /// records nothing.
     pub(super) fn record_step(&mut self, depth: usize, target: &Target) {
-        if target.destination == Destination::Terminate {
-            return;
-        }
-
         let departed = self.active.clone();
         let Some(composites) = departed.len().checked_sub(1).map(|leaf| &departed[..leaf]) else {
             return;

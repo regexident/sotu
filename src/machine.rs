@@ -201,7 +201,8 @@ pub trait CompositeNode<M: Machine>: Copy + PartialEq {
 pub trait HistoryStore<M: Machine>: Default {
     /// Records `state` as the leaf of the history of `composite`.
     ///
-    /// The engine gives the leaf that was active when the current step began.
+    /// The engine gives a leaf that the current step exited, with its data as
+    /// the exit behavior of the leaf left it.
     /// If a restore enters a composite state below `composite` by default, the
     /// engine also gives back the leaf that it took from the slot.
     ///

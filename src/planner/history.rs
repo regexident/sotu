@@ -1,11 +1,11 @@
-//! The history of composite states: what a step records before it exits
-//! anything, and what a history target enters.
+//! The history of composite states: what a step records when it exits the
+//! leaf, and what a history target enters.
 //!
 //! A composite state that has a history kind owns one slot in the
-//! [`HistoryStore`] of the machine. The slot holds the leaf that was active
-//! when a step began, with its data at that time. All slots that one step
-//! records receive the same leaf, because the leaf is the active leaf of the
-//! configuration before the step. The store makes a copy for each slot, so a
+//! [`HistoryStore`] of the machine. The slot holds a leaf that the machine
+//! exited, with its data as the exit behavior left it. All slots that one step
+//! records receive the same leaf at the same time, directly after its exit
+//! behavior. The store makes a copy for each slot, so a
 //! machine needs `Clone` for its state data only where its store does. The
 //! functions of this module need no such bound.
 //!
@@ -22,14 +22,15 @@ use super::{Region, Resumption, entry_path, exit_path, is_ancestor};
 use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
-// sotu[impl history.record+2]
+// sotu[impl history.record+3]
 // sotu[impl state.data+1]
 /// Records `leaf` in the slot of each composite state with history that a step
 /// records.
 ///
-/// Call it with the active leaf before the exit behavior of the leaf runs, so
-/// each slot receives the leaf, with its data, as it was when the step began.
-/// The step records these composite states, innermost first:
+/// Call it with the active leaf after the exit behavior of the leaf returned,
+/// so each slot receives the leaf, with its data, as this behavior left it. The
+/// leaf must still exist and every composite state that contains it must still
+/// be active. The step records these composite states, innermost first:
 ///
 /// - The composite states that the first segment exits, which are the composite
 ///   states that contain `leaf` below `boundary`.
@@ -41,8 +42,8 @@ use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateN
 ///   leave it.
 /// - The composite state C if `target` is the history of C and C is
 ///   `boundary`. C stays active, and the restoration that follows in the same
-///   step reads this record, as [`restore`] says. It restores the leaf that was
-///   active when the step began.
+///   step reads this record, as [`restore`] says. It restores the leaf that the
+///   step exited.
 ///
 /// The entry can end at an exit point if it ends at one, or if it can reach a
 /// choice, which can pick one. This holds if `target` is an exit point or a
@@ -87,7 +88,7 @@ pub(crate) fn record_step<M: Machine>(
     }
 }
 
-// sotu[impl history.record+2]
+// sotu[impl history.record+3]
 // sotu[impl state.data+1]
 /// Records `leaf` in the slot of each composite state with history that
 /// contains it, for a step that exits every state of the machine.
@@ -95,7 +96,7 @@ pub(crate) fn record_step<M: Machine>(
 /// A parent that exits its submachine state exits every state of the child.
 /// The child records its history as it does for a transition to an exit point,
 /// and nothing follows that could reach a choice. Call the function with the
-/// active leaf before the exit behavior of the leaf runs.
+/// leaf after the exit behavior of the leaf returned.
 pub(crate) fn record_exit<M: Machine>(history: &mut M::History, leaf: &M::State) {
     for composite in exit_path::<M>(leaf.parent(), None) {
         record_in::<M>(history, leaf, composite);
@@ -225,7 +226,7 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 // uml[impl sm.entry.shallow-history-entry]
 // uml[impl sm.entry.deep-history-entry]
 // sotu[impl am.default-history]
-// sotu[impl history.record+2]
+// sotu[impl history.record+3]
 // sotu[impl state.data+1]
 /// Returns the target of the segment that restores the history of `composite`,
 /// and takes the record of `composite` from `history`.
