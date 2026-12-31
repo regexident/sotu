@@ -93,73 +93,89 @@ impl Scenario for Recovering {
 // sotu[verify history.record+4]
 #[test]
 fn a_restore_keeps_the_record_for_the_next_history_after_a_failure_abandons_the_composite_state() {
-    let call = Call::Effect(Effect::Chosen);
-    let mut trace = Vec::new();
-    let Ok(mut machine) =
-        Uninitialized::new(Rig::<Recovering, Fault>::failing_on(call)).try_init(&mut trace)
-    else {
-        panic!("the initial transition does not call {call:?}");
-    };
-    let mut step = |machine: &mut StateMachine<Rig<Recovering, Fault>>, script| {
-        trace.clear();
-
-        machine.handle(script, &mut trace)
-    };
-
-    for script in [
-        go(IDLE, Destination::State(State::Beside)),
-        leave(BESIDE),
-        history_of(Composite::Outer),
+    // Each case fails after `Beside` exited, and the transition does not exit
+    // `Outer`. The recovery function drops `Outer` without an exit, so nothing
+    // records it. Its slot still holds the record that the restore read.
+    for (call, destination, effect, records) in [
+        (
+            Call::Effect(Effect::Chosen),
+            State::Deep,
+            Some(Effect::Chosen),
+            vec![],
+        ),
+        // `Shallow` is active in `Outer` during its entry, but it is not the
+        // leaf of an exit of `Outer`. Only `Inner` exits and records.
+        (
+            Call::StateEntry(State::Shallow),
+            State::Shallow,
+            None,
+            vec![(Composite::Inner, State::Beside)],
+        ),
     ] {
-        let response = step(&mut machine, script);
+        let mut trace = Vec::new();
+        let Ok(mut machine) =
+            Uninitialized::new(Rig::<Recovering, Fault>::failing_on(call)).try_init(&mut trace)
+        else {
+            panic!("the initial transition does not call {call:?}");
+        };
+        let mut step = |machine: &mut StateMachine<Rig<Recovering, Fault>>, script| {
+            trace.clear();
+
+            machine.handle(script, &mut trace)
+        };
+
+        for script in [
+            go(IDLE, Destination::State(State::Beside)),
+            leave(BESIDE),
+            history_of(Composite::Outer),
+        ] {
+            let response = step(&mut machine, script);
+
+            assert!(
+                matches!(response, Ok(Response::Transitioned)),
+                "{call:?}: {response:?}"
+            );
+        }
+
+        assert_eq!(machine.state(), Some(&State::Beside), "{call:?}");
+        drop(take_records());
+
+        let result = step(
+            &mut machine,
+            [(
+                BESIDE,
+                Answer::Transition(Destination::State(destination), effect),
+            )],
+        );
+
+        let Err(Failure::Execution(failed)) = result else {
+            panic!("{call:?}: expected an execution failure, got {result:?}");
+        };
+        assert_eq!(failed.error, Fault(call));
+        assert!(failed.recovered, "{call:?}");
+        assert_eq!(machine.state(), Some(&State::Idle), "{call:?}");
+        assert_eq!(take_records(), records, "{call:?}");
+
+        let response = step(&mut machine, history_of(Composite::Outer));
 
         assert!(
             matches!(response, Ok(Response::Transitioned)),
-            "{response:?}"
+            "{call:?}: {response:?}"
         );
+        assert_eq!(
+            trace,
+            vec![
+                Call::StateEvent(State::Idle),
+                Call::StateExit(State::Idle),
+                Call::Effect(Effect::Taken),
+                Call::CompositeEntry(Composite::Outer),
+                Call::CompositeEntry(Composite::Inner),
+                Call::StateEntry(State::Beside),
+            ],
+            "{call:?}"
+        );
+        assert_eq!(machine.state(), Some(&State::Beside), "{call:?}");
     }
-
-    assert_eq!(machine.state(), Some(&State::Beside));
-    drop(take_records());
-
-    // The effect of this transition fails after `Beside` exited. The
-    // transition exits no composite state and the recovery function drops the
-    // others without an exit, so nothing records `Outer`. Its slot still holds
-    // the record that the restore read.
-    let result = step(
-        &mut machine,
-        [(
-            BESIDE,
-            Answer::Transition(Destination::State(State::Deep), Some(Effect::Chosen)),
-        )],
-    );
-
-    let Err(Failure::Execution(failed)) = result else {
-        panic!("expected an execution failure, got {result:?}");
-    };
-    assert_eq!(failed.error, Fault(call));
-    assert!(failed.recovered);
-    assert_eq!(machine.state(), Some(&State::Idle));
-    assert_eq!(take_records(), vec![]);
-
-    let response = step(&mut machine, history_of(Composite::Outer));
-
-    assert!(
-        matches!(response, Ok(Response::Transitioned)),
-        "{response:?}"
-    );
-    assert_eq!(
-        trace,
-        vec![
-            Call::StateEvent(State::Idle),
-            Call::StateExit(State::Idle),
-            Call::Effect(Effect::Taken),
-            Call::CompositeEntry(Composite::Outer),
-            Call::CompositeEntry(Composite::Inner),
-            Call::StateEntry(State::Beside),
-        ]
-    );
-    assert_eq!(machine.state(), Some(&State::Beside));
 }
 
 // sotu[verify history.record+4]
