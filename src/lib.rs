@@ -47,7 +47,8 @@
 //! exit point while the parent enters it, and the continuation applies in the
 //! same way. It also applies if the recovery of the child ends at an exit
 //! point. The parent then continues and does not recover, and the caller still
-//! receives the error of the child.
+//! receives the error of the child. If a behavior of the continuation fails,
+//! the parent recovers, and the caller receives this later error.
 //!
 //! If a machine drops its configuration without exit behaviors, it discards the
 //! active child with [`Machine::discard_submachine`]. The end of a run clears

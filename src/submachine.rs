@@ -27,8 +27,9 @@
 //!
 //! - The data, the configuration and the history of the child are in a field
 //!   of the parent. The field has the type [`Submachine`]. It lives as long as
-//!   the parent, so it keeps the data and the history while the child is not
-//!   active. The configuration exists while the submachine state is active.
+//!   the parent, so it keeps the data while the child is not active. It keeps
+//!   the history until the run of the root machine ends. The configuration
+//!   exists while the submachine state is active.
 //! - The field can also hold a record, which is the leaf that the child had
 //!   when it stopped being active through an exit: the parent exited the
 //!   submachine state, or a transition of the child went to an exit point. The
@@ -540,7 +541,8 @@ pub enum DispatchFailure<P: Machine> {
     /// The field of the child holds the leaf that the recovery exited, if it
     /// entered one, as the record. The parent runs the transition to the target
     /// with the submachine state as source, as for [`Dispatched::Exited`], and
-    /// does not recover.
+    /// does not recover. If a behavior of this transition fails, the parent
+    /// recovers from that failure.
     Exited {
         /// The last error of the child.
         error: P::Error,
