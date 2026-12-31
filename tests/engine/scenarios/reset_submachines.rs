@@ -25,7 +25,7 @@ fn init_resets_the_submachines_once_before_the_initial_transition() {
     assert_eq!(machine.log, vec!["reset_submachines", "idle.entry"]);
 }
 
-// sotu[verify lifecycle.reset]
+// sotu[verify lifecycle.reset+1]
 #[test]
 fn reset_resets_the_submachines_once_before_the_initial_transition() {
     let mut machine = started();

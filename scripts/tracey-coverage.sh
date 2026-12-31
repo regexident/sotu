@@ -109,6 +109,7 @@ sotu_table() {
         'lifecycle.rejection none' \
         'lifecycle.reset none' \
         'lifecycle.poison source' \
+        'lifecycle.end none' \
         'error.type source' \
         'error.selection source' \
         'error.completion source' \

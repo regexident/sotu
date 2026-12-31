@@ -198,7 +198,7 @@ fn a_resumed_parent_whose_field_has_no_configuration_gives_the_event_to_its_own_
     assert_eq!(machine.state(), Some(&State::DockA(None)));
 }
 
-// sotu[verify submachine.record]
+// sotu[verify submachine.record+1]
 // sotu[verify state.data+1]
 #[test]
 fn a_second_exit_of_a_child_keeps_its_record() {
@@ -252,7 +252,7 @@ fn a_second_exit_of_a_child_keeps_its_record() {
     );
 }
 
-// sotu[verify submachine.record]
+// sotu[verify submachine.record+1]
 #[test]
 fn a_child_that_leaves_through_an_exit_point_keeps_the_data_of_its_leaf_as_its_record() {
     let child = Submachine::resume(

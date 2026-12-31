@@ -181,7 +181,7 @@ fn the_field_of_a_submachine_state_reports_the_leaf_of_its_child_only_while_the_
 }
 
 // uml[verify sm.pseudo.deep-history-restores]
-// sotu[verify history.record+1]
+// sotu[verify history.record+2]
 #[test]
 fn a_deep_history_restores_the_submachine_state_that_a_direct_exit_left() {
     let (mut machine, _) = init(pier::Pier::default());
@@ -311,7 +311,7 @@ fn a_history_that_a_continuation_reaches_restores_the_leaf_that_the_child_left_i
 }
 
 // uml[verify sm.pseudo.deep-history-restores]
-// sotu[verify submachine.record]
+// sotu[verify submachine.record+1]
 #[test]
 fn a_deep_history_restores_the_leaf_of_a_child_that_a_transition_of_the_parent_exited() {
     let (mut machine, _) = init(pier::Pier::default());

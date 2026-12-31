@@ -11,7 +11,7 @@ use super::states::bay::{self, Command};
 use super::states::pump::{self, Conflict, Step};
 use super::states::yard::{Gate, Input, State, Yard};
 
-// sotu[verify lifecycle.reset]
+// sotu[verify lifecycle.reset+1]
 #[test]
 fn a_reset_clears_the_history_at_each_depth_of_a_child_that_is_not_active() {
     let (mut machine, trace) = init(Yard::default());
@@ -75,7 +75,7 @@ fn a_reset_clears_the_history_at_each_depth_of_a_child_that_is_not_active() {
     assert_eq!(machine.bay.dock_a.entered, 2);
 }
 
-// sotu[verify lifecycle.reset]
+// sotu[verify lifecycle.reset+1]
 #[test]
 fn a_reset_clears_the_history_at_each_depth_of_the_active_child() {
     let (mut machine, _) = init(Yard::default());

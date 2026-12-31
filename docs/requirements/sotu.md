@@ -103,14 +103,19 @@ A terminated or poisoned machine rejects events and returns them.
 
 ### Reset of a machine
 
-sotu[lifecycle.reset]
-`reset` clears history and runs the initial compound transition, without exit behaviors.
+sotu[lifecycle.reset+1]
+`reset` ends the current run, if there is one, and runs the initial compound transition. It runs no exit behavior.
 
 ### Poisoned machine
 
 sotu[lifecycle.poison]
 An awaitable step that does not finish leaves the machine poisoned.
 Source: OMG UML 2.5.1, 14.2.3.9.1, p. 316 (run-to-completion).
+
+### End of a run
+
+sotu[lifecycle.end]
+A run ends when the top region completes, at an exit point of the root machine, at the terminate pseudostate, when a failure poisons the machine, when an awaitable step does not finish, and when `reset` starts the next run. At its end the machine drops its leaf, innermost first, and then every record of the machine and of its submachines.
 
 ### Error type of a machine
 
@@ -165,7 +170,7 @@ Source: OMG UML 2.5.1, 14.2.3.7, pp. 312 to 313 (restricts the UML rule).
 
 ### Records of history
 
-sotu[history.record+1]
+sotu[history.record+2]
 UML 2.5.1 leaves open when a composite state with history records its leaf. These rules resolve it:
 
 - The exit of a composite state with history records the leaf that was active when the step began. The record is made before the exit behavior of the leaf runs.
@@ -173,7 +178,7 @@ UML 2.5.1 leaves open when a composite state with history records its leaf. Thes
 - A history target of the boundary composite state records that composite state.
 - A restore empties the slot. If the restore enters a composite state below by default, it records the leaf of the slot again, because a choice or an exit point can leave the composite state with history before a new leaf is active. Nothing else records until the next exit.
 - A transition to terminate and the completion of the top region record nothing.
-- A failed step and a dropped awaitable step keep the records that their completed exits made. `reset`, `try_reset` and `resume` empty every slot.
+- A step that fails and recovers keeps the records that it made. The end of a run empties every slot, and `resume` starts with empty slots.
 
 ### Field of a submachine state
 
@@ -183,8 +188,8 @@ Source: OMG UML 2.5.1, 14.2.3.4.7 (NOTE), p. 311.
 
 ### Record of a submachine
 
-sotu[submachine.record]
-A submachine records its leaf, with the state-local data of the leaf, when it stops being active through an exit: when its parent exits the submachine state, and when a transition of the submachine ends at an exit point. A deep history of the parent that restores the submachine state enters the submachine at the recorded leaf, in the same way as a deep history entry of a composite state. Each other entry of the submachine state, and a reset, drop the record.
+sotu[submachine.record+1]
+A submachine records its leaf, with the state-local data of the leaf, when it stops being active through an exit: when its parent exits the submachine state, and when a transition of the submachine ends at an exit point. The exit behavior of the leaf has run before. A deep history of the parent that restores the submachine state enters the submachine at the recorded leaf, in the same way as a deep history entry of a composite state, and takes the record. Each other entry of the submachine state and the end of the run drop the record.
 Source: OMG UML 2.5.1, 14.2.3.4.7, p. 311, and 14.2.3.4.5, p. 310.
 
 ### Encapsulation of a submachine

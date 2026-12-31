@@ -90,7 +90,7 @@ impl Scenario for Recovering {
     }
 }
 
-// sotu[verify history.record+1]
+// sotu[verify history.record+2]
 #[test]
 fn a_restoration_consumes_the_record_and_nothing_records_it_again_before_the_next_exit() {
     let call = Call::Effect(Effect::Chosen);
@@ -164,8 +164,8 @@ fn a_restoration_consumes_the_record_and_nothing_records_it_again_before_the_nex
     assert_eq!(machine.state(), Some(&State::Deep));
 }
 
-// sotu[verify history.record+1]
-// sotu[verify lifecycle.reset]
+// sotu[verify history.record+2]
+// sotu[verify lifecycle.reset+1]
 #[test]
 fn reset_empties_the_records_of_every_composite_state() {
     let (mut machine, mut trace) = started_at::<DeepHistory>(State::Beside);
@@ -191,7 +191,7 @@ fn reset_empties_the_records_of_every_composite_state() {
     assert_eq!(machine.state(), Some(&State::Deep));
 }
 
-// sotu[verify history.record+1]
+// sotu[verify history.record+2]
 #[test]
 fn a_machine_that_resumes_at_a_state_has_empty_history() {
     let mut machine = Uninitialized::new(Rig::<DeepHistory, Never>::new()).resume(State::Idle);

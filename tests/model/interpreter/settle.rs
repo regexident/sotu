@@ -101,7 +101,7 @@ impl Run<'_> {
     /// With a recovery function, the machine drops the whole configuration,
     /// calls the function and runs a segment from the top region to its target. A
     /// failure in that segment, or a machine without the function, poisons the
-    /// machine.
+    /// machine. A poisoned root keeps no record.
     ///
     /// A child that its parent enters or exits does not recover. The failure is
     /// a failure of the transition of the parent, which the parent handles.
@@ -111,7 +111,7 @@ impl Run<'_> {
             (true, _) | (false, Role::Driven) => None,
         };
         let Some(target) = recovery else {
-            self.abandon();
+            self.release();
             self.poisoned = true;
 
             return Finish::Execution {

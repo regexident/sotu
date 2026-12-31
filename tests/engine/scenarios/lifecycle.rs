@@ -133,7 +133,7 @@ fn assert_machine_handles_event_in_deep<S: Scenario>(machine: &mut StateMachine<
     assert_eq!(machine.state(), Some(&State::Beside));
 }
 
-// sotu[verify lifecycle.reset]
+// sotu[verify lifecycle.reset+1]
 #[test]
 fn reset_of_an_active_machine_runs_the_initial_transition_without_exit_behaviors() {
     let (mut machine, mut trace) = started::<ToOuter>();
@@ -155,7 +155,7 @@ fn reset_of_an_active_machine_runs_the_initial_transition_without_exit_behaviors
     assert_machine_handles_event_in_deep(&mut machine);
 }
 
-// sotu[verify lifecycle.reset]
+// sotu[verify lifecycle.reset+1]
 #[test]
 fn try_reset_ends_a_machine_again_at_an_exit_point() {
     let (mut machine, mut trace) = init::<ToExit>();
@@ -181,7 +181,7 @@ fn try_reset_ends_a_machine_again_at_an_exit_point() {
     assert!(!machine.is_poisoned());
 }
 
-// sotu[verify lifecycle.reset]
+// sotu[verify lifecycle.reset+1]
 #[test]
 fn failing_completion_function_in_try_reset_leaves_the_machine_active_in_the_entered_leaf() {
     let call = Call::StateCompletion(State::Idle);

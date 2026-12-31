@@ -20,7 +20,7 @@ use crate::{Machine, Submachine, Target};
 /// A step that left the child through an exit point, also if the child
 /// recovered on the way, keeps the exited leaf as the record. A child that
 /// ended, or that failed without a recovery, keeps no configuration.
-// sotu[impl submachine.record]
+// sotu[impl submachine.record+1]
 pub(crate) fn dispatched<P, C>(
     field: &mut Submachine<C>,
     stepped: Result<Stepped<C>, StepFailure<C>>,
@@ -147,7 +147,7 @@ where
     };
 
     match entered {
-        // sotu[impl submachine.record]
+        // sotu[impl submachine.record+1]
         Ok(Entered::Exited { .. }) => field.keep_as_record(),
         // A child that did not settle keeps no configuration.
         Ok(Entered::Terminated) | Err(EnterFailure::Execution(_)) => field.discard(),
@@ -162,7 +162,7 @@ where
 ///
 /// `result` holds the leaf that the exit removed from the child. The field keeps
 /// this leaf as the record.
-// sotu[impl submachine.record]
+// sotu[impl submachine.record+1]
 pub(crate) fn exited<C: Machine>(
     field: &mut Submachine<C>,
     result: Result<Option<C::State>, C::Error>,

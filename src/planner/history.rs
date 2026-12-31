@@ -22,7 +22,7 @@ use super::{Region, Resumption, entry_path, exit_path, is_ancestor};
 use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
-// sotu[impl history.record+1]
+// sotu[impl history.record+2]
 // sotu[impl state.data+1]
 /// Records `leaf` in the slot of each composite state with history that a step
 /// records.
@@ -87,7 +87,7 @@ pub(crate) fn record_step<M: Machine>(
     }
 }
 
-// sotu[impl history.record+1]
+// sotu[impl history.record+2]
 // sotu[impl state.data+1]
 /// Records `leaf` in the slot of each composite state with history that
 /// contains it, for a step that exits every state of the machine.
@@ -225,7 +225,7 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 // uml[impl sm.entry.shallow-history-entry]
 // uml[impl sm.entry.deep-history-entry]
 // sotu[impl am.default-history]
-// sotu[impl history.record+1]
+// sotu[impl history.record+2]
 // sotu[impl state.data+1]
 /// Returns the target of the segment that restores the history of `composite`,
 /// and takes the record of `composite` from `history`.

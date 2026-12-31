@@ -302,6 +302,16 @@ pub(super) fn take_records() -> Vec<(Composite, State)> {
     RECORDS.with(|records| core::mem::take(&mut *records.borrow_mut()))
 }
 
+std::thread_local! {
+    static EMPTIED: RefCell<Vec<(Composite, State)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Returns the records that the slots held when a store of this thread dropped,
+/// since the last call, and clears the log.
+pub(super) fn take_emptied() -> Vec<(Composite, State)> {
+    EMPTIED.with(|emptied| core::mem::take(&mut *emptied.borrow_mut()))
+}
+
 /// The history of the machine: one slot for each composite state.
 #[derive(Default)]
 pub(super) struct Slots {
@@ -317,6 +327,24 @@ impl Slots {
             Composite::Inner => &mut self.inner,
             Composite::Side => &mut self.side,
         }
+    }
+}
+
+impl Drop for Slots {
+    fn drop(&mut self) {
+        let slots = [
+            (Composite::Outer, self.outer),
+            (Composite::Inner, self.inner),
+            (Composite::Side, self.side),
+        ];
+
+        EMPTIED.with(|emptied| {
+            let records = slots
+                .into_iter()
+                .filter_map(|(composite, slot)| slot.map(|state| (composite, state)));
+
+            emptied.borrow_mut().extend(records);
+        });
     }
 }
 

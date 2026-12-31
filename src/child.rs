@@ -128,7 +128,7 @@ pub(crate) fn discard_leaf<M: Machine>(machine: &mut M, leaf: &mut Option<M::Sta
 //
 // If a step fails, the kept leaf drops at once. It then drops after the active
 // configuration that the step left and before the target that the step did not
-// enter. If a step terminates the machine, the kept leaf stays, and the machine
+// enter. If a step ends the machine, the kept leaf stays, and the end of the run
 // drops it with `discard_leaf`, which also drops the record of a submachine.
 
 /// Returns `result` of a function that ran while `leaf` held no active leaf.
@@ -200,9 +200,9 @@ impl<C: Machine> Submachine<C> {
     /// Returns the active leaf of the submachine, or `None` if it has none.
     ///
     /// A submachine has no active leaf before its first entry, after its parent
-    /// exited it, after it left through an exit point, and after
-    /// [`Submachine::discard`] or [`Submachine::reset`]. A record is not an
-    /// active leaf.
+    /// exited it, after it left through an exit point, after the end of the run
+    /// of the root machine, and after [`Submachine::discard`] or
+    /// [`Submachine::reset`]. A record is not an active leaf.
     pub fn state(&self) -> Option<&C::State> {
         match self.recorded {
             true => None,
@@ -223,8 +223,8 @@ impl<C: Machine> Submachine<C> {
     /// submachine of that state then drops before the data of the leaf of this
     /// submachine, so the leaves drop innermost first. A record that is a
     /// submachine state drops alone, because the record of its submachine lives
-    /// until the next entry of that submachine state. The function does
-    /// nothing if the submachine has no leaf and no record.
+    /// until the next entry of that submachine state or the end of the run. The
+    /// function does nothing if the submachine has no leaf and no record.
     pub fn discard(&mut self) {
         if self.recorded {
             self.recorded = false;

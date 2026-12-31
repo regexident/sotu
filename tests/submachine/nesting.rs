@@ -324,7 +324,7 @@ fn a_continuation_after_a_recovery_goes_on_to_the_exit_point_of_a_parent_that_is
     assert_eq!(machine.seen, None);
 }
 
-// sotu[verify submachine.record]
+// sotu[verify submachine.record+1]
 #[test]
 fn a_recovery_of_a_child_into_an_exit_point_keeps_the_record_of_its_own_child() {
     let (mut machine, _) = init(Laundry::default());

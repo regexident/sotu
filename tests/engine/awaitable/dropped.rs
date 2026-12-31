@@ -17,7 +17,7 @@ use super::pending::set_suspensions;
 use crate::common::{assert_poisoned, drop_after};
 use crate::machine::chain::{Leaf, Log, Probe, nested};
 use crate::machine::{
-    Answer, Call, Composite, Destination, Effect, Node, Rig, State, ToDeep, take_records,
+    Answer, Call, Composite, Destination, Effect, Node, Rig, State, ToDeep, take_emptied,
 };
 
 type Machine = StateMachine<Rig<ToDeep, Never>>;
@@ -72,19 +72,20 @@ fn dropping_handle_at_each_suspension_point_poisons_the_machine() {
     }
 }
 
-// sotu[verify history.record+1]
+// sotu[verify history.record+2]
+// sotu[verify lifecycle.end]
 #[test]
-fn dropping_handle_keeps_the_records_that_the_step_made_before_the_drop() {
+fn dropping_handle_empties_the_slots_that_the_step_filled() {
     for polls in 1..=SHALLOW_TO_AUX_CALLS.len() {
         let (mut machine, mut trace) = started_in_shallow();
 
-        drop(take_records());
+        drop(take_emptied());
         set_suspensions(1);
         drop_after(machine.handle(shallow_to_aux(), &mut trace), polls);
 
         // The first poll ends in the handler, before the step exits a state.
         // The record of `Outer` exists from the start of the exit of `Shallow`,
-        // so a drop in a later behavior call keeps it.
+        // so a drop in a later behavior call finds it in its slot.
         let expected = if polls == 1 {
             vec![]
         } else {
@@ -92,8 +93,9 @@ fn dropping_handle_keeps_the_records_that_the_step_made_before_the_drop() {
         };
 
         assert_poisoned(&machine);
+        // The machine is still alive, so the end of the run emptied the slot.
         assert_eq!(
-            take_records(),
+            take_emptied(),
             expected,
             "the step dropped after {polls} polls"
         );
@@ -106,9 +108,10 @@ fn dropping_handle_keeps_the_records_that_the_step_made_before_the_drop() {
 fn a_dropped_step_drops_the_chain_of_a_field_innermost_first_and_the_leaf_last() {
     let log = Log::default();
     let level = nested(&log, &["middle", "bottom"]);
-    let mut machine = Uninitialized::new(level).resume(Leaf::Busy(Probe::new("root", &log)));
+    let mut machine = Uninitialized::new(level).resume(Leaf::Nested(Probe::new("root", &log)));
 
-    // The handler of the leaf is the first call of the step, and it suspends.
+    // The handler of the innermost child is the first call of the step, and it
+    // suspends.
     set_suspensions(1);
     drop_after(machine.handle((), &mut ()), 1);
 
