@@ -294,10 +294,16 @@ impl ::sotu::__private::HistoryStore<Washer> for History {
             }
         }
     }
-    fn take(&mut self, composite: CompositeState) -> ::core::option::Option<State> {
+    fn get(&self, composite: CompositeState) -> ::core::option::Option<&State> {
         match composite {
-            CompositeState::Cycle => ::core::option::Option::take(&mut self.slot_0),
-            CompositeState::Wash => ::core::option::Option::take(&mut self.slot_1),
+            CompositeState::Cycle => ::core::option::Option::as_ref(&self.slot_0),
+            CompositeState::Wash => ::core::option::Option::as_ref(&self.slot_1),
+        }
+    }
+    fn copy(&self, composite: CompositeState) -> ::core::option::Option<State> {
+        match composite {
+            CompositeState::Cycle => ::core::clone::Clone::clone(&self.slot_0),
+            CompositeState::Wash => ::core::clone::Clone::clone(&self.slot_1),
         }
     }
 }
