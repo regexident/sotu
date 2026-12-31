@@ -194,10 +194,11 @@ impl<'model> Run<'model> {
     /// maps the exit point to a target.
     ///
     /// The transition is external with the submachine state as source. It
-    /// records history, exits the submachine state, which has no child state to
-    /// exit, and the composite states below the boundary, runs the effect of the
-    /// target, and enters the target. A failure of a behavior is a failure of
-    /// this transition, so this machine recovers or ends poisoned.
+    /// exits the submachine state, which has no child state to exit, and the
+    /// composite states below the boundary, runs the effect of the target, and
+    /// enters the target. History records the state after its exit behavior. A
+    /// failure of a behavior is a failure of this transition, so this machine
+    /// recovers or ends poisoned.
     ///
     /// A transition to terminate exits the submachine state and no state that
     /// contains it.
@@ -205,8 +206,6 @@ impl<'model> Run<'model> {
         let next = self.map_exit_point(name, exit_point);
         let terminating = next.destination == Destination::Terminate;
         let depth = self.boundary_depth(name, false, &next);
-
-        self.record_step(depth, &next);
 
         if terminating {
             self.exit_down_to(self.active.len().saturating_sub(1))?;
@@ -301,17 +300,16 @@ impl<'model> Run<'model> {
         self.settle(reached)
     }
 
-    /// Exits the child of the submachine state `name`: the history of the child
-    /// records its leaf, then every state of the child exits, innermost first,
-    /// and the leaf becomes the record of the child.
+    /// Exits the child of the submachine state `name`: every state of the child
+    /// exits, innermost first, the history of the child records its leaf after
+    /// the exit behavior of the leaf, and the leaf becomes the record of the
+    /// child.
     ///
     /// A failing exit behavior is a failure of the transition of the parent.
     /// The child drops its remaining states at once, because the parent does not
     /// hold the child when it recovers.
     pub(super) fn exit_child(&mut self, name: Name) -> Result<(), Call> {
         let mut child = self.child_run(name, Role::Driven);
-
-        child.record_all();
 
         let exited = child.exit_into_record();
 

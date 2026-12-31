@@ -757,9 +757,9 @@ mod tests {
 
         send(&mut model, ENTER, 5);
 
-        // The step recorded the leaf in `Warm` and `Plant` before the exit
-        // behavior of the leaf ran. The choice `Split` comes after the exit of
-        // the leaf, so the leaf keeps its data until the entry of the next
+        // The step records the leaf in `Warm` and `Plant` after the exit
+        // behavior of the leaf. The choice `Split` comes after the exit of the
+        // leaf, so the leaf keeps its data until the entry of the next
         // leaf.
         let left = send(&mut model, SPLIT, GUARD_D);
 

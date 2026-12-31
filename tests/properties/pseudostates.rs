@@ -34,7 +34,7 @@
 //! records deep history, and its default history target is `Heating` with the
 //! data 2. A transition from `Idle` to the history of `Plant` is the only
 //! transition from outside to that history. A local transition of `Plant` to its
-//! own history records `Plant` with the leaf that was active when the step began,
+//! own history records `Plant` with the leaf that the step exits,
 //! so the restoration enters this leaf and not the initial transition of `Plant`.
 //! The initial transition of `Pit` goes to the choice `Fork`, which can leave
 //! both `Pit` and `Plant`. A transition from `Rest` to `Pit` keeps `Plant`

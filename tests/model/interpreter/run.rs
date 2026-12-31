@@ -136,8 +136,8 @@ pub(super) struct Run<'model> {
 
     /// The records of the composite states with history, which the steps of
     /// the run add and the restorations remove. A record is the list of the
-    /// active states from the outermost down to the leaf at the time that the
-    /// step began.
+    /// active states from the outermost down to the leaf, directly after the
+    /// exit behavior of the leaf.
     pub(super) history: BTreeMap<Name, Vec<Active>>,
 
     /// The stores of the children of the submachine states.
@@ -353,8 +353,6 @@ impl<'model> Run<'model> {
         };
 
         let depth = self.boundary_depth(source, local, &target);
-
-        self.record_step(depth, &target);
 
         let reached = self.segment(depth, &target);
         let finish = self.settle(reached);

@@ -181,7 +181,7 @@ fn the_field_of_a_submachine_state_reports_the_leaf_of_its_child_only_while_the_
 }
 
 // uml[verify sm.pseudo.deep-history-restores]
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 #[test]
 fn a_deep_history_restores_the_submachine_state_that_a_direct_exit_left() {
     let (mut machine, _) = init(pier::Pier::default());

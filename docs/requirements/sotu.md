@@ -170,14 +170,14 @@ Source: OMG UML 2.5.1, 14.2.3.7, pp. 312 to 313 (restricts the UML rule).
 
 ### Records of history
 
-sotu[history.record+2]
+sotu[history.record+3]
 UML 2.5.1 leaves open when a composite state with history records its leaf. These rules resolve it:
 
-- The exit of a composite state with history records the leaf that was active when the step began. The record is made before the exit behavior of the leaf runs.
-- A step whose target is a choice records every composite state with history that contains the leaf, also those that the segment after the choice does not leave. The choice function runs after the exits of the first segment, when the leaf no longer exists.
+- A transition that exits a composite state with history records the leaf directly after the exit behavior of the leaf. A leaf whose exit behavior fails is not recorded.
+- A transition that can still end at an exit point or at a choice records every composite state with history that contains the leaf, also those that it does not leave later. The leaf no longer exists when the exit point or the choice is reached.
 - A history target of the boundary composite state records that composite state.
 - A restore empties the slot. If the restore enters a composite state below by default, it records the leaf of the slot again, because a choice or an exit point can leave the composite state with history before a new leaf is active. Nothing else records until the next exit.
-- A transition to terminate and the completion of the top region record nothing.
+- A transition to terminate and the completion of the top region record nothing. A configuration that a machine abandons without exit behaviors records nothing.
 - A step that fails and recovers keeps the records that it made. The end of a run empties every slot, and `resume` starts with empty slots.
 
 ### Field of a submachine state

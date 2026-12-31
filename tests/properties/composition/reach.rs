@@ -504,8 +504,51 @@ fn reopened(restored: &[Call]) -> Vec<Call> {
 }
 
 #[test]
-fn a_record_stays_if_the_exit_behavior_of_its_submachine_state_fails() {
+fn a_child_records_nothing_if_the_exit_behavior_of_its_leaf_fails() {
     let moves = [
+        send(GO_ALPHA, 0),
+        send(G_STEP, 0),
+        send(HOME, FAIL_EXIT),
+        send(VIA_ALPHA, GUARD_D),
+    ];
+    let steps = replay::<Subject<GeneratedRecovering>>(&moves);
+
+    assert_eq!(
+        replay::<AwaitableSubject<AwaitableGeneratedRecovering>>(&moves),
+        steps
+    );
+    assert_eq!(
+        steps[2].result,
+        Err(Failure::Execution {
+            error: Call::exit("Side"),
+            recovered: true,
+        })
+    );
+    // The entry point goes to the history of `Region`. Its slot is empty, so
+    // the initial transition of `Region` runs.
+    assert_eq!(
+        steps[3].trace,
+        [
+            Call::event("Idle"),
+            Call::exit("Idle"),
+            Call::effect("Taken"),
+            Call::entry("Group"),
+            Call::entry("Alpha"),
+            Call::effect("Entered"),
+            Call::entry("Region"),
+            Call::effect("RegionInitial"),
+            Call::entry("Leaf").with_data(3),
+        ]
+    );
+}
+
+#[test]
+fn a_record_stays_if_the_exit_behavior_of_its_submachine_state_fails() {
+    // The failing step records nothing, so the deep history reads the record
+    // that the first exit of `Depot` made.
+    let moves = [
+        send(GO_EPSILON, 0),
+        send(HOME, 0),
         send(GO_EPSILON, 0),
         send(G_STEP, 0),
         send(HOME, FAIL_SUBMACHINE_EXIT),
@@ -518,7 +561,7 @@ fn a_record_stays_if_the_exit_behavior_of_its_submachine_state_fails() {
         steps
     );
     assert_eq!(
-        steps[2].result,
+        steps[4].result,
         Err(Failure::Execution {
             error: Call::exit("Epsilon"),
             recovered: true,
@@ -527,7 +570,7 @@ fn a_record_stays_if_the_exit_behavior_of_its_submachine_state_fails() {
     // The child exited before the failure, so the deep history enters it at
     // its record.
     assert_eq!(
-        steps[3].trace,
+        steps[5].trace,
         reopened(&[
             Call::entry("Epsilon"),
             Call::entry("Region"),

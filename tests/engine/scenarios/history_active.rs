@@ -15,7 +15,7 @@ const OUTER: Node = Node::Composite(Composite::Outer);
 
 // uml[verify sm.pseudo.history-applies-to-region]
 // uml[verify sm.pseudo.history-purpose]
-// sotu[verify history.record+2]
+// sotu[verify history.record+3]
 #[test]
 fn local_transition_of_a_composite_state_to_its_own_history_restores_the_active_leaf() {
     let (mut machine, mut trace) = started_at::<DeepHistory>(State::Beside);

@@ -155,10 +155,10 @@ pub(crate) fn select<M: Behavior>(
 /// A transition to the terminate pseudostate exits no state. It runs its effect
 /// and returns [`Conclusion::Terminated`], and `leaf` stays as it was.
 ///
-/// The transition records the leaf that was active when it began in the history
-/// of the composite states that [`record_step`] names, before any exit
-/// behavior runs. A transition to the terminate pseudostate exits no state, so
-/// it records nothing.
+/// After the exit behavior of the active leaf returned, the transition records
+/// the leaf in the history of the composite states that [`record_step`] names.
+/// A transition to the terminate pseudostate exits no state, so it records
+/// nothing.
 ///
 /// If a function returns an error, the engine calls no further function. The
 /// leaf is then `None`, or it is the leaf that the engine wrote last, or it is

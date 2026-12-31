@@ -94,17 +94,26 @@ impl Run<'_> {
     }
 
     /// Exits the active states below `depth` for a segment to `target`. If the
-    /// segment exits the leaf and the machine keeps it, the leaf moves to
-    /// `held` and its data stays alive.
+    /// segment exits the leaf, the history records it after its exit behavior.
+    /// If the machine keeps the leaf, the leaf moves to `held` and its data
+    /// stays alive.
     fn leave_down_to(&mut self, depth: usize, target: &Target) -> Result<(), Call> {
         let exits_leaf = self.active.len() > depth
             && self.active.last().is_some_and(|leaf| {
                 self.description.vertex(leaf.name).kind != VertexKind::Composite
             });
 
-        if exits_leaf && self.keeps_leaf(target) {
+        if exits_leaf {
+            let keeps = self.keeps_leaf(target);
+
             self.exit_leaf(self.description)?;
-            self.held = self.active.pop();
+            self.record_step(depth, target);
+
+            if keeps {
+                self.held = self.active.pop();
+            } else {
+                self.drop_leaf();
+            }
         }
 
         self.exit_down_to(depth)
@@ -141,6 +150,7 @@ impl Run<'_> {
         }
 
         self.exit_leaf(self.description)?;
+        self.record_all();
 
         let leaf = self.active.pop();
 
