@@ -9,8 +9,8 @@ use std::vec::Vec;
 use super::history::{DeepHistory, IDLE, go, history_of, leave, moved, started_at};
 use super::{StateMachine, Uninitialized};
 use crate::machine::{
-    Answer, Call, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario, State,
-    take_records,
+    Answer, Call, Choice, Composite, Destination, Effect, Fault, Node, Rig, RigError, Scenario,
+    State, take_records,
 };
 use sotu::{Failure, HistoryKind, Never, Response, Target};
 
@@ -162,6 +162,78 @@ fn a_restoration_consumes_the_record_and_nothing_records_it_again_before_the_nex
         ]
     );
     assert_eq!(machine.state(), Some(&State::Deep));
+}
+
+// sotu[verify history.record+2]
+#[test]
+fn a_step_that_fails_before_its_choice_keeps_the_record_above_the_boundary() {
+    let call = Call::Effect(Effect::Chosen);
+    let mut trace = Vec::new();
+    let Ok(mut machine) =
+        Uninitialized::new(Rig::<Recovering, Fault>::failing_on(call)).try_init(&mut trace)
+    else {
+        panic!("the initial transition does not call {call:?}");
+    };
+    let response = machine.handle(go(IDLE, Destination::State(State::Beside)), &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+    drop(take_records());
+    trace.clear();
+
+    // The choice lies in `Inner`, so the failing effect runs while `Inner` and
+    // `Outer` are still active and after `Beside` exited.
+    let result = machine.handle(
+        [(
+            BESIDE,
+            Answer::Transition(Destination::Choice(Choice::InInner), Some(Effect::Chosen)),
+        )],
+        &mut trace,
+    );
+
+    let Err(Failure::Execution(failed)) = result else {
+        panic!("expected an execution failure, got {result:?}");
+    };
+    assert!(failed.recovered);
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Beside),
+            Call::StateExit(State::Beside),
+            call,
+            Call::Recovery,
+            Call::StateEntry(State::Idle),
+        ]
+    );
+    assert_eq!(
+        take_records(),
+        vec![
+            (Composite::Inner, State::Beside),
+            (Composite::Outer, State::Beside),
+        ]
+    );
+    trace.clear();
+
+    let response = machine.handle(history_of(Composite::Outer), &mut trace);
+
+    assert!(
+        matches!(response, Ok(Response::Transitioned)),
+        "{response:?}"
+    );
+
+    assert_eq!(
+        trace,
+        vec![
+            Call::StateEvent(State::Idle),
+            Call::StateExit(State::Idle),
+            Call::Effect(Effect::Taken),
+            Call::CompositeEntry(Composite::Outer),
+            Call::CompositeEntry(Composite::Inner),
+            Call::StateEntry(State::Beside),
+        ]
+    );
 }
 
 // sotu[verify history.record+2]
