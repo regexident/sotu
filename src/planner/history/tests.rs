@@ -45,6 +45,7 @@
 //! accepts a record for each composite state, also for one without history, so
 //! that a test sees which composite states the planner records for.
 
+use core::cell::Cell;
 use std::vec;
 use std::vec::Vec;
 
@@ -112,8 +113,9 @@ use TreeComposite::{
 };
 use TreeState::{Deep, Idle, Latch, Lint, Only, Slot, Tab, Void};
 
+/// The records of the slots, and the number of copies that the store gave.
 #[derive(Default)]
-struct Slots(Vec<(TreeComposite, TreeState)>);
+struct Slots(Vec<(TreeComposite, TreeState)>, Cell<usize>);
 
 impl HistoryStore<Tree> for Slots {
     fn record(&mut self, composite: TreeComposite, state: &TreeState) {
@@ -129,16 +131,11 @@ impl HistoryStore<Tree> for Slots {
     }
 
     fn copy(&self, composite: TreeComposite) -> Option<TreeState> {
-        self.get(composite).cloned()
-    }
+        let record = self.get(composite).cloned();
 
-    fn take(&mut self, composite: TreeComposite) -> Option<TreeState> {
-        let position = self
-            .0
-            .iter()
-            .position(|(recorded, _)| *recorded == composite)?;
+        self.1.set(self.1.get() + usize::from(record.is_some()));
 
-        Some(self.0.remove(position).1)
+        record
     }
 }
 
@@ -598,7 +595,7 @@ fn restored_target(composite: TreeComposite, slots: &mut Slots) -> Target<Tree> 
 /// Restores the history of `composite` from a store that holds `records` and
 /// returns what the segment enters.
 fn restored(composite: TreeComposite, records: &[(TreeComposite, TreeState)]) -> Entered {
-    let mut slots = Slots(records.to_vec());
+    let mut slots = Slots(records.to_vec(), Cell::default());
     let target = restored_target(composite, &mut slots);
 
     entered(&target)
@@ -685,18 +682,27 @@ fn deep_history_enters_the_composite_state_of_a_deeper_final_leaf_by_default() {
 }
 
 #[test]
-fn restoration_removes_the_record_of_the_composite_state() {
-    let mut slots = Slots(vec![(Dock, TreeState::Berth), (Outer, TreeState::Near)]);
+fn a_restore_of_the_leaf_copies_the_record_and_leaves_it_in_the_slot() {
+    let records = vec![(Dock, TreeState::Berth), (Outer, TreeState::Near)];
+    let mut slots = Slots(records.clone(), Cell::default());
 
     let first = restored_target(Dock, &mut slots);
     let second = restored_target(Dock, &mut slots);
 
     assert!(matches!(first.vertex(), Vertex::State(TreeState::Berth)));
-    assert!(matches!(
-        second.vertex(),
-        Vertex::State(TreeState::Dockside)
-    ));
-    assert_eq!(slots.0, vec![(Outer, TreeState::Near)]);
+    assert!(matches!(second.vertex(), Vertex::State(TreeState::Berth)));
+    assert_eq!(slots.0, records);
+    assert_eq!(slots.1.get(), 2);
+}
+
+#[test]
+fn a_restore_that_enters_a_composite_state_by_default_makes_no_copy() {
+    let mut slots = Slots(vec![(Outer, Deep)], Cell::default());
+
+    let target = restored_target(Outer, &mut slots);
+
+    assert!(matches!(target.vertex(), Vertex::Composite(Inner)));
+    assert_eq!(slots.1.get(), 0);
 }
 
 #[test]

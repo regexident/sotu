@@ -72,7 +72,7 @@ fn dropping_handle_at_each_suspension_point_poisons_the_machine() {
     }
 }
 
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 // sotu[verify lifecycle.end]
 #[test]
 fn dropping_handle_empties_the_slots_that_the_step_filled() {

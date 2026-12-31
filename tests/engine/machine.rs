@@ -321,7 +321,7 @@ pub(super) struct Slots {
 }
 
 impl Slots {
-    fn read(&self, composite: Composite) -> &Option<State> {
+    fn slot(&self, composite: Composite) -> &Option<State> {
         match composite {
             Composite::Outer => &self.outer,
             Composite::Inner => &self.inner,
@@ -329,7 +329,7 @@ impl Slots {
         }
     }
 
-    fn slot(&mut self, composite: Composite) -> &mut Option<State> {
+    fn slot_mut(&mut self, composite: Composite) -> &mut Option<State> {
         match composite {
             Composite::Outer => &mut self.outer,
             Composite::Inner => &mut self.inner,
@@ -358,20 +358,16 @@ impl Drop for Slots {
 
 impl<S: Scenario, E: RigError> HistoryStore<Rig<S, E>> for Slots {
     fn record(&mut self, composite: Composite, state: &State) {
-        *self.slot(composite) = Some(*state);
+        *self.slot_mut(composite) = Some(*state);
         RECORDS.with(|records| records.borrow_mut().push((composite, *state)));
     }
 
     fn get(&self, composite: Composite) -> Option<&State> {
-        self.read(composite).as_ref()
+        self.slot(composite).as_ref()
     }
 
     fn copy(&self, composite: Composite) -> Option<State> {
-        *self.read(composite)
-    }
-
-    fn take(&mut self, composite: Composite) -> Option<State> {
-        self.slot(composite).take()
+        *self.slot(composite)
     }
 }
 

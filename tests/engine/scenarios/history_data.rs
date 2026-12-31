@@ -78,7 +78,7 @@ fn history_restores_the_data_of_the_state_that_exited_and_the_entry_behavior_see
 }
 
 // sotu[verify state.data+1]
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 #[test]
 fn the_record_holds_the_data_as_the_exit_behavior_left_it() {
     // The exit behavior adds 10 to the data, so the record shows whether the
@@ -92,6 +92,37 @@ fn the_record_holds_the_data_as_the_exit_behavior_left_it() {
 
     assert_eq!(*log.borrow(), vec![Record::Entry(15)]);
     assert_eq!(counter_value(&machine), Some(15));
+}
+
+// sotu[verify history.record+4]
+#[test]
+fn a_change_of_restored_data_reaches_the_record_only_at_the_next_exit() {
+    let (mut machine, log) = idle(0);
+    transition(&mut machine, Input::Start(5));
+    transition(&mut machine, Input::Stop);
+    transition(&mut machine, Input::Resume);
+    internal(&mut machine, Input::Increment);
+    log.borrow_mut().clear();
+
+    transition(&mut machine, Input::Stop);
+
+    // The record kept the older value while the active data changed. The new
+    // record replaces it, and only then the older copy drops.
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            Record::Event(6),
+            Record::Exit(6),
+            Record::Dropped(5),
+            Record::Dropped(6),
+        ]
+    );
+    log.borrow_mut().clear();
+
+    transition(&mut machine, Input::Resume);
+
+    assert_eq!(*log.borrow(), vec![Record::Entry(6)]);
+    assert_eq!(counter_value(&machine), Some(6));
 }
 
 // sotu[verify state.data+1]

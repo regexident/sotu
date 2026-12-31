@@ -22,7 +22,7 @@ use super::{Region, Resumption, entry_path, exit_path, is_ancestor};
 use crate::target::Vertex;
 use crate::{CompositeNode, HistoryKind, HistoryStore, Machine, StateKind, StateNode, Target};
 
-// sotu[impl history.record+3]
+// sotu[impl history.record+4]
 // sotu[impl state.data+1]
 /// Records `leaf` in the slot of each composite state with history that a step
 /// records.
@@ -88,7 +88,7 @@ pub(crate) fn record_step<M: Machine>(
     }
 }
 
-// sotu[impl history.record+3]
+// sotu[impl history.record+4]
 // sotu[impl state.data+1]
 /// Records `leaf` in the slot of each composite state with history that
 /// contains it, for a step that exits every state of the machine.
@@ -226,10 +226,10 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 // uml[impl sm.entry.shallow-history-entry]
 // uml[impl sm.entry.deep-history-entry]
 // sotu[impl am.default-history]
-// sotu[impl history.record+3]
+// sotu[impl history.record+4]
 // sotu[impl state.data+1]
-/// Returns the target of the segment that restores the history of `composite`,
-/// and takes the record of `composite` from `history`.
+/// Returns the target of the segment that restores the history of `composite`
+/// from its record in `history`.
 ///
 /// The driver has entered `composite` when it calls the function, and it runs
 /// the returned target as a segment from inside `composite`. The target is:
@@ -248,13 +248,12 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 ///   target is its composite state instead. The segment enters it by default,
 ///   so its initial transition runs.
 ///
-/// The record leaves the slot. If the target is a composite state on the way to
-/// the recorded leaf, which the segment enters by default, the function records
-/// the leaf again. The initial transition of that composite state can reach a
-/// choice or an exit point that leaves `composite` before a new leaf is active,
-/// and then no later record replaces the old one. In each other case nothing
-/// records in the slot until a later step does. [`record_step`] says which
-/// steps do.
+/// The slot does not change. If the target is the recorded leaf, it carries a
+/// copy of the record, which the store makes. In each other case the store
+/// makes no copy. The record therefore stays until a later step records
+/// `composite` again, also if the step leaves `composite` before a new leaf is
+/// active, or a failure abandons `composite` without an exit. [`record_step`]
+/// says which steps record.
 ///
 /// A recorded submachine state is a leaf like any other. For shallow history,
 /// the target carries it, and the segment enters the child of the state by
@@ -265,10 +264,11 @@ fn record_in<M: Machine>(history: &mut M::History, leaf: &M::State, composite: M
 /// A composite state without history is a logic error. A debug build asserts
 /// it, and a release build runs the initial transition of `composite`. A
 /// record of a leaf that `composite` does not contain is a logic error of the
-/// store, and the function handles it in the same way.
+/// store, and the function handles it in the same way. So is a store that gives
+/// no copy of a record that it holds.
 pub(crate) fn restore<M: Machine>(
     composite: M::CompositeState,
-    history: &mut M::History,
+    history: &M::History,
 ) -> Resumption<M> {
     let Some(kind) = composite.history() else {
         debug_assert!(
@@ -279,21 +279,25 @@ pub(crate) fn restore<M: Machine>(
         return Resumption::Target(composite.initial());
     };
 
-    let Some(leaf) = history.take(composite) else {
+    let Some(record) = history.get(composite) else {
         return Resumption::Target(default_entry::<M>(composite));
     };
 
-    let target = match restoration::<M>(composite, kind, &leaf) {
+    let target = match restoration::<M>(composite, kind, record) {
         Some(Restoration::Default) => default_entry::<M>(composite),
-        Some(Restoration::Substate(substate)) => {
-            history.record(composite, &leaf);
+        Some(Restoration::Substate(substate)) => Target::composite(substate),
+        Some(Restoration::Leaf) => {
+            let Some(leaf) = history.copy(composite) else {
+                debug_assert!(false, "a history store copies the record that it holds");
 
-            Target::composite(substate)
+                return Resumption::Target(default_entry::<M>(composite));
+            };
+
+            match (kind, leaf.kind()) {
+                (HistoryKind::Deep, StateKind::Submachine) => return Resumption::Child(leaf),
+                _ => Target::state(leaf),
+            }
         }
-        Some(Restoration::Leaf) => match (kind, leaf.kind()) {
-            (HistoryKind::Deep, StateKind::Submachine) => return Resumption::Child(leaf),
-            _ => Target::state(leaf),
-        },
         None => {
             debug_assert!(
                 false,

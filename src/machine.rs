@@ -198,13 +198,15 @@ pub trait CompositeNode<M: Machine>: Copy + PartialEq {
 /// The type [`Machine::History`] implements this trait. The type `()`
 /// implements it as a store without slots, for a machine without history.
 /// A new store, from [`Default::default`], is empty.
+///
+/// Only [`HistoryStore::record`] changes a record. A restore reads it, and the
+/// record stays until the next one replaces it. The end of a run replaces the
+/// store with a new one.
 pub trait HistoryStore<M: Machine>: Default {
     /// Records `state` as the leaf of the history of `composite`.
     ///
     /// The engine gives a leaf that the current step exited, with its data as
-    /// the exit behavior of the leaf left it.
-    /// If a restore enters a composite state below `composite` by default, the
-    /// engine also gives back the leaf that it took from the slot.
+    /// the exit behavior of the leaf left it. The record replaces the older one.
     ///
     /// A store with no slot for `composite` ignores the call.
     fn record(&mut self, composite: M::CompositeState, state: &M::State);
@@ -216,10 +218,6 @@ pub trait HistoryStore<M: Machine>: Default {
     /// Returns a copy of the leaf that the store recorded for `composite`, or
     /// `None` if the store holds none. The record stays in the store.
     fn copy(&self, composite: M::CompositeState) -> Option<M::State>;
-
-    /// Removes and returns the leaf that the store recorded for `composite`,
-    /// or `None` if the store holds none.
-    fn take(&mut self, composite: M::CompositeState) -> Option<M::State>;
 }
 
 impl<M: Machine> HistoryStore<M> for () {
@@ -230,10 +228,6 @@ impl<M: Machine> HistoryStore<M> for () {
     }
 
     fn copy(&self, _composite: M::CompositeState) -> Option<M::State> {
-        None
-    }
-
-    fn take(&mut self, _composite: M::CompositeState) -> Option<M::State> {
         None
     }
 }

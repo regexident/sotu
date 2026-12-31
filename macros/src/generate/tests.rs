@@ -2637,15 +2637,6 @@ fn history_store_records_a_copy_of_the_state_and_reads_the_slot_of_the_composite
             }
         }
     };
-    let expected_take = quote::quote! {
-        {
-            match composite {
-                CompositeState::Outer => ::core::option::Option::take(&mut self.slot_0),
-                CompositeState::Inner => ::core::option::Option::take(&mut self.slot_1),
-                _ => ::core::option::Option::None,
-            }
-        }
-    };
 
     assert_eq!(store.self_ty.to_token_stream().to_string(), "History");
     assert_eq!(
@@ -2654,7 +2645,6 @@ fn history_store_records_a_copy_of_the_state_and_reads_the_slot_of_the_composite
             ("record".to_owned(), expected_record.to_string()),
             ("get".to_owned(), expected_get.to_string()),
             ("copy".to_owned(), expected_copy.to_string()),
-            ("take".to_owned(), expected_take.to_string()),
         ]
     );
 }
@@ -2681,12 +2671,6 @@ fn history_store_has_no_fallback_arm_if_every_composite_state_has_a_slot() {
             "copy",
             quote::quote! {
                 { match composite { CompositeState::Only => ::core::clone::Clone::clone(&self.slot_0), } }
-            },
-        ),
-        (
-            "take",
-            quote::quote! {
-                { match composite { CompositeState::Only => ::core::option::Option::take(&mut self.slot_0), } }
             },
         ),
     ];

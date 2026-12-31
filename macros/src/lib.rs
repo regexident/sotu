@@ -208,8 +208,8 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// of the composite state and the composite state stays active. If the exit
 /// behavior of the leaf fails, the machine makes no copy. A transition to
 /// `Target::history(CompositeState::Name)` enters the composite state and then
-/// restores the copy, and the restoration removes it. But if the restoration
-/// enters a composite state below by default, the history keeps the copy.
+/// restores the copy. The history keeps the copy until the machine makes a new
+/// one. If the restoration enters the leaf, it enters a second copy of it.
 /// Shallow history restores the direct substate that contains the leaf. If this
 /// substate is a composite state, the machine enters it by default. Deep
 /// history restores the leaf and enters each composite state on the way to it
