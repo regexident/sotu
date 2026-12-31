@@ -161,13 +161,6 @@ impl HistoryStore<Washer> for WasherHistory {
             WasherComposite::Cycle => None,
         }
     }
-
-    fn take(&mut self, composite: WasherComposite) -> Option<WasherState> {
-        match composite {
-            WasherComposite::Active => self.active.take(),
-            WasherComposite::Cycle => None,
-        }
-    }
 }
 
 /// A comparable copy of the vertex that a target of [`Washer`] names.

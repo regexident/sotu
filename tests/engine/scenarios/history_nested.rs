@@ -90,9 +90,9 @@ impl Scenario for Recovering {
     }
 }
 
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 #[test]
-fn a_restoration_consumes_the_record_and_nothing_records_it_again_before_the_next_exit() {
+fn a_restore_keeps_the_record_for_the_next_history_after_a_failure_abandons_the_composite_state() {
     let call = Call::Effect(Effect::Chosen);
     let mut trace = Vec::new();
     let Ok(mut machine) =
@@ -124,8 +124,8 @@ fn a_restoration_consumes_the_record_and_nothing_records_it_again_before_the_nex
 
     // The effect of this transition fails after `Beside` exited. The
     // transition exits no composite state and the recovery function drops the
-    // others without an exit, so nothing records `Outer`. Its record is gone
-    // since the restoration.
+    // others without an exit, so nothing records `Outer`. Its slot still holds
+    // the record that the restore read.
     let result = step(
         &mut machine,
         [(
@@ -155,16 +155,14 @@ fn a_restoration_consumes_the_record_and_nothing_records_it_again_before_the_nex
             Call::StateExit(State::Idle),
             Call::Effect(Effect::Taken),
             Call::CompositeEntry(Composite::Outer),
-            Call::Effect(Effect::OuterInitial),
             Call::CompositeEntry(Composite::Inner),
-            Call::Effect(Effect::InnerInitial),
-            Call::StateEntry(State::Deep),
+            Call::StateEntry(State::Beside),
         ]
     );
-    assert_eq!(machine.state(), Some(&State::Deep));
+    assert_eq!(machine.state(), Some(&State::Beside));
 }
 
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 #[test]
 fn a_step_that_fails_before_its_choice_keeps_the_record_above_the_boundary() {
     let call = Call::Effect(Effect::Chosen);
@@ -236,7 +234,7 @@ fn a_step_that_fails_before_its_choice_keeps_the_record_above_the_boundary() {
     );
 }
 
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 // sotu[verify lifecycle.reset+1]
 #[test]
 fn reset_empties_the_records_of_every_composite_state() {
@@ -263,7 +261,7 @@ fn reset_empties_the_records_of_every_composite_state() {
     assert_eq!(machine.state(), Some(&State::Deep));
 }
 
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 #[test]
 fn a_machine_that_resumes_at_a_state_has_empty_history() {
     let mut machine = Uninitialized::new(Rig::<DeepHistory, Never>::new()).resume(State::Idle);

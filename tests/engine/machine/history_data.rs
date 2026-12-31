@@ -62,10 +62,6 @@ impl HistoryStore<Ledger> for Shelves {
     fn copy(&self, _composite: Shelf) -> Option<Phase> {
         self.slot.clone()
     }
-
-    fn take(&mut self, _composite: Shelf) -> Option<Phase> {
-        self.slot.take()
-    }
 }
 
 pub(crate) struct Ledger {

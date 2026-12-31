@@ -95,8 +95,7 @@ impl<M: Machine> Target<M> {
     /// A step records `composite` when it exits `composite`, when its entry can
     /// end at an exit point or reach a choice while `composite` contains the
     /// leaf, and when it goes to the history of `composite` while `composite`
-    /// stays active. A restore removes the record. But if the restore enters a
-    /// composite state below `composite` by default, the record stays.
+    /// stays active. A restore does not change the record.
     ///
     /// If `composite` has no history, the target is a logic error. A debug build
     /// asserts this, and a release build enters `composite` by default. The

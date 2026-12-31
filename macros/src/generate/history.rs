@@ -191,7 +191,7 @@ pub(super) fn history_type(model: &Model) -> Option<TokenStream> {
 /// The method `record` stores a copy of the state in the slot of the composite
 /// state, together with the data of the state. The method `get` returns a
 /// reference to this copy, and the method `copy` returns a second copy of it.
-/// The method `take` removes the copy from the slot and returns it. A composite
+/// The copy in the slot stays until the next call of `record`. A composite
 /// state without history has no slot, so that `record` ignores it and the other
 /// methods answer `None`. The arm `_` for these states is left out if every composite state has a slot, because the
 /// compiler warns about an arm that no value reaches.
@@ -218,9 +218,6 @@ pub(super) fn history_store(model: &Model) -> Option<TokenStream> {
     });
     let copies = slots.iter().map(|(variant, field)| {
         quote!(CompositeState::#variant => ::core::clone::Clone::clone(&self.#field))
-    });
-    let takes = slots.iter().map(|(variant, field)| {
-        quote!(CompositeState::#variant => ::core::option::Option::take(&mut self.#field))
     });
     let ignore = (!complete).then(|| quote!(_ => {}));
     let absent = (!complete).then(|| quote!(_ => ::core::option::Option::None,));
@@ -251,12 +248,6 @@ pub(super) fn history_store(model: &Model) -> Option<TokenStream> {
                 }
             }
 
-            fn take(&mut self, composite: CompositeState) -> ::core::option::Option<#state> {
-                match composite {
-                    #(#takes,)*
-                    #absent
-                }
-            }
         }
     })
 }

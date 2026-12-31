@@ -130,7 +130,7 @@ fn flat_machine_has_no_composite_ancestors() {
 }
 
 #[test]
-fn unit_history_store_records_nothing_and_takes_nothing() {
+fn unit_history_store_records_nothing_and_returns_nothing() {
     let mut store = ();
 
     HistoryStore::<Washer>::record(&mut store, WasherComposite::Active, &WasherState::Rinsing);
@@ -141,10 +141,6 @@ fn unit_history_store_records_nothing_and_takes_nothing() {
     );
     assert_eq!(
         HistoryStore::<Washer>::copy(&store, WasherComposite::Active),
-        None
-    );
-    assert_eq!(
-        HistoryStore::<Washer>::take(&mut store, WasherComposite::Active),
         None
     );
 }

@@ -347,14 +347,14 @@
 //!   composite state below C, the engine enters this composite state by
 //!   default instead. Its entry behavior and its initial transition run.
 //!
-//! The restore empties the slot of C. But if the engine enters a composite state
-//! below C by default to restore the record, the slot keeps the recorded leaf.
-//! A choice or an exit point can then leave C before a new leaf is active, and
-//! the history of C still gives the last configuration. Otherwise the slot
-//! stays empty until a later step records C again, and a transition to the
-//! history of C in the meantime finds no record. If a choice below such a
-//! composite state always returns the history of C, the chain of choices never
-//! ends. A chain of choices that never ends is a logic error.
+//! The restore does not change the slot of C. If the engine enters the recorded
+//! leaf, it enters a copy of the record. If it enters a composite state below C
+//! by default, it makes no copy. The record stays until a later step records C
+//! again, or until the run ends. A change of the data of the active leaf does
+//! not change the record. The history of C therefore gives the leaf that C
+//! recorded last, also after a failure abandoned C without an exit. If a choice
+//! below a composite state that the engine enters by default always returns the
+//! history of C, the chain of choices never ends. A chain of choices that never ends is a logic error.
 //!
 //! The history target belongs to the region of C. Two kinds of transition to it
 //! have C as their boundary: a transition from a state inside C, and a local
@@ -369,8 +369,9 @@
 //! default.
 //!
 //! A machine that has history needs a
-//! [`HistoryStore`](crate::HistoryStore) that copies the leaf into each slot.
-//! The state data of such a machine therefore needs `Clone`. A machine without
+//! [`HistoryStore`](crate::HistoryStore) that copies the leaf into each slot,
+//! and out of the slot for each restore of a leaf. The state data of such a
+//! machine therefore needs `Clone`. A machine without
 //! history uses `()` as its store and needs no `Clone`.
 //!
 //! # Submachine states

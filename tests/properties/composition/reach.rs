@@ -14,8 +14,8 @@ use proptest_state_machine::{ReferenceStateMachine, StateMachineTest};
 
 use super::description::description;
 use super::{
-    AwaitableGenerated, AwaitableGeneratedRecovering, G_BAIL, G_CHUTE, G_FINISH, G_PICK, G_QUIT,
-    G_STEP, G_STOP, GO_ALPHA, GO_BETA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated,
+    AwaitableGenerated, AwaitableGeneratedRecovering, CLUSTER, G_BAIL, G_CHUTE, G_FINISH, G_PICK,
+    G_QUIT, G_STEP, G_STOP, GO_ALPHA, GO_BETA, GO_DELTA, GO_EPSILON, GO_GAMMA, GO_ZETA, Generated,
     GeneratedRecovering, HOME, M_NEXT, M_PICK, M_RELAY, N_STEP, RECALL, REOPEN, VIA_ALPHA,
     VIA_GAMMA,
 };
@@ -23,7 +23,7 @@ use crate::awaitable::AwaitableSubject;
 use crate::drive::Drive;
 use crate::harness::{
     FAIL_CHOICE, FAIL_ENTRY, FAIL_EXIT, FAIL_SUBMACHINE_EXIT, GUARD_A, GUARD_B, GUARD_C, GUARD_D,
-    Input, ONLY_COMPOSITE,
+    Input, ONLY_COMPOSITE, ONLY_SIMPLE,
 };
 use crate::model::{Call, Description, Destination, Event, Failure, Response, Step};
 use crate::reference::{Expected, Last, Move, Reference};
@@ -715,6 +715,43 @@ fn a_history_restores_the_leaf_that_left_for_an_exit_point_in_an_initial_transit
         ),
         "{:?}",
         steps[4]
+    );
+}
+
+#[test]
+fn a_history_target_enters_the_restored_leaf_again_after_a_failure_abandons_its_composite_state() {
+    let moves = [
+        send(CLUSTER, 0),
+        send(HOME, 0),
+        send(RECALL, 0),
+        send(GO_ALPHA, FAIL_EXIT | ONLY_SIMPLE),
+        send(RECALL, 0),
+    ];
+    let steps = replay::<Subject<GeneratedRecovering>>(&moves);
+
+    assert_eq!(
+        replay::<AwaitableSubject<AwaitableGeneratedRecovering>>(&moves),
+        steps
+    );
+    assert_eq!(
+        steps[3].result,
+        Err(Failure::Execution {
+            error: Call::exit("Held"),
+            recovered: true,
+        })
+    );
+    // The restore of the third step entered `Held`, and the failure abandoned
+    // `Group` without an exit. The default entry of `Group` runs the effect
+    // `GroupInitial`.
+    assert_eq!(
+        steps[4].trace,
+        [
+            Call::event("Idle"),
+            Call::exit("Idle"),
+            Call::effect("Taken"),
+            Call::entry("Group"),
+            Call::entry("Held"),
+        ]
     );
 }
 

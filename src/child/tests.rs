@@ -110,12 +110,6 @@ impl<M: Machine<State = Leaf, CompositeState = Group>> HistoryStore<M> for Slot 
     fn copy(&self, _composite: Group) -> Option<Leaf> {
         self.recorded.then_some(Leaf::Idle)
     }
-
-    fn take(&mut self, _composite: Group) -> Option<Leaf> {
-        let recorded = core::mem::take(&mut self.recorded);
-
-        recorded.then_some(Leaf::Idle)
-    }
 }
 
 /// Implements `Machine` for a type with the shared leaves, so that each level
@@ -208,9 +202,9 @@ fn record<M: Machine<State = Leaf, CompositeState = Group>>(history: &mut M::His
     history.record(Group::Region, &Leaf::Idle);
 }
 
-/// Takes the history entry out of `history`, and says whether there was one.
+/// Says whether `history` holds a history entry.
 fn recorded<M: Machine<State = Leaf, CompositeState = Group>>(history: &mut M::History) -> bool {
-    history.take(Group::Region).is_some()
+    history.get(Group::Region).is_some()
 }
 
 /// Returns three nested children that all have an active leaf, and the log of

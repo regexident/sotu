@@ -62,7 +62,7 @@ impl<const INITIAL: bool, const DEFAULT: bool> Scenario for Entry<INITIAL, DEFAU
 }
 
 // uml[verify sm.pseudo.history-purpose]
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 #[test]
 fn a_composite_state_whose_initial_target_is_a_choice_records_the_leaf_in_a_composite_state_that_stays()
  {
@@ -124,7 +124,7 @@ fn a_composite_state_whose_initial_target_is_a_choice_records_the_leaf_in_a_comp
 }
 
 // uml[verify sm.pseudo.history-purpose]
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 #[test]
 fn a_history_target_whose_default_history_target_is_a_choice_records_the_leaf_in_a_composite_state_that_stays()
  {
@@ -184,7 +184,7 @@ fn a_history_target_whose_default_history_target_is_a_choice_records_the_leaf_in
     assert_eq!(machine.state(), Some(&State::Deep));
 }
 
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 #[test]
 fn a_history_target_of_a_composite_state_that_does_not_contain_the_leaf_records_the_leaf() {
     let (mut machine, mut trace) = started_at::<DefaultChoice>(State::Shallow);
@@ -247,7 +247,7 @@ impl Scenario for ShallowAbove {
 }
 
 // uml[verify sm.pseudo.history-purpose]
-// sotu[verify history.record+3]
+// sotu[verify history.record+4]
 #[test]
 fn a_restore_that_leaves_its_composite_state_before_a_new_leaf_keeps_the_record() {
     let (mut machine, mut trace) = started_at::<ShallowAbove>(State::Deep);
@@ -276,7 +276,9 @@ fn a_restore_that_leaves_its_composite_state_before_a_new_leaf_keeps_the_record(
                 Call::StateEntry(State::Idle),
             ]
         );
-        assert_eq!(take_records(), vec![(Composite::Outer, State::Deep)]);
+        // The choice leaves `Outer` with no new leaf inside it, and the
+        // restore did not record the leaf again.
+        assert_eq!(take_records(), vec![]);
         trace.clear();
     }
 }
