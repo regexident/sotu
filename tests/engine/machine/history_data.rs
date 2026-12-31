@@ -55,6 +55,14 @@ impl HistoryStore<Ledger> for Shelves {
         self.slot = Some(state.clone());
     }
 
+    fn get(&self, _composite: Shelf) -> Option<&Phase> {
+        self.slot.as_ref()
+    }
+
+    fn copy(&self, _composite: Shelf) -> Option<Phase> {
+        self.slot.clone()
+    }
+
     fn take(&mut self, _composite: Shelf) -> Option<Phase> {
         self.slot.take()
     }

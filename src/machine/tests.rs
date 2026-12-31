@@ -136,6 +136,14 @@ fn unit_history_store_records_nothing_and_takes_nothing() {
     HistoryStore::<Washer>::record(&mut store, WasherComposite::Active, &WasherState::Rinsing);
 
     assert_eq!(
+        HistoryStore::<Washer>::get(&store, WasherComposite::Active),
+        None
+    );
+    assert_eq!(
+        HistoryStore::<Washer>::copy(&store, WasherComposite::Active),
+        None
+    );
+    assert_eq!(
         HistoryStore::<Washer>::take(&mut store, WasherComposite::Active),
         None
     );

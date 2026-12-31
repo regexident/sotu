@@ -103,6 +103,14 @@ impl<M: Machine<State = Leaf, CompositeState = Group>> HistoryStore<M> for Slot 
         self.recorded = true;
     }
 
+    fn get(&self, _composite: Group) -> Option<&Leaf> {
+        self.recorded.then_some(&Leaf::Idle)
+    }
+
+    fn copy(&self, _composite: Group) -> Option<Leaf> {
+        self.recorded.then_some(Leaf::Idle)
+    }
+
     fn take(&mut self, _composite: Group) -> Option<Leaf> {
         let recorded = core::mem::take(&mut self.recorded);
 

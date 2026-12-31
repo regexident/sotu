@@ -2599,7 +2599,7 @@ fn history_type_has_no_debug_impl_unless_the_key_derive_lists_debug() {
 }
 
 #[test]
-fn history_store_records_a_copy_of_the_state_and_takes_it_out_of_the_slot() {
+fn history_store_records_a_copy_of_the_state_and_reads_the_slot_of_the_composite_state() {
     let file = generate_with("initial = State::Idle", HISTORY_COMPOSITES);
     let store = impl_of(&file, ":: sotu :: __private :: HistoryStore < Lamp >");
     let expected_record = quote::quote! {
@@ -2619,6 +2619,24 @@ fn history_store_records_a_copy_of_the_state_and_takes_it_out_of_the_slot() {
             }
         }
     };
+    let expected_get = quote::quote! {
+        {
+            match composite {
+                CompositeState::Outer => ::core::option::Option::as_ref(&self.slot_0),
+                CompositeState::Inner => ::core::option::Option::as_ref(&self.slot_1),
+                _ => ::core::option::Option::None,
+            }
+        }
+    };
+    let expected_copy = quote::quote! {
+        {
+            match composite {
+                CompositeState::Outer => ::core::clone::Clone::clone(&self.slot_0),
+                CompositeState::Inner => ::core::clone::Clone::clone(&self.slot_1),
+                _ => ::core::option::Option::None,
+            }
+        }
+    };
     let expected_take = quote::quote! {
         {
             match composite {
@@ -2634,6 +2652,8 @@ fn history_store_records_a_copy_of_the_state_and_takes_it_out_of_the_slot() {
         function_bodies(store),
         [
             ("record".to_owned(), expected_record.to_string()),
+            ("get".to_owned(), expected_get.to_string()),
+            ("copy".to_owned(), expected_copy.to_string()),
             ("take".to_owned(), expected_take.to_string()),
         ]
     );
@@ -2650,17 +2670,37 @@ fn history_store_has_no_fallback_arm_if_every_composite_state_has_a_slot() {
         }",
     );
     let store = impl_of(&file, ":: sotu :: __private :: HistoryStore < Lamp >");
-    let expected_take = quote::quote! {
-        { match composite { CompositeState::Only => ::core::option::Option::take(&mut self.slot_0), } }
-    };
+    let expected_bodies = [
+        (
+            "get",
+            quote::quote! {
+                { match composite { CompositeState::Only => ::core::option::Option::as_ref(&self.slot_0), } }
+            },
+        ),
+        (
+            "copy",
+            quote::quote! {
+                { match composite { CompositeState::Only => ::core::clone::Clone::clone(&self.slot_0), } }
+            },
+        ),
+        (
+            "take",
+            quote::quote! {
+                { match composite { CompositeState::Only => ::core::option::Option::take(&mut self.slot_0), } }
+            },
+        ),
+    ];
 
-    assert_eq!(
-        function_bodies(store)
-            .iter()
-            .find(|(name, _)| name == "take")
-            .map(|(_, body)| body.as_str()),
-        Some(expected_take.to_string().as_str())
-    );
+    for (function, expected) in expected_bodies {
+        assert_eq!(
+            function_bodies(store)
+                .iter()
+                .find(|(name, _)| name == function)
+                .map(|(_, body)| body.as_str()),
+            Some(expected.to_string().as_str()),
+            "{function}"
+        );
+    }
     assert!(!body_text(store, "record").contains("_ =>"));
 }
 
