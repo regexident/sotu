@@ -60,16 +60,15 @@
 //! takes the leaf out of the wrapper and gives it back when the step has a
 //! stable configuration. This includes a step with a failed selection or a
 //! failed completion function. If the caller drops the future before that, the
-//! leaf drops with it, and the machine has no leaf and no termination. This is
-//! the poisoned status, so the engine needs no flag for it. A machine between
-//! two calls is therefore in one stable configuration, or it is terminated, or
-//! it is poisoned. A future that nobody polled has not taken the leaf, so it
-//! changes nothing. The data of a leaf that the future drops is dropped at the
-//! same time.
+//! run of the machine ends, and the machine has no leaf and no termination.
+//! This is the poisoned status, so the engine needs no flag for it. A machine
+//! between two calls is therefore in one stable configuration, or it is
+//! terminated, or it is poisoned. A future that nobody polled has not taken the
+//! leaf, so it changes nothing.
 //!
-//! The history of the composite states is not part of the leaf. It stays in the
-//! wrapper, so a dropped step keeps the records that it made before the drop.
-//! `reset` and `try_reset` empty the history.
+//! The end of the run drops the leaf and every record when the future drops,
+//! as "End of a run" of the [blocking module](crate::blocking) says. A value
+//! that a suspended function call owns drops before them, with that call.
 //!
 //! # Submachine states
 //!

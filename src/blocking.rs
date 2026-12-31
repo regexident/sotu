@@ -110,10 +110,21 @@
 //! # Reset
 //!
 //! [`StateMachine::try_reset`] puts a machine back to work in each status:
-//! active, terminated and poisoned. The engine drops the configuration without
-//! a call of an exit behavior, and then runs the initial transition as
-//! [`Uninitialized::try_init`] does. The data of the machine keeps the changes
-//! that the earlier behaviors made.
+//! active, terminated and poisoned. The engine ends the current run, if there
+//! is one, without a call of an exit behavior, and then runs the initial
+//! transition as [`Uninitialized::try_init`] does. The data of the machine
+//! keeps the changes that the earlier behaviors made.
+//!
+//! # End of a run
+//!
+//! A run starts with the initial transition, or with
+//! [`Uninitialized::resume`]. It ends when the machine terminates, when a
+//! failure poisons the machine, when the future of an awaitable step drops
+//! before the step is complete, and when a reset starts the next run. The
+//! engine then drops the leaf, innermost first, and then every record of the
+//! machine and of its submachines. A child has no run of its own. A child that
+//! completes, or that leaves through an exit point, keeps its record and its
+//! history until the run of the root ends.
 //!
 //! # Failures
 //!
@@ -314,10 +325,9 @@
 //! and the submachine state first, and the history of the child records its
 //! leaf. The history of this machine records nothing.
 //!
-//! If a step fails, or if the caller drops the future of a step, the step keeps
-//! the records that it made before. [`StateMachine::reset`],
-//! [`StateMachine::try_reset`] and [`Uninitialized::resume`] empty every slot.
-//! A new machine starts with empty slots.
+//! A step that fails and recovers keeps the records that it made before. The
+//! end of a run empties every slot, as "End of a run" says, and
+//! [`Uninitialized::resume`] starts with empty slots.
 //!
 //! A transition to [`Target::history`](crate::Target::history) of the composite
 //! state C enters C, and the entry behavior of C runs. The engine then reads

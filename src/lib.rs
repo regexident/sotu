@@ -47,11 +47,11 @@
 //! receives the error of the child.
 //!
 //! If a machine drops its configuration without exit behaviors, it discards the
-//! active child with [`Machine::discard_submachine`]. A reset clears each
-//! submachine field with [`Machine::reset_submachines`]. [`Submachine::discard`]
-//! drops the configuration or the record of the child and keeps its history.
-//! [`Submachine::reset`] drops the configuration, the record and the history.
-//! The module [`submachine`] has an example.
+//! active child with [`Machine::discard_submachine`]. The end of a run clears
+//! each submachine field with [`Machine::reset_submachines`].
+//! [`Submachine::discard`] drops the configuration or the record of the child
+//! and keeps its history. [`Submachine::reset`] drops the configuration, the
+//! record and the history. The module [`submachine`] has an example.
 
 // sotu[impl platform.no-std]
 #![no_std]

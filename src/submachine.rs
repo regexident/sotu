@@ -110,23 +110,23 @@
 //!
 //! # Calls of `discard` and `reset`
 //!
-//! A machine drops its active leaf without exit behaviors in a recovery, at the
-//! start of `init` and `reset`, and at the end of the root machine. If the leaf
-//! is a submachine state, the machine first calls
-//! [`Machine::discard_submachine`], which calls
+//! A machine drops its leaf without exit behaviors in a recovery and at the end
+//! of a run of the root machine. If the leaf is a submachine state, the machine
+//! first calls [`Machine::discard_submachine`], which calls
 //! [`Submachine::discard`](crate::Submachine::discard) on the field. A discard
-//! drops the configuration of the child and runs no behavior. It drops the
-//! data of the active leaves innermost first, and it keeps the history of the
+//! drops the configuration of the child and runs no behavior. It drops the data
+//! of the active leaves innermost first, and it keeps the history of the
 //! child.
 //!
-//! `init`, `try_init`, `reset` and `try_reset` also call
+//! The end of a run, and the start of `init`, also call
 //! [`Machine::reset_submachines`], which resets each submachine field with
-//! [`Submachine::reset`](crate::Submachine::reset). A call of `reset` drops the
-//! configuration and the history of the child, also if its submachine state is
-//! not active, and it resets the fields of the child in turn. It drops the data
-//! of the leaves of a chain of active children innermost first, as a discard
-//! does. The macro generates both functions. A hand-written parent writes
-//! them, and the engine cannot detect that `reset_submachines` is missing.
+//! [`Submachine::reset`](crate::Submachine::reset). This drops the
+//! configuration, the record and the history of each child, also if its
+//! submachine state is not active, and it resets the fields of the child in
+//! turn. It drops the data of the leaves of a chain of active children
+//! innermost first, as a discard does. The macro generates both functions. A
+//! hand-written parent writes them, and the engine cannot detect that
+//! `reset_submachines` is missing.
 //!
 //! # Examples
 //!

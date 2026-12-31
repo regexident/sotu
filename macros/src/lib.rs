@@ -348,9 +348,8 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// data, as a record. A deep history that restores the state enters the child
 /// at this leaf. Each other entry of the state drops the record.
 ///
-/// The field holds the history of the child. It lasts as long as the parent
-/// lives, until `init`, `try_init`, `reset` or `try_reset` of the parent
-/// clears it. The macro generates `Machine::reset_submachines`, which resets
+/// The field holds the history of the child. It lasts until the run of the root
+/// machine ends. The macro generates `Machine::reset_submachines`, which resets
 /// each field of a submachine state. It also generates
 /// `Machine::discard_submachine`, which the engine calls where the parent drops
 /// a submachine state without the exit behaviors. The call drops the

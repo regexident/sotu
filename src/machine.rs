@@ -115,7 +115,9 @@ pub trait Machine: Sized {
 
     /// Resets each submachine field of the machine.
     ///
-    /// The function calls [`Submachine::reset`] on each field of the type
+    /// The engine calls the function at the end of each run of a root machine,
+    /// and before the initial transition of `init`. The function calls
+    /// [`Submachine::reset`] on each field of the type
     /// [`Submachine`], also on a field whose submachine state is not active. A
     /// reset drops the configuration, the record and the history of the child,
     /// and in turn those of its own submachine fields. It drops the data of the
@@ -124,7 +126,7 @@ pub trait Machine: Sized {
     /// The default function does nothing. A hand-written machine with
     /// submachine states has to write this function. The engine cannot detect
     /// that the function is missing. If it is missing, a child keeps its
-    /// history when the machine resets.
+    /// configuration, its record and its history after the run ends.
     fn reset_submachines(&mut self) {}
 }
 
