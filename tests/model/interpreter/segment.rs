@@ -335,6 +335,14 @@ impl Run<'_> {
 
     /// Ends the machine. The configuration goes away.
     pub(super) fn end(&mut self, termination: Termination) -> Reached {
+        // The record of the child of a kept submachine state drops first, as
+        // the child of an active one does.
+        if let Some(held) = &self.held
+            && self.description.vertex(held.name).kind == VertexKind::Submachine
+        {
+            self.discard_child(held.name);
+        }
+
         self.abandon();
         self.ended = Some(termination);
 

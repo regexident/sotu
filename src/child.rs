@@ -1,7 +1,8 @@
 use core::fmt;
 use core::ops::{Deref, DerefMut};
 
-use crate::{Machine, StateKind, StateNode};
+use crate::planner::may_keep_leaf;
+use crate::{Machine, StateKind, StateNode, Target};
 
 /// A submachine that runs in a submachine state of its parent.
 ///
@@ -121,26 +122,14 @@ pub(crate) fn discard_leaf<M: Machine>(machine: &mut M, leaf: &mut Option<M::Sta
 
 // A transition that can go on to a choice leaves the leaf that it exited in
 // the slot until it enters the next leaf. A submachine state in that slot has
-// exited already, so `discard_leaf` must not receive it: its field holds the
-// record of the submachine, and `discard_submachine` would drop the record.
+// exited already, so `discard_leaf` must not receive it while the run goes on:
+// its field holds the record of the submachine, and `discard_submachine` would
+// drop the record.
 //
 // If a step fails, the kept leaf drops at once. It then drops after the active
 // configuration that the step left and before the target that the step did not
-// enter. If a step terminates the machine, a kept leaf of another kind than a
-// submachine state can stay, because a plain drop is all that it needs.
-
-/// Drops the kept leaf in `leaf` if it is a submachine state, without a call of
-/// a function of the machine.
-///
-/// The leaf in `leaf` must not be active.
-pub(crate) fn drop_kept_submachine<M: Machine>(leaf: &mut Option<M::State>) {
-    if leaf
-        .as_ref()
-        .is_some_and(|state| state.kind() == StateKind::Submachine)
-    {
-        *leaf = None;
-    }
-}
+// enter. If a step terminates the machine, the kept leaf stays, and the machine
+// drops it with `discard_leaf`, which also drops the record of a submachine.
 
 /// Returns `result` of a function that ran while `leaf` held no active leaf.
 ///
@@ -157,6 +146,21 @@ pub(crate) fn abandon_kept<M: Machine, T, E>(
     }
 
     result
+}
+
+/// Returns `target`, which a choice or a history target gave. If the machine
+/// can keep a leaf, the function also sets `given` to `false`.
+///
+/// A segment reaches the terminate pseudostate with a kept leaf only after a
+/// choice or a history target. While `given` is `true`, the leaf at terminate
+/// is active, because a direct transition to terminate exits no state. A
+/// machine that keeps no leaf needs no difference here.
+pub(crate) fn inner_target<M: Machine>(given: &mut bool, target: Target<M>) -> Target<M> {
+    if may_keep_leaf::<M>() {
+        *given = false;
+    }
+
+    target
 }
 
 impl<C: Machine> Submachine<C> {
