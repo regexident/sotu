@@ -153,8 +153,14 @@ A submachine's error converts into its parent's error type. The machine that sel
 
 ### State-local data
 
-sotu[state.data+1]
-State-local data exists exactly while its simple state is active or recorded. A record is a history slot or the record of a submachine. A leaf that a transition exits before a choice selects the end of the transition keeps its data until the transition enters its next leaf or ends.
+sotu[state.data+2]
+State-local data exists from the creation of the target that names its state until the state exits, and while the state is recorded. A record is a history slot or the record of a submachine. A history slot holds a copy of the data. After a restore the copy and the data of the active state exist at the same time, and a change of the active data reaches the slot only when the state is recorded again. These rules say when the data drops:
+
+- A transition that exits the state drops the data directly after the exit behavior.
+- In a machine with exit points, a transition that can still end at an exit point keeps the data until the entry behavior of the next leaf, or until the transition ends. A transition can still end at an exit point if its target is an exit point or a choice, or if the entry of its target reaches one of them.
+- A configuration that a machine abandons without exit behaviors drops innermost first: the leaf of a submachine before the submachine state.
+- The data of a history slot drops when a new record replaces it and at the end of the run.
+- The data of a target that the step does not enter drops before a recovery function runs, and at the latest before the step ends.
 
 ### Distinct names of the states of a region
 

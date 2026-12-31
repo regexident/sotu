@@ -120,11 +120,11 @@ pub(crate) fn discard_leaf<M: Machine>(machine: &mut M, leaf: &mut Option<M::Sta
 
 // MARK: Kept leaf
 
-// A transition that can go on to a choice leaves the leaf that it exited in
-// the slot until it enters the next leaf. A submachine state in that slot has
-// exited already, so `discard_leaf` must not receive it while the run goes on:
-// its field holds the record of the submachine, and `discard_submachine` would
-// drop the record.
+// A transition that can still end at an exit point leaves the leaf that it
+// exited in the slot until it enters the next leaf. A submachine state in that
+// slot has exited already, so `discard_leaf` must not receive it while the run
+// goes on: its field holds the record of the submachine, and
+// `discard_submachine` would drop the record.
 //
 // If a step fails, the kept leaf drops at once. It then drops after the active
 // configuration that the step left and before the target that the step did not
