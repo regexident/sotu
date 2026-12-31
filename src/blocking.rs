@@ -111,20 +111,42 @@
 //!
 //! [`StateMachine::try_reset`] puts a machine back to work in each status:
 //! active, terminated and poisoned. The engine ends the current run, if there
-//! is one, without a call of an exit behavior, and then runs the initial
-//! transition as [`Uninitialized::try_init`] does. The data of the machine
-//! keeps the changes that the earlier behaviors made.
+//! is one, without a call of an exit behavior, as "End of a run" says. It then
+//! runs the initial transition as [`Uninitialized::try_init`] does. The data
+//! of the machine keeps the changes that the earlier behaviors made.
 //!
 //! # End of a run
 //!
 //! A run starts with the initial transition, or with
 //! [`Uninitialized::resume`]. It ends when the machine terminates, when a
 //! failure poisons the machine, when the future of an awaitable step drops
-//! before the step is complete, and when a reset starts the next run. The
-//! engine then drops the leaf, innermost first, and then every record of the
-//! machine and of its submachines. A child has no run of its own. A child that
-//! completes, or that leaves through an exit point, keeps its record and its
-//! history until the run of the root ends.
+//! before the step is complete, and when a reset starts the next run. At its
+//! end, the engine drops these values, without a call of an exit behavior:
+//!
+//! 1. The leaf that the machine holds, active or kept, as "Choices" says. If
+//!    it is a submachine state, the leaf in the field of its child drops first,
+//!    active or recorded. The same rule applies inward for each active child.
+//! 2. Each other leaf that the step holds.
+//! 3. The history slots of the root machine, in the order in which the machine
+//!    declares them.
+//! 4. The values that stay in each submachine field: its leaf or record, then
+//!    its history slots, then the fields of the child in the same way. The
+//!    macros reset the fields in the order of the submachine states.
+//!
+//! A direct transition to the terminate pseudostate exits no state, so the
+//! active leaves drop after its effect. A child that only
+//! [`Submachine::resume`] made active, and whose submachine state is not the
+//! leaf of its parent, drops with the fields in the last item.
+//!
+//! After the end of a run, no slot holds a record, no field holds a leaf or a
+//! record, and [`Submachine::state`] returns `None` for each field. A child has
+//! no run of its own. If a child reaches a final state or an exit point, this
+//! does not end the run, and it does not clear the record or the history of the
+//! child.
+//!
+//! A drop of the [`StateMachine`] value runs no behavior. It drops the data of
+//! the machine with its submachine fields first, then the leaf, and then the
+//! history.
 //!
 //! # Failures
 //!
@@ -147,9 +169,10 @@
 //!   has no recovery function, the field `recovered` is `false` and the
 //!   machine is poisoned.
 //!
-//! A poisoned machine has no configuration. Its [`StateMachine::state`]
-//! returns `None`, and its [`StateMachine::is_poisoned`] returns `true`. It
-//! returns each event in [`Failure::Rejected`] with
+//! A poisoned machine has no configuration and no record. Its
+//! [`StateMachine::state`] returns `None`, and its
+//! [`StateMachine::is_poisoned`] returns `true`. It returns each event in
+//! [`Failure::Rejected`] with
 //! [`Rejection::Poisoned`](crate::Rejection::Poisoned) and calls no function.
 //! To put a poisoned machine back to work, call [`StateMachine::try_reset`].
 //! To leave it, drop it, or call [`StateMachine::into_inner`] to get the data
@@ -179,22 +202,42 @@
 //! default function [`Behavior::recovery`] returns `None`. A machine that
 //! overrides it returns a target.
 //!
-//! If an exit behavior, the effect function, a choice function or an entry
-//! behavior fails, the engine drops the rest of the configuration, innermost
-//! first, and runs no exit behavior. It then calls [`Behavior::recovery`] with
-//! a reference to the error, so the function finds no state of the failed
-//! configuration. If the function returns a target, the engine runs a
-//! transition from the top region to the target: the effect of the target, the entry behaviors
-//! from the outermost composite state inwards, and the completion events. The
-//! machine is then active, and [`StateMachine::handle`] returns
-//! [`Failure::Execution`] with the error that the failing behavior returned
-//! and `recovered` set to `true`. The engine does not call
-//! [`Behavior::recovery`] if a handler or a completion function fails, because
-//! the configuration is valid in these cases.
+//! The machine that selected the failing transition receives the failure. A
+//! failure while a parent enters or exits a child is a failure of the
+//! transition of the parent. If an exit behavior, the effect function, a choice
+//! function or an entry behavior fails, and this machine did not recover yet in
+//! the step, these actions follow:
 //!
-//! Each machine recovers for its own failures, at most once in a step. A step
-//! can thus run more than one recovery function: a child recovers, and then a
-//! transition of its parent fails. The failure then holds the last error.
+//! 1. The engine drops the configuration, innermost first, and runs no exit
+//!    behavior.
+//! 2. It calls [`Behavior::recovery`] with a reference to the error. The
+//!    function therefore finds no state of the failed configuration.
+//! 3. If the function returns a target, the engine runs a transition from the
+//!    top region to the target: the effect of the target, the entry behaviors
+//!    from the outermost composite state inwards, and the completion events.
+//!
+//! All leaves that the step holds drop before the recovery function runs. In
+//! each machine, the active configuration or the kept leaf drops first, and
+//! then a leaf that the step made or copied from a slot and did not enter. The
+//! leaves of a child drop before the configuration of its parent. A kept
+//! submachine state drops alone, and the record of its child stays.
+//!
+//! After the recovery transition, the machine is active, and
+//! [`StateMachine::handle`] returns [`Failure::Execution`] with the error that
+//! the failing behavior returned and `recovered` set to `true`. If the function
+//! returns no target, the machine has no configuration. A child then reports
+//! the failure to its parent, and the transition of the parent fails. A root
+//! machine is poisoned. The engine does not call [`Behavior::recovery`] if a
+//! handler or a completion function fails, because the configuration is valid
+//! in these cases.
+//!
+//! Each machine recovers at most once in a step. A step can run more than one
+//! recovery function: a child recovers, and then a transition of its parent
+//! fails. This is also the case if the child recovers into a final state of its
+//! top region and the completion transition of the submachine state fails. The
+//! failure then holds the last error, and `recovered` is `true` only if the
+//! root machine is active. Each earlier error went to a recovery function. If
+//! the caller needs the earlier errors, store them in the recovery function.
 //!
 //! The machine has no configuration while the engine enters the recovery
 //! target. A behavior that fails in this transition leaves the machine
@@ -207,12 +250,15 @@
 //! `recovered` set to `false`, because the machine is not active, and
 //! [`StateMachine::termination`] tells how it ended.
 //!
-//! An exit point of a child does not end the root machine. If the recovery of a
-//! child ends at an exit point, the parent runs the continuation of this exit
-//! point, and the recovery function of the parent does not run. The failure
-//! holds the error of the child. Its field `recovered` is `true` if the root
-//! machine is active after the continuation. If a behavior of the continuation
-//! fails, the parent recovers, and the failure holds this later error.
+//! An exit point of a child does not end the root machine. If the recovery of
+//! a child ends at an exit point, the parent runs the continuation of this
+//! exit point, and the recovery function of the parent does not run. If the
+//! recovery entered a leaf and exited it on the way to the exit point, this
+//! leaf is the record of the child. If not, the child has no record. The
+//! failure holds the error of the child. Its field `recovered` is `true` if
+//! the root machine is active after the continuation. If a behavior of the
+//! continuation fails, the parent recovers, and the failure holds this later
+//! error.
 //!
 //! The engine runs no exit behavior during recovery. A resource that an exit
 //! behavior would release must be released by the recovery function or by the
@@ -275,7 +321,10 @@
 //! The entry follows initial transitions, default history targets and the
 //! records of history, as "History" says. The data then drops when the
 //! transition enters its next leaf, before the entry behavior of that leaf, or
-//! when the transition ends without one. No function receives a kept leaf.
+//! when the transition ends without one. If the transition ends at an exit
+//! point, the leaf of a child becomes its record, and the leaf of a root
+//! machine drops at the end of the run. If a behavior fails, the kept leaf
+//! drops before the recovery function runs. No function receives a kept leaf.
 //!
 //! # History
 //!
@@ -288,7 +337,8 @@
 //! the record holds the data of the leaf as this behavior left it. All composite
 //! states that one transition records receive the same leaf. If the exit
 //! behavior of the leaf fails, or the caller drops the step while it runs, the
-//! transition makes no record, and the slots keep what they held.
+//! transition makes no record, and the slots keep what they held. A new record
+//! replaces the older one, and the data of the older record drops then.
 //!
 //! The engine makes a record in these cases:
 //!
@@ -322,9 +372,10 @@
 //! and the submachine state first, and the history of the child records its
 //! leaf. The history of this machine records nothing.
 //!
-//! A step that fails and recovers keeps the records that it made before. The
-//! end of a run empties every slot, as "End of a run" says, and
-//! [`Uninitialized::resume`] starts with empty slots.
+//! A step that fails and recovers keeps the records that it made before. A
+//! record above the boundary then holds the leaf of this step, although its
+//! composite state did not exit. The end of a run empties every slot, as "End
+//! of a run" says, and [`Uninitialized::resume`] starts with empty slots.
 //!
 //! A transition to [`Target::history`](crate::Target::history) of the composite
 //! state C enters C, and the entry behavior of C runs. The engine then reads
@@ -348,11 +399,32 @@
 //! The restore does not change the slot of C. If the engine enters the recorded
 //! leaf, it enters a copy of the record. If it enters a composite state below C
 //! by default, it makes no copy. The record stays until a later step records C
-//! again, or until the run ends. A change of the data of the active leaf does
-//! not change the record. The history of C therefore gives the leaf that C
-//! recorded last, also after a failure abandoned C without an exit. If a choice
-//! below a composite state that the engine enters by default always returns the
-//! history of C, the chain of choices never ends. A chain of choices that never ends is a logic error.
+//! again, or until the run ends. After a restore of a leaf, the record and the
+//! active leaf therefore exist at the same time, each with its own data. A
+//! change of the data of the active leaf does not change the record. A value
+//! that has an effect when it drops, for example a guard, drops once for each
+//! copy.
+//!
+//! The history of C therefore gives the leaf that C recorded last. In most
+//! cases, this is the leaf of the last exit of C. It is not always the state
+//! that was active most recently. A recovery drops the configuration and runs
+//! no exit behavior, so this drop records nothing. For example, a restore
+//! enters the recorded leaf, the machine moves to another state in C, and a
+//! failure abandons C. The next history of C then gives the older leaf, with
+//! the data of its record, and not the state that was active last. If the slot
+//! is empty, the history of C enters by default.
+//!
+//! The record of a submachine is not a copy. A deep history restore moves it
+//! into the configuration of the child. The record is therefore lost if the
+//! entry behavior of the submachine state fails, or if a behavior of the child
+//! fails while the child enters. It is also lost if the parent later abandons
+//! the restored child without an exit. The history of C can still hold the
+//! submachine state. The next deep history then enters the submachine state,
+//! and the child enters by default.
+//!
+//! If a choice below a composite state that the engine enters by default always
+//! returns the history of C, the chain of choices never ends. A chain of
+//! choices that never ends is a logic error.
 //!
 //! The history target belongs to the region of C. Two kinds of transition to it
 //! have C as their boundary: a transition from a state inside C, and a local
@@ -386,16 +458,15 @@
 //! and the module [`submachine`](crate::submachine) describes the results.
 //!
 //! A target that names a submachine state enters the child by default, also if
-//! a shallow history restores the state. A deep history that restores the state
-//! enters the child at its record, which is the leaf that the child had when
-//! the parent exited it. A target that
-//! [`Target::submachine`](crate::Target::submachine) made enters the child by
-//! default or through an entry point of the child. The engine gives each of
-//! these to [`Behavior::submachine_enter`], as a case of
-//! [`Entrance`](crate::submachine::Entrance). A machine that has
-//! no submachine state does not implement this function. A debug build asserts
-//! if such a machine has a target of this kind. A release build ends the
-//! machine.
+//! a shallow history restores the state. A deep history that restores the
+//! state enters the child at its record, which is the leaf that the child had
+//! when the parent exited it, or when the child went to an exit point. A
+//! target that [`Target::submachine`](crate::Target::submachine) made enters
+//! the child by default or through an entry point of the child. The engine
+//! gives each of these to [`Behavior::submachine_enter`], as a case of
+//! [`Entrance`](crate::submachine::Entrance). A machine that has no submachine
+//! state does not implement this function. A debug build asserts if such a
+//! machine has a target of this kind. A release build ends the machine.
 //!
 //! The continuation of a submachine state can map an exit point of the child to
 //! a deep history that restores this submachine state. The child then enters at
@@ -411,7 +482,7 @@ pub(crate) mod driver;
 mod wrapper;
 
 #[cfg(doc)]
-use crate::{Failed, Failure};
+use crate::{Failed, Failure, Submachine};
 
 pub use behavior::Behavior;
 pub use wrapper::{InitFailure, StateMachine, Uninitialized};
