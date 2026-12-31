@@ -14,7 +14,8 @@ pub(crate) enum Phase {
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub(crate) enum Input {
-    /// Moves `Idle` to `Counting` with a counter that starts at the value.
+    /// Moves `Idle` or `Counting` to `Counting` with a new counter that starts
+    /// at the value.
     Start(u32),
     /// Moves `Counting` to `Idle` with an effect.
     Stop,

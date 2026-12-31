@@ -126,10 +126,9 @@
 //! 1. The leaf that the machine holds, active or kept, as "Choices" says. If
 //!    it is a submachine state, the leaf in the field of its child drops first,
 //!    active or recorded. The same rule applies inward for each active child.
-//! 2. Each other leaf that the step holds.
-//! 3. The history slots of the root machine, in the order in which the machine
+//! 2. The history slots of the root machine, in the order in which the machine
 //!    declares them.
-//! 4. The values that stay in each submachine field: its leaf or record, then
+//! 3. The values that stay in each submachine field: its leaf or record, then
 //!    its history slots, then the fields of the child in the same way. The
 //!    macros reset the fields in the order of the submachine states.
 //!

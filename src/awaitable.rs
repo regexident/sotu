@@ -67,8 +67,10 @@
 //! leaf, so it changes nothing.
 //!
 //! The end of the run drops the leaf and every record when the future drops,
-//! as "End of a run" of the [blocking module](crate::blocking) says. A value
-//! that a suspended function call owns drops before them, with that call.
+//! as "End of a run" of the [blocking module](crate::blocking) says. Each
+//! other value that the future holds drops with the future, before the leaf.
+//! Examples are a target that the step did not enter yet, and a value that a
+//! suspended function call owns.
 //!
 //! # Submachine states
 //!

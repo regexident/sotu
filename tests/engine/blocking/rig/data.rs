@@ -22,7 +22,9 @@ impl Behavior for Tally {
 
                 match event {
                     Input::Stop => Outcome::Transition(Target::state(Phase::Idle).with(Moved)),
-                    Input::Start(_) => Outcome::Unhandled,
+                    Input::Start(value) => Outcome::Transition(Target::state(Phase::Counting(
+                        Counter::new(value, &self.log),
+                    ))),
                 }
             }
             (Phase::Idle, _) => Outcome::Unhandled,
