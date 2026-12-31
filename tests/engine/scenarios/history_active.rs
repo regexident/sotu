@@ -2,8 +2,8 @@
 //!
 //! The target of the transition lies in the composite state, so the composite
 //! state neither exits nor enters. The transition records the composite state
-//! first, so the restoration enters the leaf that was active when the
-//! transition began. The test uses deep history.
+//! first, so the restoration enters the leaf that the transition exits. The
+//! test uses deep history.
 
 use std::vec;
 
@@ -44,8 +44,8 @@ fn local_transition_of_a_composite_state_to_its_own_history_restores_the_active_
     );
 
     // `Outer` does not exit, but the history target records it with the leaf
-    // `Shallow` that was active when the transition began. The restoration
-    // enters this leaf and not the record `Beside` of the last exit.
+    // `Shallow` that the transition exits. The restoration enters this leaf and
+    // not the record `Beside` of the last exit.
     assert_eq!(
         trace,
         vec![

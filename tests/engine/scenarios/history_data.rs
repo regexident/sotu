@@ -226,9 +226,9 @@ fn reset_and_the_end_of_a_run_drop_the_data_of_the_record() {
     assert_eq!(*log.borrow(), vec![]);
     assert!(matches!(machine.state(), Some(Phase::Resting)));
 
-    // The leaf drops after its exit behavior, and the choice then ends the
-    // machine, which drops the record. Both have the data that the exit
-    // behavior left.
+    // The leaf and the record both hold the data that the exit behavior left.
+    // One of these values drops before the choice function runs. The choice
+    // then ends the machine, which drops the other value.
     let (mut machine, log) = idle(10);
     transition(&mut machine, Input::Start(5));
     machine.ends = true;

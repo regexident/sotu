@@ -31,8 +31,8 @@ pub(super) struct Store {
     pub(super) counter: u32,
 
     /// For each composite state with history, the active states from the
-    /// outermost down to the leaf at the time of its last exit. A restoration
-    /// removes the entry. The end of a run and `start_at` remove all of them.
+    /// outermost down to the leaf at the time of its last record. A restoration
+    /// leaves the entry. The end of a run and `start_at` remove all of them.
     pub(super) history: BTreeMap<Name, Vec<Active>>,
 
     /// The store of the child of each submachine state, by the name of the
@@ -40,7 +40,8 @@ pub(super) struct Store {
     pub(super) children: BTreeMap<Name, Store>,
 
     /// The record of the child of each submachine state, by the name of the
-    /// state: the leaf that the child had when its parent exited it.
+    /// state: the leaf that the child had when it stopped being active through
+    /// an exit.
     pub(super) records: BTreeMap<Name, Active>,
 }
 
@@ -135,7 +136,7 @@ pub(super) struct Run<'model> {
     pub(super) counter: u32,
 
     /// The records of the composite states with history, which the steps of
-    /// the run add and the restorations remove. A record is the list of the
+    /// the run add and the restorations only read. A record is the list of the
     /// active states from the outermost down to the leaf, directly after the
     /// exit behavior of the leaf.
     pub(super) history: BTreeMap<Name, Vec<Active>>,

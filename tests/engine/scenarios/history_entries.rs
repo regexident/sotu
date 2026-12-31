@@ -5,9 +5,9 @@
 //! target. The initial target of a composite state, or the default history
 //! target of one, can be a choice. The choice function runs after the exit of
 //! the leaf, and the segment that it returns can leave a composite state that
-//! the first segment kept. The step records the leaf that was active when it
-//! began in each composite state with history that contains it, so that this
-//! composite state has a record when it exits.
+//! the first segment kept. The step records the leaf that it exits, after the
+//! exit behavior of the leaf, in each composite state with history that
+//! contains it, so that this composite state has a record when it exits.
 
 use std::vec;
 
