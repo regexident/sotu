@@ -236,12 +236,15 @@ macro_rules! gadget {
                 $($asynchronous)? fn complete_rest(log: &mut Log) -> Result<Outcome<Self>, Fault> {
                     $log_call!(log.simple(Call::completion("Rest")))?;
 
-                    match log.event.bits & GUARD_B != 0 {
-                        true => Ok(Transition(
-                            Target::from(State::Finished).with(Effect::Completed),
-                        )),
-                        false => Ok(Unhandled),
-                    }
+                    let bits = log.event.bits;
+
+                    Ok(if bits & GUARD_B != 0 {
+                        Transition(Target::from(State::Finished).with(Effect::Completed))
+                    } else if bits & (GUARD_A | GUARD_C) == GUARD_A | GUARD_C {
+                        Transition(Target::exit(GadgetExit::Done).with(Effect::Quit))
+                    } else {
+                        Unhandled
+                    })
                 }
 
                 #[effect]
