@@ -155,7 +155,7 @@ where
 // uml[impl sm.sub.exit-point-kind]
 // uml[impl sm.sub.exit-point-inverse]
 // uml[impl sm.sub.connection-point-reference]
-// sotu[impl error.submachine+1]
+// sotu[impl error.submachine+2]
 /// Offers `event` to the child of a submachine state.
 ///
 /// The event map turns `event` into an event of the child. If the map does not

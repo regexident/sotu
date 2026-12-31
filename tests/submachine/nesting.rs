@@ -120,7 +120,7 @@ fn a_transition_out_of_the_outer_submachine_state_exits_each_level_innermost_fir
 
 // MARK: Recovery at each level
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn a_failing_entry_two_levels_down_is_a_failure_of_the_outer_machine_only() {
     let (mut machine, _) = init(Laundry::default());
@@ -161,7 +161,7 @@ fn a_failing_entry_two_levels_down_is_a_failure_of_the_outer_machine_only() {
     assert_eq!(machine.washer.door.seen, None);
 }
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn the_innermost_of_three_machines_recovers_from_a_failure_in_its_own_transition() {
     let mut machine = laundry_in_loading(Laundry::default());
@@ -203,7 +203,7 @@ fn the_innermost_of_three_machines_recovers_from_a_failure_in_its_own_transition
     assert_eq!(next, ["loading.event"]);
 }
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function() {
     let (mut machine, _) = init(Laundry::default());
@@ -244,7 +244,7 @@ fn the_middle_machine_recovers_if_the_innermost_machine_has_no_recovery_function
     assert_eq!(next_trace, ["idle.event", "washing.event", "cellar.event"]);
 }
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn the_outer_machine_recovers_if_no_lower_machine_has_a_recovery_function() {
     let (mut machine, _) = init(Laundry::default());
@@ -283,7 +283,7 @@ fn the_outer_machine_recovers_if_no_lower_machine_has_a_recovery_function() {
     assert_eq!(next_trace, ["resting.event"]);
 }
 
-// sotu[verify error.submachine+1]
+// sotu[verify error.submachine+2]
 #[test]
 fn a_continuation_after_a_recovery_goes_on_to_the_exit_point_of_a_parent_that_is_a_child() {
     let mut machine = laundry_in_loading(Laundry::default());
