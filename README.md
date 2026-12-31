@@ -1,5 +1,9 @@
 # SOTU – State of the Union
 
+## Failures
+
+UML specifies no failure semantics. Its rules describe a run in which no behavior fails and no step stops before its end. In SOTU, a function of a machine can fail, and the machine can recover from the failure. An awaitable step can also be dropped before it finishes. The rules for these cases are an extension of UML. The extension does not change a run in which every function succeeds and every step finishes.
+
 ## Submachine states
 
 A submachine state runs a child machine. The child is a machine in its own right, and it never sees its parent. The parent keeps the child in a field of the type `Submachine<C>`. The field holds the data, the configuration and the history of the child. The variant of the submachine state in the `State` type of the parent is a unit variant. To read the state of the child, call `state()` on the field.

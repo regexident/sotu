@@ -21,6 +21,17 @@
 //! The module [`submachine`] has what a parent machine needs to run a child
 //! machine in one of its states.
 //!
+//! # Failures
+//!
+//! UML specifies no failure semantics. Its rules describe a run in which no
+//! behavior fails and no step stops before its end. In this crate, a function
+//! of a machine can fail, and the machine can recover from the failure. An
+//! awaitable step can also be dropped before it finishes. The rules for these
+//! cases are an extension of UML. The extension does not change a run in which
+//! every function succeeds and every step finishes. The module [`blocking`]
+//! describes what a machine does after a failure, and the module [`awaitable`]
+//! describes a step that does not finish.
+//!
 //! # Submachine states
 //!
 //! A submachine state runs a child machine. The parent owns the child in a

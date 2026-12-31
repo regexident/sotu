@@ -110,6 +110,7 @@ sotu_table() {
         'lifecycle.reset none' \
         'lifecycle.poison source' \
         'lifecycle.end none' \
+        'error.extension source' \
         'error.type source' \
         'error.selection source' \
         'error.completion source' \
