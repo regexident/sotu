@@ -93,13 +93,17 @@ pub trait Machine: Sized {
     ///
     /// The engine and [`Submachine::discard`] call this function if a machine
     /// drops its active leaf without the exit behaviors, and the leaf is a
-    /// submachine state. The function calls [`Submachine::discard`] on the field
-    /// of `state`. A discard drops the configuration of the child and keeps its
-    /// history.
+    /// submachine state. At the end of a run, the engine also calls it for a
+    /// submachine state that a transition exited and still holds. The function
+    /// calls [`Submachine::discard`] on the field of `state`. A discard drops
+    /// the configuration or the record of the child and keeps its history.
     ///
-    /// There is one exception. If the `submachine_exit` function of the machine
-    /// fails, the engine drops the leaf without a call of this function, and
-    /// the field of the submachine state does not change.
+    /// There are two exceptions. If the run goes on, a submachine state that a
+    /// transition exited and still holds drops without a call of this function,
+    /// so that the record of the child stays. If the `submachine_exit` function
+    /// of the machine fails, the engine also drops the leaf without a call, and
+    /// it does not change the field. A `submachine_exit` function that fails
+    /// before it exits the child therefore leaves the child active.
     ///
     /// A machine without submachine states uses the default function, which the
     /// engine never calls. A debug build asserts if the engine calls it. A
@@ -213,10 +217,16 @@ pub trait HistoryStore<M: Machine>: Default {
 
     /// Returns the leaf that the store recorded for `composite`, or `None` if
     /// the store holds none.
+    ///
+    /// The engine reads the record to decide what a restore enters, and if a
+    /// transition can end at an exit point or at a choice.
     fn get(&self, composite: M::CompositeState) -> Option<&M::State>;
 
     /// Returns a copy of the leaf that the store recorded for `composite`, or
     /// `None` if the store holds none. The record stays in the store.
+    ///
+    /// The engine calls the function only when a restore enters the recorded
+    /// leaf.
     fn copy(&self, composite: M::CompositeState) -> Option<M::State>;
 }
 

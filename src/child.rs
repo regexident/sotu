@@ -25,7 +25,8 @@ use crate::{Machine, StateKind, StateNode, Target};
 /// the data of the leaf. The parent keeps one when it exits the submachine
 /// state, and when a transition of the machine goes to an exit point.
 /// [`restore`](crate::submachine::blocking::restore) enters the machine at this
-/// leaf. [`Submachine::state`] does not return it.
+/// leaf and takes the record. Each other entry, a discard, a reset and the end
+/// of the run drop it. [`Submachine::state`] does not return it.
 ///
 /// # Examples
 ///
@@ -206,8 +207,9 @@ impl<C: Machine> Submachine<C> {
     ///
     /// A submachine has no active leaf before its first entry, after its parent
     /// exited it, after it left through an exit point, after the end of the run
-    /// of the root machine, and after [`Submachine::discard`] or
-    /// [`Submachine::reset`]. A record is not an active leaf.
+    /// of the root machine, after [`Submachine::discard`] or
+    /// [`Submachine::reset`], and after a failure that dropped the
+    /// configuration. A record is not an active leaf.
     pub fn state(&self) -> Option<&C::State> {
         match self.recorded {
             true => None,
@@ -215,7 +217,8 @@ impl<C: Machine> Submachine<C> {
         }
     }
 
-    /// Returns the data of the submachine and drops the leaf and the history.
+    /// Returns the data of the submachine and drops the active leaf or the
+    /// record, and the history.
     pub fn into_inner(self) -> C {
         self.machine
     }

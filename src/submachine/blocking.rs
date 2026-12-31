@@ -97,9 +97,9 @@ pub trait Binding<P: Behavior> {
     /// after the child and the submachine state exited, and it decides the
     /// target from the data of the parent.
     ///
-    /// The operation [`dispatch`] calls this function when a transition of the
-    /// child goes to an exit point, also a transition of the recovery of the
-    /// child.
+    /// The operations [`dispatch`], [`enter`] and [`restore`] call this function
+    /// when a transition of the child goes to an exit point. In [`dispatch`],
+    /// this can also be a transition of the recovery of the child.
     ///
     /// The default function is for a child without exit points, which the
     /// operation never calls it for. A debug build asserts if the operation
@@ -349,7 +349,7 @@ where
 ///
 /// # Errors
 ///
-/// Returns the errors of [`enter`].
+/// Returns the errors of [`enter`]. The field holds no record afterwards.
 pub fn restore<B, P>(
     parent: &mut P,
     state: P::State,

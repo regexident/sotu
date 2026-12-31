@@ -25,31 +25,33 @@
 //! The parent keeps these parts of a submachine state, and the child keeps
 //! nothing outside of them:
 //!
-//! - The data, the configuration and the history of the child are in a field of
-//!   the parent. The field has the type [`Submachine`](crate::Submachine). It
-//!   lives as long as the parent, so it keeps the data and the history while
-//!   the child is not active. The configuration exists while the submachine
-//!   state is active.
+//! - The data, the configuration and the history of the child are in a field
+//!   of the parent. The field has the type [`Submachine`]. It lives as long as
+//!   the parent, so it keeps the data and the history while the child is not
+//!   active. The configuration exists while the submachine state is active.
 //! - The field can also hold a record, which is the leaf that the child had
 //!   when it stopped being active through an exit: the parent exited the
 //!   submachine state, or a transition of the child went to an exit point. The
 //!   record has the storage of the leaf of the configuration. A deep history
 //!   restore of the parent enters the child at the record with the operation
-//!   `restore`. Each other entry of the submachine state, a discard and a reset
-//!   drop it.
+//!   `restore`, which moves it into the configuration. Each other entry of the
+//!   submachine state, a discard and a reset drop it. The record is therefore
+//!   lost if the entry behavior of the submachine state fails, also when a deep
+//!   history restores the state. It is also lost if a behavior of the child
+//!   fails during the restore, or if the parent later abandons the restored
+//!   child without an exit.
 //! - The variant of the submachine state in the type `State` of the parent is a
 //!   unit variant. The parent reads the configuration of the child from the
-//!   field, with [`Submachine::state`](crate::Submachine::state).
+//!   field, with [`Submachine::state`].
 //!
 //! Two submachine states of one parent have separate fields, also if their
 //! children have the same type. The history store of the parent holds the
 //! history of the composite states of the parent only.
 //!
 //! A parent that resumes in a submachine state gives the field its
-//! configuration with [`Submachine::resume`](crate::Submachine::resume). A
-//! resumed parent whose field has no configuration is a logic error. The child
-//! then handles no event, and the handler of the submachine state receives
-//! each event.
+//! configuration with [`Submachine::resume`]. A resumed parent whose field has
+//! no configuration is a logic error. The child then handles no event, and the
+//! handler of the submachine state receives each event.
 //!
 //! # Events, errors and context
 //!
@@ -111,22 +113,30 @@
 //! # Calls of `discard` and `reset`
 //!
 //! A machine drops its leaf without exit behaviors in a recovery and at the end
-//! of a run of the root machine. If the leaf is a submachine state, the machine
-//! first calls [`Machine::discard_submachine`], which calls
-//! [`Submachine::discard`](crate::Submachine::discard) on the field. A discard
-//! drops the configuration of the child and runs no behavior. It drops the data
-//! of the active leaves innermost first, and it keeps the history of the
-//! child.
+//! of a run of the root machine. If the leaf is an active submachine state, the
+//! machine first calls [`Machine::discard_submachine`], which calls
+//! [`Submachine::discard`] on the field. A discard drops the configuration or
+//! the record of the child and runs no behavior. It drops the data of the
+//! active leaves innermost first, and it keeps the history of the child.
+//!
+//! A transition can exit a submachine state and still hold it. If the run goes
+//! on, this leaf drops without the call when the transition enters its next
+//! leaf, or when a behavior fails, so the record of the child stays. At the end
+//! of a run, the machine calls `discard_submachine` for an active submachine
+//! state and for one that it still holds, so the record of the child drops.
 //!
 //! The end of a run, and the start of `init`, also call
 //! [`Machine::reset_submachines`], which resets each submachine field with
-//! [`Submachine::reset`](crate::Submachine::reset). This drops the
-//! configuration, the record and the history of each child, also if its
-//! submachine state is not active, and it resets the fields of the child in
-//! turn. It drops the data of the leaves of a chain of active children
-//! innermost first, as a discard does. The macro generates both functions. A
-//! hand-written parent writes them, and the engine cannot detect that
-//! `reset_submachines` is missing.
+//! [`Submachine::reset`]. This drops the configuration, the record and the
+//! history of each child, also if its submachine state is not active, and it
+//! resets the fields of the child in turn. It drops the data of the leaves of
+//! a chain of active children innermost first, as a discard does. The macro
+//! generates both functions. A hand-written parent writes them, and the engine
+//! cannot detect that `reset_submachines` is missing.
+//!
+//! The end of a run drops the leaf of the root machine first, then its history,
+//! and then the remaining values of each field. The section "End of a run" of
+//! the [blocking module](crate::blocking) gives the full order.
 //!
 //! # Examples
 //!
@@ -372,7 +382,10 @@
 //! as after a transition of the child to this exit point, and it does not
 //! recover. The caller still receives the error of the child. If a behavior of
 //! the continuation fails, the parent recovers, and the caller receives this
-//! later error.
+//! later error. If the recovery of the child entered a leaf and exited it on
+//! the way to the exit point, the field holds this leaf as the record.
+//! Otherwise the child has no record, and a later deep history enters it by
+//! default.
 //!
 //! A child can recover into a final state of its top region, which completes
 //! the submachine state. A failure in this completion transition is a failure
@@ -555,7 +568,7 @@ pub enum Entrance<P: Machine> {
     /// at its record.
     Restored(P::State),
 
-    /// A value that [`Target::submachine`](crate::Target::submachine) made. It
+    /// A value that [`Target::submachine`] made. It
     /// names the submachine state and, if the target has one, the entry point
     /// of the child to enter through. Without an entry point the child enters
     /// by default.
