@@ -204,19 +204,26 @@ pub fn state(_attribute: TokenStream, item: TokenStream) -> TokenStream {
 /// leaf. The machine makes the copy directly after the exit behavior of the
 /// leaf, in these cases: the step exits the composite state, the entry that
 /// follows the target of the step can end at an exit point or reach a choice
-/// while the composite state contains the leaf, or the step goes to the history
-/// of the composite state and the composite state stays active. If the exit
-/// behavior of the leaf fails, the machine makes no copy. A transition to
+/// while the composite state contains the leaf, or the step goes to the
+/// history of the composite state and the composite state stays active. If the
+/// exit behavior of the leaf fails, the machine makes no copy. A transition to
 /// `Target::history(CompositeState::Name)` enters the composite state and then
 /// restores the copy. The history keeps the copy until the machine makes a new
-/// one. If the restoration enters the leaf, it enters a second copy of it.
+/// one, or until the run ends. If the restoration enters the leaf, it enters a
+/// second copy of it, so a change of the active data does not change the
+/// history.
+///
+/// The history therefore gives the leaf of the last copy. In most cases, this
+/// is the leaf of the last exit of the composite state. It is not always the
+/// state that was active most recently. A failure that abandons the composite
+/// state runs no exit behavior, and this makes no copy.
+///
 /// Shallow history restores the direct substate that contains the leaf. If this
 /// substate is a composite state, the machine enters it by default. Deep
 /// history restores the leaf and enters each composite state on the way to it
 /// without its initial transition. If the leaf is a submachine state, deep
-/// history also restores the child of the state at the leaf that the child had
-/// when the machine exited the state. Shallow history enters the child by
-/// default.
+/// history also restores the child of the state at the record of the child, as
+/// [`submachine_state`] says. Shallow history enters the child by default.
 ///
 /// The machine enters the default history target of the composite state in
 /// two cases. The first case is that no step made a copy. The second case is
@@ -347,7 +354,11 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// When the machine exits the submachine state, or when a transition of the
 /// child goes to an exit point, the field keeps the leaf of the child, with its
 /// data, as a record. A deep history that restores the state enters the child
-/// at this leaf. Each other entry of the state drops the record.
+/// at this leaf. Each other entry of the state and the end of the run drop the
+/// record. The record is lost if the entry behavior of the submachine state
+/// fails, also when a deep history restores the state. It is also lost if a
+/// behavior of the child fails during the restore, or if the parent later
+/// abandons the restored child without an exit.
 ///
 /// The field holds the history of the child. It lasts until the run of the root
 /// machine ends. The macro generates `Machine::reset_submachines`, which resets
@@ -357,8 +368,9 @@ pub fn composite_state(_attribute: TokenStream, item: TokenStream) -> TokenStrea
 /// configuration of the child and runs no behavior.
 ///
 /// A machine can fail while it runs a child. The error of the child converts
-/// into the error of the parent. The innermost machine that selected the
-/// failing transition and has a recovery function recovers.
+/// into the error of the parent. The machine that selected the failing
+/// transition recovers. If it has no recovery function, or its recovery fails,
+/// the failure is a failure of the transition of its parent.
 ///
 /// The attribute has meaning only in an `impl` block that has
 /// [`state_machine`]. That attribute reads and removes it. If the block has no
