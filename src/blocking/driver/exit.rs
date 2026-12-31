@@ -74,7 +74,7 @@ pub(super) fn exit_below<M: Behavior>(
     record_step::<M>(history, state, boundary, target);
 
     let active = state.parent();
-    let keeps = keeps_leaf::<M>(target, state);
+    let keeps = keeps_leaf::<M>(target, state, history);
 
     // The data of a leaf that the transition does not keep drops before the
     // composite states exit.
